@@ -97,7 +97,7 @@ async function mount(page: import("@playwright/test").Page, transcript: readonly
   await expect(page.getByTestId("chat-surface")).toBeVisible();
 }
 
-test("names the way out on the row whose switcher the seal took", async ({ page }) => {
+test("keeps the sealed opening row quiet without injecting a rule lecture into the transcript", async ({ page }) => {
   // The shape a card with three openings leaves after the first message: the Chat opened on
   // the second one, the player has spoken, and the Host, therefore, reports the choice sealed.
   await mount(page, [
@@ -108,20 +108,15 @@ test("names the way out on the row whose switcher the seal took", async ({ page 
   const opening = page.locator(".message.companion").first();
   // The seal: no switcher, which is the Host's fact and not this surface's choice.
   await expect(opening.locator(".swipe-controls")).toHaveCount(0);
-  // And the one thing the row owes the player instead: the fact, and where the alternative is.
-  const note = opening.getByTestId("message-opening-sealed");
-  await expect(note).toHaveCount(1);
-  await expect(note).toHaveText("Locked after your first message. Start a new chat to pick another.");
-  // It is a sentence, not a control: nothing under the bubble can be pressed about it.
-  await expect(note.locator("button")).toHaveCount(0);
-  expect(await note.evaluate((element) => element.tagName), "the note is prose").toBe("P");
+  // No permanent rule-lecture injected into the live conversation stream.
+  await expect(opening).not.toContainText("Locked after your first message");
 
-  // The row still offers the two things it can still do, so the note did not displace a control.
+  // The row still offers the two things it can still do.
   await expect(opening.getByTestId("message-copy")).toHaveCount(1);
   await expect(opening.getByTestId("message-edit")).toHaveCount(1);
 });
 
-test("says it in the player's own language", async ({ page }) => {
+test("keeps the sealed opening row quiet in zh-CN as well", async ({ page }) => {
   await page.addInitScript(() => window.localStorage.setItem("gamebuddy.tavern.ui-locale", "zh-CN"));
   await mount(page, [
     row(OPENINGS[1]!.text, 0, "companion", { index: 1, count: 3, locked: true }),
@@ -129,9 +124,8 @@ test("says it in the player's own language", async ({ page }) => {
   ]);
 
   await expect(page.locator("html")).toHaveAttribute("lang", "zh-CN");
-  await expect(page.locator(".message.companion").first().getByTestId("message-opening-sealed")).toHaveText(
-    "发出首条消息后开场白即锁定；新建会话可选择其他开场白。",
-  );
+  const opening = page.locator(".message.companion").first();
+  await expect(opening).not.toContainText("发出首条消息后开场白即锁定");
 });
 
 test("says nothing while the choice is still open", async ({ page }) => {
@@ -154,7 +148,6 @@ test("says nothing while the choice is still open", async ({ page }) => {
   // The row says nothing about a seal - neither the element nor the sentence. The count alone
   // passes on a surface that printed the sentence somewhere else on the row, which is the way
   // this claim regresses, so the words are read too.
-  await expect(opening.getByTestId("message-opening-sealed")).toHaveCount(0);
   await expect(opening).not.toContainText("This opening was fixed by your first message");
 });
 
@@ -163,6 +156,7 @@ test("says nothing on a reply, or on a Chat that opened on a blank one", async (
   // row to say it on.
   await mount(page, [row("Where are we?", 0, "player"), row("On the pier.", 1, "companion")]);
 
-  await expect(page.getByTestId("message-opening-sealed")).toHaveCount(0);
-  await expect(page.getByRole("region", { name: "Chat transcript" })).toContainText("On the pier.");
+  const transcript = page.getByRole("region", { name: "Chat transcript" });
+  await expect(transcript).toContainText("On the pier.");
+  await expect(transcript).not.toContainText("This opening was fixed by your first message");
 });

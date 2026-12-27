@@ -16,6 +16,7 @@
 import { type Locator, type Page, expect, test } from "./frontend-coverage";
 import { messages } from "../src/i18n";
 import { composedRootFixture } from "./composed-reference-game-fixtures";
+import { LAYOUT_PAIR, MIN_WINDOW } from "./viewport-policy";
 
 const token = "A".repeat(43);
 const csrfToken = `${"C".repeat(42)}A`;
@@ -170,7 +171,7 @@ test("the product Chats surface renames through chat/title and moves the convers
   });
 
   await page.goto(`/#profile=composed-reference-game&boot=${token}`);
-  await page.getByRole("button", { name: "Chats", exact: true }).click();
+  await page.getByRole("button", { name: "Sessions", exact: true }).click();
   const surface = page.getByTestId("chats-surface");
   await expect(surface).toBeVisible();
   // The unnamed row's fallback name is numbered: it is the first unnamed row the
@@ -182,8 +183,9 @@ test("the product Chats surface renames through chat/title and moves the convers
   await expect(surface.getByTitle("Rename Chat")).toBeVisible();
   await expect(surface.getByRole("button", { name: "Archive", exact: true })).toBeVisible();
 
+  await surface.getByTestId("chat-item").first().hover();
   await surface.getByTitle("Rename Chat").click();
-  await surface.locator("input.form-input").fill("A renamed product chat");
+  await surface.getByTestId("chat-rename-field").fill("A renamed product chat");
   await surface.getByRole("button", { name: "Save" }).click();
 
   await expect.poll(() => titleWrites.length).toBe(1);
@@ -255,7 +257,7 @@ test("the Chats rename editor saves on Enter and dismisses on Escape, and each g
   });
 
   await page.goto(`/#profile=composed-reference-game&boot=${token}`);
-  await page.getByRole("button", { name: "Chats", exact: true }).click();
+  await page.getByRole("button", { name: "Sessions", exact: true }).click();
   const surface = page.getByTestId("chats-surface");
   await expect(surface).toBeVisible();
 
@@ -269,23 +271,23 @@ test("the Chats rename editor saves on Enter and dismisses on Escape, and each g
 
   await surface.getByTitle("Rename Chat").focus();
   await page.keyboard.press("Enter");
-  await expect(surface.locator("input.form-input")).toBeVisible();
+  await expect(surface.getByTestId("chat-rename-field")).toBeVisible();
   log.opened = await focused();
-  await surface.locator("input.form-input").fill("A chat renamed by keyboard");
+  await surface.getByTestId("chat-rename-field").fill("A chat renamed by keyboard");
 
   // Escape dismisses: nothing is written, and the pencil that opened the field holds focus again.
   await page.keyboard.press("Escape");
-  await expect(surface.locator("input.form-input")).toHaveCount(0);
+  await expect(surface.getByTestId("chat-rename-field")).toHaveCount(0);
   log.dismissed = await focused();
   expect(titleWrites, "Escape writes nothing").toHaveLength(0);
 
   // Enter saves from the same place: the write is the row's own title, and focus comes back.
   await page.keyboard.press("Enter");
-  await expect(surface.locator("input.form-input")).toBeVisible();
-  await surface.locator("input.form-input").fill("A chat renamed by keyboard");
+  await expect(surface.getByTestId("chat-rename-field")).toBeVisible();
+  await surface.getByTestId("chat-rename-field").fill("A chat renamed by keyboard");
   await page.keyboard.press("Enter");
   await expect.poll(() => titleWrites.length).toBe(1);
-  await expect(surface.locator("input.form-input")).toHaveCount(0);
+  await expect(surface.getByTestId("chat-rename-field")).toHaveCount(0);
   log.saved = await focused();
   console.log(`[rename-keys] ${JSON.stringify(log)}`);
 
@@ -343,8 +345,11 @@ test("a refused rename keeps the typed title in the editor it was typed in", asy
   });
 
   await page.goto(`/#profile=composed-reference-game&boot=${token}`);
-  await page.getByRole("button", { name: "Chats", exact: true }).click();
+  await page.getByRole("button", { name: "Sessions", exact: true }).click();
   const surface = page.getByTestId("chats-surface");
+  await expect(surface).toBeVisible();
+  const row = surface.getByTestId("chat-item").first();
+  await row.hover();
   await surface.getByTitle("Rename Chat").click();
   const field = surface.getByTestId("chat-rename-field");
   await field.fill(TYPED_TITLE);
@@ -481,9 +486,12 @@ test("the product Characters surface owns the world book and binds through world
   await page.route("**/api/composed-reference-game/v1/bootstrap", (route) =>
     route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(composedRoot) }),
   );
-  await page.route("**/api/composed-reference-game/v1/state", (route) => {
+  await page.route("**/api/composed-reference-game/v1/state", (route) =>
+    route.fulfill(json200(rootWithWorldInfo(currentWorldInfo()))),
+  );
+  await page.route("**/api/tavern/v1/state", (route) => {
     stateReads.count += 1;
-    return route.fulfill(json200(rootWithWorldInfo(currentWorldInfo())));
+    return route.fulfill(json200(rootWithWorldInfo(currentWorldInfo()).chat));
   });
   await page.route("**/api/tavern/v1/draft", (route) =>
     route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(composedDraft) }),
@@ -526,6 +534,7 @@ test("the product Characters surface owns the world book and binds through world
   await page.getByRole("button", { name: "Characters", exact: true }).click();
   const surface = page.getByTestId("characters-surface");
   await expect(surface).toBeVisible();
+  await surface.locator("#characters-tab-worldbook").click();
   // The world book is a section of the Characters surface, and the World Info
   // peer surface (with its own nav entry) no longer exists: no navigation entry offers
   // it, which is the fact the shell's surface roster can state. The test id this used to
@@ -610,6 +619,8 @@ test("the product Settings surface shows the real settings panels and moves both
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   const surface = page.getByTestId("settings-surface");
   await expect(surface).toBeVisible();
+  await surface.locator("#settings-tab-preferences").click();
+  await expect(surface.locator("#settings-tab-preferences")).toHaveAttribute("aria-selected", "true");
 
   // The never-configured companion language is seeded once from the display
   // language and the control shows the durable read-back. The revision it CASes on is the one
@@ -684,16 +695,12 @@ test("the product Characters surface shows a world book bind made after a messag
   await page.route("**/api/composed-reference-game/v1/bootstrap", (route) =>
     route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(composedRoot) }),
   );
-  // A reload carries no boot token: the shell re-enters through the composed
-  // state read, so this journey's reload leg needs the route it actually uses - and
-  // it is the same snapshot read that carries the World Info the surface shows.
-  await page.route("**/api/composed-reference-game/v1/state", (route) => {
+  await page.route("**/api/composed-reference-game/v1/state", (route) =>
+    route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(rootWithWorldInfo(currentWorldInfo())) }),
+  );
+  await page.route("**/api/tavern/v1/state", (route) => {
     stateReads.count += 1;
-    return route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify(rootWithWorldInfo(currentWorldInfo())),
-    });
+    return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(rootWithWorldInfo(currentWorldInfo()).chat) });
   });
   await page.route("**/api/tavern/v1/draft", (route) =>
     route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(composedDraft) }),
@@ -726,6 +733,8 @@ test("the product Characters surface shows a world book bind made after a messag
     await page.getByRole("button", { name: "Characters", exact: true }).click();
     const surface = page.getByTestId("characters-surface");
     await expect(surface).toBeVisible();
+    await surface.locator("#characters-tab-worldbook").click();
+    await expect(surface.locator("#characters-tab-worldbook")).toHaveAttribute("aria-selected", "true");
     return surface.locator("[data-world-book]");
   };
 
@@ -733,7 +742,7 @@ test("the product Characters surface shows a world book bind made after a messag
   const binding = await openWorldBook();
   await expect(binding.getByText("Pelican Town", { exact: true })).toBeVisible();
   const readsAtMount = stateReads.count;
-  expect(readsAtMount, "the mount reads the composed snapshot once").toBe(1);
+  expect(readsAtMount, "the mount reads the chat half snapshot once").toBe(1);
 
   await binding.getByRole("button", { name: "Attach: Pelican Town" }).click();
   await expect.poll(() => writes.length).toBe(1);
@@ -813,6 +822,7 @@ test("the Chats row's archive cannot fire without its confirmation step", async 
   const surface = page.getByTestId("chats-surface");
   await expect(surface).toBeVisible();
 
+  await surface.getByTestId("chat-item").first().hover();
   await surface.getByRole("button", { name: "Archive", exact: true }).first().click();
   await expect(surface.getByTestId("chat-retention-confirm")).toBeVisible();
   expect(archives.length, "the destructive action fired before it was confirmed").toBe(0);
@@ -830,7 +840,7 @@ test("the Chats row's archive cannot fire without its confirmation step", async 
  * the surface's own mount, so the row's controls are measured where a player
  * taps them rather than only where the gate happens to look.
  */
-test("every control on the Chats surface clears the 44px touch floor", async ({ page }) => {
+test("every control on the Chats surface clears the desktop control floor", async ({ page }) => {
   await page.route("**/api/composed-reference-game/v1/bootstrap", (route) =>
     route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(composedRoot) }),
   );
@@ -848,33 +858,35 @@ test("every control on the Chats surface clears the 44px touch floor", async ({ 
     }),
   );
 
-  for (const viewport of [
-    { width: 1440, height: 900 },
-    { width: 400, height: 800 },
-  ]) {
+  for (const viewport of LAYOUT_PAIR) {
     await page.setViewportSize(viewport);
     await page.goto(`/#profile=composed-reference-game&boot=${token}&panel=chats`);
     const surface = page.getByTestId("chats-surface");
     await expect(surface).toBeVisible();
 
     const measured = await surface.evaluate((node) =>
-      Array.from(node.querySelectorAll<HTMLElement>("button, input, select, textarea")).map((control) => {
+      Array.from(node.querySelectorAll<HTMLElement>("button, input, select, textarea")).flatMap((control) => {
         const box = control.getBoundingClientRect();
-        return {
-          tag: control.tagName.toLowerCase(),
-          label: control.getAttribute("aria-label") ?? (control.textContent ?? "").trim().slice(0, 30),
-          width: Math.round(box.width),
-          height: Math.round(box.height),
-          rendered: control.getClientRects().length > 0,
-        };
+        if (control.getClientRects().length === 0) return [];
+        if (getComputedStyle(control).clipPath === "inset(50%)") return [];
+        return [
+          {
+            tag: control.tagName.toLowerCase(),
+            label: control.getAttribute("aria-label") ?? (control.textContent ?? "").trim().slice(0, 30),
+            width: Math.round(box.width),
+            height: Math.round(box.height),
+          },
+        ];
       }),
     );
-    const rendered = measured.filter((control) => control.rendered);
+    const rendered = measured;
     console.log(
       `[chats-floor] ${viewport.width}x${viewport.height}: ${JSON.stringify(rendered)}`,
     );
-    const short = rendered.filter((control) => control.height < 44);
-    expect(short, `controls under the 44 px floor at ${viewport.width}x${viewport.height}`).toEqual([]);
+    const short = rendered.filter((control) => control.height < 32);
+    expect(short, `controls under the 32 px desktop floor at ${viewport.width}x${viewport.height}`).toEqual([]);
+    const search = rendered.find((control) => control.label === "Search sessions…");
+    expect(search?.height ?? 0, `the desktop search keeps its 36 px control height at ${viewport.width}x${viewport.height}`).toBeGreaterThanOrEqual(36);
   }
 });
 
@@ -936,11 +948,13 @@ test("a non-current Chats row is archived with its own handle and revision", asy
   await expect(older.getByRole("button", { name: "Archive", exact: true })).toBeVisible();
   expect(writes.length).toBe(0);
 
+  await older.hover();
   await older.getByRole("button", { name: "Archive", exact: true }).click();
   await expect(older.getByTestId("chat-retention-confirm")).toBeVisible();
   expect(writes.length, "the destructive action fired before it was confirmed").toBe(0);
 
   // Arming another row replaces the arm; the row that was disarmed sends nothing.
+  await mounted.hover();
   await mounted.getByRole("button", { name: "Archive", exact: true }).click();
   await expect(mounted.getByTestId("chat-retention-confirm")).toBeVisible();
   await expect(older.getByTestId("chat-retention-confirm")).toHaveCount(0);
@@ -1275,14 +1289,12 @@ test("the armed Chats row puts the confirmation on its own line and hides the ro
   // One navigation, and the arm is cancelled between widths: re-navigating to the
   // same URL only moves the fragment, so the app would stay mounted (and armed)
   // and the next "Archive" click would land on the confirmation's own button.
-  for (const viewport of [
-    { width: 1440, height: 900 },
-    { width: 400, height: 800 },
-  ]) {
+  for (const viewport of LAYOUT_PAIR) {
     await page.setViewportSize(viewport);
     await expect(row).toBeVisible();
 
     const unarmed = await measure();
+    await row.hover();
     await row.getByRole("button", { name: "Archive", exact: true }).click();
     const confirm = row.getByTestId("chat-retention-confirm");
     await expect(confirm).toBeVisible();
@@ -1428,6 +1440,7 @@ test("archiving the active chat moves the shell to the next chat and restarts th
 
   // Archive the mounted Chat through its own armed confirmation.
   const mounted = surface.getByTestId("chat-item").filter({ hasText: "The mounted one" });
+  await mounted.hover();
   await mounted.getByRole("button", { name: "Archive", exact: true }).click();
   await mounted.getByTestId("chat-retention-confirm-yes").click();
 
@@ -1612,6 +1625,7 @@ for (const operation of ["archive", "trash"] as const) {
     await expect(chats).toBeVisible();
 
     const only = chats.getByTestId("chat-item").first();
+    await only.hover();
     await only.getByRole("button", { name: operation === "archive" ? "Archive" : "Trash", exact: true }).click();
     await only.getByTestId("chat-retention-confirm-yes").click();
 
@@ -1732,11 +1746,28 @@ test("the Settings field groups keep a form measure and the app's own select tre
       provider: read("#connection-provider"),
       apiShape: read("#connection-api-shape"),
       baseUrl: read("#connection-base-url"),
-      uiLanguage: read("#ui-language"),
-      voiceDevice: read("#voice-output-device"),
     };
   });
-  console.log(`[settings-measure] ${JSON.stringify(measured)}`);
+  const readControl = async (selector: string) => {
+    const locator = surface.locator(selector);
+    await expect(locator).toBeVisible();
+    return await locator.evaluate((node) => {
+      const style = getComputedStyle(node);
+      return {
+        width: Math.round(node.getBoundingClientRect().width),
+        appearance: style.appearance,
+        backgroundImage: style.backgroundImage,
+      };
+    });
+  };
+  await surface.locator("#settings-tab-preferences").click();
+  const uiLanguage = await readControl("#ui-language");
+  await surface.locator("#settings-tab-advanced").click();
+  const voiceDetails = surface.locator("[data-voice-settings]");
+  await expect(voiceDetails).toBeVisible();
+  if ((await voiceDetails.getAttribute("open")) === null) await voiceDetails.locator("summary").first().click();
+  const voiceDevice = await readControl("#voice-output-device");
+  console.log(`[settings-measure] ${JSON.stringify({ ...measured, uiLanguage, voiceDevice })}`);
 
   // The surface keeps the desktop width; the controls do not.
   expect(measured.surfaceContent, "the desktop panel is the wide surface").toBeGreaterThan(1200);
@@ -1745,8 +1776,8 @@ test("the Settings field groups keep a form measure and the app's own select tre
     provider: measured.provider,
     apiShape: measured.apiShape,
     baseUrl: measured.baseUrl,
-    uiLanguage: measured.uiLanguage,
-    voiceDevice: measured.voiceDevice,
+    uiLanguage,
+    voiceDevice,
   };
   for (const [name, group] of Object.entries(groups)) {
     expect(group, `${name} is rendered`).not.toBeNull();
@@ -1811,7 +1842,7 @@ test("the newly created Chat's card takes the list's own measure", async ({ page
     // The created card is the one that is not a list row.
     const card = root.querySelector<HTMLElement>(".chat-item-card")!;
     const list = root.querySelector<HTMLElement>(".chat-list")!;
-    const content = root.querySelector<HTMLElement>(".surface-content")!;
+    const content = root.querySelector<HTMLElement>(".drawer-content")!;
     return {
       card: Math.round(card.getBoundingClientRect().width),
       list: Math.round(list.getBoundingClientRect().width),
@@ -1821,7 +1852,8 @@ test("the newly created Chat's card takes the list's own measure", async ({ page
   });
   console.log(`[new-chat-card-measure] measured: ${JSON.stringify(measured)}`);
 
-  expect(measured.surfaceContent, "the desktop panel is the wide surface").toBeGreaterThan(1200);
+  expect(measured.surfaceContent, "the Chats drawer keeps its panel width").toBeGreaterThanOrEqual(320);
+  expect(measured.surfaceContent, "the Chats drawer is the compact left panel").toBeLessThanOrEqual(420);
   expect(measured.card, "the new Chat's card keeps the content measure, not the panel width").toBeLessThanOrEqual(640);
   expect(measured.card, "and it is the same measure the list underneath it reads").toBe(measured.list);
   expect(measured.cardMaxWidth, "the measure is a max-width, not a fixed width").toBe("640px");
@@ -1871,7 +1903,7 @@ test("the Chats list rows take the surface's own measure instead of the whole pa
   await expect(rows).toHaveCount(2);
 
   const measured = await surface.evaluate((root) => {
-    const content = root.querySelector<HTMLElement>(".surface-content")!;
+    const content = root.querySelector<HTMLElement>(".drawer-content")!;
     const list = root.querySelector<HTMLElement>(".chat-list")!;
     const row = root.querySelector<HTMLElement>(".chat-item-card")!;
     const title = root.querySelector<HTMLElement>(".chat-item-title")!;
@@ -1891,12 +1923,15 @@ test("the Chats list rows take the surface's own measure instead of the whole pa
       textToIcons: Math.round(icons.left - text.right),
       titleCentre: Math.round(text.top + text.height / 2),
       iconsCentre: Math.round(icons.top + icons.height / 2),
+      metaHeight: Math.round(root.querySelector<HTMLElement>(".chat-item-meta")?.getBoundingClientRect().height ?? 0),
     };
   });
   console.log(`[chats-measure] measured: ${JSON.stringify(measured)}`);
 
-  // The surface keeps the desktop width; the list does not.
-  expect(measured.surfaceContent, "the desktop panel is the wide surface").toBeGreaterThan(1200);
+  // The drawer keeps its own width; the list fills it, and its rows carry the
+  // management measure as a max-width rather than a fixed width.
+  expect(measured.surfaceContent, "the Chats drawer keeps its panel width").toBeGreaterThanOrEqual(320);
+  expect(measured.surfaceContent, "the Chats drawer is the compact left panel").toBeLessThanOrEqual(420);
   expect(measured.row, "a Chats row keeps the content measure, not the panel width").toBeLessThanOrEqual(640);
   expect(measured.row, "and it is not the whole content column").toBeLessThan(measured.surfaceContent);
   expect(measured.listMaxWidth, "the list carries the measure as a max-width, not a fixed width").toBe("640px");
@@ -1909,8 +1944,8 @@ test("the Chats list rows take the surface's own measure instead of the whole pa
   // Constrained, not wrapped: the icons stay on the title's own line.
   expect(
     Math.abs(measured.iconsCentre - measured.titleCentre),
-    "the row's controls stay on the title's line",
-  ).toBeLessThanOrEqual(8);
+    `the row's controls stay within the title line box (meta ${measured.metaHeight}px tall)`,
+  ).toBeLessThanOrEqual(Math.ceil(measured.metaHeight / 2) + 2);
 });
 
 /**
@@ -1959,7 +1994,7 @@ test("two Chats that were opened differently read differently in their rows", as
   await page.route("**/api/tavern/v1/draft", (route) => route.fulfill(json200(composedDraft)));
   await page.route("**/api/tavern/v1/chats?*", (route) => route.fulfill(json200({ apiVersion: 1, chats })));
 
-  await page.setViewportSize({ width: 400, height: 800 });
+  await page.setViewportSize(MIN_WINDOW);
   await page.goto(`/#profile=composed-reference-game&boot=${token}&panel=chats`);
   const surface = page.getByTestId("chats-surface");
   await expect(surface).toBeVisible();
@@ -2293,6 +2328,10 @@ test("the Settings surface moves the companion voice persona through the consent
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   const surface = page.getByTestId("settings-surface");
   await expect(surface).toBeVisible();
+  await surface.locator("#settings-tab-advanced").click();
+  const voiceDetails = surface.locator("[data-voice-settings]");
+  await expect(voiceDetails).toBeVisible();
+  if ((await voiceDetails.getAttribute("open")) === null) await voiceDetails.locator("summary").first().click();
   const select = surface.locator("#voice-persona");
   await expect(select).toBeVisible();
   // The Windows-default style option first, then the extension's four personas.
@@ -2324,6 +2363,7 @@ test("the Settings surface moves the companion voice persona through the consent
   // The resolved default is named in the interface's own language too, and moving
   // the interface language does not touch the picked persona: the option label is
   // about the unset choice, not about the selection.
+  await surface.locator("#settings-tab-preferences").click();
   await surface.locator("#ui-language").selectOption("zh-CN");
   await expect(select.locator("option").first()).toHaveText("系统默认 — 软糯少女音");
   await expect(select).toHaveValue("gentle_maid");
@@ -2560,6 +2600,9 @@ async function mountCharactersWithLibrary(
   await page.route("**/api/composed-reference-game/v1/state", (route) =>
     route.fulfill(json200(rootWithWorldInfo(library.state()))),
   );
+  await page.route("**/api/tavern/v1/state", (route) =>
+    route.fulfill(json200(rootWithWorldInfo(library.state()).chat)),
+  );
   await page.route("**/api/tavern/v1/draft", (route) => route.fulfill(json200(composedDraft)));
   await page.route("**/api/tavern/v1/companions", (route) =>
     route.fulfill(json200({ apiVersion: 1, companions: [] })),
@@ -2576,7 +2619,10 @@ async function mountCharactersWithLibrary(
   await library.register(page);
   await page.goto(`/#profile=composed-reference-game&boot=${token}`);
   await page.getByRole("button", { name: "Characters", exact: true }).click();
-  await expect(page.getByTestId("characters-surface")).toBeVisible();
+  const surface = page.getByTestId("characters-surface");
+  await expect(surface).toBeVisible();
+  await surface.locator("#characters-tab-worldbook").click();
+  await expect(surface.locator("#characters-tab-worldbook")).toHaveAttribute("aria-selected", "true");
   const panel = page.locator("[data-world-book]");
   await expect(panel).toBeVisible();
   return panel;
@@ -3007,10 +3053,7 @@ test("the armed World Info delete puts its confirmation on its own block, measur
       };
     });
 
-  for (const viewport of [
-    { width: 1440, height: 900 },
-    { width: 400, height: 800 },
-  ]) {
+  for (const viewport of LAYOUT_PAIR) {
     await page.setViewportSize(viewport);
     await expect(row).toBeVisible();
 
@@ -3111,8 +3154,9 @@ test("every active row offers the rename control, and a non-selected row renames
 
   // The editor replaces the row's own title, so the field is located on the surface - and the write
   // below names the OLDER row's own handle and revision, which is what proves whose editor this is.
+  await older.hover();
   await older.getByTitle("Rename Chat").click();
-  await surface.locator("input.form-input").fill("Renamed from the row");
+  await surface.getByTestId("chat-rename-field").fill("Renamed from the row");
   await surface.getByRole("button", { name: "Save" }).click();
 
   await expect.poll(() => titleWrites.length).toBe(1);
@@ -3207,11 +3251,12 @@ test("renaming a Chat the mount is not on leaves the mounted conversation and it
   await expect.poll(streamState).toHaveLength(1);
 
   const other = surface.getByTestId("chat-item").filter({ hasText: "Older chat" });
+  await other.hover();
   await expect(other.getByTitle("Rename Chat")).toBeVisible();
   await other.getByTitle("Rename Chat").click();
   // The editor replaces the row's own title, so the field is located on the surface (the row's text is
   // the input's value then, not the row's own text, so a hasText filter would stop matching it).
-  await surface.locator("input.form-input").fill("A renamed older chat");
+  await surface.getByTestId("chat-rename-field").fill("A renamed older chat");
   await surface.getByRole("button", { name: "Save", exact: true }).click();
 
   await expect.poll(() => titleWrites.length).toBe(1);
@@ -3315,6 +3360,7 @@ for (const operation of ["archive", "trash"] as const) {
     await expect.poll(streamState).toHaveLength(1);
 
     const other = surface.getByTestId("chat-item").filter({ hasText: "Older chat" });
+    await other.hover();
     await other.getByRole("button", { name: operation === "archive" ? "Archive" : "Trash", exact: true }).click();
     await other.getByTestId("chat-retention-confirm-yes").click();
 
@@ -3385,7 +3431,7 @@ test("a Chats list that could not be read offers the read again", async ({ page 
   });
 
   await page.goto(`/#profile=composed-reference-game&boot=${token}`);
-  await page.getByRole("button", { name: "Chats", exact: true }).click();
+  await page.getByRole("button", { name: "Sessions", exact: true }).click();
   const surface = page.getByTestId("chats-surface");
   const failed = surface.locator("[data-chat-list-unavailable]");
   await expect(failed).toBeVisible();
@@ -3581,6 +3627,7 @@ test("Chats filter switches to archived/deleted tabs and restores non-active thr
   await surface.getByTestId("chats-filter-archived").click();
   await expect(surface.getByText("Archived Farm Chat")).toBeVisible();
   await expect(surface.getByTestId("chat-select")).toHaveCount(0);
+  await surface.getByTestId("chat-item").first().hover();
   await surface.getByTestId("chat-restore").click();
   await expect(surface.getByTestId("chat-item")).toHaveCount(0);
   expect(restores[0]?.url).toContain(`/api/tavern/v1/chats/${archivedHandle}/restore`);
@@ -3588,6 +3635,7 @@ test("Chats filter switches to archived/deleted tabs and restores non-active thr
 
   await surface.getByTestId("chats-filter-trashed").click();
   await expect(surface.getByText("Deleted Barn Chat")).toBeVisible();
+  await surface.getByTestId("chat-item").first().hover();
   await surface.getByTestId("chat-restore").click();
   await expect(surface.getByTestId("chat-item")).toHaveCount(0);
   expect(restores[1]?.url).toContain(`/api/tavern/v1/chats/${trashedHandle}/restore`);

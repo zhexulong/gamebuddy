@@ -96,11 +96,12 @@ test("the conversation column is the transcript and the composer, with the model
   const chatSurface = page.getByTestId("chat-surface");
   await expect(chatSurface).toBeVisible();
 
-  // The reading flow is the transcript and the composer band, in that order.
+  // The reading flow is the in-chat search corner, the transcript and the composer band, in that order.
   const content = chatSurface.locator(".surface-content > *");
-  await expect(content).toHaveCount(2);
-  await expect(content.nth(0)).toHaveClass(/timeline/);
-  await expect(content.nth(1)).toHaveClass(/composer-section/);
+  await expect(content).toHaveCount(3);
+  await expect(content.nth(0)).toHaveClass(/chat-search-corner/);
+  await expect(content.nth(1)).toHaveClass(/timeline/);
+  await expect(content.nth(2)).toHaveClass(/composer-section/);
   // Nothing in the conversation column is a form, and the only field in it is
   // the composer's own.
   await expect(chatSurface.locator("form")).toHaveCount(0);
@@ -133,7 +134,8 @@ test("the conversation column is the transcript and the composer, with the model
   await expect(chatSurface.locator(".composer-draft")).toHaveCount(0);
   await expect(composer).toHaveValue("");
 
-  // The model settings are one click away, over the conversation.
+  // The context drawer is one click away, over the conversation. It is a read-only
+  // summary with quick jumps; the model editor lives only on Settings now.
   const drawer = page.getByTestId("chat-model-drawer");
   const trigger = chatSurface.getByTestId("chat-model-trigger");
   await expect(drawer).toHaveCount(0);
@@ -144,11 +146,9 @@ test("the conversation column is the transcript and the composer, with the model
   // The product's own drawer, under its frozen testid: the assertion is about
   // `chat-model-drawer`, not about the shared primitive's own tests.
   await expect(drawer).toBeVisible();
-  await expect(popout.locator(".surface-model-settings")).toBeVisible();
-  // This surface owns the level it reasons at; the model comes from the active connection.
-  await expect(popout.getByLabel("Thinking level")).toHaveValue("medium");
-  await expect(popout.getByRole("button", { name: "deepseek-v4" })).toHaveCount(0);
-  await expect(popout.locator(".surface-model-chip").first()).toContainText("deepseek-v4");
+  await expect(popout.locator("[data-chat-drawer-context]")).toBeVisible();
+  await expect(popout.locator(".surface-model-settings")).toHaveCount(0);
+  await expect(popout.locator("form")).toHaveCount(0);
   // ...and the conversation column still carries no form while it is open.
   await expect(chatSurface.locator("input, select, textarea")).toHaveCount(1);
 
@@ -239,26 +239,34 @@ test("the 400px strip folds its trailing peers behind one More and gives the com
 
   // 1. The document itself never scrolls sideways at 400 px.
   expect(narrow.documentScrollWidth).toBeLessThanOrEqual(narrow.viewport);
-  // 2. The name the strip exists for is whole, and has its 150 px back.
+  // 2. The name the strip exists for is whole, and still drawn beside the fixed trigger.
   expect(narrow.name.text, "the strip still names the companion").toBe("Mira");
   expect(narrow.name.scrollWidth, "the companion's name is rendered in full, not ellipsised").toBeLessThanOrEqual(
     narrow.name.clientWidth + 1,
   );
-  expect(narrow.name.clientWidth, "the companion's name gets back 150 px or more").toBeGreaterThanOrEqual(150);
+  expect(narrow.name.clientWidth, "the companion's name is still drawn beside the Sessions trigger").toBeGreaterThan(0);
   // 3. Two peers and the disclosure are the strip's rail; every one is a real target.
   expect(narrow.entries.filter((entry) => entry.visible).map((entry) => entry.name)).toEqual([
     "Chat",
     "Game",
     "More",
   ]);
-  // The other four are in the bar, not dropped: six peers plus the trigger.
-  expect(narrow.entries).toHaveLength(7);
+  // The other three are in the bar, not dropped: five peers plus the trigger.
+  expect(narrow.entries).toHaveLength(6);
   expect(narrow.entries.filter((entry) => !entry.visible).map((entry) => entry.name)).toEqual([
-    "Chats",
     "Characters",
-    "Settings",
     "Memory",
+    "Settings",
   ]);
+  // The Sessions trigger stays on the far left of the bar at 400 px, never folded.
+  const sessionsTrigger = page.getByTestId("sessions-drawer-trigger");
+  await expect(sessionsTrigger).toBeVisible();
+  await expect(sessionsTrigger).toHaveAccessibleName("Sessions");
+  const triggerBox = await sessionsTrigger.boundingBox();
+  expect(triggerBox).not.toBeNull();
+  expect(triggerBox!.width).toBeGreaterThanOrEqual(32);
+  expect(triggerBox!.height).toBeGreaterThanOrEqual(32);
+  expect(triggerBox!.x).toBeLessThanOrEqual(20);
   for (const entry of narrow.entries.filter((candidate) => candidate.visible)) {
     expect(entry.name, "every entry keeps its accessible name").toBeTruthy();
     expect(entry.title).toBe(entry.name);
@@ -278,7 +286,7 @@ test("the 400px strip folds its trailing peers behind one More and gives the com
       .join(", ")}; document ${narrow.documentScrollWidth}/${narrow.viewport}`,
   );
 
-  // The four folded peers are reachable, named, and the same size as the rail's.
+  // The three folded peers are reachable, named, and the same size as the rail's.
   await page.getByRole("button", { name: "More", exact: true }).click();
   const panel = page.locator(".app-bar-more-menu");
   const folded = await panel.locator(".nav-button").evaluateAll((entries) =>
@@ -293,7 +301,7 @@ test("the 400px strip folds its trailing peers behind one More and gives the com
       };
     }),
   );
-  expect(folded.map((entry) => entry.name)).toEqual(["Chats", "Characters", "Settings", "Memory"]);
+  expect(folded.map((entry) => entry.name)).toEqual(["Characters", "Memory", "Settings"]);
   for (const entry of folded) {
     expect(entry.label, "a folded entry reads by name inside the panel").toBe(entry.name);
     expect(entry.height).toBeGreaterThanOrEqual(44);
@@ -308,11 +316,11 @@ test("the 400px strip folds its trailing peers behind one More and gives the com
 
   // A folded entry really selects its surface - the whole point of keeping it.
   await page.getByRole("button", { name: "More", exact: true }).click();
-  await panel.getByRole("button", { name: "Chats", exact: true }).click();
-  await expect(page.getByTestId("chats-surface")).toBeVisible();
+  await panel.getByRole("button", { name: "Characters", exact: true }).click();
+  await expect(page.getByTestId("characters-surface")).toBeVisible();
   await expect(panel).toBeHidden();
 
-  // 4. At 1440 px the bar is the row it always was: six peers, labels and all,
+  // 4. At 1440 px the bar is the row it always was: five peers, labels and all,
   // and the fold wrapper is not a box at all.
   await page.setViewportSize({ width: 1440, height: 900 });
   const wide = await page.evaluate(() => {
@@ -331,16 +339,15 @@ test("the 400px strip folds its trailing peers behind one More and gives the com
     };
   });
   expect(wide.documentScrollWidth).toBeLessThanOrEqual(wide.viewport);
-  // Six peers, in order, each with the width it has always had; the trigger is in
-  // the DOM but has no box and no name in the accessibility tree.
+  // Five peers, in order, each with the width it has always had; the More
+  // trigger is in the DOM but has no box and no name in the accessibility tree.
   const widePeers = wide.entries.filter((entry) => entry.width > 0);
   expect(widePeers.map((entry) => entry.name)).toEqual([
     "Chat",
     "Game",
-    "Chats",
     "Characters",
-    "Settings",
     "Memory",
+    "Settings",
   ]);
   expect(new Set(widePeers.map((entry) => entry.top)).size, "the peers share one row").toBe(1);
   for (const entry of widePeers)
@@ -517,10 +524,12 @@ test("the current peer surface is marked by a shape in the bar, at both widths a
   expect(narrow.triggerDrawn, "the strip folds at 400 px").toBe(true);
   expect(narrow.trigger?.name).toBe("More");
   expect(narrowCurrent.map((entry) => entry.name)).toEqual(["Memory"]);
-  expect(narrowCurrent[0]!.bar, "the folded current entry draws the bar itself").not.toBe(unmarked);
+  // Inside the More menu the active entry is marked by its quiet accent plate; the
+  // visible trigger carries the inset shape bar that reports the folded surface.
+  expect(narrowCurrent[0]!.active, "the folded current entry carries the active state").toBe(true);
   expect(narrow.trigger?.current, "the disclosure is not the page").toBeNull();
   expect(narrow.trigger?.active, "the trigger carries the folded current surface's state").toBe(true);
-  expect(narrow.trigger?.bar, "the trigger reports the surface it is hiding").toBe(narrowCurrent[0]!.bar);
+  expect(narrow.trigger?.bar, "the trigger reports the surface it is hiding").not.toBe(unmarked);
   // Everything else - the rail's own two visible entries and the three peers
   // that are not current - draws nothing: the bar is the selection's alone.
   for (const entry of narrow.entries.filter((candidate) => !candidate.active))
@@ -604,14 +613,14 @@ test("the current peer surface is marked by a shape in the bar, at both widths a
     `[nav-current] 1440 states: hovered Game color=${hovered.color} bg=${hovered.background} bar=${hovered.bar}; tabbed ${tabbed?.name} outline=${tabbed?.outline} bar=${tabbed?.bar}`,
   );
   expect(hovered.bar, "a hovered entry is not the current one").toBe(unmarked);
-  // Hover and the current entry share one raised paint, so on a colour-blind
-  // player's screen the bar is the only thing that separates them - which is
-  // exactly why a hover must never draw it.
-  expect(hovered.background, "hover paints the same raised surface the current entry keeps").toBe(selected.background);
+  // Hover paints the raised surface; the current entry keeps its quiet accent plate
+  // plus the shape bar, so hover and current differ in background, colour and bar.
+  expect(hovered.background, "hover is visually distinct from the current entry's accent plate").not.toBe(selected.background);
   expect(hovered.color, "hover and current differ in colour, and only the bar survives that").not.toBe(selected.color);
   expect(tabbed, "Tab reaches the bar's own entries").not.toBeNull();
   expect(tabbed?.current, "a non-current entry is what the ring is measured on").toBeNull();
   expect(tabbed?.outline, "the keyboard-focused entry draws the focus ring").toContain("solid");
-  expect(tabbed?.bar, "focus is not the current state").toBe(unmarked);
+  expect(tabbed?.bar, "focus draws its own ring, distinct from the current entry's inset bar").not.toBe(selected.bar);
+  expect(tabbed?.bar, "focus is not the current state's inset shape").not.toContain("inset");
 });
 

@@ -120,6 +120,7 @@ export async function withProductionRuntimeContractProbe(run) {
     await cp(join(scriptRoot, "voice-artifact-fixture-publisher.mjs"), join(probeRoot, "voice-artifact-fixture-publisher.mjs"));
     // The probe copy resolves the persona-hygiene import relatively (production-artifact.mjs imports it).
     await cp(join(scriptRoot, "check-release-persona-hygiene.mjs"), join(probeRoot, "check-release-persona-hygiene.mjs"));
+    await cp(join(scriptRoot, "build-windows-native-helper-rs.mjs"), join(probeRoot, "build-windows-native-helper-rs.mjs"));
     return await run(await import(`${pathToFileURL(probePath).href}?test=${Date.now()}`));
   } finally { await rm(probeRoot, { recursive: true, force: true }); }
 }
@@ -244,6 +245,32 @@ export async function addCanonicalWindowsStardewFolderPicker(fixtureRoot) {
   await mkdir(pairRoot, { recursive: true });
   await writeFile(join(pairRoot, windowsStardewFolderPickerDescriptor.helper), helper);
   await writeFile(join(pairRoot, windowsStardewFolderPickerDescriptor.manifest), `{"schemaVersion":1,"protocolVersion":1,"rid":"win-x64","helperFileName":"GameBuddy.WindowsStardewFolderPicker.exe","sha256":"${helperSha256}"}\n`);
+}
+
+export const windowsNativeHelperDescriptor = {
+  kind: "verified_windows_native_helper",
+  destination: "native/windows-native-helper/win-x64",
+  helper: "gamebuddy-win-helper.exe",
+  manifest: "windows-native-helper.manifest.json",
+};
+export async function addCanonicalWindowsNativeHelper(fixtureRoot) {
+  const pairRoot = join(fixtureRoot, "native-rs", "gamebuddy-win-helper", ".dist", "win-x64");
+  const helper = Buffer.from("canonical Windows native helper");
+  const helperSha256 = createHash("sha256").update(helper).digest("hex");
+  await mkdir(pairRoot, { recursive: true });
+  await writeFile(join(pairRoot, windowsNativeHelperDescriptor.helper), helper);
+  const manifest = {
+    schemaVersion: "gamebuddy-win-helper-manifest/v1",
+    schema: "gamebuddy-win-helper/v1",
+    helperFileName: windowsNativeHelperDescriptor.helper,
+    version: "0.1.0",
+    target: "x86_64-pc-windows-msvc",
+    crtStatic: true,
+    sizeBytes: helper.length,
+    sha256: helperSha256,
+    commands: ["version"],
+  };
+  await writeFile(join(pairRoot, windowsNativeHelperDescriptor.manifest), `${JSON.stringify(manifest)}\n`);
 }
 
 export async function addBrowserArtifact(root, emitted, { extra = false, assetPath = "assets/app-abcdef12.js", profileId = "gamebuddy.tavern.browser.v1", schemaVersion = 1 } = {}) {

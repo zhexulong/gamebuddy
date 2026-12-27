@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import type { ChildProcess } from "node:child_process";
 import { EventEmitter } from "node:events";
-import { readFile } from "node:fs/promises";
+import { lstat, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { PassThrough } from "node:stream";
 import test from "node:test";
@@ -232,6 +233,57 @@ test("assertNoWindowsReparse reports the reparse point it found instead of an un
     assert.ok(error.message.includes(path), "the refusal names the path it measured");
     return true;
   });
+});
+
+test("unified helper spawn receives the fixed reparse-inspector command argument", async () => {
+  const observed: Array<readonly string[]> = [];
+  const capability = createTestWindowsReparseInspector((_command, args) => {
+    observed.push([...args]);
+    return legacyChild("regular", []);
+  });
+  assert.equal(await inspectWindowsReparse(capability, resolve("absolute", "test-path")), "regular");
+  assert.deepEqual(observed, [["reparse-inspector"]]);
+});
+
+test("published reparse inspector verifies and invokes the real unified helper pair", async (t) => {
+  if (process.platform !== "win32") {
+    t.skip("not measured on a POSIX host: the published inspector binds the real Windows x64 unified helper pair");
+    return;
+  }
+  const hostRoot = resolve(fileURLToPath(new URL("../..", import.meta.url)));
+  const pairRoot = resolve(hostRoot, "native-rs", "gamebuddy-win-helper", ".dist", "win-x64");
+  const realHelper = resolve(pairRoot, "gamebuddy-win-helper.exe");
+  const realManifest = resolve(pairRoot, "windows-native-helper.manifest.json");
+  const [helperState, manifestState] = await Promise.all([
+    lstat(realHelper).catch(() => undefined),
+    lstat(realManifest).catch(() => undefined),
+  ]);
+  if (
+    helperState === undefined ||
+    !helperState.isFile() ||
+    helperState.isSymbolicLink() ||
+    manifestState === undefined ||
+    !manifestState.isFile() ||
+    manifestState.isSymbolicLink()
+  ) {
+    t.skip("BLOCKED: exact helper publication is unavailable; real published-pair control cannot be claimed");
+    return;
+  }
+  const root = await mkdtemp(resolve(tmpdir(), "gamebuddy-reparse-real-published-"));
+  try {
+    const destinationRoot = resolve(root, "native", "windows-native-helper", "win-x64");
+    await mkdir(destinationRoot, { recursive: true });
+    await writeFile(resolve(destinationRoot, "gamebuddy-win-helper.exe"), await readFile(realHelper));
+    await writeFile(resolve(destinationRoot, "windows-native-helper.manifest.json"), await readFile(realManifest));
+    const capability = await createPublishedWindowsReparseInspector(root);
+    assert.equal(await inspectWindowsReparse(capability, realHelper), "regular");
+    await assert.rejects(
+      inspectWindowsReparse(capability, resolve(root, "missing-path.txt")),
+      /windows_reparse_inspection_path_missing/,
+    );
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 });
 
 test("a missing verdict names the artifact entry that is not there", async () => {

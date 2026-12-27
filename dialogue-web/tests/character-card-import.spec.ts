@@ -190,9 +190,10 @@ test("a card whose lorebook entries import produces them on the character's own 
 
   // The world book is the character's own view on the same surface: the book the
   // card carried, its count, and the words that actually reach each entry ...
+  await surface.locator("#characters-tab-worldbook").click();
   const own = surface.locator("[data-companion-world-book]");
   await expect(own).toBeVisible();
-  await expect(own.locator("h3")).toHaveText("Your companion's own world book");
+  await expect(own.locator("h3")).toHaveText("Companion world book");
   await expect(own.locator("[data-companion-world-book-count]")).toHaveText("Entries in her own book: 2");
   const ownEntries = own.locator("[data-companion-world-book-entry]");
   await expect(ownEntries).toHaveCount(2);
@@ -246,6 +247,7 @@ test("an alternate opening variant is stored with the character and read back wi
   await page.goto(`/#profile=composed-reference-game&boot=${token}`);
   await openCharactersSurface(page);
   const surface = page.getByTestId("characters-surface");
+  await surface.locator("#characters-tab-opening").click();
 
   await expect(surface.locator("#opening-variant-0-text")).toHaveValue("Good morning.");
   await surface.getByRole("button", { name: "Add opening" }).click();

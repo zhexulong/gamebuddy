@@ -1,7 +1,6 @@
 import { type Static, type TSchema, Type } from "typebox";
 import { Compile, type Validator } from "typebox/compile";
 import { Format } from "typebox/format";
-import { STARDEW_PLAYER_WINDOW_MODES, type StardewPlayerWindowMode } from "../stardew-player-window-modes.generated.js";
 import { CompanionModOutcome } from "./companion-mod-outcomes.generated.js";
 
 export const GAME_BROWSER_API_V1 = "game_browser_api/v1" as const;
@@ -30,8 +29,6 @@ const OpaqueHandle = Type.String({
   format: "game-browser-canonical-base64url-v1",
 });
 const NonNegativeGeneration = Type.Integer({ minimum: 0, maximum: Number.MAX_SAFE_INTEGER });
-/** Loose safe identifier for published integration ids and opaque durable session handles (not a proof or canonical handle). */
-const SAFE_ID = Type.String({ minLength: 1, maxLength: 128, pattern: "^[A-Za-z0-9_-]{1,128}$" });
 
 // ─── Problem code ───────────────────────────────────────────────────────────
 
@@ -57,8 +54,11 @@ const GameProblemCode = Type.Union([
   Type.Literal("malformed_request"),
   Type.Literal("not_found"),
   Type.Literal("state_unavailable"),
+  // source-expiry: wave3-problem-vocabulary-split
   Type.Literal("stardew_settings_revision_conflict"),
 ]);
+
+export type GameProblemCode = Static<typeof GameProblemCode>;
 
 /**
  * The union's own members, as the runtime list a caller iterates.
@@ -71,6 +71,20 @@ const GameProblemCode = Type.Union([
 export const GAME_BROWSER_PROBLEM_CODES_V1: readonly Static<typeof GameProblemCode>[] = Object.freeze(
   GameProblemCode.anyOf.map((arm) => arm.const),
 );
+
+/**
+ * A game-specific settings capability injected into the game-agnostic browser
+ * contract. The core broker owns session/CSRF/admission and route dispatch; the
+ * capability owns its two operation ids, route path, reads, writes, refusal code
+ * mapping, and runtime schema validation.
+ */
+export type GameSettingsCapabilityV1 = Readonly<{
+  readonly operationIds: readonly [string, string];
+  readonly routePath: string;
+  read(admission: object): Promise<unknown>;
+  update(admission: object, command: unknown): Promise<unknown>;
+  problemCode(error: unknown): GameProblemCode;
+}>;
 
 // ─── Redacted read projections ──────────────────────────────────────────────
 
@@ -403,6 +417,7 @@ export type { CompanionModOutcome };
  * it as `unavailable` told a player whose folder was found and registered-fresh that the
  * folder itself could not be used.
  */
+// source-expiry: wave3-discovery-generalization
 export const GameDiscoveryMutationResultV1Schema = Type.Union([
   strictObject({ apiVersion: ApiVersion, status: Type.Literal("accepted") }),
   strictObject({
@@ -427,116 +442,6 @@ export const GameDiscoveryMutationResultV1Schema = Type.Union([
   strictObject({ apiVersion: ApiVersion, status: Type.Literal("reparse_point") }),
 ]);
 export type GameDiscoveryMutationResultV1 = Static<typeof GameDiscoveryMutationResultV1Schema>;
-
-// ─── The player's own Stardew settings ─────────────────────────────────────
-
-/**
- * One action family the player may switch off.
- *
- * The catalogue is the Mod's own: `DeniedActionFamilies` is validated against
- * `FarmhandActionCatalog` and the Mod refuses the WHOLE policy when one entry names
- * a family it does not declare, so this route can only ever offer ids from that
- * catalogue (`host/src/games/stardew/stardew-action-families.ts` derives it from
- * the Mod source, and `stardew-action-families.private.test.ts` holds the two equal).
- *
- * No count of the actions inside a family is published: the only source for one is
- * the Mod's live catalog, which is absent exactly when the player is most likely to
- * be editing settings (no world running), and a number that silently read 0 then
- * would be a lie about the family rather than a fact about the session.
- */
-const StardewActionFamilyV1Schema = strictObject({
-  familyId: SAFE_ID,
-  denied: Type.Boolean(),
-});
-
-/**
- * The player-owned Stardew settings projection.
- *
- * `revision` is the durable record's compare-and-swap token: every write sends the
- * revision it read, and a write that arrives after someone else's is refused with
- * `stardew_settings_revision_conflict` rather than overwriting it.
- *
- * `appliesToRunningGame` is the honest per-field answer to "did that just change
- * anything?", and it is the reason the surface can promise anything at all:
- *  - the action policy is pushed to a RUNNING Mod as a `farmhand_action_policy_request`
- *    frame on the authenticated bridge, and the Mod replays its capability as a
- *    `catalog_update`, so a change reaches a running game within a turn of the pipe
- *    rather than on a timer;
- *  - the co-op night floor is read once at embodiment initialisation
- *    (`ConfigureLifecycleMinimumFarmers`), so a change takes effect the next time the
- *    world loads and its own sentence says so.
- */
-/**
- * The two window behaviours a player may choose, generated from `contracts/stardew-player-window-modes.v1.json`.
- *
- * The vocabulary is the contract's, not this file's: `background` (hidden, muted, no GPU render) is what a companion
- * window should be unless the player asks to watch it, and `visible` (present, no focus steal) is the debugging choice.
- * The live-run harness vocabulary is a different, wider fact (`contracts/live-run-window-modes.v1.json`) because a
- * harness also needs `foreground` and `minimized`; a PLAYER choice is not the place for those, and the surface, the
- * store and the composer all read this one list.
- *
- * Module-private to the versioned boundary, like `GameCandidateV1Schema`: it is one field's vocabulary inside
- * `StardewPlayerSettingsV1Schema`, not a frame of its own.
- */
-export { STARDEW_PLAYER_WINDOW_MODES, type StardewPlayerWindowMode };
-
-const StardewPlayerWindowModeV1Schema = Type.Unsafe<StardewPlayerWindowMode>({
-  type: "string",
-  enum: [...STARDEW_PLAYER_WINDOW_MODES],
-});
-
-export const StardewPlayerSettingsV1Schema = strictObject({
-  apiVersion: ApiVersion,
-  revision: NonNegativeGeneration,
-  families: Type.Array(StardewActionFamilyV1Schema, { maxItems: 64 }),
-  advanceDayMinimumOnlineFarmers: Type.Integer({ minimum: 1, maximum: 4 }),
-  /**
-   * Where the answer really takes effect. `next_world_load` is the co-op floor's own
-   * fact, never a hedge: the Mod reads that field once, and a control that said
-   * "saved" without saying that would be promising a live change it cannot make.
-   */
-  /**
-   * How the companion's own game window behaves. Always present: a record that never named one projects the product
-   * default (`background`), so the surface never has to render a third "no answer" state beside the two it offers.
-   */
-  windowMode: StardewPlayerWindowModeV1Schema,
-  /** Individual action ids withheld on top of the families. Absent means none. */
-  deniedActions: Type.Optional(Type.Array(SAFE_ID, { maxItems: 512 })),
-  appliesToRunningGame: strictObject({
-    actionPolicy: Type.Literal("within_seconds"),
-    advanceDayMinimumOnlineFarmers: Type.Literal("next_world_load"),
-    /**
-     * The Mod reads its config once, at `Entry`, and the composer's `config.json` is what carries this field, so a
-     * save reaches a RUNNING world at its next load - not before. It used to say `within_seconds`, which was a promise
-     * nothing on either side kept.
-     */
-    windowMode: Type.Literal("next_world_load"),
-    /** Per-action denials ride the same policy document the families do. */
-    deniedActions: Type.Literal("within_seconds"),
-  }),
-});
-
-/**
- * One settings save. It replaces both player-owned values together, because the
- * surface edits them together; every field is required, so no write depends on what
- * a previous write happened to leave behind.
- */
-export const StardewPlayerSettingsCommandV1Schema = strictObject({
-  apiVersion: ApiVersion,
-  expectedRevision: NonNegativeGeneration,
-  deniedActionFamilies: Type.Array(SAFE_ID, { maxItems: 64 }),
-  advanceDayMinimumOnlineFarmers: Type.Integer({ minimum: 1, maximum: 4 }),
-  /**
-   * Absent leaves whatever the record holds - a client that does not know the field cannot clear it - and naming it sets it.
-   * There is no "clear" verb here on purpose: every record already answers with a concrete mode.
-   */
-  windowMode: Type.Optional(StardewPlayerWindowModeV1Schema),
-  deniedActions: Type.Optional(Type.Array(SAFE_ID, { maxItems: 512 })),
-});
-
-export const StardewPlayerSettingsReadCommandV1Schema = strictObject({
-  apiVersion: ApiVersion,
-});
 
 // ─── Problem schema ─────────────────────────────────────────────────────────
 
@@ -572,6 +477,7 @@ export const GAME_BROWSER_OPERATION_IDS_V1 = Object.freeze([
    * config is reachable - the fixture fields, the bridge credentials and the
    * operator's provisioning block are not this surface's to show.
    */
+  // source-expiry: wave3-settings-extension-split
   "game.stardew.settings.read",
   "game.stardew.settings.update",
 ] as const);
@@ -696,9 +602,8 @@ export function isComposedGameProfile(value: unknown): value is ComposedGameProf
  * halves are the same rule, and `index.private.test.ts` reads them off the two surfaces - `Object.keys` of this
  * object and the exported values TypeBox brands with `~kind` - so a frame added to one and not the other fails there
  * naming it. Keeping a schema private is therefore a statement, not an omission: it says this shape is a field of
- * some frame rather than a frame (`GameCandidateV1Schema`, `StardewActionFamilyV1Schema`,
- * `StardewPlayerWindowModeV1Schema`). It used to be an omission: the test carried a hand-kept list of these names beside
- * the object, and `GameEventStreamV1Schema`, `GameFactPatchV1Schema` and `GameEventV1Schema` were served here before
+ * some frame rather than a frame (`GameCandidateV1Schema`). It used to be an omission: the test carried a hand-kept list of
+ * these names beside the object, and `GameEventStreamV1Schema`, `GameFactPatchV1Schema` and `GameEventV1Schema` were served here before
  * `50f1a593` named them in that list by hand.
  */
 export const GameBrowserContractV1 = Object.freeze({
@@ -718,9 +623,6 @@ export const GameBrowserContractV1 = Object.freeze({
     GameDiscoveryConfirmCommandV1Schema,
     GameDiscoveryActionCommandV1Schema,
     GameDiscoveryMutationResultV1Schema,
-    StardewPlayerSettingsV1Schema,
-    StardewPlayerSettingsReadCommandV1Schema,
-    StardewPlayerSettingsCommandV1Schema,
     GameProblemV1Schema,
   }),
 });
@@ -741,9 +643,6 @@ export type GameBrowserStateV1 = Static<typeof GameBrowserStateV1Schema>;
 export type GameEventStreamV1 = Static<typeof GameEventStreamV1Schema>;
 export type GameFactPatchV1 = Static<typeof GameFactPatchV1Schema>;
 export type GameEventV1 = Static<typeof GameEventV1Schema>;
-export type StardewPlayerSettingsV1 = Static<typeof StardewPlayerSettingsV1Schema>;
-export type StardewPlayerSettingsReadCommandV1 = Static<typeof StardewPlayerSettingsReadCommandV1Schema>;
-export type StardewPlayerSettingsCommandV1 = Static<typeof StardewPlayerSettingsCommandV1Schema>;
 
 // ─── Fixtures ───────────────────────────────────────────────────────────────
 
@@ -757,7 +656,7 @@ export const GameBrowserFixtureV1 = Object.freeze({
       csrfToken: fixtureHandle,
       browserSession: { expiresAtMs: 100_000 },
       game: {
-        prerequisites: { status: "met" as const, detectedGame: "Stardew Valley" },
+        prerequisites: { status: "met" as const, detectedGame: "Example Game" },
         instance: { status: "none" as const, gameTitle: null, generation: 0 },
         compatibility: { status: "compatible" as const, message: null },
         attachment: { status: "none" as const, generation: 0 },
@@ -778,16 +677,16 @@ export const GameBrowserFixtureV1 = Object.freeze({
       csrfToken: fixtureHandle,
       browserSession: { expiresAtMs: 100_000 },
       game: {
-        prerequisites: { status: "met" as const, detectedGame: "Stardew Valley" },
-        instance: { status: "running" as const, gameTitle: "Stardew Valley", generation: 3 },
+        prerequisites: { status: "met" as const, detectedGame: "Example Game" },
+        instance: { status: "running" as const, gameTitle: "Example Game", generation: 3 },
         compatibility: { status: "compatible" as const, message: null },
         attachment: { status: "attached" as const, generation: 3 },
         connectionStatus: "connected_idle" as const,
         actionAuthority: "active" as const,
         role: "player" as const,
-        companionName: "Farmhand",
-        selectedWorld: "Pelican Town",
-        selectedSave: "Spring Year 2",
+        companionName: "Companion",
+        selectedWorld: "Example World",
+        selectedSave: "Example Save",
         capabilitySummary: { status: "published" as const, count: 3 },
         latestOutcome: "succeeded" as const,
       },

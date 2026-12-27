@@ -42,7 +42,7 @@ const ZH = {
   searching: "正在查找《星露谷物语》安装位置…",
   notFound: "未找到《星露谷物语》安装位置。",
   genericLoading: "加载中...",
-  reloadAdvice: "重新加载页面",
+  reloadAdvice: "刷新",
   cabinAwaitingSession: "还没有可以读取小屋的游戏会话",
   advancedTitle: "高级配置",
   advancedSettings: "模型与连接设置",
@@ -134,6 +134,11 @@ async function mountShell(page: Page, options: MountOptions = {}): Promise<void>
   await page.addInitScript(() => localStorage.setItem("gamebuddy.tavern.ui-locale", "zh-CN"));
   await page.route("**/api/composed-reference-game/v1/bootstrap", (route) => route.fulfill(jsonOk(root)));
   await page.route("**/api/composed-reference-game/v1/state", (route) => route.fulfill(jsonOk(root)));
+  // The fixture session expires beyond the setTimeout ceiling; renewing immediately keeps the
+  // shell's sliding-session banner out of the layout measurements.
+  await page.route("**/api/composed-reference-game/v1/session/renew", (route) =>
+    route.fulfill(jsonOk({ apiVersion: 1, csrfToken, browserSession: { expiresAtMs: Date.now() + 7_200_000 } })),
+  );
   // The Characters library's binding reads the Chat half on its own route, never the aggregate:
   // `/state` refuses the whole document when the Game projection cannot be produced, and the library
   // is a surface the game has no part in (`game-projection-failure-is-not-the-chats.spec.ts`).
@@ -177,7 +182,15 @@ async function mountShell(page: Page, options: MountOptions = {}): Promise<void>
     ),
   );
   await page.route("**/api/tavern/v1/companions", (route) =>
-    route.fulfill(jsonOk({ apiVersion: 1, companions: [{ handle, name: "GameBuddy Companion", isCurrent: true }] })),
+    route.fulfill(
+      jsonOk({
+        apiVersion: 1,
+        companions: [
+          { handle, name: "GameBuddy Companion", isCurrent: true },
+          { handle: "E".repeat(42) + "A", name: "Archive Companion", isCurrent: false },
+        ],
+      }),
+    ),
   );
   await page.route("**/api/tavern/v1/persona", (route) =>
     route.fulfill(jsonOk({ apiVersion: 1, present: false, revision: null, name: null, description: null })),
@@ -298,7 +311,19 @@ async function sampleContrast(page: Page, selectors: readonly string[]) {
  * button's.
  */
 test("defect 1: a filled accent control and the current badge clear WCAG AA", async ({ page }) => {
-  await mountShell(page);
+  const candidateId = "Q".repeat(22);
+  await mountShell(page, {
+    discoveryCandidates: [
+      {
+        candidateId,
+        source: "known-location",
+        label: "Stardew Valley",
+        hint: "Detected installation (path hidden)",
+        location: null,
+        status: "admission_required",
+      },
+    ],
+  });
   await openSurface(page, "游戏", "game-surface");
   const fixedPrimary = await sampleContrast(page, ["button.game-action.primary"]);
   await openSurface(page, "角色", "characters-surface");
@@ -329,7 +354,7 @@ test("defect 1: a filled accent control and the current badge clear WCAG AA", as
   // must keep is its direction: a badge below 4.5:1 is reported below 4.5:1.
   await page.addStyleTag({
     content:
-      ":root{--accent-solid:#c8787d}em.companion-current-badge{color:#c8787d;background-color:#3a2226}",
+      ":root,:root[data-theme]{--accent-solid:#c8787d}em.companion-current-badge{color:#c8787d;background-color:#3a2226}",
   });
   const beforeBadge = await sampleContrast(page, ["em.companion-current-badge"]);
   await openSurface(page, "游戏", "game-surface");
@@ -468,9 +493,9 @@ test("defect 4: the settled surface does not carry a generic loading line", asyn
   await mountShell(page, { discoveryCandidates: [] });
   await openSurface(page, "游戏", "game-surface");
   await expect(installationPanel(page)).toHaveAttribute("data-state", "no-candidates");
-  // The block this used to wait for was deleted; the model block is the one that still settles here, and its own
-  // read is what used to leave a generic loading line behind.
-  await expect(page.locator('.surface-model-settings[data-surface="game"]')).toContainText("思考强度");
+  // The Game surface no longer mounts the duplicate model block that used to leave a generic loading line
+  // behind; its remaining settled state is the installation panel above.
+  await expect(page.locator('.surface-model-settings[data-surface="game"]'), "the Game surface mounts no duplicate model settings").toHaveCount(0);
   const surfaceText = (await page.getByTestId("game-surface").innerText()) ?? "";
   console.log(`[defect-4] settled surface carries the generic loading line: ${surfaceText.includes(ZH.genericLoading)}`);
   expect(surfaceText, "no block still claims to be loading once every read has settled").not.toContain(ZH.genericLoading);
@@ -511,8 +536,7 @@ test("defect 5: live status, identity and helper copy read the secondary tone", 
   });
   await openSurface(page, ZH.gameEntry, "game-surface");
   const panel = installationPanel(page);
-  await expect(panel.locator(".installation-hint")).toBeVisible();
-  const installation = [".installation-state", ".installation-hint", ".installation-source"] as const;
+  const installation = [".installation-state", ".installation-source"] as const;
 
   const tokens = await page.evaluate(() => {
     const read = (name: string): string => {
@@ -530,7 +554,6 @@ test("defect 5: live status, identity and helper copy read the secondary tone", 
     panel: await panel.boundingBox(),
     status: await panel.locator(".installation-state").boundingBox(),
     candidate: await panel.locator(".installation-candidate").first().boundingBox(),
-    hint: await panel.locator(".installation-hint").boundingBox(),
   });
 
   const after = await sampleContrast(page, installation);

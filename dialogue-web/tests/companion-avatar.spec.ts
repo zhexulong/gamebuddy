@@ -297,7 +297,7 @@ test("the player gives a companion a picture, and the new picture is on screen a
   // that the surface converts the picked file before it sends it.
   const picker = section.locator("[data-companion-avatar-file]");
   await expect(picker).toHaveAttribute("accept", "image/png,image/jpeg,image/webp");
-  await expect(picker).toHaveAttribute("aria-label", "Give her a picture");
+  await expect(picker).toHaveAttribute("aria-label", "Upload avatar");
 
   // The first picture: 1x1, picked from disk, uploaded, and on screen.
   const first = await pictureOf(page, 1, 1);

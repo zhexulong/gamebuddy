@@ -8,7 +8,7 @@ import { useArmedConfirmation } from "./armed-confirmation";
 import { CompanionAvatar } from "./CompanionAvatar";
 import { CompanionHabitsSection } from "./CompanionHabitsSection";
 import { ContextDrawer } from "./ContextDrawer";
-import { characterLabels, type CharacterLabels } from "./character-domain-labels";
+import { characterLabels, type CharacterLabels, localizeDefaultLabel } from "./character-domain-labels";
 import { canonicalBase64Of, pngBytesOfPickedPicture } from "./png-character-card";
 
 /**
@@ -85,7 +85,9 @@ export function CompanionInspectorDrawer({
   restoreFocusTo: RefObject<HTMLElement | null>;
 }): ReactElement | null {
   const labels = characterLabels(locale);
+  const problemLabels = messages(locale);
   const [view, setView] = useState<CompanionProfileView>({ kind: "loading" });
+  const [retryCount, setRetryCount] = useState(0);
   const handle = companion === null ? null : companion.handle;
 
   useEffect(() => {
@@ -103,7 +105,7 @@ export function CompanionInspectorDrawer({
     return () => {
       active = false;
     };
-  }, [api, handle]);
+  }, [api, handle, retryCount]);
 
   if (companion === null) return null;
 
@@ -161,7 +163,12 @@ export function CompanionInspectorDrawer({
       {view.kind === "loading" ? (
         <p className="loading-text">{labels.loading}</p>
       ) : view.kind === "unavailable" ? (
-        <p data-companion-inspector-unavailable>{labels.companionInspectorUnavailable}</p>
+        <div className="companion-inspector-unavailable" data-companion-inspector-unavailable>
+          <p>{labels.companionInspectorUnavailable}</p>
+          <button type="button" className="small-button" onClick={() => setRetryCount((count) => count + 1)}>
+            {problemLabels.problemRetryRead}
+          </button>
+        </div>
       ) : (
         <CompanionProfileBody
           profile={view.profile}
@@ -540,7 +547,9 @@ function CompanionProfileBody({
         {profile.scenario.present ? (
           <>
             <p className="management-settings-hint">{labels.scenarioName}</p>
-            <p data-companion-inspector-scenario-name>{profile.scenario.name}</p>
+            <p data-companion-inspector-scenario-name>
+              {profile.scenario.name === null ? null : localizeDefaultLabel(profile.scenario.name, "scenario", labels)}
+            </p>
             {/* The scenario's own text is authored prose and can be long; it sits
                 one fold down so the drawer stays scannable. */}
             <details className="custom-disclosure" data-companion-inspector-scenario-text>
@@ -563,7 +572,9 @@ function CompanionProfileBody({
             {profile.greetings.label === null ? null : (
               <>
                 <p className="management-settings-hint">{labels.openingLabel}</p>
-                <p data-companion-inspector-openings-label>{profile.greetings.label}</p>
+                <p data-companion-inspector-openings-label>
+                  {localizeDefaultLabel(profile.greetings.label, "opening", labels)}
+                </p>
               </>
             )}
             <div role="list" data-companion-inspector-opening-list>

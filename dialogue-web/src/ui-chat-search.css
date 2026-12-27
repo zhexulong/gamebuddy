@@ -1,0 +1,73 @@
+/* In-chat full-text search floating corner and jump target highlight. */
+
+@layer theme.polish {
+  .surface-conversation .surface-content {
+    position: relative;
+  }
+
+  .chat-search-corner {
+    position: absolute;
+    top: var(--space-2);
+    right: var(--space-2);
+    z-index: 4;
+    display: flex;
+    justify-content: flex-end;
+    pointer-events: none;
+  }
+
+  .chat-search-corner > * {
+    pointer-events: auto;
+  }
+
+  .chat-search-toggle {
+    color: var(--text-secondary);
+  }
+
+  .chat-search-toggle:hover {
+    color: var(--text-primary);
+  }
+
+  .chat-search-bar {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+    max-width: calc(100vw - 32px);
+    padding: var(--space-1);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-sm);
+    background-color: var(--surface-elevated);
+    box-shadow: var(--shadow-card);
+  }
+
+  .chat-search-input {
+    width: clamp(120px, 24vw, 200px);
+    min-width: 0;
+    min-height: var(--desktop-control-height);
+    padding: 6px 10px;
+    font-size: 13px;
+  }
+
+  .chat-search-counter {
+    flex: 0 0 auto;
+    padding-inline: var(--space-1);
+    font-size: 12px;
+    color: var(--text-secondary);
+    white-space: nowrap;
+  }
+
+  .chat-search-action:disabled {
+    color: var(--text-disabled);
+  }
+
+  .message-list > li.message.is-search-hit {
+    border-radius: var(--radius-sm);
+    background-color: var(--selection);
+    transition: background-color var(--motion-duration-fast) var(--motion-ease-out);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .message-list > li.message.is-search-hit {
+      transition: none;
+    }
+  }
+}

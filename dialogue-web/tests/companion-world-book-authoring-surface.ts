@@ -132,6 +132,7 @@ export async function openCompanionWorldBookEditor(
   await page.goto(`/#profile=composed-reference-game&boot=${companionWorldBookToken}&panel=characters`);
   const surface = page.getByTestId("characters-surface");
   await expect(surface).toBeVisible();
+  await surface.locator("#characters-tab-worldbook").click();
   const block = surface.locator("[data-companion-world-book]");
   await block.locator("[data-companion-world-book-edit]").click();
   const editor = block.locator("[data-companion-world-book-draft]");

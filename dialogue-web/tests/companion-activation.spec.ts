@@ -2,6 +2,7 @@ import { expect, test, type Locator, type Page } from "./frontend-coverage";
 import { characterLabels } from "../src/components/character-domain-labels";
 import { messages } from "../src/i18n";
 import { composedRootFixture } from "./composed-reference-game-fixtures";
+import { LAYOUT_PAIR } from "./viewport-policy";
 
 /**
  * Choosing which companion this installation plays, from the roster.
@@ -349,10 +350,7 @@ test("a build that serves no activation route withdraws the control instead of o
  * form on this surface - the companion library is what the surface is about, and importing a card
  * is the secondary way to add to it.
  */
-for (const viewport of [
-  { width: 400, height: 800 },
-  { width: 1440, height: 900 },
-] as const) {
+for (const viewport of LAYOUT_PAIR) {
   test(`the choose control is in the first viewport at ${viewport.width}x${viewport.height}`, async ({ page }) => {
     await page.setViewportSize(viewport);
     await stubCharacters(page, []);

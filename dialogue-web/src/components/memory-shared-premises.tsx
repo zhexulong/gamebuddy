@@ -1,5 +1,5 @@
-import { type ReactElement, useState } from "react";
-import type { Locale } from "../i18n";
+import { type ReactElement, useId, useRef, useState } from "react";
+import { type Locale, type Messages, messages } from "../i18n";
 import type { MemorySharedPremiseV1 } from "../management-pipeline-api";
 import { fieldError } from "./field-error";
 import { useDraftOverAuthority } from "./surface-drafts";
@@ -12,9 +12,9 @@ type SharedPremisesMutation =
   | Readonly<{ operation: "shared_premises_lock"; saveId: string; locked: boolean }>;
 
 /**
- * Per-(Continuity x save) shared premises: visible in the Memory surface so the player can read,
- * edit and lock what the companion treats as shared ground for one save, and can pause automatic
- * rewriting without editing the text.
+ * Per-save shared premises: visible in the Memory surface so the player can read, edit and lock
+ * what the companion treats as shared ground for one save, and can pause automatic rewriting
+ * without editing the text.
  */
 export function SharedPremisesSection({
   entries,
@@ -27,29 +27,25 @@ export function SharedPremisesSection({
   mutationAvailable: boolean;
   onMutate: (input: SharedPremisesMutation) => Promise<MemoryMutationOutcome>;
 }>): ReactElement {
-  const zh = locale === "zh-CN";
+  const labels = messages(locale);
   return (
     <section
       className="memory-shared-premises"
-      aria-label={zh ? "共同约定" : "Shared promises"}
+      aria-label={labels.memorySharedPremisesTitle}
       data-memory-shared-premises
     >
-      <h3 className="memory-chapters-title">{zh ? "共同约定" : "Shared promises"}</h3>
-      <p className="memory-chapters-hint">
-        {zh
-          ? "绑定 Continuity × 存档：每份存档各有一条共同约定；改动后以你的文字为准（已锁定），自动改写可单独暂停。"
-          : "Bound to this Continuity × one save: each save carries its own shared promise. Your edit becomes authoritative (locked); automatic rewrites can be paused separately."}
-      </p>
+      <h3 className="memory-chapters-title">{labels.memorySharedPremisesTitle}</h3>
+      {entries.length > 0 && <p className="memory-chapters-hint">{labels.memorySharedPremisesHint}</p>}
       {entries.length === 0 ? (
         <p className="memory-chapters-hint" data-memory-shared-premises-empty>
-          {zh ? "这份连续性还没有存档级共同约定。" : "No save-bound shared promise exists for this continuity yet."}
+          {labels.memorySharedPremisesEmpty}
         </p>
       ) : (
         entries.map((entry) => (
           <SharedPremisesRow
             key={entry.saveId}
             entry={entry}
-            zh={zh}
+            labels={labels}
             mutationAvailable={mutationAvailable}
             onMutate={onMutate}
           />
@@ -61,59 +57,78 @@ export function SharedPremisesSection({
 
 function SharedPremisesRow({
   entry,
-  zh,
+  labels,
   mutationAvailable,
   onMutate,
 }: Readonly<{
   entry: MemorySharedPremiseV1;
-  zh: boolean;
+  labels: Messages;
   mutationAvailable: boolean;
   onMutate: (input: SharedPremisesMutation) => Promise<MemoryMutationOutcome>;
 }>): ReactElement {
   const draft = useDraftOverAuthority(`memory.shared-premises.${entry.saveId}`, entry.premisesText ?? "");
   const [refusal, setRefusal] = useState<string | null>(null);
-  const field = fieldError(refusal, `memory-shared-premise-refusal-${entry.saveId}`);
+  const [pending, setPending] = useState(false);
+  const pendingRef = useRef(false);
+  const refusalId = useId();
+  const field = fieldError(refusal, refusalId);
   const run = async (input: SharedPremisesMutation) => {
-    const outcome = await onMutate(input);
-    setRefusal(outcome.kind === "saved" ? null : (outcome.text ?? (zh ? "保存失败" : "Save failed")));
-    if (outcome.kind === "saved" && input.operation === "shared_premises_edit") draft.release(draft.value);
+    if (pending || pendingRef.current) return;
+    pendingRef.current = true;
+    setPending(true);
+    try {
+      const outcome = await onMutate(input);
+      if (outcome.kind === "saved") {
+        setRefusal(null);
+        if (input.operation === "shared_premises_edit") draft.release(draft.value);
+      } else {
+        const text = outcome.text.trim();
+        setRefusal(text.length > 0 ? outcome.text : labels.memorySharedPremisesSaveFailed);
+      }
+    } catch {
+      setRefusal(labels.memorySharedPremisesSaveFailed);
+    } finally {
+      pendingRef.current = false;
+      setPending(false);
+    }
   };
+  const unavailableTitle = mutationAvailable ? undefined : labels.memorySharedPremisesEditingUnavailable;
   return (
     <div className="memory-shared-premise" data-memory-shared-premise={entry.saveId}>
       <div className="memory-chapter-head">
         <strong>
-          {zh ? "存档" : "Save"}: {entry.saveId}
+          {labels.memorySharedPremisesSaveLabel}: {entry.saveId}
         </strong>
         <span data-shared-premises-origin={entry.origin}>
-          {entry.origin === "player" ? (zh ? "由你定" : "Player word") : zh ? "历史学家整理" : "Historian"}
+          {entry.origin === "player"
+            ? labels.memorySharedPremisesOriginPlayer
+            : labels.memorySharedPremisesOriginHistorian}
         </span>
         <span data-shared-premises-locked={String(entry.playerLocked)}>
-          {entry.playerLocked ? (zh ? "已锁定" : "Locked") : zh ? "未锁定" : "Unlocked"}
+          {entry.playerLocked ? labels.memorySharedPremisesLocked : labels.memorySharedPremisesUnlocked}
         </span>
         <span data-shared-premises-paused={String(entry.autoUpdatePaused)}>
-          {entry.autoUpdatePaused
-            ? zh
-              ? "自动改写已暂停"
-              : "Auto-update paused"
-            : zh
-              ? "自动改写开启"
-              : "Auto-update on"}
+          {entry.autoUpdatePaused ? labels.memorySharedPremisesAutoPaused : labels.memorySharedPremisesAutoOn}
         </span>
       </div>
-      <label className="field-label">
-        {zh ? "共同约定正文" : "Shared promise text"}
+      <label className="msp-field-label">
+        {labels.memorySharedPremisesFieldLabel}
         <textarea
           className="form-textarea"
           value={draft.value}
-          disabled={!mutationAvailable}
-          aria-label={zh ? `共同约定：${entry.saveId}` : `Shared promise: ${entry.saveId}`}
+          disabled={pending || !mutationAvailable}
           aria-invalid={field.invalid}
           aria-describedby={field.describedBy}
           onChange={(event) => draft.type(event.target.value)}
         />
       </label>
+      {!mutationAvailable && (
+        <p className="msp-unavailable-note" role="status">
+          {labels.memorySharedPremisesEditingUnavailable}
+        </p>
+      )}
       {refusal !== null && (
-        <p id={field.id} className="field-error" role="alert">
+        <p id={field.id} className="msp-field-error" role="alert">
           {refusal}
         </p>
       )}
@@ -121,39 +136,33 @@ function SharedPremisesRow({
         <button
           type="button"
           className="small-button"
-          disabled={!mutationAvailable || draft.value.trim().length === 0}
-          title={mutationAvailable ? undefined : zh ? "当前不可修改" : "Editing is unavailable"}
+          disabled={pending || !mutationAvailable || draft.value.trim().length === 0}
+          title={unavailableTitle}
           onClick={() => void run({ operation: "shared_premises_edit", saveId: entry.saveId, content: draft.value })}
         >
-          {zh ? "保存约定并锁定" : "Save promise & lock"}
+          {labels.memorySharedPremisesSaveAndLock}
         </button>
         <button
           type="button"
           className="small-button"
-          disabled={!mutationAvailable}
-          title={mutationAvailable ? undefined : zh ? "当前不可修改" : "Editing is unavailable"}
+          disabled={pending || !mutationAvailable}
+          title={unavailableTitle}
           onClick={() =>
             void run({ operation: "shared_premises_lock", saveId: entry.saveId, locked: !entry.playerLocked })
           }
         >
-          {entry.playerLocked ? (zh ? "解锁" : "Unlock") : zh ? "锁定" : "Lock"}
+          {entry.playerLocked ? labels.memorySharedPremisesUnlock : labels.memorySharedPremisesLock}
         </button>
         <button
           type="button"
           className="small-button"
-          disabled={!mutationAvailable}
-          title={mutationAvailable ? undefined : zh ? "当前不可修改" : "Editing is unavailable"}
+          disabled={pending || !mutationAvailable}
+          title={unavailableTitle}
           onClick={() =>
             void run({ operation: "shared_premises_pause", saveId: entry.saveId, paused: !entry.autoUpdatePaused })
           }
         >
-          {entry.autoUpdatePaused
-            ? zh
-              ? "恢复自动改写"
-              : "Resume auto-update"
-            : zh
-              ? "暂停自动改写"
-              : "Pause auto-update"}
+          {entry.autoUpdatePaused ? labels.memorySharedPremisesResumeAuto : labels.memorySharedPremisesPauseAuto}
         </button>
       </div>
     </div>

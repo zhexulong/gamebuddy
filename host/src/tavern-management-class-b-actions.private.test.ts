@@ -363,6 +363,7 @@ function appliedPreference(
   if (update.action === "setGamePromptAddition") return { ...next, gamePromptAddition: update.addition };
   if (update.action === "setPersona") return { ...next, persona: update.persona };
   if (update.action === "setUiLocale") return { ...next, uiLocale: update.uiLocale };
+  if (update.action === "setBrandIconVariant") return { ...next, brandIconVariant: update.brandIconVariant };
   if (update.action === "setLocalEmbedding") return { ...next, localEmbeddingEnabled: update.enabled };
   if (update.action === "setMemoryCollectionConsent")
     return { ...next, memoryCollectionConsent: update.consent, memoryCollectionDecidedAtMs: 1 };

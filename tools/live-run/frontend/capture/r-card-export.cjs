@@ -8,7 +8,7 @@
 // Node: signature, IHDR dimensions, and the `chara` chunk's own card - which is the round trip the
 // work claims, because that is the file the surface's own picker is then given back.
 const { readFileSync } = require("node:fs");
-const { connect, reporter, PAGE_HELPERS, activateSurface, shot, observe, observationStart } = require("./common.cjs");
+const { connect, reporter, PAGE_HELPERS, activateSurface, activateCharactersTab, shot, observe, observationStart, setWindowSize, WINDOW_TIERS } = require("./common.cjs");
 
 const sectionFacts = () => {
   const section = document.querySelector("[data-companion-card-export-section]");
@@ -149,9 +149,10 @@ const rosterIdentities = async (page) => {
     }
   });
 
-  await page.setViewportSize({ width: 1440, height: 900 });
+  await setWindowSize(page, WINDOW_TIERS.wide.width, WINDOW_TIERS.wide.height);
   await page.evaluate(`${PAGE_HELPERS};undefined`);
   await activateSurface(page, "角色");
+  await activateCharactersTab(page, "card");
   await page.waitForTimeout(2200);
 
   say("=== ITEM: the export section and its two named controls ===");
@@ -301,9 +302,9 @@ const rosterIdentities = async (page) => {
       const rosterFinal = await rosterIdentities(page);
       say(`companions after the second pick: ${(rosterFinal.companions ?? []).length}`);
 
-      await page.setViewportSize({ width: 400, height: 800 });
+      await setWindowSize(page, WINDOW_TIERS.min.width, WINDOW_TIERS.min.height);
       await page.waitForTimeout(1200);
-      await shot(page, "89-card-reimported-400x800.png");
+      await shot(page, `89-card-reimported-${WINDOW_TIERS.min.tag}.png`);
     }
   }
 

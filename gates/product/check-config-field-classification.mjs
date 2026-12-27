@@ -76,7 +76,7 @@ const REPOSITORY_ROOT = repositoryRoot(import.meta.url);
 
 /** The settings panel and Host contract the settings/window-mode gates share. */
 export const PLAYER_SETTINGS_PANEL_PATH = "dialogue-web/src/components/GamePlayerSettings.tsx";
-export const PLAYER_SETTINGS_SCHEMA_PATH = "host/src/game-browser-contract/index.ts";
+export const PLAYER_SETTINGS_SCHEMA_PATH = "host/src/composition/stardew/browser/settings.ts";
 
 const PATHS = Object.freeze({
   contract: "contracts/config-field-classifications.v1.json",

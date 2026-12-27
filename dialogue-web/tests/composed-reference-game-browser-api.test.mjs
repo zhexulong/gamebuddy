@@ -808,3 +808,107 @@ test("the Game channel subscribes with the snapshot's cursor and delivers only f
     source.restore();
   }
 });
+
+test("extensions discovery decodes configured and unconfigured replies and refuses malformed projections", async () => {
+  const extension = {
+    adapterId: "dialogue-only",
+    displayName: "Dialogue Only",
+    version: "1.2.3",
+    capabilities: ["session", "observation", "speech"],
+    permissionSummary: {
+      install: false,
+      session: true,
+      action: false,
+      observation: true,
+      speech: true,
+      settings: false,
+      presentation: false,
+    },
+    enabled: false,
+  };
+  const rejected = [
+    { directoryName: "broken", code: "extension_manifest_invalid" },
+    { directoryName: "unsafe", code: "extension_path_unsafe", field: "entrypoint" },
+  ];
+  const configured = { apiVersion: 1, configured: true, extensions: [extension], rejected };
+  const recorder = transport(jsonResponse(configured));
+  const api = createComposedReferenceGameBrowserApi(recorder.fetch);
+  const decoded = await api.readExtensions();
+  assert.deepEqual(decoded, configured);
+  assert.ok(Object.isFrozen(decoded));
+  assert.ok(Object.isFrozen(decoded.extensions));
+  assert.ok(Object.isFrozen(decoded.rejected));
+  assert.ok(Object.isFrozen(decoded.extensions[0]));
+  assert.ok(Object.isFrozen(decoded.extensions[0].capabilities));
+  assert.ok(Object.isFrozen(decoded.extensions[0].permissionSummary));
+  assert.deepEqual(
+    recorder.calls.map(({ input, init }) => ({ input, method: init.method, credentials: init.credentials })),
+    [{ input: "/api/composed-reference-game/v1/extensions", method: "GET", credentials: "same-origin" }],
+  );
+
+  const unconfigured = transport(jsonResponse({ apiVersion: 1, configured: false, extensions: [], rejected: [] }));
+  assert.deepEqual(await createComposedReferenceGameBrowserApi(unconfigured.fetch).readExtensions(), {
+    apiVersion: 1,
+    configured: false,
+    extensions: [],
+    rejected: [],
+  });
+
+  const refused = transport(jsonResponse({ code: "unauthorized" }, 401));
+  await assert.rejects(
+    createComposedReferenceGameBrowserApi(refused.fetch).readExtensions(),
+    (error) => error instanceof ComposedReferenceGameProblemError && error.code === "unauthorized",
+  );
+
+  for (const forged of [
+    { ...configured, extra: true },
+    { ...configured, apiVersion: 2 },
+    { ...configured, configured: "yes" },
+    { apiVersion: 1, configured: true, extensions: [] },
+    { apiVersion: 1, configured: false, extensions: [extension], rejected: [] },
+    { apiVersion: 1, configured: false, extensions: [], rejected: [rejected[0]] },
+  ]) {
+    const badTransport = transport(jsonResponse(forged));
+    await assert.rejects(
+      createComposedReferenceGameBrowserApi(badTransport.fetch).readExtensions(),
+      (error) => error instanceof ComposedReferenceGameProtocolError && error.reason === "invalid_extensions_discovery",
+    );
+  }
+
+  for (const forged of [
+    { ...extension, enabled: true },
+    { ...extension, entrypoint: "index.js" },
+    { ...extension, adapterId: "Invalid_ID" },
+    { ...extension, adapterId: "a".repeat(65) },
+    { ...extension, displayName: 42 },
+    { ...extension, displayName: "x".repeat(201) },
+    { ...extension, version: "" },
+    { ...extension, capabilities: ["session", "session"] },
+    { ...extension, capabilities: ["teleport"] },
+    { ...extension, capabilities: [] },
+    { ...extension, permissionSummary: { ...extension.permissionSummary, action: true } },
+    { ...extension, permissionSummary: { ...extension.permissionSummary, teleport: true } },
+    { ...extension, permissionSummary: { ...extension.permissionSummary, presentation: undefined } },
+  ]) {
+    const badTransport = transport(jsonResponse({ apiVersion: 1, configured: true, extensions: [forged], rejected: [] }));
+    await assert.rejects(
+      createComposedReferenceGameBrowserApi(badTransport.fetch).readExtensions(),
+      (error) => error instanceof ComposedReferenceGameProtocolError && error.reason === "invalid_extensions_discovery",
+    );
+  }
+
+  for (const forged of [
+    { directoryName: "unsafe", code: "not_a_rejection_code" },
+    { code: "extension_manifest_invalid" },
+    { directoryName: "broken", code: "extension_manifest_invalid", extra: true },
+    { directoryName: "broken", code: "extension_manifest_invalid", field: "field with space" },
+    { directoryName: 7, code: "extension_manifest_invalid" },
+    { directoryName: "x".repeat(256), code: "extension_manifest_invalid" },
+  ]) {
+    const badTransport = transport(jsonResponse({ apiVersion: 1, configured: true, extensions: [], rejected: [forged] }));
+    await assert.rejects(
+      createComposedReferenceGameBrowserApi(badTransport.fetch).readExtensions(),
+      (error) => error instanceof ComposedReferenceGameProtocolError && error.reason === "invalid_extensions_discovery",
+    );
+  }
+});

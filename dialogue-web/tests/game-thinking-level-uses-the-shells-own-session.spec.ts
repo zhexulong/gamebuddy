@@ -20,7 +20,6 @@
  * rather than of the module's wording. `/api/tavern/v1/` is tavern-*named*: `management-pipeline-api.ts`
  * says what gates it.
  */
-import { messages } from "../src/i18n";
 import { expect, test, type Page, type Route } from "./frontend-coverage";
 import { game, jsonOk, root, token, stubGameRead } from "./composed-reference-game-fixtures";
 
@@ -106,23 +105,30 @@ async function mountWithProfiles(page: Page, thinkingLevel: string): Promise<Pro
   return { writes };
 }
 
-/** The Game surface's own editor. */
-function gameEditor(page: Page) {
+/** The Game surface, which no longer carries its own model editor. */
+function gameSurfaceEditor(page: Page) {
   return page.getByTestId("game-surface").locator('.surface-model-settings[data-surface="game"]');
 }
 
-test("the Game surface's thinking level is written on the shell's one session token", async ({ page }) => {
+/** The single Settings authority's editor for the game profile. */
+function settingsGameEditor(page: Page) {
+  return page.getByTestId("settings-surface").locator('.model-profile-editor[data-model-profile-surface="game"]');
+}
+
+test("the Game thinking level is written on the shell's one session token from Settings", async ({ page }) => {
   test.setTimeout(90_000);
   const wire = await mountWithProfiles(page, "low");
 
   await page.goto(`/#profile=composed-reference-game&boot=${token}`);
   await expect(page.getByTestId("chat-surface")).toBeVisible();
   await page.getByRole("button", { name: "Game", exact: true }).click();
-  const editor = gameEditor(page);
+  await expect(page.getByTestId("game-surface")).toBeVisible();
+  await expect(gameSurfaceEditor(page), "the Game surface mounts no duplicate editor").toHaveCount(0);
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  const editor = settingsGameEditor(page);
   await expect(editor).toBeVisible();
 
-  await editor.getByLabel("Thinking level").selectOption("high");
-  await editor.getByRole("button", { name: "Save", exact: true }).click();
+  await editor.getByRole("button", { name: "High", exact: true }).click();
   await expect.poll(() => wire.writes.length).toBe(1);
 
   const write = wire.writes[0]!;
@@ -130,13 +136,11 @@ test("the Game surface's thinking level is written on the shell's one session to
     `MEASURE game-thinking-level: surface=${String(write.body.surface)} ` +
       `level=${String(write.body.thinkingLevel)} token=${write.headers["x-csrf-token"] === game.csrfToken ? "shell session" : "other"}`,
   );
-  // The token the Game surface presents is the composed root's own session token - the one value
+  // The token the write presents is the composed root's own session token - the one value
   // `/bootstrap` publishes on its Chat half, and the one the management mount admits.
   expect(write.headers["x-csrf-token"], "the shell's own session token").toBe(game.csrfToken);
   expect(write.body).toEqual({ apiVersion: 1, surface: "game", expectedRevision: 1, thinkingLevel: "high" });
-  await expect(editor.locator("[data-model-notice]")).toHaveText(
-    messages("en").modelProfilesApplied,
-  );
+  await expect(editor.getByRole("button", { name: "High", exact: true })).toHaveAttribute("aria-pressed", "true");
 });
 
 test("the same write lands while the conversation's own read is refused", async ({ page }) => {
@@ -155,14 +159,14 @@ test("the same write lands while the conversation's own read is refused", async 
   await page.goto(`/#profile=composed-reference-game&boot=${token}`);
   await expect(page.getByTestId("chat-surface")).toBeVisible();
   await page.getByRole("button", { name: "Game", exact: true }).click();
-  const editor = gameEditor(page);
+  await expect(page.getByTestId("game-surface")).toBeVisible();
+  await expect(gameSurfaceEditor(page)).toHaveCount(0);
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  const editor = settingsGameEditor(page);
   await expect(editor).toBeVisible();
 
-  await editor.getByLabel("Thinking level").selectOption("high");
-  await editor.getByRole("button", { name: "Save", exact: true }).click();
+  await editor.getByRole("button", { name: "High", exact: true }).click();
   await expect.poll(() => wire.writes.length).toBe(1);
   console.log(`MEASURE game-thinking-level: writes=${wire.writes.length} with the conversation unreadable`);
-  await expect(editor.locator("[data-model-notice]")).toHaveText(
-    messages("en").modelProfilesApplied,
-  );
+  await expect(editor.getByRole("button", { name: "High", exact: true })).toHaveAttribute("aria-pressed", "true");
 });

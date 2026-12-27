@@ -1,3 +1,45 @@
+export type GameSurfaceCompatibilityStatus =
+  | "verified"
+  | "compatible_unverified"
+  | "below_minimum_warning"
+  | "hard_incompatible";
+
+export type GameSurfaceAiClientLastStopOutcome = "none" | "identity_unverified" | "termination_failed";
+
+export type GameSurfacePlayerHostSlot =
+  | Readonly<{ state: "not_started"; ownership: "none" }>
+  | Readonly<{ state: "pending"; ownership: "gamebuddy_direct_spawn" }>
+  | Readonly<{ state: "awaiting_attestation"; ownership: "gamebuddy_direct_spawn" }>
+  | Readonly<{ state: "attested"; ownership: "gamebuddy_direct_spawn" }>
+  | Readonly<{ state: "stopped"; ownership: "gamebuddy_direct_spawn" }>
+  | Readonly<{ state: "unknown"; ownership: "player_external" }>
+  | Readonly<{ state: "unavailable"; ownership: "player_external" }>
+  | Readonly<{
+      state: "authenticated";
+      ownership: "player_external";
+      compatibility: GameSurfaceCompatibilityStatus;
+      attachmentAllowed: boolean;
+    }>;
+
+export type GameSurfaceAiClientSlot =
+  | Readonly<{ state: "not_started"; ownership: "none" }>
+  | Readonly<{
+      state: "awaiting_attestation";
+      ownership: "gamebuddy_direct_spawn";
+      lastStopOutcome: GameSurfaceAiClientLastStopOutcome;
+    }>
+  | Readonly<{ state: "stopped"; ownership: "gamebuddy_direct_spawn" }>;
+
+export type GameSurfaceRoleLifecycleView = Readonly<{
+  schemaVersion: 1;
+  playerHost: GameSurfacePlayerHostSlot;
+  aiClient: GameSurfaceAiClientSlot;
+}>;
+
+export type GameSurfaceRoleLifecycleReader = Readonly<{
+  readRoleLifecycleView(): Promise<GameSurfaceRoleLifecycleView>;
+}>;
+
 export type StardewGameSurfaceAttachmentView = Readonly<{
   status: "none" | "attached";
   generation: number;

@@ -259,3 +259,41 @@ test("both halves healthy still answer one root that carries both members", asyn
     await server.close();
   }
 });
+
+test("the /game route and the composed root's game member are isomorphic to the game producer's projection", async () => {
+  const served: unknown[] = [];
+  const handler = createComposedReferenceGameBrowserRequestHandler({
+    profile: composeReferenceGameBrowserProfile({ tavernProfile, gameProfile }),
+    bootstrapToken,
+    readChat: async (context) => chatFor(context),
+    readGame: async (context) => {
+      const state = gameFor(context);
+      served.push(state);
+      return state;
+    },
+  });
+  const server = await start(handler);
+  try {
+    const initial = await bootstrap(server.origin);
+    assert.equal(initial.status, 200);
+    const cookie = sessionCookie(initial);
+    assert.ok(cookie !== undefined);
+    const rootAtBootstrap = (await initial.json()) as { game: unknown };
+    assert.equal(served.length, 1);
+    assert.deepEqual(rootAtBootstrap.game, served[0], "bootstrap root.game is the producer's exact projection");
+
+    const gameResponse = await readGame(server.origin, cookie);
+    assert.equal(gameResponse.status, 200);
+    assert.equal(served.length, 2);
+    assert.deepEqual(await gameResponse.json(), served[1], "/game is the producer's exact projection");
+    assert.deepEqual(served[1], served[0], "same session context yields the same Game projection");
+
+    const stateResponse = await readState(server.origin, cookie);
+    assert.equal(stateResponse.status, 200);
+    const stateRoot = (await stateResponse.json()) as { game: unknown };
+    assert.deepEqual(stateRoot.game, served[2], "/state's game member is the producer's exact projection");
+    assert.deepEqual(served[2], served[0], "/state and /game publish one identical Game projection");
+  } finally {
+    await server.close();
+  }
+});

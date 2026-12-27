@@ -1,0 +1,282 @@
+/* UI Polish Layout — edge-flush scroll surfaces & centered reading column. */
+
+@layer theme.polish {
+  .app-main-content,
+  .main-content {
+    padding-inline: 0;
+  }
+
+  .surface-view:not(.surface-conversation) > .surface-content {
+    width: 100%;
+    padding-inline: 16px;
+  }
+
+  .tavern-memory-section {
+    overflow-y: visible;
+    flex: 0 0 auto;
+  }
+
+  .surface-conversation {
+    width: 100%;
+    max-width: none;
+  }
+
+  .chat-view {
+    width: 100%;
+    max-width: none;
+    padding-inline: 0;
+  }
+
+  .timeline-frame {
+    position: relative;
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+  }
+
+  .timeline {
+    flex: 1 1 auto;
+    min-height: 0;
+    width: 100%;
+    overflow-y: auto;
+    scrollbar-gutter: stable;
+  }
+
+  .timeline > :is(.timeline-heading, .message-list, .message-pending, .empty-state, .timeline-history-status) {
+    width: 100%;
+    max-width: var(--timeline-reading-measure);
+    margin-inline: auto;
+    padding-inline: 16px;
+  }
+
+  .composer-section {
+    width: 100%;
+    max-width: var(--timeline-reading-measure);
+    margin-inline: auto;
+    padding-inline: 16px;
+  }
+
+  /* ------------------------------------------------------------------------
+     20. Reverse scroll-up history indicator and floating Jump to Bottom pill.
+         Both sit inside the centered reading flow / viewport edge cleanly.
+     ------------------------------------------------------------------------ */
+  .timeline-history-status {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2);
+    width: 100%;
+    max-width: var(--timeline-reading-measure);
+    margin: 0 auto var(--space-2);
+    padding: var(--space-2) 16px;
+    font-size: 12px;
+    color: var(--text-secondary);
+  }
+
+  .timeline-history-retry {
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-sm);
+    background: var(--surface-raised);
+    color: var(--text-primary);
+    font-size: 12px;
+    padding: 2px 10px;
+    cursor: pointer;
+  }
+
+  .timeline-history-retry:hover {
+    background: var(--surface-hover);
+  }
+
+  .timeline-jump-bottom {
+    position: absolute;
+    bottom: var(--space-4);
+    left: 50%;
+    transform: translateX(-50%);
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 16px;
+    border: 1px solid var(--border-strong);
+    border-radius: 999px;
+    background: var(--surface-raised);
+    color: var(--text-primary);
+    font-size: 12px;
+    font-weight: 500;
+    box-shadow: var(--shadow-card);
+    white-space: nowrap;
+    cursor: pointer;
+    z-index: 3;
+  }
+
+  .timeline-jump-bottom:hover {
+    background: var(--surface-hover);
+  }
+
+  /* ------------------------------------------------------------------------
+     21. World Book collapsed rows: keep entry title readable instead of
+         letting long trigger-word summaries crush it while space sits empty.
+     ------------------------------------------------------------------------ */
+  [data-companion-world-book-entry-draft] > summary {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    min-width: 0;
+    padding-inline: var(--space-1);
+  }
+
+  .companion-world-book-entry-summary-title {
+    flex: 1 1 50%;
+    min-width: 8ch;
+  }
+
+  .companion-world-book-entry-summary-keys {
+    flex: 0 1 45%;
+    min-width: 0;
+    margin-inline-start: auto;
+    text-align: right;
+  }
+
+  /* ------------------------------------------------------------------------
+     22. Memory surface calm-up: drop orphan horizontal rules around shared
+         premises/authoring and quiet down secondary header/toggle chrome.
+     ------------------------------------------------------------------------ */
+  .tavern-memory-section :is(.memory-shared-premises, .memory-chapters, .memory-authoring) {
+    border-top: none;
+    border-bottom: none;
+  }
+
+  .surface-content:not(:has(> .error-banner))
+    > .tavern-memory-section:has(
+      .memory-notebook-count:is([data-memory-state="empty"], [data-memory-state="ready"], [data-memory-state="loading"])
+    )
+    > .tavern-memory-header
+    > button.small-button {
+    display: none;
+  }
+
+  .tavern-memory-header > button.small-button:not(.primary):not(:disabled),
+  .memory-authoring > button.small-button.memory-authoring-toggle:not(.primary):not(:disabled) {
+    background-color: transparent;
+    border: 1px solid color-mix(in srgb, var(--border-subtle) 85%, transparent);
+    color: var(--text-secondary);
+    box-shadow: none;
+    font-weight: 500;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .tavern-memory-header > button.small-button:not(.primary):hover:not(:disabled),
+    .memory-authoring > button.small-button.memory-authoring-toggle:not(.primary):hover:not(:disabled) {
+      background-color: var(--surface-elevated);
+      border-color: var(--border-subtle);
+      color: var(--text-primary);
+    }
+  }
+
+  /* ------------------------------------------------------------------------
+     23. Compact inline message confirmation bar and action buttons.
+     ------------------------------------------------------------------------ */
+  .message-confirm-prompt {
+    flex: 1 1 auto;
+    font-size: 12px;
+    line-height: 1.4;
+  }
+
+  .message-confirm-actions {
+    flex: 0 0 auto;
+    gap: 6px;
+  }
+
+  .message-confirm-actions
+    > :is(
+      .rewind-confirm-yes,
+      .rewind-confirm-no,
+      .delete-confirm-yes,
+      .delete-confirm-no,
+      .fork-confirm-yes,
+      .act-confirm-no,
+      .swipe-remove-confirm-yes,
+      .swipe-remove-confirm-no
+    ) {
+    min-height: 32px;
+    height: 32px;
+    padding: 0 10px;
+    font-size: 12px;
+  }
+
+  /* 24. Segmented thinking-level selector (light & dark distinct active pill). */
+  .model-profile-editor .model-profile-presets {
+    background-color: var(--surface-elevated);
+    padding: 3px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border-subtle);
+    gap: 2px;
+  }
+
+  .model-profile-editor .model-profile-preset-btn {
+    background-color: transparent;
+    border-color: transparent;
+    box-shadow: none;
+    color: var(--text-secondary);
+  }
+
+  .model-profile-editor .model-profile-preset-btn[aria-pressed="true"] {
+    background-color: var(--surface-card);
+    color: var(--text-primary);
+    font-weight: 600;
+    border-color: color-mix(in srgb, var(--border-strong) 70%, transparent);
+    box-shadow: var(--shadow-card);
+  }
+
+  :root[data-theme="dark"] .model-profile-editor .model-profile-presets {
+    background-color: var(--surface-canvas);
+  }
+
+  :root[data-theme="dark"] .model-profile-editor .model-profile-preset-btn[aria-pressed="true"] {
+    background-color: var(--surface-elevated);
+    border-color: var(--border-strong);
+  }
+
+  /* 25. Keep Settings active-connection read-back aligned inside its track. */
+  .management-settings-details,
+  .management-settings-details > div,
+  .management-settings-details dd {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .management-settings-details {
+    box-sizing: border-box;
+    width: 100%;
+  }
+
+  [data-connection-active] {
+    padding-inline: var(--space-3);
+  }
+
+  .management-settings-details dt {
+    flex: 0 0 auto;
+  }
+
+  .management-settings-details dd {
+    overflow-wrap: anywhere;
+  }
+
+  .composer-section {
+    background-color: transparent;
+    border-top: none;
+    padding-inline: 0;
+  }
+
+  .composer-container {
+    box-shadow: var(--shadow-card);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .characters-workbench-tab,
+    .characters-workbench [data-companion-entry] {
+      transition: none;
+    }
+  }
+} /* end @layer theme.polish */

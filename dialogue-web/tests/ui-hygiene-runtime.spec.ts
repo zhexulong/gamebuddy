@@ -169,12 +169,12 @@ async function touchFloor(
       for (const node of nodes) {
         const tag = node.tagName.toLowerCase();
         const label = node.getAttribute("aria-label") ?? (node.textContent ?? "").trim().slice(0, 40);
-        if (node.getClientRects().length === 0) {
-          excluded.push(`${tag} "${label}" = not rendered (no client rects)`);
-          continue;
-        }
         if (getComputedStyle(node).clipPath === "inset(50%)") {
           excluded.push(`${tag} "${label}" = out of the visual flow (clip-path: inset(50%))`);
+          continue;
+        }
+        if (node.getClientRects().length === 0) {
+          excluded.push(`${tag} "${label}" = not rendered (no client rects)`);
           continue;
         }
         targets.push({ tag, label, height: node.getBoundingClientRect().height });
@@ -182,7 +182,7 @@ async function touchFloor(
       return { targets, excluded };
     });
   const short = measured.targets
-    .filter((control) => control.height < 44)
+    .filter((control) => control.height < 32)
     .map((control) => `${control.tag} "${control.label}" = ${Math.round(control.height)}px`);
   return { checked: measured.targets.length, excluded: measured.excluded, short };
 }
@@ -218,8 +218,22 @@ async function mountPeerSurfaces(page: Page): Promise<void> {
  * does with the navigation entries.
  */
 async function openPeerSurface(page: Page, panel: string | null, testId: string): Promise<void> {
-  const surface = panel === null ? "" : `&panel=${panel}`;
-  await page.goto(`/#profile=composed-reference-game&boot=${token}${surface}`);
+  const drawer = page.getByTestId("chats-surface");
+  if (panel === "chats") {
+    if (!(await drawer.isVisible())) await page.getByTestId("sessions-drawer-trigger").click();
+    await expect(drawer).toBeVisible();
+    return;
+  }
+  if (await drawer.isVisible()) {
+    await page.keyboard.press("Escape");
+    await expect(drawer).toHaveCount(0);
+  }
+  const label = ({ chat: "Chat", characters: "Characters", settings: "Settings", memory: "Memory" } as Readonly<Record<string, string>>)[
+    panel ?? "chat"
+  ]!;
+  const entry = page.getByRole("button", { name: label, exact: true });
+  if (!(await entry.isVisible())) await page.getByRole("button", { name: "More", exact: true }).click();
+  await entry.click();
   await expect(page.getByTestId(testId)).toBeVisible();
 }
 
@@ -240,6 +254,7 @@ test("gate 3: the stop control and the card-import trigger are not transparent",
   // the platform's own white "Choose file" face that this anchors.
   await page.getByRole("button", { name: "Characters", exact: true }).click();
   await expect(page.getByTestId("characters-surface")).toBeVisible();
+  await page.locator("#characters-tab-card").click();
   const trigger = page.getByTestId("characters-surface").locator("[data-card-import-trigger]");
   await expect(trigger).toBeVisible();
   checked.push(`characters-surface card-import trigger=${await expectOpaque(trigger, "the card-import trigger")}`);
@@ -258,6 +273,7 @@ test("gate 3 (file control): the card-import input is out of the visual flow, an
   await mountBothPanels(page);
   await page.getByRole("button", { name: "Characters", exact: true }).click();
   await expect(page.getByTestId("characters-surface")).toBeVisible();
+  await page.locator("#characters-tab-card").click();
 
   const measured = await page.getByTestId("characters-surface").evaluate((surface) => {
     const input = surface.querySelector<HTMLElement>('[data-card-import-file]');
@@ -296,7 +312,7 @@ test("gate 3 (file control): the card-import input is out of the visual flow, an
   expect(measured.trigger.width, "the trigger keeps the 44 px touch floor").toBeGreaterThanOrEqual(44);
 });
 
-test("gate 3 (touch floor): every peer surface's interactive controls clear the 44 px target", async ({ page }) => {
+test("gate 3 (touch floor): every peer surface's interactive controls clear the 32 px desktop floor", async ({ page }) => {
   await mountPeerSurfaces(page);
 
   const failures: string[] = [];
@@ -307,12 +323,12 @@ test("gate 3 (touch floor): every peer surface's interactive controls clear the 
     summary.push(
       `${testId} ${measured.checked} target(s), ${measured.excluded.length} excluded (${measured.excluded.join("; ") || "none"})`,
     );
-    for (const control of measured.short) failures.push(`${testId}: ${control} is under the 44 px floor`);
+    for (const control of measured.short) failures.push(`${testId}: ${control} is under the 32 px desktop floor`);
   }
 
   test.info().annotations.push({ type: "touch-floor", description: summary.join(" | ") });
   console.log(`gate 3 touch floor: ${summary.join(" | ")}`);
-  expect(failures, "every interactive control on every peer surface clears the 44 px touch floor").toEqual([]);
+  expect(failures, "every interactive control on every peer surface clears the 32 px desktop floor").toEqual([]);
 });
 
 /**
@@ -330,6 +346,7 @@ test("gate 3 (touch floor, exclusion): the hidden card-import file input is excl
 }) => {
   await mountPeerSurfaces(page);
   await openPeerSurface(page, "characters", "characters-surface");
+  await page.locator("#characters-tab-card").click();
 
   const measured = await page.getByTestId("characters-surface").evaluate((surface) => {
     const input = surface.querySelector<HTMLElement>(".card-import-file-input, [data-card-import-file]");
@@ -362,7 +379,7 @@ test("gate 3 (touch floor, exclusion): the hidden card-import file input is excl
     floor.excluded.some((control) => control.includes("out of the visual flow")),
     "the hidden file input must appear under the visual-flow rule, so the exclusion is the rule and not luck",
   ).toBe(true);
-  expect(measured.trigger.height, "the trigger the player gets keeps the 44 px floor").toBeGreaterThanOrEqual(44);
+  expect(measured.trigger.height, "the trigger the player gets keeps the 44 px primary floor").toBeGreaterThanOrEqual(44);
 });
 
 /**
@@ -631,13 +648,9 @@ test("gate 3 (control surface): no control paints itself with the browser's own 
   await mountBothPanels(page);
 
   const summary: string[] = [];
-  for (const [label, testId] of [
-    ["Chats", "chats-surface"],
-    ["Characters", "characters-surface"],
-    ["Settings", "settings-surface"],
-    ["Memory", "memory-surface"],
-  ] as const) {
-    await page.getByRole("button", { name: label, exact: true }).click();
+  for (const testId of ["chats-surface", "characters-surface", "settings-surface", "memory-surface"] as const) {
+    if (testId === "chats-surface") await openPeerSurface(page, "chats", testId);
+    else await openPeerSurface(page, testId.replace("-surface", ""), testId);
     await expect(page.getByTestId(testId)).toBeVisible();
     const { checked, foreign } = await controlSurfaceViolations(page, testId);
     expect(foreign, `controls on ${testId} painted by a background that is not a theme surface token`).toEqual([]);

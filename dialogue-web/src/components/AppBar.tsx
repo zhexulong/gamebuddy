@@ -1,14 +1,15 @@
-import { MoreHorizontal, type LucideIcon } from "lucide-react";
-import { useEffect, useId, useRef, useState, type Ref } from "react";
+import { MoreHorizontal, PanelLeft, type LucideIcon } from "lucide-react";
+import { useEffect, useId, useRef, useState, type Ref, type RefObject } from "react";
 import { CompanionAvatar } from "./CompanionAvatar";
 
 /**
  * The shared application bar (design/26 §4.1, design/104 §2).
  *
- * Reading order is the documented one and is the same in every shell:
- * brand mark, active companion with its monogram, the connection/turn status,
- * then the affordances for the contextual panels. It is a single 56 px row
- * (`--appbar-height`) so the conversation below keeps its height.
+ * Reading order starts directly with the active companion (avatar + name,
+ * preceded by the surface name while the bar is narrow), then the
+ * connection/turn status, and finally the affordances for the contextual
+ * panels. It is a single 56 px row (`--appbar-height`) so the conversation
+ * below keeps its height.
  *
  * - `surfaceName` is the surface occupying the main region, drawn in the
  *   companion block only while the bar is too narrow to name a surface with its
@@ -24,8 +25,8 @@ import { CompanionAvatar } from "./CompanionAvatar";
  *   control to be *absent* rather than presented as a disabled Tavern
  *   lookalike, so a profile that mounts no Chats/Characters/World Info/Settings
  *   panel passes no entry for them instead of a greyed-out button.
- * - The mark and the status text are catalog values, never literals: the entry
- *   is visible at every locale (design/26 §5.1).
+ * - The status text is a catalog value, never a literal: the entry is visible
+ *   at every locale (design/26 §5.1).
  * - `fold` moves the bar's trailing entries into one disclosure on a narrow
  *   bar instead of shrinking them. The owner's 400 px strip carries six peers,
  *   which is more control than bar: at that width the rail squeezed the
@@ -53,9 +54,6 @@ export type AppBarEntry = Readonly<{
 }>;
 
 export type AppBarProps = Readonly<{
-  /** The brand monogram, e.g. `GB`. */
-  brandMark: string;
-  brandLabel: string;
   companionName: string;
   /**
    * The surface occupying the main region, by its catalogue word (`labels().chatPanel`).
@@ -117,6 +115,8 @@ export type AppBarProps = Readonly<{
    */
   gameStatus?: Readonly<{ label: string; tone: AppBarGameTone }>;
   entries: readonly AppBarEntry[];
+  /** The accessible name of the bar's peer-entry landmark. */
+  navLabel: string;
   /**
    * Where the bar folds its trailing entries behind one `More` disclosure. The
    * entries from `from` on keep every property they have - same control, same
@@ -125,11 +125,15 @@ export type AppBarProps = Readonly<{
    * the bar never folds, which is the whole bar at any width.
    */
   fold?: Readonly<{ from: number; label: string }>;
+  sessionsDrawer?: Readonly<{
+    label: string;
+    open: boolean;
+    onToggle: () => void;
+    ref: RefObject<HTMLButtonElement | null>;
+  }>;
 }>;
 
 export function AppBar({
-  brandMark,
-  brandLabel,
   companionName,
   surfaceName,
   companionHandle,
@@ -138,14 +142,16 @@ export function AppBar({
   statusTone = "idle",
   gameStatus,
   entries,
+  navLabel,
   fold,
+  sessionsDrawer,
 }: AppBarProps) {
   // The monogram is derived from the name as before (design/26 §4.1): the first
   // character by code point, not by UTF-16 unit, so a name starting with an emoji
   // or an extension-area character is never half a surrogate pair - and an unnamed
   // companion falls back to the brand mark, which is a name this bar already has.
   // `CompanionAvatar` owns the picture-or-monogram choice itself.
-  const avatarName = companionName.trim().length === 0 ? brandMark : companionName.trim();
+  const avatarName = companionName.trim().length === 0 ? surfaceName.trim() : companionName.trim();
 
   // The shared dot's paint for this bar's claim (style.css). `undefined` leaves the base
   // `.status-dot` rule - which is `--success` - and is right in exactly one case, `idle`.
@@ -171,6 +177,7 @@ export function AppBar({
   const moreRef = useRef<HTMLDivElement>(null);
   const moreMenuRef = useRef<HTMLDivElement>(null);
   const moreTriggerRef = useRef<HTMLButtonElement>(null);
+  const barRef = useRef<HTMLElement>(null);
 
   // The folded entries are the same peer controls, so nothing is covered and nothing
   // is modal: there is no backdrop, no dimming and no `aria-modal`, and selecting an
@@ -223,6 +230,19 @@ export function AppBar({
     };
   }, [moreOpen]);
 
+  useEffect(() => {
+    const bar = barRef.current;
+    const trigger = moreTriggerRef.current;
+    if (bar === null || trigger === null || typeof ResizeObserver === "undefined") return;
+    const closeWhenUnfolded = (): void => {
+      if (getComputedStyle(trigger).display === "none") setMoreOpen(false);
+    };
+    closeWhenUnfolded();
+    const observer = new ResizeObserver(closeWhenUnfolded);
+    observer.observe(bar);
+    return () => observer.disconnect();
+  }, [foldAt, entries.length]);
+
   const renderEntry = (entry: AppBarEntry) => {
     const Icon = entry.icon;
     return (
@@ -252,20 +272,24 @@ export function AppBar({
   };
 
   return (
-    <header className="app-bar">
-      <div className="app-bar-brand">
-        <span className="app-bar-brand-mark" aria-hidden="true">
-          {brandMark}
-        </span>
-        <span className="app-bar-brand-name">{brandLabel}</span>
-      </div>
-
+    <header className="app-bar" ref={barRef}>
       <div className="app-bar-companion">
+        {sessionsDrawer !== undefined && (
+          <button
+            ref={sessionsDrawer.ref}
+            type="button"
+            className="icon-button-small sessions-drawer-trigger"
+            data-testid="sessions-drawer-trigger"
+            aria-label={sessionsDrawer.label}
+            aria-expanded={sessionsDrawer.open}
+            title={sessionsDrawer.label}
+            onClick={sessionsDrawer.onToggle}
+          >
+            <PanelLeft size={18} aria-hidden="true" />
+          </button>
+        )}
         <CompanionAvatar handle={companionHandle} name={avatarName} className="avatar-small" digest={companionDigest} />
-        {/* The surface's own word, in the row rather than in a band of its own (style.css draws it
-            only while the entries are icons). It precedes the companion's name because it answers
-            "where am I" before "who is with me". */}
-        <span className="app-bar-surface">{surfaceName}</span>
+        {surfaceName.trim().length > 0 && <span className="visually-hidden">{surfaceName}</span>}
         <span className="app-bar-title">{companionName}</span>
         {/* One polite live region announces the connection/turn status once
             (design/26 §7.3); `role="status"` is that region. The word is a child
@@ -273,19 +297,22 @@ export function AppBar({
             dot (style.css) - and `aria-label` and `title` on the region itself
             name it at every width, so retiring the word never retires the fact
             and "a coloured dot" is never the whole of it. */}
-        <span
-          className="app-bar-status"
-          role="status"
-          aria-label={statusLabel}
-          title={statusLabel}
-          data-testid="app-bar-model-status"
-        >
-          {statusTone !== "unknown" && <span className="status-dot" data-tone={statusDotTone} aria-hidden="true" />}
-          <span className="app-bar-status-label">{statusLabel}</span>
-        </span>
+        {statusTone !== "idle" && (
+          <span
+            className="app-bar-status"
+            role="status"
+            aria-label={statusLabel}
+            title={statusLabel}
+            data-status-tone={statusTone}
+            data-testid="app-bar-model-status"
+          >
+            {statusTone !== "unknown" && <span className="status-dot" data-tone={statusDotTone} aria-hidden="true" />}
+            <span className="app-bar-status-label">{statusLabel}</span>
+          </span>
+        )}
         {/* The companion's other half: whether the game she lives in is there. Its own class, so a
             reader that means "the model's badge" keeps naming exactly one element. */}
-        {gameStatus !== undefined && (
+        {gameStatus !== undefined && gameStatus.tone !== "none" && (
           <span
             className="app-bar-game-status"
             role="status"
@@ -293,13 +320,13 @@ export function AppBar({
             title={gameStatus.label}
             data-testid="app-bar-game-status"
           >
-            {gameStatus.tone !== "none" && <span className="status-dot" data-tone={gameDotTone} aria-hidden="true" />}
+            <span className="status-dot" data-tone={gameDotTone} aria-hidden="true" />
             <span className="app-bar-game-status-label">{gameStatus.label}</span>
           </span>
         )}
       </div>
 
-      <div className="app-bar-actions">
+      <nav className="app-bar-actions" aria-label={navLabel}>
         {visibleEntries.map(renderEntry)}
         {foldedEntries.length > 0 && (
           // One row of peers on a wide bar; one `More` on a 400 px strip. The
@@ -336,7 +363,7 @@ export function AppBar({
             </div>
           </div>
         )}
-      </div>
+      </nav>
     </header>
   );
 }

@@ -99,9 +99,9 @@ export const GATES_WITH_FALSIFIER = Object.freeze([
   // confirmation is the primitive, the exemptions are current), so its default run is the report this suite reads.
   // Its falsifier is tools/check-armed-destructive-actions.test.mjs, which drives the same reader over throwaway
   // workspaces: a bare press named by file:line and handler, an arm without `useArmedConfirmation`, a clear that
-  // travels as a request field, the same verbs on content the player can retype (examined 0, blocked), and both
-  // directions of the exemption rule including an arm owner that stopped arming.
+  // travels as a request field, the same verbs on content the player can retype (examined 0, blocked), and both directions of the exemption rule including an arm owner that stopped arming.
   "check-armed-destructive-actions.mjs",
+  "check-rust-crates-hygiene.mjs",
   "check-build-artifact-producers.mjs",
   // Prints `modules examined N · M read site(s): A on the composed aggregate, C on the Chat route` plus a
   // per-rule `checks[]` verdict (every receiver resolved, every Chat read on the Chat route, the Chat route

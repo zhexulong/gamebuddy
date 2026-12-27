@@ -97,11 +97,13 @@ const countLine = (page: Page): Locator => page.getByTestId("game-action-policy-
  * somebody reworded it - for a reason that is not the rule it checks. The template and the counts
  * are what this journey owns, and it reads the template from the authority that declares it.
  */
-const summaryOf = (allowed: number, total: number, withheld: number): string =>
-  messages("en")
+const summaryOf = (allowed: number, total: number, withheld: number): string => {
+  const full = messages("en")
     .gameSettingsActionPolicySummary.replace("{{allowed}}", String(allowed))
     .replace("{{total}}", String(total))
     .replace("{{withheld}}", String(withheld));
+  return withheld === 0 ? full.split("·")[0]!.trim() : full;
+};
 
 const boxOf = async (locator: Locator) => await locator.boundingBox();
 

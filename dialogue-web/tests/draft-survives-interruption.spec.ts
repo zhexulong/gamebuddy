@@ -184,10 +184,10 @@ test.describe("a draft survives the player leaving its surface and coming back",
       await page.goto(`/#profile=composed-reference-game&boot=${token}`);
       await expect(page.getByTestId("chat-surface")).toBeVisible();
 
-      // The app bar's own entries are what the surface exemptions are asserted against: a surface
-      // this gate does not walk must still be a surface the product offers.
+      // The app bar's own entries are what the surface exemptions are asserted against: the Chats
+      // panel moved into the left Sessions drawer, so its trigger is part of the bar's controls.
       const entries = await page
-        .locator(".app-bar-actions .nav-button")
+        .locator('.app-bar-actions .nav-button, [data-testid="sessions-drawer-trigger"]')
         .evaluateAll((nodes) => nodes.map((node) => node.getAttribute("aria-label") ?? ""));
       for (const [label, reason] of Object.entries(SURFACE_EXEMPTIONS)) {
         expect(entries, `an excluded surface (${reason}) is still one the bar offers`).toContain(label);

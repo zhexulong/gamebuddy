@@ -7,11 +7,13 @@ import type { StCardFieldClassification } from "./st-card-field-classifications.
 import { ModelProfileRevisionConflict } from "./settings/model-profile-store.js";
 import type { ChatRetentionOperationId } from "./tavern/tavern-management-state.js";
 import {
+  DEFAULT_BRAND_ICON_VARIANT,
   PlayerPreferenceRevisionConflict,
   type PlayerPreference,
   type PlayerPreferenceUpdate,
 } from "./settings/player-preference-store.js";
 import {
+  CHAT_EXPORT_JSONL_MAX_LENGTH,
   type ChatListQueryV1,
   type ChatOpeningCommandV1,
   type ChatCreateResultV1,
@@ -114,11 +116,16 @@ import {
   projectSnapshotDraftV1,
   sameOrderedValues,
 } from "./tavern/browser-contract/index.js";
+import type {
+  TavernBrandIconPreferenceCommandV1,
+  TavernBrandIconPreferenceV1,
+} from "./tavern/browser-contract/brand-icon-preference.js";
 import type { CompanionCardFormat } from "./tavern/companion-card-export.js";
 import type { CompanionCardExportResult } from "./tavern/companion-card-export-service.js";
 import type { CompanionAvatarService } from "./tavern/companion-avatar/index.js";
 import type { CompanionDeletionService } from "./tavern/companion-deletion-service.js";
 import type { ChatForkService } from "./tavern/chat-fork-service.js";
+import { type ChatImportService, isChatImportRequestV1, isChatImportResultV1 } from "./tavern/chat-import.js";
 import type { CompanionActivationService } from "./tavern/companion-activation-service.js";
 import type { ProfileBackupExport } from "./profile-backup/profile-backup-export.js";
 import type { ProfileBackupRestoreResult } from "./profile-backup/profile-backup-restore.js";
@@ -146,7 +153,18 @@ import {
 } from "./composed-reference-game-browser.js";
 // The bind address and `Host`-header authority, owned by the shared dialogue-web engine: this surface serves
 // the same loopback-only listener contract, so it reads the one definition rather than spelling it again.
-import { closeListenerAfterDrain, LOOPBACK_HOST } from "./reference-pipeline-dialogue-web.core.js";
+import {
+  closeListenerAfterDrain,
+  isBrowserSameOriginRead,
+  isExactLoopbackHost,
+  isSameOrigin,
+  LOOPBACK_HOST,
+} from "./reference-pipeline-dialogue-web.core.js";
+import {
+  createRenewalBootstrapToken,
+  DEFAULT_PREVIOUS_SESSION_GRACE_MS,
+  type RenewalBootstrapToken,
+} from "./session-broker-auth.js";
 
 const BROWSER_TTL_MS = 2 * 60 * 60_000;
 // Draft and message text may carry up to 16 KiB of UTF-8 content plus their
@@ -212,6 +230,7 @@ const MANAGEMENT_GAME_PROMPT_ROUTES = ["settings.game-prompt.read", "settings.ga
  * record fails closed at composition.
  */
 const MANAGEMENT_APPEARANCE_ROUTES = ["settings.appearance.read", "settings.appearance.update"] as const;
+const MANAGEMENT_BRAND_ICON_ROUTES = ["settings.brand-icon.read", "settings.brand-icon.update"] as const;
 const MANAGEMENT_EMBEDDING_ROUTES = ["settings.embedding.read", "settings.embedding.update"] as const;
 const MANAGEMENT_MEMORY_COLLECTION_ROUTES = [
   "settings.memory-collection.read",
@@ -496,6 +515,9 @@ const gamePromptAdditionUpdateValidator = Compile(
 const appearancePreferenceUpdateValidator = Compile(
   TavernBrowserContractV1.schemas.TavernAppearancePreferenceCommandV1Schema,
 );
+const brandIconPreferenceUpdateValidator = Compile(
+  TavernBrowserContractV1.schemas.TavernBrandIconPreferenceCommandV1Schema,
+);
 const embeddingPreferenceUpdateValidator = Compile(
   TavernBrowserContractV1.schemas.TavernEmbeddingPreferenceCommandV1Schema,
 );
@@ -639,6 +661,11 @@ export type TavernManagementDialogueWebOptions = Readonly<{
    * what it created, because a failed switch must leave a branch the player can still see and open.
    */
   chatForkService?: ChatForkService;
+  /**
+   * The Chat-import seam: persists one SillyTavern JSONL file as a new Chat under the
+   * paired `chat.export` route capability. Absent leaves the import route unavailable.
+   */
+  chatImportService?: ChatImportService;
   /**
    * The mounted companion's own performance directive (the reviewed card's
    * `system_prompt`). `read` projects the durable identity profile; `update`
@@ -959,6 +986,8 @@ export type TavernManagementDialogueWebOptions = Readonly<{
   }>;
   profile?: ComposedTavernProfile;
   bootstrapToken?: string;
+  /** Deterministic clock seam for the rotation grace window and bounded renewal TTLs. */
+  now?: () => number;
   /**
    * Present only on the composed reference-game shell's delegated mount. The
    * composed broker owns bootstrap/session/CSRF on the one loopback listener
@@ -978,6 +1007,11 @@ export type TavernManagementDialogueWebServer = Readonly<{
 }>;
 export type TavernManagementDialogueWebRequestHandler = Readonly<{
   handle(request: IncomingMessage, response: ServerResponse, origin: string): void;
+  /**
+   * Mints a short-TTL, single-use renewal bootstrap token for the internal Host control seam. It is
+   * never published over HTTP; the launcher redeems it through the ordinary bootstrap route.
+   */
+  issueRenewalBootstrapToken(options?: Readonly<{ ttlMs?: number }>): string;
   /** Rejects future API work and drains facade reads already admitted. */
   close(): Promise<void>;
 }>;
@@ -1081,6 +1115,7 @@ export function createTavernManagementDialogueWebRequestHandler(
   const companionExamplesService = options.companionExamplesService;
   const companionHabitsService = options.companionHabitsService;
   const chatForkService = options.chatForkService;
+  const chatImportService = options.chatImportService;
   const companionWorldBookService = options.companionWorldBookService;
   const companionProfileService = options.companionProfileService;
   const companionCardExportService = options.companionCardExportService;
@@ -1151,6 +1186,8 @@ export function createTavernManagementDialogueWebRequestHandler(
       profile.routeIds.includes("settings.delivery.update") ||
       profile.routeIds.includes("settings.appearance.read") ||
       profile.routeIds.includes("settings.appearance.update") ||
+      profile.routeIds.includes("settings.brand-icon.read") ||
+      profile.routeIds.includes("settings.brand-icon.update") ||
       profile.routeIds.includes("settings.embedding.read") ||
       profile.routeIds.includes("settings.embedding.update") ||
       profile.routeIds.includes("settings.memory-collection.read") ||
@@ -1322,7 +1359,45 @@ export function createTavernManagementDialogueWebRequestHandler(
   assertPresetComposition(profile, presetAssemblyRead, presetManagementService);
 
   let browser: BrowserSession | undefined;
+  let previousBrowser: BrowserSession | undefined;
+  let previousBrowserGraceExpiresAtMs = 0;
   let bootstrapUsed = false;
+  let bootstrapPending = false;
+  let renewalBootstrapToken: RenewalBootstrapToken | undefined;
+  let consumedRenewalBootstrapToken: string | undefined;
+  const readNow = (): number => (options.now === undefined ? Date.now() : options.now());
+  const currentPreviousBrowser = (): BrowserSession | undefined => {
+    if (previousBrowser === undefined) {
+      return undefined;
+    }
+    const nowMs = readNow();
+    if (previousBrowserGraceExpiresAtMs <= nowMs || previousBrowser.expiresAtMs <= nowMs) {
+      previousBrowser = undefined;
+      previousBrowserGraceExpiresAtMs = 0;
+      return undefined;
+    }
+    return previousBrowser;
+  };
+  const authenticate = (request: IncomingMessage, origin: string): BrowserSession | null => {
+    if (!isBrowserSameOriginRead(request, origin)) {
+      return null;
+    }
+    const bearer = cookie(request.headers.cookie, "gb_tavern_session");
+    if (bearer === undefined) {
+      return null;
+    }
+    const nowMs = readNow();
+    if (browser !== undefined && browser.expiresAtMs > nowMs && tokensEqual(bearer, browser.bearer)) {
+      return browser;
+    }
+    if (request.method === "GET") {
+      const previous = currentPreviousBrowser();
+      if (previous !== undefined && tokensEqual(bearer, previous.bearer)) {
+        return previous;
+      }
+    }
+    return null;
+  };
   /**
    * One admission authority for both mounts. The standalone mount verifies its
    * own browser-session cookie; the delegated mount verifies the composed
@@ -1331,7 +1406,7 @@ export function createTavernManagementDialogueWebRequestHandler(
    * route below checks the one CSRF fact of whichever root admitted it.
    */
   const admitRequest = (request: IncomingMessage, origin: string): AdmissionSession | null => {
-    if (delegatedAdmission === undefined) return authenticate(request, browser, origin);
+    if (delegatedAdmission === undefined) return authenticate(request, origin);
     const context = verifyComposedReferenceGameBrowserAuth(delegatedAdmission.capability, request, origin);
     if (context === null) return null;
     const projection = composedReferenceGameBrowserAuthProjection(context);
@@ -1489,6 +1564,25 @@ export function createTavernManagementDialogueWebRequestHandler(
         );
       },
       contract: [TavernBrowserValidatorsV1.TavernAppearancePreferenceV1Schema, "player_preference_store_unavailable"],
+    },
+    {
+      method: "PUT",
+      path: "/api/tavern/v1/settings/brand-icon",
+      routeId: "settings.brand-icon.update",
+      operationId: "settings.brand-icon.update",
+      available: playerPreferenceStore !== undefined,
+      maxBytes: MAX_BODY_BYTES,
+      validator: brandIconPreferenceUpdateValidator,
+      answer: async (body) => {
+        const command = body as TavernBrandIconPreferenceCommandV1;
+        return brandIconPreference(
+          await playerPreferenceStore!.update(command.expectedRevision, {
+            action: "setBrandIconVariant",
+            brandIconVariant: command.brandIconVariant,
+          }),
+        );
+      },
+      contract: [TavernBrowserValidatorsV1.TavernBrandIconPreferenceV1Schema, "player_preference_store_unavailable"],
     },
     {
       method: "PUT",
@@ -1897,6 +1991,19 @@ export function createTavernManagementDialogueWebRequestHandler(
   ];
   let closed = false;
   let closePromise: Promise<void> | undefined;
+  const issueRenewalBootstrapToken = (renewalOptions?: Readonly<{ ttlMs?: number }>): string => {
+    if (closed) throw new Error("tavern_management_closed");
+    if (delegatedAdmission !== undefined) throw new Error("tavern_management_renewal_unavailable");
+    const minted = createRenewalBootstrapToken(readNow(), renewalOptions?.ttlMs);
+    renewalBootstrapToken = minted;
+    return minted.token;
+  };
+  const presentsPreviousSessionCookie = (request: IncomingMessage): boolean => {
+    const bearer = cookie(request.headers.cookie, "gb_tavern_session");
+    if (bearer === undefined) return false;
+    const previous = currentPreviousBrowser();
+    return previous !== undefined && tokensEqual(bearer, previous.bearer);
+  };
   const activeDispatches = new Set<Promise<void>>();
   const dispatch = async (request: IncomingMessage, response: ServerResponse, origin: string): Promise<void> => {
     setSecurityHeaders(response);
@@ -1905,6 +2012,13 @@ export function createTavernManagementDialogueWebRequestHandler(
       return sendProblem(response, 421, "invalid_request");
     if (closed) return sendProblem(response, 503, "runtime_unavailable");
     const url = new URL(request.url ?? "/", origin);
+    if (
+      request.method !== "GET" &&
+      url.pathname !== "/api/tavern/v1/bootstrap" &&
+      presentsPreviousSessionCookie(request)
+    ) {
+      return sendProblem(response, 401, "unauthorized");
+    }
     try {
       // The composed broker owns bootstrap and the root `state.read` snapshot on
       // this shared prefix; the delegated management mount never answers with a
@@ -1924,24 +2038,56 @@ export function createTavernManagementDialogueWebRequestHandler(
         const body = await readJsonBody(request, MAX_BODY_BYTES);
         if (!bootstrapRequestValidator.Check(body)) return sendProblem(response, 400, "invalid_request");
         const bootstrap = body as Readonly<{ bootstrapToken: string }>;
-        if (bootstrapUsed || !tokensEqual(bootstrap.bootstrapToken, bootstrapToken))
+        const nowMs = readNow();
+        const renewal = renewalBootstrapToken;
+        let exchangeKind: "renewal" | "initial";
+        if (renewal !== undefined && tokensEqual(bootstrap.bootstrapToken, renewal.token)) {
+          if (renewal.expiresAtMs <= nowMs) return sendProblem(response, 401, "unauthorized");
+          exchangeKind = "renewal";
+        } else if (
+          consumedRenewalBootstrapToken !== undefined &&
+          tokensEqual(bootstrap.bootstrapToken, consumedRenewalBootstrapToken)
+        ) {
           return sendProblem(response, 401, "unauthorized");
-        bootstrapUsed = true;
-        const session = Object.freeze({
-          bearer: randomToken(),
-          csrf: randomToken(),
-          expiresAtMs: Date.now() + BROWSER_TTL_MS,
-        });
-        browser = session;
-        response.setHeader("Set-Cookie", `gb_tavern_session=${session.bearer}; HttpOnly; SameSite=Strict; Path=/`);
-        return await sendProjectedSnapshot(
-          response,
-          managementStateFacade!,
-          profile,
-          session,
-          memoryService,
-          worldInfoService,
-        );
+        } else if (bootstrapUsed || !tokensEqual(bootstrap.bootstrapToken, bootstrapToken)) {
+          return sendProblem(response, 401, "unauthorized");
+        } else {
+          exchangeKind = "initial";
+        }
+        if (bootstrapPending) return sendProblem(response, 401, "unauthorized");
+        bootstrapPending = true;
+        try {
+          const session = Object.freeze({
+            bearer: randomToken(),
+            csrf: randomToken(),
+            expiresAtMs: nowMs + BROWSER_TTL_MS,
+          });
+          const snapshot = await readProjectedSnapshot(
+            managementStateFacade!,
+            profile,
+            session,
+            memoryService,
+            worldInfoService,
+          );
+          if (snapshot === null) return sendProblem(response, 409, "state_reconciliation_required");
+          const commitNowMs = readNow();
+          if (exchangeKind === "renewal") {
+            renewalBootstrapToken = undefined;
+            consumedRenewalBootstrapToken = bootstrap.bootstrapToken;
+          } else {
+            bootstrapUsed = true;
+          }
+          const rotatedOut = browser;
+          browser = session;
+          if (rotatedOut !== undefined && rotatedOut.expiresAtMs > commitNowMs) {
+            previousBrowser = rotatedOut;
+            previousBrowserGraceExpiresAtMs = commitNowMs + DEFAULT_PREVIOUS_SESSION_GRACE_MS;
+          }
+          response.setHeader("Set-Cookie", `gb_tavern_session=${session.bearer}; HttpOnly; SameSite=Strict; Path=/`);
+          return sendJson(response, 200, snapshot);
+        } finally {
+          bootstrapPending = false;
+        }
       }
       if (request.method === "GET" && url.pathname === "/api/tavern/v1/state") {
         if (url.search !== "" || (await hasRequestBody(request))) return sendProblem(response, 400, "invalid_request");
@@ -2078,6 +2224,20 @@ export function createTavernManagementDialogueWebRequestHandler(
           return sendProblem(response, 404, "profile_operation_unavailable");
         const preference: TavernAppearancePreferenceV1 = appearancePreference(await playerPreferenceStore.read());
         if (!TavernBrowserValidatorsV1.TavernAppearancePreferenceV1Schema.Check(preference))
+          throw new Error("player_preference_store_unavailable");
+        return sendJson(response, 200, preference);
+      }
+      if (request.method === "GET" && url.pathname === "/api/tavern/v1/settings/brand-icon") {
+        if (url.search !== "" || (await hasRequestBody(request))) return sendProblem(response, 400, "invalid_request");
+        if (admitRequest(request, origin) === null) return sendProblem(response, 401, "unauthorized");
+        if (
+          !profile.routeIds.includes("settings.brand-icon.read") ||
+          !profile.operationIds.includes("settings.brand-icon.read") ||
+          playerPreferenceStore === undefined
+        )
+          return sendProblem(response, 404, "profile_operation_unavailable");
+        const preference: TavernBrandIconPreferenceV1 = brandIconPreference(await playerPreferenceStore.read());
+        if (!TavernBrowserValidatorsV1.TavernBrandIconPreferenceV1Schema.Check(preference))
           throw new Error("player_preference_store_unavailable");
         return sendJson(response, 200, preference);
       }
@@ -2250,6 +2410,18 @@ export function createTavernManagementDialogueWebRequestHandler(
         if (!TavernBrowserValidatorsV1.ChatExportV1Schema.Check(exported))
           throw new Error("chat_management_service_unavailable");
         return sendJson(response, 200, exported);
+      }
+      if (request.method === "POST" && url.pathname === "/api/tavern/v1/chat/import") {
+        if (!admitWrite(request, url, response, origin)) return;
+        if (!profile.routeIds.includes("chat.export") || chatImportService === undefined)
+          return sendProblem(response, 404, "profile_operation_unavailable");
+        const idempotencyKey = singleHeader(request.headers["idempotency-key"]);
+        if (idempotencyKey === null || idempotencyKey === "") return sendProblem(response, 400, "invalid_request");
+        const body = await readJsonBody(request, CHAT_EXPORT_JSONL_MAX_LENGTH * 3 + 65536);
+        if (!isChatImportRequestV1(body)) return sendProblem(response, 400, "invalid_request");
+        const result = await chatImportService.importChat(body, idempotencyKey);
+        if (!isChatImportResultV1(result)) throw new Error("chat_import_service_unavailable");
+        return sendJson(response, 201, result);
       }
       if (request.method === "GET" && url.pathname === "/api/tavern/v1/profile/backup/export") {
         if (await hasRequestBody(request)) return sendProblem(response, 400, "invalid_request");
@@ -3172,11 +3344,16 @@ export function createTavernManagementDialogueWebRequestHandler(
       activeDispatches.add(active);
       void active.finally(() => activeDispatches.delete(active));
     },
+    issueRenewalBootstrapToken,
     async close() {
       closePromise ??= (async () => {
         closed = true;
-        browser = undefined;
         await Promise.allSettled([...activeDispatches]);
+        browser = undefined;
+        previousBrowser = undefined;
+        previousBrowserGraceExpiresAtMs = 0;
+        renewalBootstrapToken = undefined;
+        consumedRenewalBootstrapToken = undefined;
         // The standalone mount is the owner of these services, so it drains
         // them last. The delegated mount does not own them: the presentation
         // admission that built them drains them itself, in reverse creation
@@ -3219,14 +3396,13 @@ export async function startTavernManagementDialogueWebServer(
   });
 }
 
-async function sendProjectedSnapshot(
-  response: ServerResponse,
+async function readProjectedSnapshot(
   facade: TavernManagementStateFacade,
   profile: ComposedTavernProfile,
   browser: AdmissionSession,
   memoryService?: MemoryManagementService,
   worldInfoService?: WorldInfoBindingManagementService,
-): Promise<void> {
+): Promise<TavernStateSnapshotV1 | null> {
   const [state, memory] = await Promise.all([facade.read(), projectMemoryStateV1(profile, memoryService)]);
   // A World Info-capable profile always projects a validated World Info
   // state: the facade supplies it in production; handler-level stubs obtain
@@ -3264,8 +3440,20 @@ async function sendProjectedSnapshot(
     memory: memory.state,
     eventStream: null,
   } satisfies TavernStateSnapshotV1;
-  if (!TavernBrowserValidatorsV1.TavernStateSnapshotV1Schema.Check(snapshot))
-    return sendProblem(response, 409, "state_reconciliation_required");
+  if (!TavernBrowserValidatorsV1.TavernStateSnapshotV1Schema.Check(snapshot)) return null;
+  return snapshot;
+}
+
+async function sendProjectedSnapshot(
+  response: ServerResponse,
+  facade: TavernManagementStateFacade,
+  profile: ComposedTavernProfile,
+  browser: AdmissionSession,
+  memoryService?: MemoryManagementService,
+  worldInfoService?: WorldInfoBindingManagementService,
+): Promise<void> {
+  const snapshot = await readProjectedSnapshot(facade, profile, browser, memoryService, worldInfoService);
+  if (snapshot === null) return sendProblem(response, 409, "state_reconciliation_required");
   return sendJson(response, 200, snapshot);
 }
 
@@ -3349,6 +3537,7 @@ export function managementProfileFitsCanonicalGroups(profile: ComposedTavernProf
     MANAGEMENT_DELIVERY_ROUTES,
     MANAGEMENT_GAME_PROMPT_ROUTES,
     MANAGEMENT_APPEARANCE_ROUTES,
+    MANAGEMENT_BRAND_ICON_ROUTES,
     MANAGEMENT_EMBEDDING_ROUTES,
     MANAGEMENT_MEMORY_COLLECTION_ROUTES,
     MANAGEMENT_MEMORY_CURATE_ROUTES,
@@ -3385,6 +3574,7 @@ export function managementProfileFitsCanonicalGroups(profile: ComposedTavernProf
     MANAGEMENT_DELIVERY_ROUTES,
     MANAGEMENT_GAME_PROMPT_ROUTES,
     MANAGEMENT_APPEARANCE_ROUTES,
+    MANAGEMENT_BRAND_ICON_ROUTES,
     MANAGEMENT_EMBEDDING_ROUTES,
     MANAGEMENT_MEMORY_COLLECTION_ROUTES,
     MANAGEMENT_MEMORY_CURATE_ROUTES,
@@ -3654,6 +3844,14 @@ function appearancePreference(preference: PlayerPreference): TavernAppearancePre
   return { revision: preference.revision, appearance: preference.appearance ?? "system" };
 }
 
+/** The GameBuddy brand icon field group of the one player preference record. */
+function brandIconPreference(preference: PlayerPreference): TavernBrandIconPreferenceV1 {
+  return {
+    revision: preference.revision,
+    brandIconVariant: preference.brandIconVariant ?? DEFAULT_BRAND_ICON_VARIANT,
+  };
+}
+
 function embeddingPreference(preference: PlayerPreference): TavernEmbeddingPreferenceV1 {
   return { revision: preference.revision, enabled: preference.localEmbeddingEnabled ?? true };
 }
@@ -3761,6 +3959,11 @@ async function servePresetExportRoute(
 const EXACT_PROBLEM_MAP: ReadonlyMap<string, Readonly<{ status: number; code: ProblemCode }>> = new Map([
   ["payload_too_large", { status: 413, code: "payload_too_large" }],
   ["invalid_request", { status: 400, code: "invalid_request" }],
+  ["invalid_interchange_jsonl", { status: 400, code: "invalid_request" }],
+  ["chat_import_empty", { status: 400, code: "invalid_request" }],
+  ["chat_import_too_large", { status: 413, code: "payload_too_large" }],
+  ["chat_import_unavailable", { status: 503, code: "runtime_unavailable" }],
+  ["chat_import_service_unavailable", { status: 503, code: "runtime_unavailable" }],
   ["invalid_preset_id", { status: 400, code: "invalid_request" }],
   ["invalid_preset_request", { status: 400, code: "invalid_request" }],
   ["invalid_preset_binding", { status: 400, code: "invalid_request" }],
@@ -4088,34 +4291,6 @@ function stageStCardImportInput(command: StageStCardImportCommandV1): string | U
   if (command.cardSource === "json") return command.card;
   return decodeCanonicalBase64(command.cardFileBase64);
 }
-function authenticate(
-  request: IncomingMessage,
-  browser: BrowserSession | undefined,
-  origin: string,
-): BrowserSession | null {
-  if (
-    browser === undefined ||
-    browser.expiresAtMs < Date.now() ||
-    !isBrowserSameOriginRead(request, origin) ||
-    !tokensEqual(cookie(request.headers.cookie, "gb_tavern_session") ?? "", browser.bearer)
-  )
-    return null;
-  return browser;
-}
-function isSameOrigin(request: IncomingMessage, origin: string): boolean {
-  return request.headers.origin === origin;
-}
-/**
- * Browsers do not permit script to set Origin and may omit it on same-origin
- * safe-method fetches. A management read therefore accepts an exact Origin
- * when it exists, or an origin-less browser same-origin Fetch Metadata
- * request. It still requires the unguessable Strict browser-session cookie.
- */
-function isBrowserSameOriginRead(request: IncomingMessage, origin: string): boolean {
-  const requestOrigin = request.headers.origin;
-  if (requestOrigin !== undefined) return requestOrigin === origin;
-  return request.headers["sec-fetch-site"] === "same-origin";
-}
 function sendProblem(response: ServerResponse, status: number, code: ProblemCode): void {
   const problem = {
     type: `urn:gamebuddy:tavern:${code}`,
@@ -4152,9 +4327,6 @@ function sendJson(response: ServerResponse, status: number, body: unknown): void
 }
 function singleHeader(value: string | string[] | undefined): string | null {
   return typeof value === "string" ? value : null;
-}
-function isExactLoopbackHost(request: IncomingMessage, port: number): boolean {
-  return request.headers.host === `${LOOPBACK_HOST}:${port}`;
 }
 function randomToken(): string {
   return randomBytes(32).toString("base64url");

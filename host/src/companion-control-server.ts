@@ -1,7 +1,6 @@
 import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
 import { randomUUID, timingSafeEqual } from "node:crypto";
 import { createInterface } from "node:readline";
-import { fileURLToPath } from "node:url";
 import { assertNever } from "./assert-never.js";
 
 import {
@@ -12,7 +11,7 @@ import {
 } from "./companion-control-protocol.js";
 import type { CompanionTurnOutcome } from "./event-pump.js";
 import type { StopOutcome } from "./system-notices.js";
-import { requireWindowsPowerShell } from "./windows-powershell-executable.js";
+import { resolveWindowsNativeHelperExecutable, WindowsNativeHelperError } from "./windows-native-helper-client.js";
 
 const REQUEST_TIMEOUT_MS = 10_000;
 const MAX_REMEMBERED_REQUESTS = 256;
@@ -44,7 +43,7 @@ export type CompanionControlServer = Readonly<{ close(): Promise<void>; runtimeI
 export type CompanionControlServerTestDependencies = Readonly<{
   platform: "win32";
   spawnHelper?: () => ChildProcessWithoutNullStreams;
-  resolvePowerShell?: () => string | undefined;
+  nativeHelperPath?: string;
   requestTimeoutMs: number;
   /** Test-only per-frame scheduling seam; production uses platform timers. */
   scheduleTimeout?: (callback: () => void, timeoutMs: number) => () => void;
@@ -81,7 +80,6 @@ export function startCompanionControlServer(
   if ((testDependencies?.platform ?? process.platform) !== "win32") throw new Error("windows_product_control_required");
   if (!IDENTIFIER.test(launch.pipeName) || !TOKEN.test(launch.launchToken))
     throw new Error("invalid_product_control_launch");
-  const asset = fileURLToPath(new URL("./windows-current-user-control-pipe.ps1", import.meta.url));
   // The helper authenticates local pipe clients itself; it must not inherit the
   // Host's launch credentials that authorize a client-to-Host hello.
   const { GAMEBUDDY_CONTROL_TOKEN: _token, GAMEBUDDY_CONTROL_PIPE: _pipe, ...helperEnvironment } = process.env;
@@ -89,32 +87,18 @@ export function startCompanionControlServer(
   if (testDependencies?.spawnHelper !== undefined) {
     child = testDependencies.spawnHelper();
   } else {
-    // Absolute path: a reduced or over-long PATH must not read as a failed
-    // control-helper launch.
-    const powershell = testDependencies?.resolvePowerShell
-      ? testDependencies.resolvePowerShell()
-      : requireWindowsPowerShell();
-    if (powershell === undefined) throw new Error("windows_powershell_unavailable");
-    child = spawn(
-      powershell,
-      [
-        "-NoLogo",
-        "-NoProfile",
-        "-NonInteractive",
-        "-ExecutionPolicy",
-        "Bypass",
-        "-File",
-        asset,
-        "-PipeName",
-        launch.pipeName,
-      ],
-      {
-        stdio: "pipe",
-        windowsHide: true,
-        env: helperEnvironment,
-      },
-    );
+    const nativeHelperPath =
+      testDependencies?.nativeHelperPath ?? resolveWindowsNativeHelperExecutable(process.env, import.meta.url);
+    if (nativeHelperPath === undefined) {
+      throw new WindowsNativeHelperError("helper_not_found", "gamebuddy-win-helper.exe was not found");
+    }
+    child = spawn(nativeHelperPath, ["control-pipe", "--pipe-name", launch.pipeName], {
+      stdio: "pipe",
+      windowsHide: true,
+      env: helperEnvironment,
+    });
   }
+  child.stdout.setEncoding("utf8");
   const runtimeInstanceId = randomUUID().replaceAll("-", "");
   let closed = false;
   let helperExited = false;

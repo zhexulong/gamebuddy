@@ -1,6 +1,6 @@
-// Driver C: Settings at 1440x900 and 400x800 — every control's width, whether the visible controls
+// Driver C: Settings at 1440x900, 960x640 and 720x520 — every control's width, whether the visible controls
 // share one measure, and the raw OS controls (native <select>) that don't.
-const { connect, reporter, PAGE_HELPERS, activateSurface, observe, observationStart } = require("./common.cjs");
+const { connect, reporter, PAGE_HELPERS, activateSurface, shot, observe, observationStart, forEachWindowTier } = require("./common.cjs");
 
 const measure = () => {
   const surface = document.querySelector('[data-testid="settings-surface"]');
@@ -55,15 +55,14 @@ const measure = () => {
   const observationFrom = await observationStart(page);
   await page.evaluate(`${PAGE_HELPERS};undefined`);
 
-  for (const size of [{ w: 1440, h: 900, tag: "1440x900" }, { w: 400, h: 800, tag: "400x800" }]) {
-    await page.setViewportSize({ width: size.w, height: size.h });
+  await forEachWindowTier(page, async (size) => {
     await page.waitForTimeout(800);
     await activateSurface(page, "设置");
     await page.waitForTimeout(1200);
     say(`=== ITEM: Settings @${size.tag} ===`);
     say(JSON.stringify(await page.evaluate(measure), null, 1));
-    await page.screenshot({ path: `${process.env.GB_SHOTS_OUT}\\90-settings-${size.tag}.png`, animations: "disabled", caret: "initial", timeout: 45000 }).catch(() => undefined);
-  }
+    await shot(page, `90-settings-${size.tag}.png`);
+  });
 
   await observe(page, say, "c", { sinceMs: observationFrom });
   flush();

@@ -2,8 +2,8 @@
 // (1-based, in displayed list order), a renamed row shows its own title with NO number, and no row
 // shows a raw `*` or `{{`. The row meta line is clamped to two lines (height, line clamp, chars
 // inside the box, plus a forced 160-char preview probe — the wire's own maximum), and the meta
-// colour's contrast against its card is measured at both widths.
-const { connect, reporter, PAGE_HELPERS, activateSurface, shot, readDurableTranscript, createChat, conversationShown, observe, observationStart } = require("./common.cjs");
+// colour's contrast against its card is measured at the desktop tiers.
+const { connect, reporter, PAGE_HELPERS, activateSurface, shot, readDurableTranscript, createChat, conversationShown, observe, observationStart, setWindowSize, WINDOW_TIERS } = require("./common.cjs");
 
 const RENAME = "重命名契约行";
 /** The three controls every active row carries, by the accessible name the surface gives them. */
@@ -299,7 +299,7 @@ function snapshotDifference(before, after) {
       // A request whose URL does not parse is not a route this check is about.
     }
   });
-  await page.setViewportSize({ width: 1440, height: 900 });
+  await setWindowSize(page, WINDOW_TIERS.wide.width, WINDOW_TIERS.wide.height);
   await page.evaluate(`${PAGE_HELPERS};undefined`);
   await activateSurface(page, "会话");
   await page.waitForTimeout(1500);
@@ -357,9 +357,9 @@ function snapshotDifference(before, after) {
   say(`no row carries a raw "*" or "{{": ${facts.rows.every((row) => !row.rowText.includes("*") && !row.rowText.includes("{{"))}`);
   await shot(page, "40-chats-rows-1440x900.png");
 
-  say("=== ITEM: meta colour + contrast + clamp at both widths ===");
-  for (const size of [{ w: 1440, h: 900, tag: "1440x900" }, { w: 400, h: 800, tag: "400x800" }]) {
-    await page.setViewportSize({ width: size.w, height: size.h });
+  say("=== ITEM: meta colour + contrast + clamp at the desktop tiers ===");
+  for (const size of [WINDOW_TIERS.wide, WINDOW_TIERS.default, WINDOW_TIERS.min]) {
+    await setWindowSize(page, size.width, size.height);
     await page.waitForTimeout(1200);
     const atSize = await page.evaluate(readRows);
     say(`--- @${size.tag}: meta colour/contrast per row`);
@@ -372,10 +372,10 @@ function snapshotDifference(before, after) {
     }
     const forced = await page.evaluate(forceLongPreview);
     say(`--- @${size.tag}: forced 160-char preview probe (the wire's maximum): ${JSON.stringify(forced)}`);
-    if (size.w === 400) await shot(page, "40-chats-rows-400x800.png");
+    if (size === WINDOW_TIERS.min) await shot(page, `40-chats-rows-${size.tag}.png`);
   }
 
-  await page.setViewportSize({ width: 1440, height: 900 });
+  await setWindowSize(page, WINDOW_TIERS.wide.width, WINDOW_TIERS.wide.height);
   await page.waitForTimeout(1000);
   const armed = await page.evaluate(renameRow, { index: 1 });
   say("rename row 2 -> armed:", armed);

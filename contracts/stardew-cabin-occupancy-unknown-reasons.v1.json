@@ -16,7 +16,8 @@
     "typebox": {
       "path": "host/src/game-browser-contract/stardew-cabin-occupancy-unknown-reasons.generated.ts",
       "symbol": "StardewCabinOccupancyUnknownReasonV1",
-      "type": "StardewCabinOccupancyUnknownReasonV1"
+      "type": "StardewCabinOccupancyUnknownReasonV1",
+      "sourceExpiry": "wave3-stardew-vocabulary-split"
     },
     "ts": {
       "path": "dialogue-web/src/stardew-cabin-occupancy-unknown-reasons.generated.ts",

@@ -21,6 +21,7 @@
 import { type Page, expect, test } from "./frontend-coverage";
 import { game, jsonOk, root, token } from "./composed-reference-game-fixtures";
 import { messages } from "../src/i18n";
+import { MIN_WINDOW } from "./viewport-policy";
 
 const catalogue = messages("en");
 const connectionId = `${"E".repeat(42)}A`;
@@ -105,93 +106,75 @@ async function successPaint(page: Page): Promise<string> {
   });
 }
 
-test("a connected game and an active model are two badges with two names", async ({ page }) => {
+test("a connected game renders its badge while an idle model stays hidden", async ({ page }) => {
   await stub(page, "connected_idle");
   await page.goto(`/#profile=composed-reference-game&boot=${token}`);
   await expect(page.getByTestId("chat-surface")).toBeVisible();
 
-  await expect(modelBadge(page)).toHaveAttribute("aria-label", catalogue.online);
+  await expect(modelBadge(page), "idle online status is hidden instead of permanent noise").toHaveCount(0);
   await expect(gameBadge(page)).toHaveAttribute("aria-label", catalogue.gameStatusConnected);
-  expect(
-    await modelBadge(page).getAttribute("aria-label"),
-    "the two facts are two words, not one light painted twice",
-  ).not.toBe(await gameBadge(page).getAttribute("aria-label"));
   // The game's own light: the shared success paint is the "connected" claim in the other channel.
   const success = await successPaint(page);
   const gameDot = gameBadge(page).locator(".status-dot");
   await expect(gameDot).toHaveCount(1);
   expect(await gameDot.evaluate((node) => getComputedStyle(node).backgroundColor)).toBe(success);
   console.log(
-    `[app-bar-two-facts] model="${await modelBadge(page).getAttribute("aria-label")}" game="${await gameBadge(page).getAttribute("aria-label")}"`,
+    `[app-bar-two-facts] model="hidden(idle)" game="${await gameBadge(page).getAttribute("aria-label")}"`,
   );
 
-  // THE PHONE CELL, where the row carries a THIRD fact: the surface's own word (the retired surface
-  // band's word moved into the bar, `.app-bar-surface`). The two badges must survive it - a narrow
-  // bar that names the surface by spending the status claims would trade one fact for another,
-  // which is this file's own defect one width over.
-  await page.setViewportSize({ width: 400, height: 800 });
+  // THE PHONE CELL: the redundant surface prefix is visually hidden so the companion name keeps room,
+  // while staying accessible and keeping the game badge intact.
+  await page.setViewportSize(MIN_WINDOW);
   const phone = await page.evaluate(() => {
     const bar = document.querySelector<HTMLElement>(".app-bar")!;
-    const word = document.querySelector<HTMLElement>(".app-bar-surface")!;
+    const word = bar.querySelector<HTMLElement>(".app-bar-companion .visually-hidden");
     const name = document.querySelector<HTMLElement>(".app-bar-title")!;
-    const box = (node: HTMLElement) => {
-      const rect = node.getBoundingClientRect();
-      return {
-        left: Math.round(rect.left),
-        right: Math.round(rect.right),
-        top: Math.round(rect.top),
-        bottom: Math.round(rect.bottom),
-      };
-    };
+    const wordText = (word?.textContent ?? "").trim();
     return {
-      bar: box(bar),
-      word: box(word),
-      wordText: (word.textContent ?? "").trim(),
-      wordDrawn: word.checkVisibility(),
+      // Name-agnostic sweep: a visible spelling of the surface's word anywhere in the row would be
+      // the redundant prefix whatever class it were given.
+      prefixVisible: [...bar.querySelectorAll<HTMLElement>(".app-bar-companion *")].some((element) => {
+        const rect = element.getBoundingClientRect();
+        return (
+          element.children.length === 0 &&
+          (element.textContent ?? "").trim() === wordText &&
+          rect.width > 0 &&
+          rect.height > 0
+        );
+      }),
+      wordText,
       nameDrawn: name.checkVisibility(),
       modelDots: document.querySelectorAll('[data-testid="app-bar-model-status"] .status-dot').length,
       gameDots: document.querySelectorAll('[data-testid="app-bar-game-status"] .status-dot').length,
       pageOverflowX: document.documentElement.scrollWidth - document.documentElement.clientWidth,
     };
   });
-  console.log(`[app-bar-two-facts] phone ${JSON.stringify(phone)}`);
-  expect(phone.wordDrawn, "the phone bar names the surface with a word").toBe(true);
-  expect(phone.wordText, "and it is the selected surface's own word").toBe(catalogue.chatPanel);
+  console.log(`[app-bar-two-facts] min-window ${JSON.stringify(phone)}`);
+  expect(phone.prefixVisible, "no redundant visible surface prefix sits beside the companion name").toBe(false);
+  expect(phone.wordText, "and the accessible word is still the selected surface's own word").toBe(catalogue.chatPanel);
   expect(phone.nameDrawn, "the companion's name is still drawn beside it").toBe(true);
-  expect(
-    phone.word.top >= phone.bar.top && phone.word.bottom <= phone.bar.bottom,
-    `the surface's word is inside the bar's one row (word ${phone.word.top}..${phone.word.bottom}, bar ${phone.bar.top}..${phone.bar.bottom})`,
-  ).toBe(true);
-  // Two facts, two lights: the WORDS are retired at this width (`@container (max-width: 720px)`), so
-  // the dot is the claim - and both claims are still made.
-  expect(phone.modelDots, "the model's own light survives the surface's word").toBe(1);
-  expect(phone.gameDots, "and so does the game's").toBe(1);
-  await expect(modelBadge(page)).toHaveAttribute("aria-label", catalogue.online);
+  expect(phone.modelDots, "idle model renders no green corner dot").toBe(0);
+  expect(phone.gameDots, "the game's own light survives the surface's word").toBe(1);
+  await expect(modelBadge(page)).toHaveCount(0);
   await expect(gameBadge(page)).toHaveAttribute("aria-label", catalogue.gameStatusConnected);
   expect(phone.pageOverflowX, "and the row still fits the window").toBeLessThanOrEqual(0);
 });
 
-test("a crashed game is disconnected while the model keeps its own word", async ({ page }) => {
+test("a crashed game is disconnected while the idle model stays hidden", async ({ page }) => {
   await stub(page, "failed");
   await page.goto(`/#profile=composed-reference-game&boot=${token}`);
   await expect(page.getByTestId("chat-surface")).toBeVisible();
 
   await expect(gameBadge(page)).toHaveAttribute("aria-label", catalogue.gameStatusDisconnected);
-  // The defect this item fixes: the old badge said "Online" here, because the game was not a fact
-  // it carried. The model badge still says it - that half is true - and the game half does not.
-  await expect(modelBadge(page)).toHaveAttribute("aria-label", catalogue.online);
+  await expect(modelBadge(page)).toHaveCount(0);
   await expect(gameBadge(page).locator(".status-dot")).toHaveAttribute("data-tone", "danger");
 });
 
-test("no game session draws no game dot at all", async ({ page }) => {
+test("no game session and an idle model hide both status badges", async ({ page }) => {
   await stub(page, "none");
   await page.goto(`/#profile=composed-reference-game&boot=${token}`);
   await expect(page.getByTestId("chat-surface")).toBeVisible();
 
-  await expect(gameBadge(page), "the absence of a game is still stated").toHaveAttribute(
-    "aria-label",
-    catalogue.gameStatusNoSession,
-  );
-  await expect(gameBadge(page).locator(".status-dot"), "and nothing is lit for it").toHaveCount(0);
-  await expect(modelBadge(page).locator(".status-dot"), "the model's own light is unaffected").toHaveCount(1);
+  await expect(gameBadge(page), "no game session renders no permanent badge noise").toHaveCount(0);
+  await expect(modelBadge(page), "an idle model renders no permanent badge noise").toHaveCount(0);
 });

@@ -76,6 +76,8 @@ export type ContextDrawerProps = Readonly<{
   icon: LucideIcon;
   /** Extra class on the panel, for a surface that styles its own drawer. */
   panelClassName?: string;
+  /** Which viewport edge the drawer anchors to. Defaults to `"right"`. */
+  side?: "right" | "left";
   /** A drawer-level action row, kept outside the scrollable content. */
   actions?: ReactNode;
   children: ReactNode;
@@ -89,6 +91,7 @@ export function ContextDrawer({
   testId,
   icon: Icon,
   panelClassName,
+  side = "right",
   actions,
   children,
 }: ContextDrawerProps) {
@@ -157,11 +160,14 @@ export function ContextDrawer({
   };
 
   const titleId = `${testId}-title`;
+  const panelClasses = ["context-panel"];
+  if (side === "left") panelClasses.push("context-panel-left");
+  if (panelClassName !== undefined) panelClasses.push(panelClassName);
 
   return (
     <dialog
       ref={panelRef}
-      className={panelClassName === undefined ? "context-panel" : `context-panel ${panelClassName}`}
+      className={panelClasses.join(" ")}
       aria-labelledby={titleId}
       data-testid={testId}
       onCancel={handleCancel}

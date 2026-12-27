@@ -47,6 +47,7 @@ function schemaOf(line: string): string | undefined {
 const wireFixtureWorkerSource = `import { mock } from "node:test";
 const fixture = JSON.parse(process.env.GAMEBUDDY_WIRE_FIXTURE);
 const scenario = fixture.scenario;
+const renewal = fixture.renewal === true;
 if (scenario === "ack-write-failure") {
   process.stdout.end = () => {
     process.nextTick(() => process.stdout.emit("error", new Error("ack_write_failed")));
@@ -60,7 +61,8 @@ const cleanExitReason = Object.freeze({ schema: "gamebuddy-desktop-host-exit/v1"
 async function createDesktopProductComposition(_rootLayoutCapability, input) {
   if (fixture.scenario === "composition-failure") throw new Error("composition_construction_failed");
   process.stderr.write("wire_assembly_surface:" + (input?.surface === undefined ? "default" : input.surface) + "\\n");
-  input?.publishLaunchUrl?.("http://127.0.0.1:4444/#profile=reference&boot=fixture");
+  input?.publishLaunchUrl?.(renewal ? "http://127.0.0.1:4444/#profile=composed-reference-game&boot=fixture-bootstrap-token-0123456789" : "http://127.0.0.1:4444/#profile=reference&boot=fixture");
+  if (renewal) input?.publishRenewalBootstrapTokenIssuer?.(() => "fixture-renewal-token-0123456789abcdef");
   process.stderr.write("wire_publish_ready:called\\n");
   return { async close() { return cleanExitReason; } };
 }
@@ -84,6 +86,9 @@ type WireFixtureResult = Readonly<{
   exitCodeWhileServing: number | null;
   liveMarkerPresentWhileServing: boolean | null;
   liveMarkerPresentAfterExit: boolean;
+  discoveryPresentWhileServing: boolean | null;
+  discoveryRecordWhileServing: Record<string, unknown> | undefined;
+  discoveryPresentAfterExit: boolean;
 }>;
 
 async function runWireFixture(
@@ -99,6 +104,7 @@ async function runWireFixture(
     nonceSha256?: string;
     modOutcome?: string;
     inboundMessage?: boolean;
+    renewal?: boolean;
   }> = {},
 ): Promise<WireFixtureResult> {
   const fixtureRoot = await mkdtemp(join(await realpath(tmpdir()), "gamebuddy-wire-"));
@@ -184,6 +190,28 @@ export async function inspectWindowsPathSecurity(capability, absolutePath) {
       compiledArtifact("desktop-presentation-handoff.internal.js"),
       join(moduleDirectory, "desktop-presentation-handoff.internal.js"),
     );
+    await cp(
+      compiledArtifact("desktop-bootstrap-renewal.internal.js"),
+      join(moduleDirectory, "desktop-bootstrap-renewal.internal.js"),
+    );
+    await cp(
+      compiledArtifact("windows-native-helper-client.js"),
+      join(moduleDirectory, "windows-native-helper-client.js"),
+    );
+    const nativeHelperArtifact = resolve(
+      compiledRoot,
+      "native",
+      "windows-native-helper",
+      "win-x64",
+      "gamebuddy-win-helper.exe",
+    );
+    if (existsSync(nativeHelperArtifact)) {
+      await mkdir(join(moduleDirectory, "native", "windows-native-helper", "win-x64"), { recursive: true });
+      await cp(
+        nativeHelperArtifact,
+        join(moduleDirectory, "native", "windows-native-helper", "win-x64", "gamebuddy-win-helper.exe"),
+      );
+    }
     await mkdir(join(moduleDirectory, "composition"), { recursive: true });
     await writeFile(
       join(moduleDirectory, "composition", "desktop-host-composition.js"),
@@ -219,6 +247,7 @@ export async function inspectWindowsPathSecurity(capability, absolutePath) {
         .href,
       compositionUrl: pathToFileURL(join(moduleDirectory, "composition", "desktop-host-composition.js")).href,
       modOutcome: options.modOutcome,
+      renewal: options.renewal === true,
     };
     worker = spawn(nodeExecutable, ["--experimental-test-module-mocks", workerPath], {
       stdio: ["pipe", "pipe", "pipe", "ipc"],
@@ -234,6 +263,7 @@ export async function inspectWindowsPathSecurity(capability, absolutePath) {
       },
     });
     const liveMarkerPath = join(rootLayout.operationalRoot, "host-live.json");
+    const discoveryPath = join(rootLayout.operationalRoot, "host-discovery.json");
     const messages: Record<string, unknown>[] = [];
     worker.on("message", (message: unknown) => {
       messages.push(message as Record<string, unknown>);
@@ -287,8 +317,14 @@ export async function inspectWindowsPathSecurity(capability, absolutePath) {
     await ackOrExit;
     let exitCodeWhileServing: number | null = null;
     let liveMarkerPresentWhileServing: boolean | null = null;
+    let discoveryPresentWhileServing: boolean | null = null;
+    let discoveryRecordWhileServing: Record<string, unknown> | undefined;
     if (acknowledgement !== undefined) {
       liveMarkerPresentWhileServing = existsSync(liveMarkerPath);
+      discoveryPresentWhileServing = existsSync(discoveryPath);
+      if (discoveryPresentWhileServing) {
+        discoveryRecordWhileServing = JSON.parse(readFileSync(discoveryPath, "utf8")) as Record<string, unknown>;
+      }
       if (options.inboundMessage === true) {
         worker.send({ not: "an-order" });
         await new Promise((resolveWait) => setTimeout(resolveWait, 300));
@@ -318,6 +354,9 @@ export async function inspectWindowsPathSecurity(capability, absolutePath) {
       exitCodeWhileServing,
       liveMarkerPresentWhileServing,
       liveMarkerPresentAfterExit: existsSync(liveMarkerPath),
+      discoveryPresentWhileServing,
+      discoveryRecordWhileServing,
+      discoveryPresentAfterExit: existsSync(discoveryPath),
     };
   } finally {
     if (worker !== undefined && worker.exitCode === null) {
@@ -510,7 +549,58 @@ test("desktop bootstrap helper remains private and has no entrypoint", async () 
   assert.doesNotMatch(source, /writeStatus\([^)]*,\s*"/);
   assert.doesNotMatch(sourceShape, /export (function|async function) (mint|create|consume)Desktop/);
   assert.match(sourceShape, /from "\.\.\/\.\.\/composition\/desktop-host-composition\.js"/);
+  assert.match(sourceShape, /from "\.\.\/\.\.\/desktop-bootstrap-renewal\.internal\.js"/);
+  assert.match(source, /await renewal\?\.close\(\);/);
   assert.doesNotMatch(sourceShape, /await import\("\.\.\/\.\.\/composition/);
+});
+
+test("desktop bootstrap helper publishes the renewal discovery record while serving and removes it on close", async (t) => {
+  if (process.platform !== "win32") return t.skip("Windows-only root admission");
+  const nativeHelperArtifact = resolve(
+    compiledRoot,
+    "native",
+    "windows-native-helper",
+    "win-x64",
+    "gamebuddy-win-helper.exe",
+  );
+  if (!existsSync(nativeHelperArtifact)) return t.skip("Windows native helper artifact unavailable");
+  const result = await runWireFixture("success", { renewal: true });
+  assert.equal(JSON.parse(result.acknowledgement!).status, "accepted");
+  assert.equal(result.discoveryPresentWhileServing, true);
+  const record = result.discoveryRecordWhileServing;
+  assert.ok(record !== undefined);
+  assert.deepEqual(Object.keys(record), [
+    "schema",
+    "owner",
+    "root",
+    "pid",
+    "creationTime",
+    "executablePath",
+    "port",
+    "launchGeneration",
+    "protocolVersion",
+    "handoffControlPipe",
+    "recordedAtUnixMs",
+  ]);
+  assert.equal(record.schema, "gamebuddy-desktop-host-discovery/v1");
+  assert.equal(record.owner, "spawned");
+  assert.match(String(record.root), /GameBuddy\\data$/u);
+  assert.equal(typeof record.pid, "number");
+  assert.equal((record.pid as number) > 0, true);
+  assert.equal(typeof record.creationTime, "number");
+  assert.equal((record.creationTime as number) > 0, true);
+  assert.equal(record.executablePath, process.execPath);
+  assert.equal(record.port, 4444);
+  assert.equal(record.launchGeneration, "g-wire");
+  assert.equal(record.protocolVersion, 1);
+  assert.match(String(record.handoffControlPipe), /^\\\\\.\\pipe\\gamebuddy-renewal-[a-f0-9]{16,64}$/u);
+  assert.equal(typeof record.recordedAtUnixMs, "number");
+  assert.equal(result.discoveryPresentAfterExit, false);
+
+  const failed = await runWireFixture("ack-write-failure", { renewal: true });
+  assert.equal(failed.acknowledgement, undefined);
+  assert.match(failed.stderr, /ack_write_failed/);
+  assert.equal(failed.discoveryPresentAfterExit, false);
 });
 
 function findPackageRoot(directory: string): string {

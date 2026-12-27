@@ -108,7 +108,7 @@ const ACTIVE_CONNECTION = {
  * DOT, which is a claim about whether this conversation can send, so a mount whose model route never
  * answered draws no dot at all.
  */
-async function stubBar(page: Page, companionName: string): Promise<void> {
+async function stubBar(page: Page, companionName: string, active = true): Promise<void> {
   const root = composedRoot(companionName);
   await page.route("**/api/composed-reference-game/v1/bootstrap", (route) => route.fulfill(jsonOk(root)));
   await page.route("**/api/composed-reference-game/v1/state", (route) => route.fulfill(jsonOk(root)));
@@ -124,26 +124,28 @@ async function stubBar(page: Page, companionName: string): Promise<void> {
       jsonOk({
         apiVersion: 1,
         revision: 3,
-        active: ACTIVE_CONNECTION,
-        connections: [
-          {
-            connectionId,
-            label: "DeepSeek",
-            providerId: "deepseek",
-            providerLabel: "DeepSeek",
-            configured: true,
-            readiness: "ready",
-            active: true,
-            modelId: "deepseek-v4-pro",
-            modelLabel: "DeepSeek V4 Pro",
-            thinkingLevel: "high",
-            allowedThinkingLevels: ["high", "max"],
-            modelIds: null,
-            baseUrl: null,
-            failure: null,
-            lastCheckedAtMs: null,
-          },
-        ],
+        active: active ? ACTIVE_CONNECTION : null,
+        connections: active
+          ? [
+              {
+                connectionId,
+                label: "DeepSeek",
+                providerId: "deepseek",
+                providerLabel: "DeepSeek",
+                configured: true,
+                readiness: "ready",
+                active: true,
+                modelId: "deepseek-v4-pro",
+                modelLabel: "DeepSeek V4 Pro",
+                thinkingLevel: "high",
+                allowedThinkingLevels: ["high", "max"],
+                modelIds: null,
+                baseUrl: null,
+                failure: null,
+                lastCheckedAtMs: null,
+              },
+            ]
+          : [],
         providers: [],
       }),
     ),
@@ -160,10 +162,10 @@ async function stubBar(page: Page, companionName: string): Promise<void> {
   );
 }
 
-test("the 400px app bar names its status on the companion's monogram and keeps the name whole", async ({ page }) => {
+test("the 400px app bar names its actionable status on the companion's monogram and keeps the name whole", async ({ page }) => {
   await page.setViewportSize({ width: 400, height: 800 });
   await page.addInitScript(() => localStorage.setItem("gamebuddy.tavern.ui-locale", "zh-CN"));
-  await stubBar(page, "琥珀");
+  await stubBar(page, "琥珀", false);
   await page.goto(`/#profile=composed-reference-game&boot=${token}`);
 
   const status = page.locator(".app-bar-status");
@@ -277,10 +279,7 @@ test("the app bar never truncates the companion's name, nor widens the page, at 
   await stubBar(page, "Amber Nightshade");
   await page.goto(`/#profile=composed-reference-game&boot=${token}`);
   await expect(page.locator(".app-bar-title")).toBeVisible();
-  // The status word's own width is part of the bar's budget, so the sweep starts from the settled
-  // state rather than from whatever the badge happened to say while the two settings reads were in
-  // flight (`Not ready to send` is the widest thing it can say, and it is not this mount's state).
-  await expect(page.locator(".app-bar-status")).toHaveAccessibleName("Online");
+  await expect(page.locator(".app-bar-status")).toHaveCount(0);
 
   const readings: {
     width: number;
@@ -292,7 +291,6 @@ test("the app bar never truncates the companion's name, nor widens the page, at 
     peers: number;
     fold: boolean;
     statusWord: string;
-    wordmark: string;
   }[] = [];
 
   for (const width of SWEPT_WIDTHS) {
@@ -300,9 +298,8 @@ test("the app bar never truncates the companion's name, nor widens the page, at 
     const reading = await page.evaluate(() => {
       const title = document.querySelector<HTMLElement>(".app-bar-title");
       const label = document.querySelector<HTMLElement>(".app-bar-status-label");
-      const wordmark = document.querySelector<HTMLElement>(".app-bar-brand-name");
       const trigger = document.querySelector<HTMLElement>(".app-bar-more-trigger");
-      if (title === null || label === null || wordmark === null) throw new Error("the app bar is not mounted");
+      if (title === null) throw new Error("the app bar is not mounted");
       const laidOut = (element: HTMLElement): boolean => getComputedStyle(element).display !== "none";
       return {
         title: Math.round(title.getBoundingClientRect().width),
@@ -317,8 +314,7 @@ test("the app bar never truncates the companion's name, nor widens the page, at 
           (button) => getComputedStyle(button).display !== "none" && button.offsetParent !== null,
         ).length,
         fold: trigger !== null && laidOut(trigger),
-        statusWord: getComputedStyle(label).display,
-        wordmark: getComputedStyle(wordmark).display,
+        statusWord: label === null ? "hidden" : getComputedStyle(label).display,
       };
     });
     readings.push({ width, ...reading });
@@ -330,7 +326,7 @@ test("the app bar never truncates the companion's name, nor widens the page, at 
     expect(
       reading.overBy,
       `at ${width}px the companion's name is ${reading.overBy}px wider than the ${reading.clientWidth}px the bar gave it ` +
-        `(peers ${reading.peers}, fold ${reading.fold}, status word ${reading.statusWord}, wordmark ${reading.wordmark})`,
+        `(peers ${reading.peers}, fold ${reading.fold}, status word ${reading.statusWord})`,
     ).toBeLessThanOrEqual(1);
     expect(reading.title, `at ${width}px the companion's name is not rendered at all`).toBeGreaterThan(0);
     expect(

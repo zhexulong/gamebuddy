@@ -24,6 +24,11 @@ import {
 } from "./desktop-host-exit-record.internal.js";
 import { loadHostDeploymentManifest } from "../../deployment-manifest.js";
 import { createDesktopPresentationHandoffPublisher } from "../../desktop-presentation-handoff.internal.js";
+import {
+  startDesktopBootstrapRenewal,
+  type DesktopBootstrapRenewal,
+  type DesktopBootstrapRenewalBootstrapTokenIssuer,
+} from "../../desktop-bootstrap-renewal.internal.js";
 import { parseStrictJson } from "../../strict-json-reader.js";
 import { applyPendingProfileBackupRestore } from "../../profile-backup/profile-backup-restore.js";
 import { connectHealthyVoiceGateway } from "../../voice-bootstrap.js";
@@ -112,7 +117,10 @@ async function runAdmittedHostBootstrap(artifactRoot: string, controller: Deskto
     // the handoff pipe below and is absent in every gate. Neither is this child's to
     // address: it publishes on whichever of the two exists and never fails on either.
     const publishDesktopPresentationHandoff = createDesktopPresentationHandoffPublisher(frame.bootstrapId);
+    let renewalLaunchUrl: string | undefined;
+    let renewalBootstrapTokenIssuer: DesktopBootstrapRenewalBootstrapTokenIssuer | undefined;
     const publishLaunchUrl = (launchUrl: string): void => {
+      renewalLaunchUrl = launchUrl;
       publishCompositionReady(launchUrl);
       publishDesktopPresentationHandoff(launchUrl);
     };
@@ -121,6 +129,10 @@ async function runAdmittedHostBootstrap(artifactRoot: string, controller: Deskto
       voice?.reader,
       voice?.speechSink,
       voice?.listOutputDevices,
+      rootLayout.operationalRoot,
+      (issuer) => {
+        renewalBootstrapTokenIssuer = issuer;
+      },
     );
     // A whole-profile backup the player imported while the previous Host ran is applied here, before anything
     // mounts an authority or writes a store: the restore replaces the declared roots wholesale, which is only safe
@@ -146,20 +158,32 @@ async function runAdmittedHostBootstrap(artifactRoot: string, controller: Deskto
     const exitRecordDirectory = win32.join(rootLayout.operationalRoot, DESKTOP_HOST_EXIT_RECORD_DIRECTORY);
     let exitFailure: unknown;
     let termination: ReturnType<typeof waitForTermination> | undefined;
+    let renewal: DesktopBootstrapRenewal | undefined;
+    let reason: DesktopHostExitReason;
     try {
-      termination = waitForTermination();
-      // ONE channel proves the Desktop which started this process still exists: the controller
-      // channel, which the launcher holds open for the whole run and closes on a quit. Its EOF is
-      // what a quit closes, and ADR-0012 §6.3/§9.3 makes it the only trigger this process has - no
-      // signal, no IPC message.
-      const armedTermination = termination;
-      controller.onLost(() => armedTermination.request());
-      await writeAcknowledgement(frame);
-      await termination.promise;
-    } catch (error) {
-      exitFailure = error;
+      try {
+        termination = waitForTermination();
+        // ONE channel proves the Desktop which started this process still exists: the controller
+        // channel, which the launcher holds open for the whole run and closes on a quit. Its EOF is
+        // what a quit closes, and ADR-0012 §6.3/§9.3 makes it the only trigger this process has - no
+        // signal, no IPC message.
+        const armedTermination = termination;
+        controller.onLost(() => armedTermination.request());
+        renewal = await startDesktopBootstrapRenewalForHost(
+          rootLayout,
+          frame,
+          renewalLaunchUrl,
+          renewalBootstrapTokenIssuer,
+        );
+        await writeAcknowledgement(frame);
+        await termination.promise;
+      } catch (error) {
+        exitFailure = error;
+      }
+      reason = await reclaimDesktopHostExit(composition, voice, termination);
+    } finally {
+      await renewal?.close();
     }
-    const reason = await reclaimDesktopHostExit(composition, voice, termination);
     if (reason.outcome === "clean" && exitFailure === undefined) return;
     await recordDesktopHostExit(exitRecordDirectory, {
       kind: exitFailure === undefined ? "incomplete_exit" : "crash",
@@ -206,6 +230,23 @@ async function reclaimDesktopHostExit(
   ];
   const tail = await runDesktopHostReclamation(operations);
   return buildDesktopHostExitReason([...compositionReason.steps, ...tail]);
+}
+
+async function startDesktopBootstrapRenewalForHost(
+  rootLayout: DesktopRootLayout,
+  frame: DesktopHostBootstrapFrame,
+  launchUrl: string | undefined,
+  issueRenewalBootstrapToken: DesktopBootstrapRenewalBootstrapTokenIssuer | undefined,
+): Promise<DesktopBootstrapRenewal | undefined> {
+  if (launchUrl === undefined || issueRenewalBootstrapToken === undefined) return undefined;
+  return await startDesktopBootstrapRenewal({
+    operationalRoot: rootLayout.operationalRoot,
+    dataRoot: rootLayout.dataRoot,
+    executablePath: process.execPath,
+    launchGeneration: frame.generation,
+    launchUrl,
+    issueRenewalBootstrapToken,
+  });
 }
 
 /**
@@ -501,6 +542,8 @@ async function loadDesktopHostAssemblyInput(
   voiceSurface?: VoiceSurfaceReader,
   speechSink?: import("../../voice.js").ChatVoiceSpeechPublisher,
   listVoiceOutputDevices?: () => Promise<readonly Readonly<{ id: string; name: string }>[]>,
+  diagnosticsDir?: string,
+  publishRenewalBootstrapTokenIssuer?: (issue: DesktopBootstrapRenewalBootstrapTokenIssuer) => void,
 ): Promise<DesktopHostAssemblyInput> {
   const manifestPath = process.env.GAMEBUDDY_HOST_DEPLOYMENT_MANIFEST;
   const surface = process.env.GAMEBUDDY_HOST_SURFACE;
@@ -528,6 +571,8 @@ async function loadDesktopHostAssemblyInput(
     ...(voiceSurface === undefined ? {} : { voiceSurface }),
     ...(speechSink === undefined ? {} : { speechSink }),
     ...(listVoiceOutputDevices === undefined ? {} : { listVoiceOutputDevices }),
+    ...(diagnosticsDir === undefined ? {} : { diagnosticsDir }),
+    ...(publishRenewalBootstrapTokenIssuer === undefined ? {} : { publishRenewalBootstrapTokenIssuer }),
     publishLaunchUrl,
   });
 }

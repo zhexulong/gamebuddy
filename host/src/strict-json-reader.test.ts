@@ -16,9 +16,19 @@ async function runWithMockedFilesystem(mode: "lstat_failure" | "read_failure", p
     import * as filesystem from "node:fs/promises";
     import { mock } from "node:test";
     const [readerUrl, targetPath, mode] = process.argv.slice(1);
+    const realOpen = filesystem.open;
     const overrides = mode === "lstat_failure"
       ? { lstat: async () => { throw new Error("sensitive stat detail"); } }
-      : { readFile: async () => { throw new Error("sensitive read detail"); } };
+      : {
+          open: async (...args) => {
+            const handle = await realOpen(...args);
+            return {
+              stat: (...statArgs) => handle.stat(...statArgs),
+              readFile: async () => { throw new Error("sensitive read detail"); },
+              close: () => handle.close(),
+            };
+          },
+        };
     await mock.module("node:fs/promises", { namedExports: { ...filesystem, ...overrides } });
     const { readStrictJsonFile } = await import(readerUrl + "?controlled-filesystem");
     try {

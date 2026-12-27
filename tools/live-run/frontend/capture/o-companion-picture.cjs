@@ -10,7 +10,7 @@
 // The monogram is not a missing asset: it is the case of a companion a card brought without a
 // picture. A `.json` card carries no image arm at all, so the companion it provisions IS the
 // fallback case, and it is driven through the surface's own picker.
-const { connect, reporter, PAGE_HELPERS, activateSurface, shot, observe, observationStart } = require("./common.cjs");
+const { connect, reporter, PAGE_HELPERS, activateSurface, activateCharactersTab, shot, observe, observationStart, setWindowSize, WINDOW_TIERS } = require("./common.cjs");
 
 const CARD = JSON.stringify({
   spec: "chara_card_v3",
@@ -65,6 +65,7 @@ const rosterFacts = () =>
 
 const transcriptFacts = () => [...document.querySelectorAll(".message-list > li.message")].map((row) => ({
   role: row.className.includes("player") ? "player" : "companion",
+  grouped: row.classList.contains("message-continued"),
   text: (row.querySelector(".message-bubble")?.innerText ?? "").trim().slice(0, 24),
   ...window.__pictureOf(row),
 }));
@@ -109,7 +110,7 @@ const stageJsonCard = (card) => {
   const { browser, page } = await connect();
   const { say, flush } = reporter("o-companion-picture.txt");
   const observationFrom = await observationStart(page);
-  await page.setViewportSize({ width: 1440, height: 900 });
+  await setWindowSize(page, WINDOW_TIERS.wide.width, WINDOW_TIERS.wide.height);
   await page.evaluate(`${PAGE_HELPERS};${PICTURE_HELPER};undefined`);
   await activateSurface(page, "聊天");
   await page.waitForTimeout(1500);
@@ -119,19 +120,20 @@ const stageJsonCard = (card) => {
   say(JSON.stringify(appBar1440, null, 1));
   say(`app bar @1440x900: hasImage=${appBar1440.hasImage} decoded=${(appBar1440.naturalWidth ?? 0) > 0} monogram=${JSON.stringify(appBar1440.fallbackText)}`);
   await shot(page, "84-appbar-avatar-1440x900.png");
-  await page.setViewportSize({ width: 400, height: 800 });
+  await setWindowSize(page, WINDOW_TIERS.min.width, WINDOW_TIERS.min.height);
   await page.waitForTimeout(1200);
-  const appBar400 = await page.evaluate(appBarFacts);
-  say(`app bar @400x800: hasImage=${appBar400.hasImage} decoded=${(appBar400.naturalWidth ?? 0) > 0} plate=${JSON.stringify(appBar400.plate)} monogram=${JSON.stringify(appBar400.fallbackText)}`);
-  await shot(page, "84-appbar-avatar-400x800.png");
-  await page.setViewportSize({ width: 1440, height: 900 });
+  const appBarNarrow = await page.evaluate(appBarFacts);
+  say(`app bar @${WINDOW_TIERS.min.tag}: hasImage=${appBarNarrow.hasImage} decoded=${(appBarNarrow.naturalWidth ?? 0) > 0} plate=${JSON.stringify(appBarNarrow.plate)} monogram=${JSON.stringify(appBarNarrow.fallbackText)}`);
+  await shot(page, `84-appbar-avatar-${WINDOW_TIERS.min.tag}.png`);
+  await setWindowSize(page, WINDOW_TIERS.wide.width, WINDOW_TIERS.wide.height);
   await page.waitForTimeout(900);
 
   say("=== ITEM: her picture in the transcript ===");
   const transcript = await page.evaluate(transcriptFacts);
   say(JSON.stringify(transcript, null, 1));
-  say(`transcript rows=${transcript.length} companionWithPicture=${transcript.filter((row) => row.role === "companion" && (row.naturalWidth ?? 0) > 0).length} playerRowsWithPicture=${transcript.filter((row) => row.role === "player" && row.hasImage).length}`);
-  say(`every companion row addresses the Host's own picture URL: ${transcript.filter((row) => row.role === "companion").every((row) => row.srcIsSameOriginCompanionAsset !== false)}`);
+  const companionGroupHeads = transcript.filter((row) => row.role === "companion" && !row.grouped);
+  say(`transcript rows=${transcript.length} companionGroupHeads=${companionGroupHeads.length} companionWithPicture=${companionGroupHeads.filter((row) => (row.naturalWidth ?? 0) > 0).length} playerRowsWithPicture=${transcript.filter((row) => row.role === "player" && row.hasImage).length}`);
+  say(`every companion group head addresses the Host's own picture URL: ${companionGroupHeads.every((row) => row.srcIsSameOriginCompanionAsset !== false)}`);
   await shot(page, "84-transcript-avatars-1440x900.png");
 
   say("=== ITEM: her picture in the roster ===");
@@ -146,6 +148,8 @@ const stageJsonCard = (card) => {
   await shot(page, "84-roster-avatars-1440x900.png");
 
   say("=== ITEM: the monogram fallback — a card that carries no picture ===");
+  await activateCharactersTab(page, "card");
+  await page.waitForTimeout(400);
   let importOutcome = "could_not_drive";
   // The review's own cancel is the only one the product renders (`data-card-import-review-cancel`,
   // `CharacterCardImport.tsx`); a bare `data-card-import-cancel` was the pre-rename spelling and no
@@ -193,11 +197,11 @@ const stageJsonCard = (card) => {
   const monogramRows = rosterAfter.filter((row) => !row.hasImage);
   say(`roster rows=${rosterAfter.length}; rows drawn as a monogram=${JSON.stringify(monogramRows.map((row) => ({ name: row.name, monogram: row.fallbackText })))}`);
   await shot(page, "84-monogram-fallback-1440x900.png");
-  await page.setViewportSize({ width: 400, height: 800 });
+  await setWindowSize(page, WINDOW_TIERS.min.width, WINDOW_TIERS.min.height);
   await page.waitForTimeout(1200);
   const rosterNarrow = await page.evaluate(rosterFacts);
-  say(`roster @400x800: rows=${rosterNarrow.length} withPicture=${rosterNarrow.filter((row) => row.hasImage).length} monograms=${JSON.stringify(rosterNarrow.filter((row) => !row.hasImage).map((row) => row.fallbackText))}`);
-  await shot(page, "84-monogram-fallback-400x800.png");
+  say(`roster @${WINDOW_TIERS.min.tag}: rows=${rosterNarrow.length} withPicture=${rosterNarrow.filter((row) => row.hasImage).length} monograms=${JSON.stringify(rosterNarrow.filter((row) => !row.hasImage).map((row) => row.fallbackText))}`);
+  await shot(page, `84-monogram-fallback-${WINDOW_TIERS.min.tag}.png`);
 
   await observe(page, say, "picture", { sinceMs: observationFrom });
   flush();

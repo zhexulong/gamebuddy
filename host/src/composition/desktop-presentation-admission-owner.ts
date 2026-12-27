@@ -37,6 +37,7 @@ import { composeReferenceGameBrowserProfile } from "../composed-browser-contract
 import type { MountedChatRuntimeLease } from "../continuity-semantic-production-coordinator/continuity-semantic-production-coordinator.js";
 import { settleMountedAuthoredContext } from "../continuity-semantic-production-coordinator/continuity-semantic-production-coordinator.js";
 import type { HostDeploymentManifest } from "../deployment-manifest.js";
+import type { GameSettingsCapabilityV1 } from "../game-browser-contract/index.js";
 import type { GamePresentationProjection } from "../integration-catalog.js";
 import { ModelProfileStore } from "../settings/model-profile-store.js";
 import {
@@ -68,6 +69,7 @@ import {
   createChatManagementService,
 } from "../tavern/chat-management/chat-management-service.js";
 import { createChatForkService } from "../tavern/chat-fork-service.js";
+import { createChatImportService } from "../tavern/chat-import.js";
 import type { ChatManagementService } from "../tavern/chat-management/chat-management-service.js";
 import { createChatThreadStore } from "../tavern/chat-thread-store.js";
 import {
@@ -113,6 +115,7 @@ import {
   createPublishedWindowsReparseInspector,
   type WindowsReparseInspectorCapability,
 } from "../windows-reparse-inspector/index.js";
+import { createShellControlPort } from "../shell-control-port.js";
 
 /**
  * Host-owned assembly input for the one browser presentation this product
@@ -142,8 +145,12 @@ export type DesktopPresentationAdmissionInput = Readonly<{
    * projection and no Game route or lifecycle admission exists.
    */
   presentation?: GamePresentationProjection;
+  /** Game-specific settings capability handed down to the composed Game broker. */
+  gameSettings?: GameSettingsCapabilityV1;
   /** Dev/QA artifact roots supply their own inspector; production uses the published helper. */
   inspector?: WindowsReparseInspectorCapability;
+  /** The real operational diagnostics directory, when the Host bootstrap supplied one. */
+  diagnosticsDir?: string;
   /** Optional Voice surface reader: projects the additive v1 `voice` snapshot field. */
   voiceSurface?: VoiceSurfaceReader;
   /**
@@ -198,6 +205,8 @@ export type TavernManagementPresentationAdmissionInput = DesktopPresentationAdmi
  */
 export type DesktopPresentationAdmission = Readonly<{
   launchUrl: string;
+  /** Mints a short-TTL, single-use renewal bootstrap token for the internal Host control seam. */
+  issueRenewalBootstrapToken(options?: Readonly<{ ttlMs?: number }>): string;
   close(): Promise<void>;
 }>;
 
@@ -253,7 +262,9 @@ type TavernManagementDomains = Readonly<
     modelProfileStore: ModelProfileStore;
     playerPreferenceStore: PlayerPreferenceStore;
     /** Present only when the mounted profile advertises `chat.fork`. */
-    chatForkService?: TavernManagementDialogueWebOptions["chatForkService"];
+    chatForkService?: NonNullable<TavernManagementDialogueWebOptions["chatForkService"]>;
+    /** Present only when the mounted profile advertises `chat.export`. */
+    chatImportService?: NonNullable<TavernManagementDialogueWebOptions["chatImportService"]>;
     /** Present only when the shared semantic authority supplied the ADR 0009 selection capability. */
     chatSelectProvisioner?: TavernManagementDialogueWebOptions["chatSelectProvisioner"];
   }
@@ -371,6 +382,18 @@ function createTavernManagementDomains(
    */
   const chatForkService = profile.routeIds.includes("chat.fork")
     ? createChatForkService({ threads: libraryThreads, lease, profile })
+    : undefined;
+  const chatImportService = profile.routeIds.includes("chat.export")
+    ? createChatImportService({
+        store: libraryThreads,
+        profileReader: {
+          readExact: async () => identityProfileMetadata(await readIdentityProfile(runtimePaths.identityProfilePath)),
+        },
+        companionId: manifest.principal.companionId,
+        continuityId: manifest.principal.continuityId,
+        projectChatHandle: (chatThreadId, chatSurfaceSessionId) =>
+          lease.browserProjection.projectChatHandle(chatThreadId, chatSurfaceSessionId),
+      })
     : undefined;
   owned.push({
     close: async () => {
@@ -911,6 +934,7 @@ function createTavernManagementDomains(
       playerPreferenceStore,
       libraryService,
       ...(chatForkService === undefined ? {} : { chatForkService }),
+      ...(chatImportService === undefined ? {} : { chatImportService }),
       companionVoiceService,
       companionExamplesService,
       companionHabitsService,
@@ -1167,9 +1191,18 @@ export async function startDesktopPresentationAdmission(
   // reference dispatcher once, so it is handed stable members that resolve to
   // whichever lane is current when a request runs. A lane swap is therefore
   // invisible to the shell and no route can observe a half-switched lane.
-  const stableReferenceStateFacade: ReferencePipelineStateFacade = Object.freeze({
+  // Every optional member a route can reach MUST be forwarded here, and the type says so (same rule as
+  // `stablePipelineService` below): omitting `readMessagesPage` or `searchMessages` makes `/messages` and
+  // `/messages/search` fail closed with 404 `profile_operation_unavailable` in the composed shell.
+  type ForwardedReferenceStateMember = "readMessagesPage" | "searchMessages";
+  const stableReferenceStateFacade: ReferencePipelineStateFacade &
+    Required<Pick<ReferencePipelineStateFacade, ForwardedReferenceStateMember>> = Object.freeze({
     read: () => withCurrentLane("state.read", (lane) => lane.referenceStateFacade.read()),
     readDraft: () => withCurrentLane("draft.read", (lane) => lane.referenceStateFacade.readDraft()),
+    readMessagesPage: (chatHandle, query) =>
+      withCurrentLane("messages.page", (lane) => lane.referenceStateFacade.readMessagesPage!(chatHandle, query)),
+    searchMessages: (chatHandle, query) =>
+      withCurrentLane("messages.search", (lane) => lane.referenceStateFacade.searchMessages!(chatHandle, query)),
     // The admission owns every lane's lifetime; the shell closes only its own
     // dispatchers, never a lane another owner built.
     close: async () => undefined,
@@ -1234,14 +1267,19 @@ export async function startDesktopPresentationAdmission(
               : { gameEventStream: input.presentation.gameEventStream }),
             lifecycleActivationBindingSink: input.presentation.lifecycleActivationBindingSink,
           }),
+      ...(input.gameSettings === undefined ? {} : { gameSettings: input.gameSettings }),
       inspector,
       // The immutable browser artifact destination of one Host generation.
       artifactRoot: resolve(input.hostArtifactRoot, "browser", "tavern", "v1"),
+      extensionsRoot: join(input.manifest.runtimeRoot, "extensions"),
       // The management domains' services: the composed shell serves the Chats,
       // drafts, Memory, World Info, Settings, Characters, Persona/Scenario/
       // Greeting and card-import routes under /api/tavern/v1/ from them.
       management: stableManagementOptions,
       companionAvatar,
+      shellControlPort: createShellControlPort({
+        ...(input.diagnosticsDir === undefined ? {} : { diagnosticsDir: input.diagnosticsDir }),
+      }),
     });
   } catch (error) {
     // No listener exists yet; the lane this admission just built is the only
@@ -1254,6 +1292,7 @@ export async function startDesktopPresentationAdmission(
   let closePromise: Promise<void> | undefined;
   return Object.freeze({
     launchUrl: server.launchUrl,
+    issueRenewalBootstrapToken: server.issueRenewalBootstrapToken,
     // Closing the listener drains its delegated Chat admission and the Chat
     // pipeline service behind it; the mounted lease stays its own owner's. The
     // state facade holds its own store, so it is released here too.
@@ -1326,6 +1365,7 @@ const LANE_SERVICE_METHODS: Readonly<Record<string, readonly string[]>> = Object
   // Lane-bound like the services above: a turn-level Chat switch replaces the mounted lease, and with it
   // the handle projection every branch is cut through.
   chatForkService: ["fork"],
+  chatImportService: ["importChat"],
   personaService: ["read", "update"],
   scenarioService: ["read", "update"],
   greetingService: ["read", "update"],
@@ -1447,6 +1487,8 @@ export function composeTavernManagementProfile(): ComposedTavernProfile {
       "settings.game-prompt.update",
       "settings.appearance.read",
       "settings.appearance.update",
+      "settings.brand-icon.read",
+      "settings.brand-icon.update",
       "settings.embedding.read",
       "settings.embedding.update",
       "settings.memory-collection.read",
@@ -1565,6 +1607,8 @@ export function composeTavernManagementProfile(): ComposedTavernProfile {
       "settings.game-prompt.update",
       "settings.appearance.read",
       "settings.appearance.update",
+      "settings.brand-icon.read",
+      "settings.brand-icon.update",
       "settings.embedding.read",
       "settings.embedding.update",
       "settings.memory-collection.read",

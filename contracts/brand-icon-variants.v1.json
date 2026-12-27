@@ -1,0 +1,22 @@
+{
+  "schema": "vocabulary-contract/v1",
+  "purpose": "The three player-selectable GameBuddy brand icon variants; core is the default D-0 squircle.",
+  "members": ["core", "dots", "bars"],
+  "outputs": {
+    "typebox": {
+      "path": "host/src/tavern/browser-contract/brand-icon-variants.generated.ts",
+      "symbol": "TavernBrandIconVariantV1Schema",
+      "type": "TavernBrandIconVariantV1"
+    },
+    "host": {
+      "path": "host/src/settings/brand-icon-variants.generated.ts",
+      "symbol": "BRAND_ICON_VARIANTS",
+      "type": "BrandIconVariant"
+    },
+    "ts": {
+      "path": "dialogue-web/src/brand-icon-variants.generated.ts",
+      "symbol": "BRAND_ICON_VARIANTS",
+      "type": "BrandIconVariant"
+    }
+  }
+}

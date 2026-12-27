@@ -1,4 +1,12 @@
-import { type ReactElement, useEffect, useRef, useState } from "react";
+import { ChevronDown } from "lucide-react";
+import {
+  type KeyboardEvent as ReactKeyboardEvent,
+  type ReactElement,
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { type Locale, type Messages, messages } from "../i18n";
 import type {
   CompanionActivationV1,
@@ -17,7 +25,12 @@ import { useArmedConfirmation } from "./armed-confirmation";
 import { CompanionAvatar } from "./CompanionAvatar";
 import { CompanionExamplesSection } from "./CompanionExamplesSection";
 import { CompanionInspectorDrawer, type InspectedCompanion } from "./CompanionInspectorDrawer";
-import { characterLabels, type CharacterLabels } from "./character-domain-labels";
+import {
+  characterLabels,
+  type CharacterLabels,
+  localizeDefaultLabel,
+  restoreDefaultLabel,
+} from "./character-domain-labels";
 import { fieldError, firstFieldAtFault } from "./field-error";
 import { isImeProcessingKey } from "./ime-composition";
 import { useChoiceDraft, useDraft, useOpenDraft, useRowsDraft } from "./surface-drafts";
@@ -50,6 +63,18 @@ const NEW_COMPANION_REQUIRED_FIELDS = ["name"] as const;
 const VOICE_REQUIRED_FIELDS = ["text"] as const;
 const PERSONA_REQUIRED_FIELDS = ["name"] as const;
 const SCENARIO_REQUIRED_FIELDS = ["name", "description"] as const;
+
+type CharactersTab = "persona" | "opening" | "card" | "worldbook";
+
+const CHARACTERS_TABS: readonly CharactersTab[] = ["persona", "opening", "card", "worldbook"];
+
+function charactersTabId(tab: CharactersTab): string {
+  return `characters-tab-${tab}`;
+}
+
+function charactersPanelId(tab: CharactersTab): string {
+  return `characters-panel-${tab}`;
+}
 
 /**
  * One profile form's press, and the two facts it produces.
@@ -184,6 +209,8 @@ export function CharactersPanel({
   onAvatarUpdated,
   inspected,
   onInspect,
+  cardExtraSections,
+  worldBookExtraSections,
 }: {
   api: ManagementPipelineApi;
   csrfToken: string;
@@ -206,6 +233,8 @@ export function CharactersPanel({
   inspected: InspectedCompanion | null;
   /** Her row was pressed: this companion is what the player is looking at now. */
   onInspect: (companion: InspectedCompanion) => void;
+  cardExtraSections?: ReactNode;
+  worldBookExtraSections?: ReactNode;
 }): ReactElement {
   const labels = characterLabels(locale);
   // The sentence for a refusal comes from the product catalogue the Chat view words refusals
@@ -303,9 +332,12 @@ export function CharactersPanel({
   // The fact that they asked belongs with the text it is for - a form that reopened collapsed put
   // the words out of reach, which costs them the same work as losing them.
   const voiceAdding = useOpenDraft("characters.voice-editor-open", false);
-  const scenarioName = useDraft("characters.scenario-name", scenarioText.name);
+  const scenarioName = useDraft(
+    "characters.scenario-name",
+    localizeDefaultLabel(scenarioText.name, "scenario", labels),
+  );
   const scenarioDescription = useDraft("characters.scenario-description", scenarioText.description);
-  const openingLabel = useDraft("characters.opening-label", openingText.label);
+  const openingLabel = useDraft("characters.opening-label", localizeDefaultLabel(openingText.label, "opening", labels));
   // The variants are a LIST the player adds to and removes from, so they are held whole: a row's
   // text keyed by its position lands on a different row once the list is reordered or shortened.
   const openingVariants = useRowsDraft<{ label: string; text: string }>(
@@ -649,7 +681,12 @@ export function CharactersPanel({
       const saved = await api.updateScenario(
         {
           expectedRevision: current ?? 0,
-          name: scenarioName.value.trim(),
+          name: restoreDefaultLabel(
+            scenarioName.value.trim(),
+            scenario.present ? scenario.name : null,
+            "scenario",
+            labels,
+          ),
           description: scenarioDescription.value.trim(),
         },
         csrfToken,
@@ -694,7 +731,16 @@ export function CharactersPanel({
       const saved = await api.updateGreeting(
         {
           expectedRevision: (opening.present ? opening.revision : 0) ?? 0,
-          ...(openingLabel.value.trim().length === 0 ? {} : { label: openingLabel.value.trim() }),
+          ...(openingLabel.value.trim().length === 0
+            ? {}
+            : {
+                label: restoreDefaultLabel(
+                  openingLabel.value.trim(),
+                  opening.present ? opening.label : null,
+                  "opening",
+                  labels,
+                ),
+              }),
           variants: allowedVariants.map((variant) => ({
             ...(variant.label.length === 0 ? {} : { label: variant.label }),
             text: variant.text,
@@ -741,8 +787,45 @@ export function CharactersPanel({
       ? ""
       : (companionList.companions.find((entry) => entry.handle === chosenHandle)?.name ?? "");
 
+  const tabLabels: Record<CharactersTab, string> = {
+    persona: labels.charactersNavCharacter,
+    opening: labels.openingTitle,
+    card: labels.charactersNavCard,
+    worldbook: labels.charactersNavWorldBook,
+  };
+  const tabChoice = useChoiceDraft<CharactersTab>("characters.active-tab", "persona");
+  const activeTab: CharactersTab = CHARACTERS_TABS.includes(tabChoice.value) ? tabChoice.value : "persona";
+  const tabButtons = useRef<Partial<Record<CharactersTab, HTMLButtonElement | null>>>({});
+
+  const selectTab = (next: CharactersTab, focus = false): void => {
+    tabChoice.type(next);
+    if (focus) tabButtons.current[next]?.focus();
+  };
+
+  const moveBetweenTabs = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
+    const index = CHARACTERS_TABS.indexOf(activeTab);
+    const last = CHARACTERS_TABS.length - 1;
+    const next =
+      event.key === "ArrowRight"
+        ? CHARACTERS_TABS[(index + 1) % CHARACTERS_TABS.length]
+        : event.key === "ArrowLeft"
+          ? CHARACTERS_TABS[(index + last) % CHARACTERS_TABS.length]
+          : event.key === "Home"
+            ? CHARACTERS_TABS[0]
+            : event.key === "End"
+              ? CHARACTERS_TABS[last]
+              : undefined;
+    if (next === undefined) return;
+    event.preventDefault();
+    selectTab(next, true);
+  };
+
   return (
-    <section className="management-settings-section" aria-label={labels.personaTitle} data-characters-panel>
+    <section
+      className="management-settings-section characters-workbench"
+      aria-label={labels.charactersNavCharacter}
+      data-characters-panel
+    >
       {companionList === "unavailable" ? (
         <div data-companion-list-unavailable>
           <p>{labels.companionsUnreadable}</p>
@@ -807,7 +890,7 @@ export function CharactersPanel({
                         <span data-companion-entry-name>{entry.name}</span>
                       </button>
                       <span className="companion-entry-actions">
-                        {controls.markedInPlay && (
+                        {controls.markedInPlay && companionList.companions.length > 1 && (
                           <em className="companion-current-badge">{labels.companionCurrent}</em>
                         )}
                         {controls.markedChosen && (
@@ -846,12 +929,19 @@ export function CharactersPanel({
                 a correct switch never reads as data loss, and what actually applies it. Both sit
                 with the roster the control lives on rather than behind a disclosure - a hint the
                 player must open before pressing is a hint they will read afterwards. */}
-            <p className="management-settings-hint" data-companion-in-play>
-              {labels.companionInPlay}
-            </p>
-            <p className="management-settings-hint" data-companion-activation-hint>
-              {labels.companionActivationHint}
-            </p>
+            <details className="custom-disclosure characters-rail-notes" data-companion-rail-notes>
+              <summary>
+                <ChevronDown size={14} aria-hidden="true" />
+                <span>{locale === "zh-CN" ? "伙伴切换与新建说明" : "About companions"}</span>
+              </summary>
+              <p className="management-settings-hint" data-companion-in-play>
+                {labels.companionInPlay}
+              </p>
+              <p className="management-settings-hint" data-companion-activation-hint>
+                {labels.companionActivationHint}
+              </p>
+              <p className="management-settings-hint">{labels.newCompanionHint}</p>
+            </details>
             {/* The recorded choice's own two lines: which companion it is for, and the step that
                 applies it. The restart is the product's tray, which serves no browser route, so
                 the control here is the sentence that names it - a button that could only fail
@@ -869,7 +959,6 @@ export function CharactersPanel({
                 {activationNotice}
               </p>
             )}
-            <p className="management-settings-hint">{labels.newCompanionHint}</p>
             <div className="composer-actions">
               <input
                 id={profileFieldId("new-companion", "name")}
@@ -913,440 +1002,507 @@ export function CharactersPanel({
               </p>
             )}
           </section>
-          {/* Importing a card ADDS to the library above; it is not what this surface is about,
-              so it follows the roster rather than pushing it down the page. */}
-          <CharacterCardImport
-            api={api}
-            csrfToken={csrfToken}
-            locale={locale}
-            onCreated={() => {
-              void (async () => {
-                try {
-                  const list = await api.listCompanions();
-                  if (activeRef.current) setCompanionList(list);
-                } catch {
-                  // The card is imported and this read is one revision behind it, so without a sentence the
-                  // player watches their new companion fail to appear in the list they just added it to.
-                  if (activeRef.current) setCreateNotice({ failure: labels.companionsRefreshFailed });
-                }
-              })();
-            }}
-          />
-          {/* A cleared (or never-authored) directive reads as ABSENT. The section
-              stays mounted so the player still has an entry point for one, but it
-              never leaves an empty editor behind: absent renders an explicit add
-              control, and the provenance line appears only when a directive is
-              really there. */}
-          {voice.kind === "ready" && (
-            <section aria-label={labels.voiceTitle} data-character-voice>
-              <h3>{labels.voiceTitle}</h3>
-              <p className="management-settings-hint">
-                {voice.value.characterVoice === null ? labels.voiceEmptyHint : labels.voiceHint}
-              </p>
-              {voice.value.characterVoice !== null ? (
-                <>
-                  <p data-character-voice-source>
-                    {voice.value.characterVoice.source === "card" ? labels.voiceFromCard : labels.voiceEditedByYou}
-                  </p>
-                  <div>
-                    <label className="management-settings-label" htmlFor={profileFieldId("character-voice", "text")}>
-                      {labels.voiceText}
-                    </label>
-                    <textarea
-                      id={profileFieldId("character-voice", "text")}
-                      className="form-textarea"
-                      rows={4}
-                      maxLength={8192}
-                      aria-invalid={voiceTextError.invalid}
-                      aria-describedby={voiceTextError.describedBy}
-                      value={voiceText.value}
-                      onChange={(event) => voiceText.type(event.target.value)}
-                    />
-                    {voiceShown?.text == null ? null : (
-                      <p role="status" className="error-banner" id={voiceTextError.id} data-character-field-problem>
-                        {voiceShown.text}
-                      </p>
-                    )}
-                  </div>
-                  <div className="composer-actions">
-                    <button
-                      type="button"
-                      className="small-button"
-                      data-character-voice-save
-                      disabled={voiceSaving || voiceClearing}
-                      onClick={() => void handleSaveVoice()}
-                    >
-                      {voiceSaving ? labels.saving : labels.voiceSave}
-                    </button>
-                    {/* The clear is the pair's TRIGGER: it arms and says nothing durable. It steps aside
-                        while armed, so the confirmation below is the row's only answer to the press. */}
-                    {!voiceClearArmed && (
+          <div
+            className="settings-tablist characters-workbench-tabs"
+            role="tablist"
+            aria-label={labels.charactersNavCharacter}
+            data-characters-nav
+            onKeyDown={moveBetweenTabs}
+          >
+            {CHARACTERS_TABS.map((tab) => (
+              <button
+                key={tab}
+                type="button"
+                role="tab"
+                className="settings-tab characters-workbench-tab"
+                id={charactersTabId(tab)}
+                aria-selected={activeTab === tab}
+                aria-controls={charactersPanelId(tab)}
+                tabIndex={activeTab === tab ? 0 : -1}
+                ref={(node) => {
+                  tabButtons.current[tab] = node;
+                }}
+                onClick={() => selectTab(tab)}
+              >
+                {tabLabels[tab]}
+              </button>
+            ))}
+          </div>
+          <div
+            role="tabpanel"
+            className="characters-workbench-panel"
+            id={charactersPanelId("persona")}
+            aria-labelledby={charactersTabId("persona")}
+            hidden={activeTab !== "persona"}
+            tabIndex={0}
+          >
+            {voice.kind === "ready" && (
+              <section id="characters-section-voice" aria-label={labels.voiceTitle} data-character-voice>
+                <div className="character-voice-heading">
+                  <h3>{labels.voiceTitle}</h3>
+                  {voice.value.characterVoice !== null && (
+                    <span className="character-voice-source" data-character-voice-source>
+                      {voice.value.characterVoice.source === "card" ? labels.voiceFromCard : labels.voiceEditedByYou}
+                    </span>
+                  )}
+                </div>
+                <p className="management-settings-hint">
+                  {voice.value.characterVoice === null ? labels.voiceEmptyHint : labels.voiceHint}
+                </p>
+                {voice.value.characterVoice !== null ? (
+                  <>
+                    <div>
+                      <label className="visually-hidden" htmlFor={profileFieldId("character-voice", "text")}>
+                        {labels.voiceText}
+                      </label>
+                      <textarea
+                        id={profileFieldId("character-voice", "text")}
+                        className="form-textarea"
+                        rows={6}
+                        maxLength={8192}
+                        aria-invalid={voiceTextError.invalid}
+                        aria-describedby={voiceTextError.describedBy}
+                        value={voiceText.value}
+                        onChange={(event) => voiceText.type(event.target.value)}
+                      />
+                      {voiceShown?.text == null ? null : (
+                        <p role="status" className="error-banner" id={voiceTextError.id} data-character-field-problem>
+                          {voiceShown.text}
+                        </p>
+                      )}
+                    </div>
+                    <div className="composer-actions">
                       <button
-                        ref={voiceClearPair.triggerRef}
                         type="button"
-                        className="small-button"
-                        data-character-voice-clear
+                        className="small-button primary"
+                        data-character-voice-save
                         disabled={voiceSaving || voiceClearing}
-                        onClick={() => {
-                          setVoiceNotice(null);
-                          setVoiceClearArmed(true);
-                        }}
+                        onClick={() => void handleSaveVoice()}
                       >
-                        {labels.voiceClear}
+                        {voiceSaving ? labels.saving : labels.voiceSave}
                       </button>
-                    )}
-                  </div>
-                  {voiceClearArmed && (
-                    <div data-character-voice-clear-confirm onKeyDown={voiceClearPair.onConfirmKeyDown} role="group">
-                      <p role="status">{labels.voiceClearConfirm}</p>
-                      <div className="composer-actions">
+                      {/* The clear is the pair's TRIGGER: it arms and says nothing durable. It steps aside
+                        while armed, so the confirmation below is the row's only answer to the press. */}
+                      {!voiceClearArmed && (
                         <button
-                          type="button"
-                          className="small-button danger"
-                          data-character-voice-clear-confirm-yes
-                          disabled={voiceSaving || voiceClearing}
-                          onClick={() => void handleClearVoice()}
-                        >
-                          {voiceClearing ? labels.saving : labels.voiceClearConfirmYes}
-                        </button>
-                        {/* The safe answer is the one focus lands on when the pair opens, so a stray
-                            Enter keeps her direction instead of clearing it. */}
-                        <button
-                          ref={voiceClearPair.cancelRef}
+                          ref={voiceClearPair.triggerRef}
                           type="button"
                           className="small-button"
-                          data-character-voice-clear-confirm-no
+                          data-character-voice-clear
                           disabled={voiceSaving || voiceClearing}
-                          onClick={voiceClearPair.cancel}
+                          onClick={() => {
+                            setVoiceNotice(null);
+                            setVoiceClearArmed(true);
+                          }}
                         >
-                          {labels.voiceClearConfirmNo}
+                          {labels.voiceClear}
                         </button>
-                      </div>
+                      )}
                     </div>
-                  )}
-                </>
-              ) : voiceAdding.value ? (
-                <>
-                  <div>
-                    <label className="management-settings-label" htmlFor={profileFieldId("character-voice", "text")}>
-                      {labels.voiceText}
-                    </label>
-                    <textarea
-                      id={profileFieldId("character-voice", "text")}
-                      className="form-textarea"
-                      rows={4}
-                      maxLength={8192}
-                      aria-invalid={voiceTextError.invalid}
-                      aria-describedby={voiceTextError.describedBy}
-                      value={voiceText.value}
-                      onChange={(event) => voiceText.type(event.target.value)}
-                    />
-                    {voiceShown?.text == null ? null : (
-                      <p role="status" className="error-banner" id={voiceTextError.id} data-character-field-problem>
-                        {voiceShown.text}
-                      </p>
+                    {voiceClearArmed && (
+                      <div data-character-voice-clear-confirm onKeyDown={voiceClearPair.onConfirmKeyDown} role="group">
+                        <p role="status">{labels.voiceClearConfirm}</p>
+                        <div className="composer-actions">
+                          <button
+                            type="button"
+                            className="small-button danger"
+                            data-character-voice-clear-confirm-yes
+                            disabled={voiceSaving || voiceClearing}
+                            onClick={() => void handleClearVoice()}
+                          >
+                            {voiceClearing ? labels.saving : labels.voiceClearConfirmYes}
+                          </button>
+                          {/* The safe answer is the one focus lands on when the pair opens, so a stray
+                            Enter keeps her direction instead of clearing it. */}
+                          <button
+                            ref={voiceClearPair.cancelRef}
+                            type="button"
+                            className="small-button"
+                            data-character-voice-clear-confirm-no
+                            disabled={voiceSaving || voiceClearing}
+                            onClick={voiceClearPair.cancel}
+                          >
+                            {labels.voiceClearConfirmNo}
+                          </button>
+                        </div>
+                      </div>
                     )}
-                  </div>
+                  </>
+                ) : voiceAdding.value ? (
+                  <>
+                    <div>
+                      <label className="visually-hidden" htmlFor={profileFieldId("character-voice", "text")}>
+                        {labels.voiceText}
+                      </label>
+                      <textarea
+                        id={profileFieldId("character-voice", "text")}
+                        className="form-textarea"
+                        rows={6}
+                        maxLength={8192}
+                        aria-invalid={voiceTextError.invalid}
+                        aria-describedby={voiceTextError.describedBy}
+                        value={voiceText.value}
+                        onChange={(event) => voiceText.type(event.target.value)}
+                      />
+                      {voiceShown?.text == null ? null : (
+                        <p role="status" className="error-banner" id={voiceTextError.id} data-character-field-problem>
+                          {voiceShown.text}
+                        </p>
+                      )}
+                    </div>
+                    <div className="composer-actions">
+                      <button
+                        type="button"
+                        className="small-button primary"
+                        data-character-voice-save
+                        disabled={voiceSaving}
+                        onClick={() => void handleSaveVoice()}
+                      >
+                        {voiceSaving ? labels.saving : labels.voiceSave}
+                      </button>
+                      <button
+                        type="button"
+                        className="small-button"
+                        data-character-voice-cancel
+                        disabled={voiceSaving}
+                        onClick={() => {
+                          voiceAdding.clear();
+                          voiceText.clear();
+                          setVoiceNotice(null);
+                        }}
+                      >
+                        {labels.voiceCancel}
+                      </button>
+                    </div>
+                  </>
+                ) : (
                   <div className="composer-actions">
                     <button
                       type="button"
                       className="small-button"
-                      data-character-voice-save
-                      disabled={voiceSaving}
-                      onClick={() => void handleSaveVoice()}
-                    >
-                      {voiceSaving ? labels.saving : labels.voiceSave}
-                    </button>
-                    <button
-                      type="button"
-                      className="small-button"
-                      data-character-voice-cancel
-                      disabled={voiceSaving}
+                      data-character-voice-add
                       onClick={() => {
-                        voiceAdding.clear();
+                        voiceAdding.type(true);
                         voiceText.clear();
                         setVoiceNotice(null);
                       }}
                     >
-                      {labels.voiceCancel}
+                      {labels.voiceAdd}
                     </button>
                   </div>
-                </>
-              ) : (
-                <div className="composer-actions">
-                  <button
-                    type="button"
-                    className="small-button"
-                    data-character-voice-add
-                    onClick={() => {
-                      voiceAdding.type(true);
-                      voiceText.clear();
-                      setVoiceNotice(null);
-                    }}
+                )}
+                {voiceNotice !== null && (
+                  <p
+                    role="status"
+                    className={voiceNotice === "saved" || voiceNotice === "cleared" ? "success-banner" : "error-banner"}
+                    data-character-voice-notice
                   >
-                    {labels.voiceAdd}
-                  </button>
-                </div>
-              )}
-              {voiceNotice !== null && (
-                <p
-                  role="status"
-                  className={voiceNotice === "saved" || voiceNotice === "cleared" ? "success-banner" : "error-banner"}
-                  data-character-voice-notice
-                >
-                  {voiceNotice === "saved"
-                    ? labels.saved
-                    : voiceNotice === "cleared"
-                      ? labels.voiceCleared
-                      : voiceNotice.failure}
-                </p>
-              )}
-            </section>
-          )}
+                    {voiceNotice === "saved"
+                      ? labels.saved
+                      : voiceNotice === "cleared"
+                        ? labels.voiceCleared
+                        : voiceNotice.failure}
+                  </p>
+                )}
+              </section>
+            )}
 
-          {/* Her example dialogues sit directly after the directive: they are the other member of
+            {/* Her example dialogues sit directly after the directive: they are the other member of
               the same durable profile, and the two are the halves of one question (how she sounds).
               Mounted always, because an editor that only appears once she HAS examples is an editor
               no companion without examples can ever reach. */}
-          <CompanionExamplesSection api={api} csrfToken={csrfToken} handle={mountedHandle} locale={locale} />
+            <CompanionExamplesSection api={api} csrfToken={csrfToken} handle={mountedHandle} locale={locale} />
 
-          {persona !== "unavailable" && (
-            <section aria-label={labels.personaTitle} data-persona-editor>
-              <h3>{labels.personaTitle}</h3>
-              <p className="management-settings-hint">{labels.personaHint}</p>
-              {persona === "loading" ? (
-                <p className="loading-text">{labels.loading}</p>
-              ) : persona.present ? (
-                <p>{labels.personaPresent}</p>
-              ) : (
-                <p>{labels.personaAbsent}</p>
-              )}
-              {persona !== "loading" && (
-                <>
-                  <div>
-                    <label className="management-settings-label" htmlFor={profileFieldId("persona", "name")}>
-                      {labels.personaName}
-                    </label>
-                    <input
-                      id={profileFieldId("persona", "name")}
-                      type="text"
-                      className="form-input"
-                      aria-invalid={personaNameError.invalid}
-                      aria-describedby={personaNameError.describedBy}
-                      value={personaName.value}
-                      maxLength={128}
-                      onChange={(event) => personaName.type(event.target.value)}
-                    />
-                    {personaShown?.name == null ? null : (
-                      <p role="status" className="error-banner" id={personaNameError.id} data-character-field-problem>
-                        {personaShown.name}
-                      </p>
-                    )}
-                  </div>
-                  <label className="management-settings-label" htmlFor={profileFieldId("persona", "description")}>
-                    {labels.personaDescription}
-                  </label>
-                  <textarea
-                    id={profileFieldId("persona", "description")}
-                    className="form-textarea"
-                    rows={4}
-                    value={personaDescription.value}
-                    maxLength={4096}
-                    onChange={(event) => personaDescription.type(event.target.value)}
-                  />
-                  <div className="composer-actions">
-                    <button
-                      type="button"
-                      className="small-button"
-                      data-persona-save
-                      disabled={personaSaving}
-                      onClick={() => void handleSavePersona()}
-                    >
-                      {personaSaving ? labels.saving : labels.personaSave}
-                    </button>
-                  </div>
-                  {personaNotice !== null && (
-                    <p role="status" className={personaNotice === "saved" ? "success-banner" : "error-banner"}>
-                      {personaNotice === "saved" ? labels.saved : personaNotice.failure}
-                    </p>
-                  )}
-                </>
-              )}
-            </section>
-          )}
-
-          {scenario !== "unavailable" && (
-            <section aria-label={labels.scenarioTitle} data-scenario-editor>
-              <h3>{labels.scenarioTitle}</h3>
-              <p className="management-settings-hint">{labels.scenarioHint}</p>
-              {scenario === "loading" ? (
-                <p className="loading-text">{labels.loading}</p>
-              ) : !scenario.present ? (
-                <p>{labels.scenarioAbsent}</p>
-              ) : null}
-              {scenario !== "loading" && (
-                <>
-                  <div>
-                    <label className="management-settings-label" htmlFor={profileFieldId("scenario", "name")}>
-                      {labels.scenarioName}
-                    </label>
-                    <input
-                      id={profileFieldId("scenario", "name")}
-                      type="text"
-                      className="form-input"
-                      aria-invalid={scenarioNameError.invalid}
-                      aria-describedby={scenarioNameError.describedBy}
-                      value={scenarioName.value}
-                      maxLength={128}
-                      onChange={(event) => scenarioName.type(event.target.value)}
-                    />
-                    {scenarioShown?.name == null ? null : (
-                      <p role="status" className="error-banner" id={scenarioNameError.id} data-character-field-problem>
-                        {scenarioShown.name}
-                      </p>
-                    )}
-                  </div>
-                  <div>
-                    <label className="management-settings-label" htmlFor={profileFieldId("scenario", "description")}>
-                      {labels.scenarioDescription}
+            {persona !== "unavailable" && (
+              <section id="characters-section-persona" aria-label={labels.personaTitle} data-persona-editor>
+                <h3>{labels.personaTitle}</h3>
+                <p className="management-settings-hint">{labels.personaHint}</p>
+                {persona === "loading" ? (
+                  <p className="loading-text">{labels.loading}</p>
+                ) : persona.present ? (
+                  <p>{labels.personaPresent}</p>
+                ) : (
+                  <p>{labels.personaAbsent}</p>
+                )}
+                {persona !== "loading" && (
+                  <>
+                    <div>
+                      <label className="management-settings-label" htmlFor={profileFieldId("persona", "name")}>
+                        {labels.personaName}
+                      </label>
+                      <input
+                        id={profileFieldId("persona", "name")}
+                        type="text"
+                        className="form-input"
+                        aria-invalid={personaNameError.invalid}
+                        aria-describedby={personaNameError.describedBy}
+                        value={personaName.value}
+                        maxLength={128}
+                        onChange={(event) => personaName.type(event.target.value)}
+                      />
+                      {personaShown?.name == null ? null : (
+                        <p role="status" className="error-banner" id={personaNameError.id} data-character-field-problem>
+                          {personaShown.name}
+                        </p>
+                      )}
+                    </div>
+                    <label className="management-settings-label" htmlFor={profileFieldId("persona", "description")}>
+                      {labels.personaDescription}
                     </label>
                     <textarea
-                      id={profileFieldId("scenario", "description")}
+                      id={profileFieldId("persona", "description")}
                       className="form-textarea"
                       rows={4}
-                      aria-invalid={scenarioDescriptionError.invalid}
-                      aria-describedby={scenarioDescriptionError.describedBy}
-                      value={scenarioDescription.value}
-                      maxLength={8192}
-                      onChange={(event) => scenarioDescription.type(event.target.value)}
+                      value={personaDescription.value}
+                      maxLength={4096}
+                      onChange={(event) => personaDescription.type(event.target.value)}
                     />
-                    {scenarioShown?.description == null ? null : (
-                      <p
-                        role="status"
-                        className="error-banner"
-                        id={scenarioDescriptionError.id}
-                        data-character-field-problem
+                    <div className="composer-actions">
+                      <button
+                        type="button"
+                        className="small-button"
+                        data-persona-save
+                        disabled={personaSaving}
+                        onClick={() => void handleSavePersona()}
                       >
-                        {scenarioShown.description}
+                        {personaSaving ? labels.saving : labels.personaSave}
+                      </button>
+                    </div>
+                    {personaNotice !== null && (
+                      <p role="status" className={personaNotice === "saved" ? "success-banner" : "error-banner"}>
+                        {personaNotice === "saved" ? labels.saved : personaNotice.failure}
                       </p>
                     )}
-                  </div>
-                  <div className="composer-actions">
-                    <button
-                      type="button"
-                      className="small-button"
-                      data-scenario-save
-                      disabled={scenarioSaving}
-                      onClick={() => void handleSaveScenario()}
-                    >
-                      {scenarioSaving ? labels.saving : labels.scenarioSave}
-                    </button>
-                  </div>
-                  {scenarioNotice !== null && (
-                    <p role="status" className={scenarioNotice === "saved" ? "success-banner" : "error-banner"}>
-                      {scenarioNotice === "saved" ? labels.saved : scenarioNotice.failure}
-                    </p>
-                  )}
-                </>
-              )}
-            </section>
-          )}
+                  </>
+                )}
+              </section>
+            )}
 
-          {opening !== "unavailable" && (
-            <section aria-label={labels.openingTitle} data-opening-editor>
-              {" "}
-              <h3>{labels.openingTitle}</h3>
-              <p className="management-settings-hint">{labels.openingHint}</p>
-              {opening === "loading" ? (
-                <p className="loading-text">{labels.loading}</p>
-              ) : !opening.present ? (
-                <p>{labels.openingAbsent}</p>
-              ) : null}
-              {opening !== "loading" && (
-                <>
-                  <label className="management-settings-label" htmlFor="opening-label">
-                    {labels.openingLabel}
-                  </label>
-                  <input
-                    id="opening-label"
-                    type="text"
-                    className="form-input"
-                    value={openingLabel.value}
-                    maxLength={128}
-                    onChange={(event) => openingLabel.type(event.target.value)}
-                  />
-                  <section
-                    className="opening-variants"
-                    data-opening-variants
-                    tabIndex={0}
-                    aria-label={labels.openingVariants}
-                  >
-                    {openingVariants.value.map((variant, index) => (
-                      <div key={`${variant.label}\u0000${index}`} className="opening-variant-row">
-                        <div className="opening-variant-header">
-                          <label className="management-settings-label" htmlFor={`opening-variant-${index}-text`}>
-                            {labels.openingVariantText} #{index + 1}
-                          </label>
-                          <button
-                            type="button"
-                            className="small-button"
-                            disabled={openingVariants.value.length <= 1}
-                            onClick={() =>
-                              openingVariants.type(openingVariants.value.filter((_, itemIndex) => itemIndex !== index))
+            {scenario !== "unavailable" && (
+              <section aria-label={labels.scenarioTitle} data-scenario-editor>
+                <h3>{labels.scenarioTitle}</h3>
+                <p className="management-settings-hint">{labels.scenarioHint}</p>
+                {scenario === "loading" ? (
+                  <p className="loading-text">{labels.loading}</p>
+                ) : !scenario.present ? (
+                  <p>{labels.scenarioAbsent}</p>
+                ) : null}
+                {scenario !== "loading" && (
+                  <>
+                    <div>
+                      <label className="management-settings-label" htmlFor={profileFieldId("scenario", "name")}>
+                        {labels.scenarioName}
+                      </label>
+                      <input
+                        id={profileFieldId("scenario", "name")}
+                        type="text"
+                        className="form-input"
+                        aria-invalid={scenarioNameError.invalid}
+                        aria-describedby={scenarioNameError.describedBy}
+                        value={scenarioName.value}
+                        maxLength={128}
+                        onChange={(event) => scenarioName.type(event.target.value)}
+                      />
+                      {scenarioShown?.name == null ? null : (
+                        <p
+                          role="status"
+                          className="error-banner"
+                          id={scenarioNameError.id}
+                          data-character-field-problem
+                        >
+                          {scenarioShown.name}
+                        </p>
+                      )}
+                    </div>
+                    <div>
+                      <label className="management-settings-label" htmlFor={profileFieldId("scenario", "description")}>
+                        {labels.scenarioDescription}
+                      </label>
+                      <textarea
+                        id={profileFieldId("scenario", "description")}
+                        className="form-textarea"
+                        rows={4}
+                        aria-invalid={scenarioDescriptionError.invalid}
+                        aria-describedby={scenarioDescriptionError.describedBy}
+                        value={scenarioDescription.value}
+                        maxLength={8192}
+                        onChange={(event) => scenarioDescription.type(event.target.value)}
+                      />
+                      {scenarioShown?.description == null ? null : (
+                        <p
+                          role="status"
+                          className="error-banner"
+                          id={scenarioDescriptionError.id}
+                          data-character-field-problem
+                        >
+                          {scenarioShown.description}
+                        </p>
+                      )}
+                    </div>
+                    <div className="composer-actions">
+                      <button
+                        type="button"
+                        className="small-button"
+                        data-scenario-save
+                        disabled={scenarioSaving}
+                        onClick={() => void handleSaveScenario()}
+                      >
+                        {scenarioSaving ? labels.saving : labels.scenarioSave}
+                      </button>
+                    </div>
+                    {scenarioNotice !== null && (
+                      <p role="status" className={scenarioNotice === "saved" ? "success-banner" : "error-banner"}>
+                        {scenarioNotice === "saved" ? labels.saved : scenarioNotice.failure}
+                      </p>
+                    )}
+                  </>
+                )}
+              </section>
+            )}
+          </div>
+
+          <div
+            role="tabpanel"
+            className="characters-workbench-panel"
+            id={charactersPanelId("opening")}
+            aria-labelledby={charactersTabId("opening")}
+            hidden={activeTab !== "opening"}
+            tabIndex={0}
+          >
+            {opening !== "unavailable" && (
+              <section id="characters-section-opening" aria-label={labels.openingTitle} data-opening-editor>
+                {" "}
+                <h3>{labels.openingTitle}</h3>
+                <p className="management-settings-hint">{labels.openingHint}</p>
+                {opening === "loading" ? (
+                  <p className="loading-text">{labels.loading}</p>
+                ) : !opening.present ? (
+                  <p>{labels.openingAbsent}</p>
+                ) : null}
+                {opening !== "loading" && (
+                  <>
+                    <label className="management-settings-label" htmlFor="opening-label">
+                      {labels.openingLabel}
+                    </label>
+                    <input
+                      id="opening-label"
+                      type="text"
+                      className="form-input"
+                      value={openingLabel.value}
+                      maxLength={128}
+                      onChange={(event) => openingLabel.type(event.target.value)}
+                    />
+                    <section
+                      className="opening-variants"
+                      data-opening-variants
+                      tabIndex={0}
+                      aria-label={labels.openingVariants}
+                    >
+                      {openingVariants.value.map((variant, index) => (
+                        <div key={`${variant.label}\u0000${index}`} className="opening-variant-row">
+                          <div className="opening-variant-header">
+                            <label className="management-settings-label" htmlFor={`opening-variant-${index}-text`}>
+                              {openingVariants.value.length > 1
+                                ? `${labels.openingVariantText} #${index + 1}`
+                                : labels.openingVariantText}
+                            </label>
+                            {openingVariants.value.length > 1 && (
+                              <button
+                                type="button"
+                                className="small-button"
+                                onClick={() =>
+                                  openingVariants.type(
+                                    openingVariants.value.filter((_, itemIndex) => itemIndex !== index),
+                                  )
+                                }
+                              >
+                                {labels.discard}
+                              </button>
+                            )}
+                          </div>
+                          <textarea
+                            id={`opening-variant-${index}-text`}
+                            className="form-textarea"
+                            rows={2}
+                            value={variant.text}
+                            maxLength={8192}
+                            onChange={(event) =>
+                              openingVariants.type(
+                                openingVariants.value.map((item, itemIndex) =>
+                                  itemIndex === index ? { label: item.label, text: event.target.value } : item,
+                                ),
+                              )
                             }
-                          >
-                            {labels.discard}
-                          </button>
+                          />
                         </div>
-                        <textarea
-                          id={`opening-variant-${index}-text`}
-                          className="form-textarea"
-                          rows={2}
-                          value={variant.text}
-                          maxLength={8192}
-                          onChange={(event) =>
-                            openingVariants.type(
-                              openingVariants.value.map((item, itemIndex) =>
-                                itemIndex === index ? { label: item.label, text: event.target.value } : item,
-                              ),
-                            )
-                          }
-                        />
-                      </div>
-                    ))}
-                  </section>
-                  <div className="composer-actions">
-                    <button
-                      type="button"
-                      className="small-button"
-                      onClick={() => openingVariants.type([...openingVariants.value, { label: "", text: "" }])}
-                    >
-                      {labels.openingAdd}
-                    </button>
-                    <button
-                      type="button"
-                      className="small-button"
-                      disabled={
-                        openingSaving || openingVariants.value.every((variant) => variant.text.trim().length === 0)
-                      }
-                      onClick={() => void handleSaveOpening()}
-                    >
-                      {openingSaving ? labels.saving : labels.openingSave}
-                    </button>
-                  </div>
-                  {openingNotice !== null && (
-                    <p role="status" className={openingNotice === "saved" ? "success-banner" : "error-banner"}>
-                      {openingNotice === "saved" ? labels.saved : openingNotice.failure}
-                    </p>
-                  )}
-                </>
-              )}
-            </section>
-          )}
+                      ))}
+                    </section>
+                    <div className="composer-actions">
+                      <button
+                        type="button"
+                        className="small-button"
+                        onClick={() => openingVariants.type([...openingVariants.value, { label: "", text: "" }])}
+                      >
+                        {labels.openingAdd}
+                      </button>
+                      <button
+                        type="button"
+                        className="small-button primary"
+                        disabled={
+                          openingSaving || openingVariants.value.every((variant) => variant.text.trim().length === 0)
+                        }
+                        onClick={() => void handleSaveOpening()}
+                      >
+                        {openingSaving ? labels.saving : labels.openingSave}
+                      </button>
+                    </div>
+                    {openingNotice !== null && (
+                      <p role="status" className={openingNotice === "saved" ? "field-hint" : "error-banner"}>
+                        {openingNotice === "saved" ? labels.saved : openingNotice.failure}
+                      </p>
+                    )}
+                  </>
+                )}
+              </section>
+            )}
+          </div>
 
-          {/* The inspector is the drawer's own read of the clicked companion; it
-              edits nothing, and it is the only place an archived companion's
-              authored facts can be read at all. */}
+          <div
+            role="tabpanel"
+            className="characters-workbench-panel"
+            id={charactersPanelId("card")}
+            aria-labelledby={charactersTabId("card")}
+            hidden={activeTab !== "card"}
+            tabIndex={0}
+          >
+            <CharacterCardImport
+              api={api}
+              csrfToken={csrfToken}
+              locale={locale}
+              onCreated={() => {
+                void (async () => {
+                  try {
+                    const list = await api.listCompanions();
+                    if (activeRef.current) setCompanionList(list);
+                  } catch {
+                    if (activeRef.current) setCreateNotice({ failure: labels.companionsRefreshFailed });
+                  }
+                })();
+              }}
+            />
+            {cardExtraSections}
+          </div>
+
+          <div
+            role="tabpanel"
+            className="characters-workbench-panel"
+            id={charactersPanelId("worldbook")}
+            aria-labelledby={charactersTabId("worldbook")}
+            hidden={activeTab !== "worldbook"}
+            tabIndex={0}
+          >
+            {worldBookExtraSections}
+          </div>
           <CompanionInspectorDrawer
             api={api}
             csrfToken={csrfToken}

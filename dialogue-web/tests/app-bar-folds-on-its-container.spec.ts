@@ -1,7 +1,7 @@
 import { type Page, expect, test } from "./frontend-coverage";
 import { draft, jsonOk, root, token } from "./composed-reference-game-fixtures";
 import { LEADING_SURFACE_COUNT } from "../src/components/surface-bar-entries";
-import { DESKTOP, PHONE, VIEWPORT_SIZES } from "./viewport-policy";
+import { DESKTOP, MIN_WINDOW, VIEWPORT_SIZES } from "./viewport-policy";
 
 /**
  * The AppBar's shape is a fact about the AppBar's own width, not about the window's.
@@ -142,7 +142,6 @@ type BarReading = Readonly<{
   /** How much of the companion's name the bar cut off; ellipsis is `overflow: hidden`. */
   titleOverBy: number;
   statusWord: string;
-  wordmark: string;
   /** Elements inside the bar whose content is wider than their own box. */
   overflowers: readonly string[];
   pageOverflowX: number;
@@ -161,8 +160,7 @@ async function readBar(page: Page): Promise<BarReading> {
     const title = document.querySelector<HTMLElement>(".app-bar-title");
     const trigger = document.querySelector<HTMLElement>(".app-bar-more-trigger");
     const statusWord = document.querySelector<HTMLElement>(".app-bar-status-label");
-    const wordmark = document.querySelector<HTMLElement>(".app-bar-brand-name");
-    if (bar === null || title === null || statusWord === null || wordmark === null)
+    if (bar === null || title === null)
       throw new Error("app-bar-folds-on-its-container: the app bar is not rendered");
     // `offsetParent` is null for a box with a `display: none` ancestor, which is how the
     // disclosure's wrapper retires itself above its threshold (`display: contents`).
@@ -172,6 +170,7 @@ async function readBar(page: Page): Promise<BarReading> {
       (button) => button !== trigger && laidOut(button),
     ).length;
     const overflowers = [...bar.querySelectorAll<HTMLElement>("*")]
+      .filter((element) => !element.classList.contains("visually-hidden"))
       .map((element) => ({
         what: `${element.tagName.toLowerCase()}${
           typeof element.className === "string" && element.className.trim().length > 0
@@ -191,8 +190,7 @@ async function readBar(page: Page): Promise<BarReading> {
       peers,
       titleWidth: Math.round(title.getBoundingClientRect().width),
       titleOverBy: title.scrollWidth - title.clientWidth,
-      statusWord: getComputedStyle(statusWord).display,
-      wordmark: getComputedStyle(wordmark).display,
+      statusWord: statusWord === null ? "hidden" : getComputedStyle(statusWord).display,
       overflowers,
       pageOverflowX: document.documentElement.scrollWidth - document.documentElement.clientWidth,
     };
@@ -203,7 +201,8 @@ test("the bar behaves the same in a window that width and in a dock that width",
   await page.setViewportSize(DESKTOP);
   await stubBar(page);
   await page.goto(`/#profile=composed-reference-game&boot=${token}`);
-  await expect(page.locator(".app-bar-status")).toHaveAccessibleName("Online");
+  await expect(page.getByTestId("chat-surface")).toBeVisible();
+  await expect(page.locator(".app-bar-status")).toHaveCount(0);
   await page.addStyleTag({ content: DOCK_FRAME });
 
   const rows: { name: string; natural: BarReading; docked: BarReading }[] = [];
@@ -235,7 +234,6 @@ test("the bar behaves the same in a window that width and in a dock that width",
       natural.peers,
     );
     expect(docked.statusWord, `${name}: the docked bar retires the status word differently`).toBe(natural.statusWord);
-    expect(docked.wordmark, `${name}: the docked bar retires the wordmark differently`).toBe(natural.wordmark);
     expect(docked.height, `${name}: the bar is a different height in the dock`).toBe(natural.height);
     expect(docked.overflowers, `${name}: the docked bar cuts off a different set of its own children`).toEqual(
       natural.overflowers,
@@ -259,7 +257,8 @@ test("the strip beside the game folds while the window it sits in is wide", asyn
   await page.setViewportSize(DESKTOP);
   await stubBar(page);
   await page.goto(`/#profile=composed-reference-game&boot=${token}`);
-  await expect(page.locator(".app-bar-status")).toHaveAccessibleName("Online");
+  await expect(page.getByTestId("chat-surface")).toBeVisible();
+  await expect(page.locator(".app-bar-status")).toHaveCount(0);
   await page.addStyleTag({ content: DOCK_FRAME });
 
   // The widths the owner's report names: GameBuddy floats beside Stardew Valley in a 400-500 px
@@ -284,7 +283,7 @@ test("the strip beside the game folds while the window it sits in is wide", asyn
   // `100dvh` with the overflow hidden), so a 900 px bar in a 400 px window is CLIPPED, not laid
   // out wide. Measured rather than assumed, because this is the direction that would justify a
   // media query the container cannot replace.
-  await page.setViewportSize(PHONE);
+  await page.setViewportSize(MIN_WINDOW);
   await dock(page, 900);
   const wider = await readBar(page);
   console.log(`[app-bar-container] wider-than-window ${JSON.stringify(wider)}`);

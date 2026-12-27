@@ -348,8 +348,8 @@ test("i18n.5 (mutation): a key added to one locale only fails with file and line
   // over real catalogue text with one key added to the English side only.
   const original = readFileSync(CATALOGUES[0].file, "utf8");
   const mutated = original.replace(
-    '  appName: "GameBuddy",',
-    '  appName: "GameBuddy",\n  gateMutationKey: "only in en",',
+    '  skipToChat: "Skip to chat",',
+    '  skipToChat: "Skip to chat",\n  gateMutationKey: "only in en",',
   );
   assert.notEqual(mutated, original, "the mutation anchor must exist");
   const [en, zh] = catalogues(mutated, CATALOGUES[0].file);
@@ -392,6 +392,7 @@ const UNREAD_INDIRECT_READS = [
       "`labels[...]` read, so the sentences here are the closed list those three declarations name - and a clause " +
       "that has no fact is not declared at all",
     keys: [
+      "gameSituationCandidate",
       "gameSituationConnecting",
       "gameSituationFarm",
       "gameSituationNextReturnToGame",
@@ -454,7 +455,6 @@ const UNREAD_RECORDED_DEBT = [
       "the Settings surface reads the `connection*`, `modelProfiles*`, `language*` and `advancedPiSettings*` keys it kept; these older Settings words have no reader",
     keys: [
       "active",
-      "back",
       "chatModelProfile",
       "chinese",
       "connectionRecommended",
@@ -615,8 +615,8 @@ test("i18n.8 (mutation): a key nothing reads is reported at its file:line", (t) 
   // locales, so i18n.1's parity direction cannot be what fails.
   const original = readFileSync(CATALOGUES[0].file, "utf8");
   const mutated = original
-    .replace('  appName: "GameBuddy",', '  appName: "GameBuddy",\n  gateUnreadMutationKey: "nobody reads this",')
-    .replace('  appName: "GameBuddy",', '  appName: "GameBuddy",\n  gateUnreadMutationKey: "没有人读这个",');
+    .replace('  skipToChat: "Skip to chat",', '  skipToChat: "Skip to chat",\n  gateUnreadMutationKey: "nobody reads this",')
+    .replace('  skipToChat: "跳至聊天内容",', '  skipToChat: "跳至聊天内容",\n  gateUnreadMutationKey: "没有人读这个",');
   assert.notEqual(mutated, original, "the mutation anchor must exist");
   const en = catalogues(mutated, CATALOGUES[0].file).find((catalogue) => catalogue.name === "en");
   const injected = en.entries.find((entry) => entry.key === "gateUnreadMutationKey");
@@ -625,4 +625,91 @@ test("i18n.8 (mutation): a key nothing reads is reported at its file:line", (t) 
   assert.ok(!reads.has(injected.key), "no source reads the injected key");
   assert.equal(injected.line, `src/i18n.ts:${lineOf(mutated, "gateUnreadMutationKey")}`);
   t.diagnostic(`i18n.8: injected unread key reported at ${injected.line}`);
+});
+
+const MEMORY_NOTEBOOK_CATALOGUE = join(SRC, "components", "memory-notebook-labels.ts");
+
+function inlineBilingualEntries(text, fileName = "memory-notebook-labels.ts") {
+  const sourceFile = parse(fileName, text);
+  const found = [];
+  walk(sourceFile, (node) => {
+    if (!ts.isVariableDeclaration(node) || !ts.isIdentifier(node.name) || node.name.text !== "MESSAGES") return;
+    if (node.initializer === undefined) return;
+    const object = unwrap(node.initializer);
+    if (!ts.isObjectLiteralExpression(object)) return;
+    for (const property of object.properties) {
+      if (!ts.isPropertyAssignment(property) || !ts.isIdentifier(property.name)) continue;
+      const pair = unwrap(property.initializer);
+      if (!ts.isObjectLiteralExpression(pair)) continue;
+      const locales = new Map();
+      for (const field of pair.properties) {
+        if (!ts.isPropertyAssignment(field) || !ts.isIdentifier(field.name)) continue;
+        locales.set(field.name.text, {
+          value: ts.isStringLiteral(field.initializer) ? field.initializer.text : null,
+          line: at(field, sourceFile),
+        });
+      }
+      found.push({ key: property.name.text, line: at(property, sourceFile), locales });
+    }
+  });
+  return found;
+}
+
+function inlineBilingualFailures(entries) {
+  const failures = [];
+  let compared = 0;
+  let nonLiteral = 0;
+  for (const entry of entries) {
+    const en = entry.locales.get("en");
+    const zh = entry.locales.get("zh");
+    if (en === undefined) {
+      failures.push(`${entry.line}: MESSAGES.${entry.key} has no en entry`);
+      continue;
+    }
+    if (zh === undefined) {
+      failures.push(`${entry.line}: MESSAGES.${entry.key} has no zh entry`);
+      continue;
+    }
+    if (en.value === null || zh.value === null) {
+      nonLiteral += 1;
+      continue;
+    }
+    compared += 1;
+    const expected = placeholdersOf(en.value);
+    const actual = placeholdersOf(zh.value);
+    if (expected.join(",") !== actual.join(","))
+      failures.push(
+        `${zh.line}: zh.${entry.key} has placeholders [${actual.join(", ")}] but en.${entry.key} has [${expected.join(", ")}]`,
+      );
+  }
+  return { failures, compared, nonLiteral };
+}
+
+test("i18n.9: memory-notebook inline bilingual entries keep key and placeholder parity", (t) => {
+  const text = readFileSync(MEMORY_NOTEBOOK_CATALOGUE, "utf8");
+  const entries = inlineBilingualEntries(text, MEMORY_NOTEBOOK_CATALOGUE);
+  assert.ok(entries.length > 0, "memory-notebook-labels.ts must declare MESSAGES entries");
+  const { failures, compared, nonLiteral } = inlineBilingualFailures(entries);
+  t.diagnostic(
+    `i18n.9: examined ${entries.length} inline entry/entries, ${compared} compared, ${nonLiteral} non-literal skipped, ${failures.length} failure(s)`,
+  );
+  assert.deepEqual(failures, [], "every inline bilingual entry must keep both locales and the same placeholders");
+});
+
+test("i18n.10 (mutation): a dropped placeholder in memory-notebook-labels fails with file and line", (t) => {
+  const original = readFileSync(MEMORY_NOTEBOOK_CATALOGUE, "utf8");
+  const mutated = original.replace(
+    'count: { en: "{{count}} memories written down so far.", zh: "已经悄悄记下 {{count}} 件事。" },',
+    'count: { en: "{{count}} memories written down so far.", zh: "已经悄悄记下几件事。" },',
+  );
+  assert.notEqual(mutated, original, "the mutation anchor must exist");
+  const entries = inlineBilingualEntries(mutated, MEMORY_NOTEBOOK_CATALOGUE);
+  const { failures } = inlineBilingualFailures(entries);
+  const match = failures.find((failure) => failure.includes("zh.count"));
+  assert.ok(match, `expected zh.count placeholder mismatch, got: ${failures.join("; ")}`);
+  assert.ok(
+    match.startsWith(`src/components/memory-notebook-labels.ts:${lineOf(mutated, 'zh: "已经悄悄记下几件事。"')}:`),
+    `expected file:line route, got: ${match}`,
+  );
+  t.diagnostic(`i18n.10: dropped inline placeholder reported as ${match}`);
 });

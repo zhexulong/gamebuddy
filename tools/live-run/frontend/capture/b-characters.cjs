@@ -1,13 +1,13 @@
 // Driver B: the Characters surface — grid column count, per-row card heights, each row's largest
-// residual gap, the panel height, and the persona card label at both widths.
+// residual gap, the panel height, and the persona card label at the wide and minimum desktop tiers.
 const path = require("node:path");
-const { connect, reporter, SHOTS, PAGE_HELPERS, activateSurface, shot, observe, observationStart } = require("./common.cjs");
+const { connect, reporter, SHOTS, PAGE_HELPERS, activateSurface, shot, observe, observationStart, setWindowSize, WINDOW_TIERS } = require("./common.cjs");
 
 (async () => {
   const { browser, page } = await connect();
   const { say, flush } = reporter("b-characters.txt");
   const observationFrom = await observationStart(page);
-  await page.setViewportSize({ width: 1440, height: 900 });
+  await setWindowSize(page, WINDOW_TIERS.wide.width, WINDOW_TIERS.wide.height);
   await page.evaluate(`${PAGE_HELPERS};undefined`);
   await activateSurface(page, "角色");
   await page.waitForTimeout(1500);
@@ -87,12 +87,12 @@ const { connect, reporter, SHOTS, PAGE_HELPERS, activateSurface, shot, observe, 
   await shot(page, "60-characters-grid-1440x900.png");
   const panel = page.locator("[data-characters-panel]");
   await panel.screenshot({ path: path.join(SHOTS, "61-characters-panel-1440x900.png"), timeout: 45000 }).catch(() => undefined);
-  await page.setViewportSize({ width: 400, height: 800 });
+  await setWindowSize(page, WINDOW_TIERS.min.width, WINDOW_TIERS.min.height);
   await page.waitForTimeout(1200);
-  await shot(page, "60-characters-grid-400x800.png");
-  say("=== ITEM: Characters persona label @400x800 ===");
+  await shot(page, `60-characters-grid-${WINDOW_TIERS.min.tag}.png`);
+  say(`=== ITEM: Characters persona label @${WINDOW_TIERS.min.tag} ===`);
   say(JSON.stringify(await page.evaluate(personaLabels), null, 1));
-  say("=== ITEM: Characters grid @400x800 ===");
+  say(`=== ITEM: Characters grid @${WINDOW_TIERS.min.tag} ===`);
   say(JSON.stringify(await page.evaluate(() => {
     const panel = document.querySelector("[data-characters-panel]");
     const grid = getComputedStyle(panel);

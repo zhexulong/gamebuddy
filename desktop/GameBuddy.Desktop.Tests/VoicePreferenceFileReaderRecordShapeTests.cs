@@ -52,23 +52,73 @@ public sealed class VoicePreferenceFileReaderRecordShapeTests
         // One of the writer's key checks applies to the stored record itself and
         // the rest apply to an incoming update; only the stored record carries a
         // schema version, so that is what identifies it - however it is formatted.
-        var storedShapes = ExactKeyCalls(source).Where(keys => keys.Contains("\"schemaVersion\"", StringComparison.Ordinal)).ToArray();
+        var keyArrays = KeyArrayConstants(source);
+        var storedShapes = ExactKeyCalls(source)
+            .Select(arguments => KeyNamesIn(arguments, keyArrays))
+            .Where(keys => keys.Contains("schemaVersion", StringComparer.Ordinal))
+            .ToArray();
         Assert.True(
             storedShapes.Length == 1,
             $"player_preference_writer_shape_not_found: expected one stored-record key check in {path}, found {storedShapes.Length}");
 
         // Zero keys is not a passing population: it would make the comparison above
         // agree with itself while proving nothing.
-        var keys = KeyLiteral.Matches(storedShapes[0]).Select(literal => literal.Groups["key"].Value).ToArray();
+        var keys = storedShapes[0];
         Assert.True(keys.Length > 0, $"player_preference_writer_shape_empty: the stored-record key check in {path} named no keys");
         return keys;
     }
 
-    private static IEnumerable<string> ExactKeyCalls(string source) =>
-        ExactKeyCall.Matches(source).Select(match => match.Groups["keys"].Value);
+    private static string[] KeyNamesIn(string arguments, IReadOnlyDictionary<string, string[]> keyArrays)
+    {
+        var keys = KeyLiteral.Matches(arguments).Select(literal => literal.Groups["key"].Value).ToList();
+        var identifiers = Identifier.Matches(arguments).Select(match => match.Groups["name"].Value).ToHashSet(StringComparer.Ordinal);
+        foreach (var (name, arrayKeys) in keyArrays)
+            if (identifiers.Contains(name))
+                keys.AddRange(arrayKeys);
+        return keys.Distinct(StringComparer.Ordinal).ToArray();
+    }
 
-    private static readonly Regex ExactKeyCall =
-        new(@"!hasExactKeys\(value, \[(?<keys>[^\]]*)\]\)", RegexOptions.CultureInvariant);
+    private static Dictionary<string, string[]> KeyArrayConstants(string source)
+    {
+        var constants = new Dictionary<string, string[]>(StringComparer.Ordinal);
+        foreach (Match match in KeyArrayConstant.Matches(source))
+        {
+            constants[match.Groups["name"].Value] = KeyLiteral
+                .Matches(match.Groups["keys"].Value)
+                .Select(literal => literal.Groups["key"].Value)
+                .ToArray();
+        }
+        return constants;
+    }
+
+    private static IEnumerable<string> ExactKeyCalls(string source)
+    {
+        foreach (Match match in ExactKeyCallStart.Matches(source))
+        {
+            var open = source.IndexOf('(', match.Index);
+            var depth = 0;
+            for (var index = open; index < source.Length; index++)
+            {
+                if (source[index] == '(') depth++;
+                else if (source[index] == ')')
+                {
+                    depth--;
+                    if (depth != 0) continue;
+                    yield return source.Substring(open + 1, index - open - 1);
+                    break;
+                }
+            }
+        }
+    }
+
+    private static readonly Regex ExactKeyCallStart =
+        new(@"!\s*hasExactKeys\s*\(", RegexOptions.CultureInvariant);
+
+    private static readonly Regex KeyArrayConstant =
+        new(@"\bconst\s+(?<name>[A-Za-z_$][A-Za-z0-9_$]*)\s*=\s*\[(?<keys>[^\]]*)\]\s*as\s+const\s*;", RegexOptions.CultureInvariant);
+
+    private static readonly Regex Identifier =
+        new(@"\b(?<name>[A-Za-z_$][A-Za-z0-9_$]*)\b", RegexOptions.CultureInvariant);
 
     private static readonly Regex KeyLiteral =
         new("\"(?<key>[A-Za-z][A-Za-z0-9]*)\"", RegexOptions.CultureInvariant);

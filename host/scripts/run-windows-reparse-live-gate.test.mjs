@@ -59,7 +59,8 @@ test("live gate emits current source directly into a fresh private host-root chi
   assert.doesNotMatch(source, /typescript-emitted|resolve\(root, "typescript-emitted"\)|join\(emittedRoot, "typescript-emitted"\)/);
   assert.match(source, /current_source_emit_unavailable/);
   assert.doesNotMatch(source, /\.dist-production-emitted/);
-  assert.match(source, /"native", "windows-reparse-inspector", "\.dist", "win-x64", "windows-reparse-inspector\.manifest\.json"/);
+  assert.match(source, /"native-rs", "gamebuddy-win-helper", "\.dist", "win-x64"/);
+  assert.match(source, /verifyWindowsNativeHelperRsPair/);
   assert.match(source, /BUILD_ARTIFACT_REPARSE_INSPECTION\.create/);
   assert.match(source, /inspectWindowsReparse/);
   assert.match(source, /await rename\(fixture\.entry, fixture\.targetAssets\);[\s\S]*await symlink\(fixture\.targetAssets, fixture\.entry, linkType\);/);

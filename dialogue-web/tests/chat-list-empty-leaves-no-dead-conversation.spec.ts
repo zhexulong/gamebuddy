@@ -164,6 +164,7 @@ test("a shell read that names no survivor still leaves the authority's conversat
   const chats = page.getByTestId("chats-surface");
   await expect(chats).toBeVisible();
   const mounted = chats.getByTestId("chat-item").filter({ hasText: "The mounted one" });
+  await mounted.hover();
   await mounted.getByRole("button", { name: "Archive", exact: true }).click();
   await mounted.getByTestId("chat-retention-confirm-yes").click();
 
@@ -176,6 +177,9 @@ test("a shell read that names no survivor still leaves the authority's conversat
     "the shell stopped at its own list read instead of reading the authority",
   ).toBeGreaterThan(0);
 
+  // The Sessions drawer is modal; close it before reaching the conversation behind it.
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("chats-surface")).toHaveCount(0);
   // The player's conversation is the one the Host holds, read from the authority.
   await page.getByRole("button", { name: "Chat", exact: true }).click();
   const conversation = page.getByTestId("chat-surface");

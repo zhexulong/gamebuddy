@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "./frontend-coverage";
+import { LAYOUT_PAIR } from "./viewport-policy";
 
 /**
  * The row's edit icon is a real control, the focus never lands on prose, and it comes back to the icon.
@@ -92,10 +93,7 @@ async function openConversation(
 test("the plate is the keyboard's way in, and the body it sits on stays prose", async ({ page }) => {
   await openConversation(page);
 
-  for (const viewport of [
-    { width: 1440, height: 900 },
-    { width: 400, height: 800 },
-  ]) {
+  for (const viewport of LAYOUT_PAIR) {
     await page.setViewportSize(viewport);
     const where = `${viewport.width}x${viewport.height}`;
     const affordance = await page.evaluate(() => window.chatProbe.editAffordance("h1"));

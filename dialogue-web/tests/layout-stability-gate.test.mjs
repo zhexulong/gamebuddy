@@ -75,6 +75,12 @@ const ROLE_EXEMPTIONS = new Map([
       "newest row in view, so nothing is sized from it, there is no inline `height` write for the layout " +
       "engine to take over, and removing the read would remove the feature",
   ],
+  [
+    "scroll-anchor",
+    "the read is a scroll-anchor POSITION or overflow guard for prepending older rows: it compares " +
+      "`scrollHeight` to `clientHeight`, captures `{ scrollHeight, scrollTop }`, or subtracts two " +
+      "`scrollHeight` values to adjust `scrollTop`, with no inline `height` write",
+  ],
 ]);
 
 /** One module under `src`: its absolute path, and the text both readers parse. */
@@ -260,6 +266,69 @@ const isScrollHeightRead = (node) =>
  * makes the read a sizing measure, an assignment of the read to a `scrollTop` makes it a scroll position,
  * and anything else is left unclassified so its author has to say which it is.
  */
+/** Does the effect body assign to a `scrollTop` property? */
+function writesScrollTop(body) {
+  let found = false;
+  const visit = (node) => {
+    if (
+      ts.isBinaryExpression(node) &&
+      node.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+      isPropertyNamed(node.left, "scrollTop")
+    )
+      found = true;
+    ts.forEachChild(node, visit);
+  };
+  visit(body);
+  return found;
+}
+
+/**
+ * Scroll-anchor reads: checking overflow against `clientHeight`, capturing a `{ scrollHeight, scrollTop }`
+ * snapshot, or computing a `scrollHeight - anchor.scrollHeight` delta in an effect that writes `scrollTop`.
+ */
+function isScrollAnchorRead(node, body) {
+  const parent = node.parent;
+  if (parent === undefined) return false;
+  if (
+    ts.isBinaryExpression(parent) &&
+    [
+      ts.SyntaxKind.GreaterThanToken,
+      ts.SyntaxKind.GreaterThanEqualsToken,
+      ts.SyntaxKind.LessThanToken,
+      ts.SyntaxKind.LessThanEqualsToken,
+    ].includes(parent.operatorToken.kind)
+  ) {
+    const other = parent.left === node ? parent.right : parent.left;
+    if (isPropertyNamed(other, "clientHeight")) return true;
+    if (
+      ts.isBinaryExpression(other) &&
+      (other.operatorToken.kind === ts.SyntaxKind.PlusToken || other.operatorToken.kind === ts.SyntaxKind.MinusToken) &&
+      (isPropertyNamed(other.left, "clientHeight") || isPropertyNamed(other.right, "clientHeight"))
+    )
+      return true;
+  }
+  if (
+    ts.isPropertyAssignment(parent) &&
+    parent.initializer === node &&
+    ts.isIdentifier(parent.name) &&
+    parent.name.text === "scrollHeight" &&
+    ts.isObjectLiteralExpression(parent.parent) &&
+    parent.parent.properties.some(
+      (prop) => ts.isPropertyAssignment(prop) && ts.isIdentifier(prop.name) && prop.name.text === "scrollTop",
+    )
+  )
+    return true;
+  if (
+    ts.isBinaryExpression(parent) &&
+    parent.operatorToken.kind === ts.SyntaxKind.MinusToken &&
+    isScrollHeightRead(parent.left) &&
+    isScrollHeightRead(parent.right) &&
+    writesScrollTop(body)
+  )
+    return true;
+  return false;
+}
+
 export function effectReads(path, text, capabilityNames) {
   const sourceFile = parse(path, text, jsxKind(path));
   const bindings = capabilityBindings(sourceFile, capabilityNames);
@@ -273,10 +342,11 @@ export function effectReads(path, text, capabilityNames) {
           ts.isBinaryExpression(node.parent) &&
           node.parent.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
           isPropertyNamed(node.parent.left, "scrollTop");
+        const scrollAnchor = isScrollAnchorRead(node, body);
         rows.push({
           file: path,
           line: sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile)).line + 1,
-          role: sizing ? "sizing" : assignedToScrollTop ? "scroll-to-tail" : "unclassified",
+          role: sizing ? "sizing" : assignedToScrollTop ? "scroll-to-tail" : scrollAnchor ? "scroll-anchor" : "unclassified",
           guarded: guardedByCapability(node, body, bindings),
         });
       }
@@ -460,9 +530,18 @@ test("layout-stability.7: a read is guarded by the capability check and by nothi
     "a scroll position is its own role, and it owes no capability check because no box is sized from it",
   );
   assert.deepEqual(
+    guarded(
+      "export function A() {\n  useLayoutEffect(() => {\n    const el = ref.current;\n" +
+        "    if (el.scrollHeight > el.clientHeight) anchorRef.current = { scrollHeight: el.scrollHeight, scrollTop: el.scrollTop };\n" +
+        "    const delta = el.scrollHeight - prev.scrollHeight;\n    el.scrollTop = prev.scrollTop + delta;\n  }, []);\n}\n",
+    ),
+    ["scroll-anchor:false", "scroll-anchor:false", "scroll-anchor:false", "scroll-anchor:false"],
+    "scroll-anchor overflow checks, snapshots, and scrollTop deltas are exempt from sizing guards",
+  );
+  assert.deepEqual(
     guarded('export function A() {\n  useEffect(() => {\n    const el = ref.current;\n    if (el.scrollHeight > 0) log(el);\n  }, []);\n}\n'),
     ["unclassified:false"],
     "a read the gate cannot classify is reported rather than passed",
   );
-  t.diagnostic("layout-stability.7: 5 guard and role shapes examined");
+  t.diagnostic("layout-stability.7: 6 guard and role shapes examined");
 });

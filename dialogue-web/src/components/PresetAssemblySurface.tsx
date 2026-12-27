@@ -25,7 +25,7 @@
  * assembly: "no preset was imported", "the Host would not serve the read" and "the Host served something this build
  * cannot read" are three different facts and a player acts differently on each.
  */
-import { ArrowLeft, ScrollText } from "lucide-react";
+import { ArrowLeft, ChevronRight, ScrollText } from "lucide-react";
 import { type ChangeEvent, type ReactElement, type RefObject, useEffect, useRef, useState } from "react";
 import { assertNever } from "../assert-never";
 import type { Messages } from "../i18n";
@@ -226,7 +226,10 @@ function PresetAssemblyPanel({ labels, csrfToken }: Readonly<{ labels: Messages;
     try {
       const read = await setPresetEntryEnabled({ presetId, identifier, enabled }, csrfToken);
       setView({ kind: "ready", read });
-      setNotice({ kind: "success", text: labels.presetEntryEnabledNotice });
+      setNotice({
+        kind: "success",
+        text: enabled ? labels.presetEntryEnabledNotice : labels.presetEntryDisabledNotice,
+      });
     } catch {
       setNotice({ kind: "failure", text: labels.presetActionFailed });
     } finally {
@@ -323,7 +326,9 @@ function PresetAssemblyPanel({ labels, csrfToken }: Readonly<{ labels: Messages;
             onArmDelete={(presetId) => setDeleteConfirmId(presetId)}
             onCancelDelete={() => setDeleteConfirmId(null)}
             onConfirmDelete={(presetId) => void handleDelete(presetId)}
-            onEnableEntry={(presetId, identifier) => void handleSetEntryEnabled(presetId, identifier, true)}
+            onToggleEntry={(presetId, identifier, nextEnabled) =>
+              void handleSetEntryEnabled(presetId, identifier, nextEnabled)
+            }
           />
         ))}
     </div>
@@ -393,7 +398,7 @@ function PresetAssemblyRow({
   onArmDelete,
   onCancelDelete,
   onConfirmDelete,
-  onEnableEntry,
+  onToggleEntry,
 }: Readonly<{
   preset: PresetAssemblySurfaceV1;
   labels: Messages;
@@ -407,7 +412,7 @@ function PresetAssemblyRow({
   onArmDelete: (presetId: string) => void;
   onCancelDelete: () => void;
   onConfirmDelete: (presetId: string) => void;
-  onEnableEntry: (presetId: string, identifier: string) => void;
+  onToggleEntry: (presetId: string, identifier: string, nextEnabled: boolean) => void;
 }>): ReactElement {
   const deletePair = useArmedConfirmation(deleteArmed, onCancelDelete);
   const displayName = preset.name ?? preset.presetId;
@@ -487,69 +492,62 @@ function PresetAssemblyRow({
           .replace("{{disabled}}", String(preset.entries.disabled))}
       </p>
 
-      <h4>{labels.presetDisabledTitle}</h4>
-      {preset.disabledEntries.length === 0 ? (
-        <p className="management-settings-hint" data-preset-disabled-none>
-          {labels.presetDisabledNone}
-        </p>
-      ) : (
-        <ul data-preset-disabled>
-          {preset.disabledEntries.map((identifier) => (
-            <li key={identifier} data-preset-disabled-entry={identifier} className="preset-disabled-row">
-              <span>{identifier}</span>
-              {canManage && (
-                <button
-                  type="button"
-                  className="small-button"
-                  data-preset-entry-enable={identifier}
-                  disabled={saving}
-                  onClick={() => onEnableEntry(preset.presetId, identifier)}
-                >
-                  {labels.presetEntryEnable}
-                </button>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
-
-      <h4>{labels.presetUnfilledTitle}</h4>
-      {preset.unfilledMarkers.length === 0 ? (
-        <p className="management-settings-hint" data-preset-unfilled-none>
-          {labels.presetUnfilledNone}
-        </p>
-      ) : (
-        <ul data-preset-unfilled>
-          {preset.unfilledMarkers.map((marker) => (
-            <li key={marker} data-preset-marker={marker}>
-              {marker}
-            </li>
-          ))}
-        </ul>
-      )}
-
-      <h4>{labels.presetMacrosTitle}</h4>
-      {preset.macros.length === 0 ? (
-        <p className="management-settings-hint" data-preset-macros-none>
-          {labels.presetMacrosNone}
-        </p>
-      ) : (
-        <ul data-preset-macros>
-          {preset.macros.map((macro) => (
-            <li key={macro.code} data-preset-macro={macro.code}>
-              <code>{macro.code}</code> <span>({macro.entries.join(", ")})</span>
-            </li>
-          ))}
-        </ul>
-      )}
-
-      <h4>{labels.presetDepthTitle}</h4>
-      {preset.depth.count === 0 ? (
-        <p className="management-settings-hint" data-preset-depth-none>
-          {labels.presetDepthNone}
-        </p>
-      ) : (
+      {preset.disabledEntries.length > 0 && (
         <>
+          <h4>{labels.presetDisabledTitle}</h4>
+          <ul data-preset-disabled>
+            {preset.disabledEntries.map((identifier) => (
+              <li key={identifier} data-preset-disabled-entry={identifier} className="preset-disabled-row">
+                <span>{identifier}</span>
+                {canManage && (
+                  <button
+                    type="button"
+                    className="small-button"
+                    data-preset-entry-enable={identifier}
+                    disabled={saving}
+                    onClick={() => onToggleEntry(preset.presetId, identifier, true)}
+                  >
+                    {labels.presetEntryEnable}
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+
+      {preset.unfilledMarkers.length > 0 && (
+        <>
+          <h4>{labels.presetUnfilledTitle}</h4>
+          <ul data-preset-unfilled>
+            {preset.unfilledMarkers.map((marker) => (
+              <li key={marker} data-preset-marker={marker}>
+                {marker}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+
+      {preset.macros.length > 0 && (
+        <>
+          <h4>{labels.presetMacrosTitle}</h4>
+          <ul data-preset-macros>
+            {preset.macros.map((macro) => (
+              <li key={macro.code} data-preset-macro={macro.code}>
+                <code>{macro.code}</code> <span>({macro.entries.join(", ")})</span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+
+      {preset.depth.count > 0 && (
+        <details className="custom-disclosure" data-preset-depth-disclosure>
+          <summary>
+            <ChevronRight size={16} aria-hidden="true" />
+            {labels.presetDepthTitle} ({preset.depth.count})
+          </summary>
           <p className="management-settings-hint" data-preset-depth-line>
             {labels.presetDepthLine
               .replace("{{count}}", String(preset.depth.count))
@@ -557,46 +555,103 @@ function PresetAssemblyRow({
           </p>
           <ul data-preset-depth-blocks>
             {preset.depth.blocks.map((block) => (
-              <li key={block.identifier} data-preset-depth-block={block.identifier}>
-                {block.identifier} · {block.depth}
+              <li key={block.identifier} data-preset-depth-block={block.identifier} className="preset-disabled-row">
+                <span>
+                  {block.identifier} · {block.depth}
+                </span>
+                {canManage && (
+                  <button
+                    type="button"
+                    className="small-button"
+                    data-preset-entry-disable={block.identifier}
+                    disabled={saving}
+                    onClick={() => onToggleEntry(preset.presetId, block.identifier, false)}
+                  >
+                    {labels.presetEntryDisable}
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+
+      {preset.notApplied.length > 0 && (
+        <>
+          <h4>{labels.presetNotAppliedTitle}</h4>
+          <ul data-preset-not-applied>
+            {preset.notApplied.map((row) => (
+              <li key={row.field} data-preset-not-applied-field={row.field} data-preset-not-applied-code={row.code}>
+                <code>{row.field}</code> {notAppliedReason(row, labels)}
               </li>
             ))}
           </ul>
         </>
       )}
 
-      <h4>{labels.presetSamplingTitle}</h4>
-      <p className="management-settings-hint" data-preset-sampling-hint>
-        {labels.presetSamplingHint}
-      </p>
-      {"unavailable" in preset.sampling ? (
-        <p className="management-settings-hint" data-preset-sampling-unavailable={preset.sampling.unavailable}>
-          {labels.presetSamplingUnavailable}
+      <details className="custom-disclosure" data-preset-diagnostics-disclosure>
+        <summary>
+          <ChevronRight size={16} aria-hidden="true" />
+          {labels.settingsTabAdvanced}
+        </summary>
+        <h4>{labels.presetSamplingTitle}</h4>
+        <p className="management-settings-hint" data-preset-sampling-hint>
+          {labels.presetSamplingHint}
         </p>
-      ) : (
-        <ul data-preset-sampling>
-          {preset.sampling.map((row) => (
-            <li key={row.key} data-preset-sampling-row={row.key}>
-              <code>{row.key}</code> = {row.value === null ? "\u2014" : String(row.value)} ({row.source})
-            </li>
-          ))}
-        </ul>
-      )}
-
-      <h4>{labels.presetNotAppliedTitle}</h4>
-      {preset.notApplied.length === 0 ? (
-        <p className="management-settings-hint" data-preset-not-applied-none>
-          {labels.presetNotAppliedNone}
-        </p>
-      ) : (
-        <ul data-preset-not-applied>
-          {preset.notApplied.map((row) => (
-            <li key={row.field} data-preset-not-applied-field={row.field} data-preset-not-applied-code={row.code}>
-              <code>{row.field}</code> {notAppliedReason(row, labels)}
-            </li>
-          ))}
-        </ul>
-      )}
+        {"unavailable" in preset.sampling ? (
+          <p className="management-settings-hint" data-preset-sampling-unavailable={preset.sampling.unavailable}>
+            {labels.presetSamplingUnavailable}
+          </p>
+        ) : (
+          <ul data-preset-sampling>
+            {preset.sampling.map((row) => (
+              <li key={row.key} data-preset-sampling-row={row.key}>
+                <code>{row.key}</code> = {row.value === null ? "\u2014" : String(row.value)} ({row.source})
+              </li>
+            ))}
+          </ul>
+        )}
+        {preset.disabledEntries.length === 0 && (
+          <>
+            <h4>{labels.presetDisabledTitle}</h4>
+            <p className="management-settings-hint" data-preset-disabled-none>
+              {labels.presetDisabledNone}
+            </p>
+          </>
+        )}
+        {preset.unfilledMarkers.length === 0 && (
+          <>
+            <h4>{labels.presetUnfilledTitle}</h4>
+            <p className="management-settings-hint" data-preset-unfilled-none>
+              {labels.presetUnfilledNone}
+            </p>
+          </>
+        )}
+        {preset.macros.length === 0 && (
+          <>
+            <h4>{labels.presetMacrosTitle}</h4>
+            <p className="management-settings-hint" data-preset-macros-none>
+              {labels.presetMacrosNone}
+            </p>
+          </>
+        )}
+        {preset.depth.count === 0 && (
+          <>
+            <h4>{labels.presetDepthTitle}</h4>
+            <p className="management-settings-hint" data-preset-depth-none>
+              {labels.presetDepthNone}
+            </p>
+          </>
+        )}
+        {preset.notApplied.length === 0 && (
+          <>
+            <h4>{labels.presetNotAppliedTitle}</h4>
+            <p className="management-settings-hint" data-preset-not-applied-none>
+              {labels.presetNotAppliedNone}
+            </p>
+          </>
+        )}
+      </details>
     </section>
   );
 }

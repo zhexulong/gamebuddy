@@ -92,12 +92,6 @@ export const OPEN = Object.freeze([
   },
   {
     file: "src/components/CharactersPanel.tsx",
-    predicate: "openingVariants.value.length <= 1",
-    expires: "2027-01-31",
-    why: "one opening left cannot be discarded; the name is a bare word",
-  },
-  {
-    file: "src/components/CharactersPanel.tsx",
     predicate:
       "openingSaving || openingVariants.value.every((variant) => variant.text.trim().length === 0)",
     expires: "2027-01-31",

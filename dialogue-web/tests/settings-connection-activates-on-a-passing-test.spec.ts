@@ -317,7 +317,9 @@ test("a saved connection is one press from being enabled, and the Chat reaches a
     `/api/tavern/v1/settings/connections/${connectionId}/test`,
     `/api/tavern/v1/settings/connections/${connectionId}/activate`,
   ]);
-  await expect(panel.locator("[data-connection-active-value]")).toHaveText(`OpenAI · ${modelId}`);
+  await expect(panel.locator("[data-connection-active]")).toHaveCount(0);
+  await expect(panel.locator("[data-connection-row]")).toContainText("OpenAI");
+  await expect(panel.locator("[data-connection-row]")).toContainText(modelId);
 
   const after = await readChat(page, "model");
   console.log(`[journey/after] ${JSON.stringify(after)}`);

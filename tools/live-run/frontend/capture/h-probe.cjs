@@ -1,9 +1,9 @@
 // Driver H: resolves the three things the sweep could only flag as "suspicious", each to a computed
 // fact:
-//   (a) 聊天 @400x800: elements whose top is above the app bar — painted over it, or clipped?
+//   (a) 聊天 @720x520: elements whose top is above the app bar — painted over it, or clipped?
 //   (b) the Chats row clamp: which declaration wins, and how much of the preview is inside the box?
 //   (c) the Game surface's large empty <pre>/<code> blocks — what are they, and are they rendered?
-const { connect, reporter, PAGE_HELPERS, activateSurface, shot , observe, observationStart } = require("./common.cjs");
+const { connect, reporter, PAGE_HELPERS, activateSurface, shot , observe, observationStart, setWindowSize, WINDOW_TIERS } = require("./common.cjs");
 
 const barProbe = () => {
   const bar = document.querySelector(".app-bar");
@@ -135,20 +135,20 @@ const gameEmptyProbe = () => {
   const observationFrom = await observationStart(page);
   await page.evaluate(`${PAGE_HELPERS};undefined`);
 
-  say("=== (a) 聊天 @400x800: is anything actually painted over the app bar? ===");
-  await page.setViewportSize({ width: 400, height: 800 });
+  say(`=== (a) 聊天 @${WINDOW_TIERS.min.tag}: is anything actually painted over the app bar? ===`);
+  await setWindowSize(page, WINDOW_TIERS.min.width, WINDOW_TIERS.min.height);
   await activateSurface(page, "聊天");
   await page.waitForTimeout(1500);
   say(JSON.stringify(await page.evaluate(barProbe), null, 1));
-  await shot(page, "50-chat-scroller-vs-appbar-400x800.png");
+  await shot(page, `50-chat-scroller-vs-appbar-${WINDOW_TIERS.min.tag}.png`);
 
   say("=== (b) the Chats row clamp: which declaration wins, and what is inside the box ===");
-  await page.setViewportSize({ width: 400, height: 800 });
+  await setWindowSize(page, WINDOW_TIERS.min.width, WINDOW_TIERS.min.height);
   await activateSurface(page, "会话");
   await page.waitForTimeout(1500);
   say(JSON.stringify(await page.evaluate(clampProbe), null, 1));
-  await shot(page, "51-chats-row-clamp-400x800.png");
-  await page.setViewportSize({ width: 1440, height: 900 });
+  await shot(page, `51-chats-row-clamp-${WINDOW_TIERS.min.tag}.png`);
+  await setWindowSize(page, WINDOW_TIERS.wide.width, WINDOW_TIERS.wide.height);
   await page.waitForTimeout(1200);
   say("--- the same probe at 1440x900");
   say(JSON.stringify(await page.evaluate(clampProbe), null, 1));
@@ -156,8 +156,8 @@ const gameEmptyProbe = () => {
   await row.screenshot({ path: `${process.env.GB_SHOTS_OUT}\\52-chats-row-closeup-1440x900.png`, animations: "disabled", timeout: 45000 }).catch(() => undefined);
 
   say("=== (c) the Game surface's large empty blocks ===");
-  for (const size of [{ w: 1440, h: 900, tag: "1440x900" }, { w: 400, h: 800, tag: "400x800" }]) {
-    await page.setViewportSize({ width: size.w, height: size.h });
+  for (const size of [WINDOW_TIERS.wide, WINDOW_TIERS.default, WINDOW_TIERS.min]) {
+    await setWindowSize(page, size.width, size.height);
     await activateSurface(page, "游戏");
     await page.waitForTimeout(1200);
     say(`--- Game @${size.tag}`);

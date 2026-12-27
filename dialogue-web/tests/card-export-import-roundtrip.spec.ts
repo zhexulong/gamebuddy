@@ -217,6 +217,7 @@ test("the card her export saves is the card this surface takes back, field for f
   await page.goto(`/#profile=composed-reference-game&boot=${token}`);
   await openCharactersSurface(page);
   const surface = page.getByTestId("characters-surface");
+  await surface.locator("#characters-tab-card").click();
 
   const saved = await exportPng(page);
   expect(saved.subarray(0, 8), "the saved file is a PNG card").toEqual(pngBytes.subarray(0, 8));
@@ -280,6 +281,7 @@ test("the same card imports twice in a row", async ({ page }) => {
   await page.goto(`/#profile=composed-reference-game&boot=${token}`);
   await openCharactersSurface(page);
   const surface = page.getByTestId("characters-surface");
+  await surface.locator("#characters-tab-card").click();
   const picker = surface.locator("[data-card-import-file]");
   const file = { name: `${EXPORTED_CARD.data.name}.png`, mimeType: "image/png", buffer: pngBytes };
 
@@ -320,6 +322,7 @@ test("the visible control opens the browser's own chooser, and a file it names i
   await page.goto(`/#profile=composed-reference-game&boot=${token}`);
   await openCharactersSurface(page);
   const surface = page.getByTestId("characters-surface");
+  await surface.locator("#characters-tab-card").click();
 
   // A real path on disk, not an injected buffer: this is the shape a player's picker produces,
   // where the browser reads the bytes from the file the player chose.

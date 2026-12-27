@@ -287,7 +287,7 @@ export const TAVERN_PROVIDER_CATALOG: readonly TavernCatalogProvider[] = Object.
     // reachability, and the switch - not a caveat on the player's screen - is where it is stated. What
     // the player needs to know about the entry itself (that this machine provides the endpoint and the
     // key, so there is nothing to type) is said in its own sentence beside the picker.
-    label: "Operator gateway",
+    label: OPERATOR_GATEWAY_BASE_URL,
     piProviderId: TAVERN_ENVIRONMENT_PROVIDER_ID,
     piApi: "openai-completions",
     baseUrl: OPERATOR_GATEWAY_BASE_URL,

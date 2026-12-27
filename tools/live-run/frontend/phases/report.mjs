@@ -222,9 +222,12 @@ function buildReadme({ paths, run, launch, rootLayout, pinLog, buildLog, cleanup
     L.push(`  page                   ${launch.launchUrlRedacted ?? "?"}`);
     L.push(`  ENTRY STDERR BYTES     ${launch.stderrBytes}   (0 required; 0 required again after mount)`);
     L.push(`  page mounted           ${launch.mounted}, document.title = "${launch.title}"`);
-    L.push(`  browser                ${run.edgeExe}`);
+    const useTauri = typeof run.tauriExe === "string" && run.tauriExe.length > 0;
+    L.push(`  browser                ${useTauri ? run.tauriExe : run.edgeExe}`);
     L.push(
-      `                           --remote-debugging-port=${launch.cdpPort} --user-data-dir=${paths.browserProfile}`,
+      useTauri
+        ? `                           shell=tauri --launch-url <redacted> WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=${launch.cdpPort} WEBVIEW2_USER_DATA_FOLDER=${paths.browserProfile}`
+        : `                           --remote-debugging-port=${launch.cdpPort} --user-data-dir=${paths.browserProfile}`,
     );
   } else {
     L.push(`  launch state: ${JSON.stringify(launch ?? null)} — the run did not reach a mounted entry`);
@@ -445,7 +448,7 @@ function observationsFor(L, driverTexts) {
 function measurementsFor(L, driverTexts, run) {
   const a = driverTexts["a-surfaces"];
   if (a !== null) {
-    L.push("ITEM 1 — six peer surfaces @1440x900 and @400x800");
+    L.push("ITEM 1 — six peer surfaces @1440x900, @960x640 and @720x520");
     L.push(`  overlays: ${overlaySummary(a)}`);
     L.push(`  document horizontal overflow: ${overflowSummary(a)}`);
     L.push(`  surface regions present (one at a time): ${regionSummary(a)}`);
@@ -455,22 +458,22 @@ function measurementsFor(L, driverTexts, run) {
   const b = driverTexts["b-characters"];
   if (b !== null) {
     const grid1440 = blockAfter(b, "=== ITEM: Characters grid @1440x900 ===") ?? null;
-    const grid400 = blockAfter(b, "=== ITEM: Characters grid @400x800 ===") ?? null;
+    const gridMin = blockAfter(b, "=== ITEM: Characters grid @720x520 ===") ?? null;
     const persona1440 = blockAfter(b, "=== ITEM: Characters persona label @1440x900 ===") ?? null;
     if (grid1440 !== null)
       L.push(
         `ITEM 2 — Characters grid @1440x900: columns=${grid1440.columnCount} panel=${grid1440.panelWidth}x${grid1440.panelHeight} cards=${grid1440.cardCount} rows=${grid1440.rows?.length}`,
       );
-    if (grid400 !== null)
+    if (gridMin !== null)
       L.push(
-        `ITEM 2 — Characters grid @400x800: columns=${grid400.columnCount ?? "n/a"} panel=${grid400.panelWidth}x${grid400.panelHeight} cards=${grid400.cardCount}`,
+        `ITEM 2 — Characters grid @720x520: columns=${gridMin.columnCount ?? "n/a"} panel=${gridMin.panelWidth}x${gridMin.panelHeight} cards=${gridMin.cardCount}`,
       );
     if (persona1440 !== null)
       L.push(`ITEM 2 — persona label: first lines ${JSON.stringify(persona1440.cardFirstLines ?? [])}`);
   }
   const c = driverTexts["c-settings"];
   if (c !== null) {
-    for (const tag of ["1440x900", "400x800"]) {
+    for (const tag of ["1440x900", "960x640", "720x520"]) {
       const s = blockAfter(c, `=== ITEM: Settings @${tag} ===`) ?? null;
       if (s !== null) {
         L.push(
@@ -487,7 +490,7 @@ function measurementsFor(L, driverTexts, run) {
   }
   const d = driverTexts["d-game"];
   if (d !== null) {
-    for (const tag of ["1440x900", "400x800"]) {
+    for (const tag of ["1440x900", "960x640", "720x520"]) {
       const s = blockAfter(d, `=== ITEM: Game @${tag} ===`) ?? null;
       if (s !== null) {
         L.push(
@@ -509,8 +512,7 @@ function measurementsFor(L, driverTexts, run) {
       if (/^renamed row shows its own title:/.test(t)) L.push(`  ${t}`);
       if (/^renamed row carries no number:/.test(t)) L.push(`  ${t}`);
       if (/^the remaining unnamed row/.test(t)) L.push(`  ${t}`);
-      if (/--- @1440x900: meta colour\/contrast/.test(t)) L.push(`  ${t}`);
-      if (/--- @400x800: meta colour\/contrast/.test(t)) L.push(`  ${t}`);
+      if (/--- @\d+x\d+: meta colour\/contrast/.test(t)) L.push(`  ${t}`);
       if (/^row \d+: rowHeight=/.test(t)) L.push(`  ${t}`);
       if (/^row \d+: color=/.test(t)) L.push(`  ${t}`);
       if (/--- @\d+x\d+: forced 160-char/.test(t)) L.push(`  ${t}`);
@@ -653,7 +655,7 @@ function newItemsFor(L, driverTexts) {
 
   item("ITEM 1 — the opening a new Chat starts on (driver m)", "m-opening-picker", [
     /^picker present:/,
-    /^picker @400x800:/,
+    /^picker @720x520:/,
     /^choosing option #/,
     /^the click answers:/,
     /^the created Chat's opening equals/,
@@ -678,7 +680,7 @@ function newItemsFor(L, driverTexts) {
     /^edit control count in that row:/,
     /^the field starts on the words the row shows:/,
     /^save is not offered while nothing has changed:/,
-    /^editor @400x800:/,
+    /^editor @720x520:/,
     /^after typing, save is enabled:/,
     /^the DOM carries the rewritten text in the same row:/,
     /^rows before=/,
@@ -691,7 +693,7 @@ function newItemsFor(L, driverTexts) {
     /^every companion row addresses/,
     /^roster rows=/,
     /^served bytes /,
-    /^roster @400x800:/,
+    /^roster @720x520:/,
     /^review for a \.json card:/,
     /^json-card import:/,
     /^SKIPPED:/,
@@ -784,7 +786,7 @@ const overlaySummary = (text) => {
   }
   if (blocks === 0) return "not measured (no JSON block carrying overlays in the driver file)";
   return allZero
-    ? "count 0 on every surface @ both sizes (measured)"
+    ? "count 0 on every surface @ all three sizes (measured)"
     : `non-zero overlays: first=${count} (see driver output)`;
 };
 const overflowSummary = (text) => {
@@ -799,7 +801,7 @@ const overflowSummary = (text) => {
     }
   }
   if (blocks === 0) return "not measured (no JSON block carrying docHorizontalOverflow in the driver file)";
-  return allZero ? "documentElement.scrollWidth - innerWidth = 0 on every surface @ both sizes" : `max=${max}`;
+  return allZero ? "documentElement.scrollWidth - innerWidth = 0 on every surface @ all three sizes" : `max=${max}`;
 };
 const regionSummary = (text) => {
   const seen = new Set();
@@ -824,8 +826,8 @@ function buildReport({ paths, run, launch, rootLayout, cleanupLogText }) {
   R.push("I AM REPORTING COMPUTED FACTS, NOT PIXELS.");
   R.push("I never saw a single one of the images in this directory. Everything below is read back from");
   R.push("the live page through the browser's own layout engine (getBoundingClientRect, getComputedStyle,");
-  R.push("Range.getBoundingClientRect, elementFromPoint, offsetParent/getClientRects) at the two frozen");
-  R.push("viewports 1440x900 and 400x800, on the pinned commit, through the product's own entry. Where a");
+  R.push("Range.getBoundingClientRect, elementFromPoint, offsetParent/getClientRects) at the three frozen");
+  R.push("viewports 1440x900, 960x640 and 720x520, on the pinned commit, through the product's own entry. Where a");
   R.push("claim needs eyes I say so and stop.");
   R.push("");
   R.push("缺陷清单 (defect list), by surface + width, ordered by how much I would mind shipping it:");
@@ -891,9 +893,9 @@ function buildReport({ paths, run, launch, rootLayout, cleanupLogText }) {
   R.push("");
   R.push("RESOLVED BY THE PROBE DRIVERS (no longer suspicious):");
   const h = driver(paths, "h-probe") ?? "";
-  const appbarHit = blockAfter(h, "=== (a) 聊天 @400x800: is anything actually painted over the app bar? ===");
+  const appbarHit = blockAfter(h, "=== (a) 聊天 @720x520: is anything actually painted over the app bar? ===");
   if (appbarHit !== null && Array.isArray(appbarHit.elementFromPointInsideTheBar)) {
-    R.push("  - 聊天 @400x800: elements whose top is above the app bar are CLIPPED BY THE TRANSCRIPT");
+    R.push("  - 聊天 @720x520: elements whose top is above the app bar are CLIPPED BY THE TRANSCRIPT");
     R.push(`    SCROLLER, not painted over it (elementFromPoint across the bar returns the bar only).`);
   }
   const i = driver(paths, "i-followup") ?? "";

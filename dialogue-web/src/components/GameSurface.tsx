@@ -15,8 +15,8 @@ import { GameCompanionPreferences } from "./GameCompanionPreferences";
 import { GameDiagnosticsDisclosure } from "./GameDiagnosticsDisclosure";
 import { GamePlayerSettings } from "./GamePlayerSettings";
 import { GameStatePanel } from "./GameStatePanel";
+import { InstalledExtensionsSection } from "./InstalledExtensionsSection";
 import { StardewInstallationDiscovery } from "./StardewInstallationDiscovery";
-import { SurfaceModelSettings } from "./SurfaceModelSettings";
 import { SurfaceView } from "./SurfaceView";
 
 const GAME_STREAM_RESYNC_LIMIT = 3;
@@ -59,6 +59,7 @@ export function GameSurface({
     sentence: string;
     code: string | null;
   }> | null>(null);
+  const [installationCandidateDetected, setInstallationCandidateDetected] = useState(false);
   const readViewRef = useRef(readView);
   const commitRef = useRef(commit);
   const rereadGameRef = useRef<() => Promise<void>>(async () => undefined);
@@ -139,6 +140,12 @@ export function GameSurface({
   const sessionControls = deriveGameSessionControls({ ready, game });
   const gameSyncing = ready && game !== null && game.game.connectionStatus === "syncing";
   const installationRegistered = game !== null && game.game.prerequisites.status === "met";
+  const connectionNone = game !== null && game.game.connectionStatus === "none";
+  const gameSurfaceClassName = [
+    "surface-game",
+    installationRegistered ? "game-installation-registered" : "game-installation-unregistered",
+    connectionNone ? "game-connection-none" : "game-connection-active",
+  ].join(" ");
   const gameStatePanel = (
     <GameStatePanel
       key="game-state-panel"
@@ -146,6 +153,7 @@ export function GameSurface({
       labels={labels}
       syncing={gameSyncing}
       controls={sessionControls}
+      installationCandidateDetected={installationCandidateDetected}
       handlers={{
         reread: () => void readGameAgain(),
       }}
@@ -161,12 +169,13 @@ export function GameSurface({
       api={composedApi}
       labels={labels}
       onAdmitted={() => void readGameAgain()}
+      onUnconfirmedCandidateChange={setInstallationCandidateDetected}
     />
   );
   const gettingGoing = installationRegistered
     ? [gameStatePanel, installationDiscovery]
     : [installationDiscovery, gameStatePanel];
-  const gameSituation = deriveGameSituation(sessionControls.phase);
+  const gameSituation = deriveGameSituation(sessionControls.phase, installationCandidateDetected);
   if (!opened) return null;
 
   return (
@@ -175,10 +184,10 @@ export function GameSurface({
       testId="game-surface"
       icon={Gamepad2}
       selected={selected}
-      className="surface-game"
+      className={gameSurfaceClassName}
       restoreFocusTo={restoreFocusTo}
     >
-      {gameSituation !== null && (
+      {gameSituation !== null && installationRegistered && (
         <GameSituationCard
           situation={gameSituation}
           labels={labels}
@@ -202,7 +211,6 @@ export function GameSurface({
         </p>
       )}
       {gettingGoing}
-      <SurfaceModelSettings surface="game" api={managementApi} csrfToken={csrfToken} labels={labels} />
       <GamePlayerSettings api={composedApi} labels={labels} />
       <GameCompanionPreferences
         api={managementApi}
@@ -212,11 +220,12 @@ export function GameSurface({
         companionHandle={companionHandle}
       />
       <GameDiagnosticsDisclosure game={game} labels={labels} />
+      <InstalledExtensionsSection ready={ready} locale={locale} composedApi={composedApi} />
     </SurfaceView>
   );
 }
 
-type GameSituationWhere = "in_farm" | "not_in_farm" | "not_read";
+type GameSituationWhere = "in_farm" | "not_in_farm" | "not_read" | "candidate";
 type GameSituationCondition = "paused" | "connecting";
 
 const GAME_SITUATION_FACTS: Readonly<
@@ -250,8 +259,16 @@ export type GameSituation = Readonly<{
   next: Readonly<{ kind: "action" | "text"; message: keyof Messages }>;
 }>;
 
-function deriveGameSituation(phase: GameSessionPhase): GameSituation | null {
+function deriveGameSituation(phase: GameSessionPhase, candidateDetected: boolean): GameSituation | null {
   if (phase === "no_projection") return null;
+  if (phase === "game_not_read" && candidateDetected) {
+    return Object.freeze({
+      phase,
+      where: "candidate",
+      condition: null,
+      next: Object.freeze({ kind: "action", message: "gameInstallationConfirm" }),
+    });
+  }
   const facts = GAME_SITUATION_FACTS[phase];
   const next: GameSituation["next"] =
     "action" in facts.next
@@ -269,6 +286,7 @@ const GAME_SITUATION_WHERE_MESSAGE: Readonly<Record<GameSituationWhere, keyof Me
   in_farm: "gameSituationFarm",
   not_in_farm: "gameSituationNotInFarm",
   not_read: "gameSituationNotRead",
+  candidate: "gameSituationCandidate",
 });
 
 const GAME_SITUATION_CONDITION_MESSAGE: Readonly<Record<GameSituationCondition, keyof Messages>> = Object.freeze({

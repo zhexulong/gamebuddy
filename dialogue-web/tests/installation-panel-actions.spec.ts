@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "./frontend-coverage";
 import { messages } from "../src/i18n";
 import { composedRootFixture } from "./composed-reference-game-fixtures";
+import { LAYOUT_PAIR } from "./viewport-policy";
 
 /** The labels the mounted shell reads, in the locale `playwright.config.ts` pins. */
 const labels = messages("en");
@@ -471,12 +472,21 @@ async function measurePanel(page: Page) {
  * Written as a multiset rather than a count so a control that disappears and one
  * that appears both fail, and the message names which.
  */
-function expectedControlNames(reading: { rows: number; hasGuidance: boolean; hasInstallCard: boolean }): string[] {
+function expectedPanelActionNames(state: string | null): string[] {
+  const actions = [labels.gameInstallationChooseFolder, labels.gameInstallationFindAgain];
+  if (state !== "cancelled") actions.push(labels.gameResumeCancel);
+  return actions.sort();
+}
+
+function expectedControlNames(reading: {
+  state: string | null;
+  rows: number;
+  hasGuidance: boolean;
+  hasInstallCard: boolean;
+}): string[] {
   return [
     ...Array.from({ length: reading.rows }, () => labels.gameInstallationConfirm),
-    labels.gameInstallationChooseFolder,
-    labels.gameInstallationFindAgain,
-    labels.gameResumeCancel,
+    ...expectedPanelActionNames(reading.state),
   ].sort();
 }
 
@@ -530,11 +540,7 @@ function judgeReading(
   // both the panel's box and the window, and must not be behind any scroll at all.
   const panelActions = reading.controls.filter((control) => !control.row);
   const namedPanelActions = panelActions.map((control) => control.name).sort();
-  const expectedPanelActions = [
-    labels.gameInstallationChooseFolder,
-    labels.gameInstallationFindAgain,
-    labels.gameResumeCancel,
-  ].sort();
+  const expectedPanelActions = expectedPanelActionNames(reading.state);
   if (JSON.stringify(namedPanelActions) !== JSON.stringify(expectedPanelActions))
     failures.push(
       `${where}: the panel's own actions are ${JSON.stringify(namedPanelActions)}, and its DOM implies ${JSON.stringify(expectedPanelActions)}`,
@@ -621,10 +627,7 @@ test.describe("installation panel: its actions are never behind its own scroll",
     // every state and control that puts an action out of reach.
     const failures: string[] = [];
     let first = true;
-    for (const viewport of [
-      { width: 400, height: 800 },
-      { width: 1440, height: 900 },
-    ]) {
+    for (const viewport of LAYOUT_PAIR) {
       await page.setViewportSize(viewport);
       const at = `${viewport.width}x${viewport.height}`;
       for (const scenario of SCENARIOS) {
@@ -883,10 +886,7 @@ expect(reading.hasInstallCard, "the install card is not offered").toBe(false);
   }) => {
     test.setTimeout(180_000);
     const failures: string[] = [];
-    for (const viewport of [
-      { width: 400, height: 800 },
-      { width: 1440, height: 900 },
-    ]) {
+    for (const viewport of LAYOUT_PAIR) {
       const at = `${viewport.width}x${viewport.height}`;
       // Both Host answers are held open, so the order the test needs is the order it gets: the picker
       // is pressed while the scan is still out, and the scan then settles behind the dialog.

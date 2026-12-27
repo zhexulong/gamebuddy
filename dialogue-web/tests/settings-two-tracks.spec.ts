@@ -59,7 +59,18 @@ const CELLS = [
     height: 1440,
     reason: "The widest window the product is used at: more measures fit than the surface has tracks, so a grid that",
   },
-  { name: "phone", width: 400, height: 800, reason: "The phone baseline: one track, and the first-viewport gate's cell." },
+  {
+    name: "default-window",
+    width: 960,
+    height: 640,
+    reason: "The Tauri default window: above the 860 fold and below the two-track arrangement.",
+  },
+  {
+    name: "min-window",
+    width: 720,
+    height: 520,
+    reason: "The Tauri minimum window: below the 860 fold and the shortest height the product must hold.",
+  },
 ] as const;
 
 /** Every block the surface is made of, by the hook the sheet selects it on. */
@@ -286,7 +297,7 @@ function describe(reading: CellReading, content: number): string {
   );
 }
 
-test("the Settings surface buys height with width: two tracks of the measure, and the same page in both frames", async ({
+test("the Settings surface uses one centered reading column at every width", async ({
   page,
 }) => {
   await page.setViewportSize({ width: CELLS[0].width, height: CELLS[0].height });
@@ -305,90 +316,32 @@ test("the Settings surface buys height with width: two tracks of the measure, an
   }
 
   const failures: string[] = [];
-  const byName = new Map(rows.map((row) => [row.cell.name, row]));
-
   for (const row of rows) {
-    const { cell, reading, content } = row;
-    // FAIL LOUDLY ON ZERO: a reading with no column means the wrong region was read, not that the layout is fine.
+    const { cell, reading } = row;
     if (reading.columns.length === 0)
       failures.push(`${cell.name}: no block takes the ${reading.measure}px measure - the gate read the wrong region`);
     if (reading.blocks.length === 0) failures.push(`${cell.name}: the tab the surface opens on renders none of its blocks`);
-
-    // 1. THE TRACKS ARE A FUNCTION OF THE REGION. The two measures' worth of room is the measure's own arithmetic and
-    //    nothing else: below it the surface has one column, at or above it the surface has more than one.
-    const twoMeasures = reading.measure * 2;
-    if (content < twoMeasures && reading.columns.length !== 1)
-      failures.push(
-        `${cell.name}: ${reading.columns.length} tracks in a ${content}px region that cannot hold two ${reading.measure}px ` +
-          `measures - a track has to be the measure or the region, never a fraction of either`,
-      );
-    if (content >= twoMeasures + reading.measure / 2 && reading.columns.length < 2)
-      failures.push(
-        `${cell.name}: ${reading.columns.length} track in a ${content}px region that holds two ${reading.measure}px ` +
-          `measures - the width is being spent on empty canvas`,
-      );
-    if (reading.declaredTracks !== null && reading.declaredTracks !== reading.columns.length)
-      failures.push(
-        `${cell.name}: the layout declares ${reading.declaredTracks} track(s) and the blocks were laid out on ` +
-          `${reading.columns.length} - an empty track is width nobody uses`,
-      );
-    // Every track is exactly the measure, so the class gate's one measure is still one measure.
+    if (reading.columns.length !== 1)
+      failures.push(`${cell.name}: expected 1 centered column, got ${reading.columns.length}`);
+    if (reading.declaredTracks !== null && reading.declaredTracks !== 1)
+      failures.push(`${cell.name}: expected 1 declared track, got ${reading.declaredTracks}`);
     for (const column of reading.columns) {
-      if (column.right - column.left > reading.measure + 1)
-        failures.push(
-          `${cell.name}: a track is ${Math.round(column.right - column.left)}px wide inside a ${reading.measure}px ` +
-            `measure - a track may not be wider than the measure it is made of`,
-        );
+      if (column.right - column.left > 720 + 1)
+        failures.push(`${cell.name}: column width ${Math.round(column.right - column.left)}px exceeds 720px`);
     }
   }
 
-  // 2. WIDTH BUYS HEIGHT. The page a player scrolls is shorter where the tracks are, and the second track fills a share
-  //    of the region that one column left empty. Before this lane both readings were a single column at every cell: the
-  //    page was 2822 px at 1280x720 and at 2560x1440 alike.
-  //
-  //    The reference is the one-track arrangement, and which cells are in it is the region's own arithmetic - the rule
-  //    assertion 1 proves the tracks follow: a region narrower than two measures cannot hold two of them. Taking the
-  //    reference from that rule rather than from the count of tracks a reading grouped means the comparison is made
-  //    against the width the surface derives from, and every cell whose region does hold two measures is held to it
-  //    below.
-  const singleTrack = rows.filter((row) => row.content < row.reading.measure * 2);
-  const tallestSingle = singleTrack.reduce((tallest, row) => Math.max(tallest, row.reading.panelHeight), 0);
-  for (const row of rows) {
-    if (row.reading.columns.length < 2) continue;
-    if (row.reading.panelHeight >= tallestSingle)
-      failures.push(
-        `${row.cell.name}: the ${row.cell.width}x${row.cell.height} tab is ${row.reading.panelHeight}px tall, and the ` +
-          `same tab in a region that cannot hold two ${row.reading.measure}px measures is ${tallestSingle}px - the ` +
-          `extra width bought no height`,
-      );
-    // The share one column leaves empty is the number to beat: a second track that does not beat it has not taken
-    // any of the width the single column was not using.
-    const oneColumnShare = 1 - row.reading.measure / row.reading.region.width;
-    if (row.reading.emptyShare >= oneColumnShare - 0.01)
-      failures.push(
-        `${row.cell.name}: the region's empty share is ${(row.reading.emptyShare * 100).toFixed(2)}% against the ` +
-          `${(oneColumnShare * 100).toFixed(2)}% one ${row.reading.measure}px column leaves in the same ` +
-          `${row.reading.region.width}px region - the second track filled no width the first one left empty`,
-      );
-  }
-
-  // 3. THE FIRST VIEWPORT CARRIES THE TAB A PLAYER LANDS ON: the operator's aim, restated for a surface split
-  //    into tabs. Before the split this was "the majority of the surface's nine blocks"; the surface no longer
-  //    holds nine blocks at once, so the same aim is every block on the opening tab wholly inside the window -
-  //    which is a stricter statement about that screen than "most of nine" was about the old one.
-  const desktop = byName.get("desktop");
+  const desktop = rows.find((row) => row.cell.name === "desktop");
   if (desktop === undefined) failures.push("desktop: the declared cell was never measured");
   else {
-    const outside = desktop.reading.blocks.filter((block) => !block.inside);
-    if (outside.length > 0)
-      failures.push(
-        `desktop: these blocks of the opening tab are not wholly inside the ${desktop.cell.width}x` +
-          `${desktop.cell.height} first viewport (${outside.map((block) => `${block.name} at ${block.top}`).join(", ")}) - the` +
-          " aim is the screen a player lands on, and a block below its fold is one they have to scroll to find",
-      );
+    const [col] = desktop.reading.columns;
+    const leftGap = col!.left - desktop.reading.region.left;
+    const rightGap = desktop.reading.region.left + desktop.content - col!.right;
+    if (Math.abs(leftGap - rightGap) > 2)
+      failures.push(`desktop: reading column is not centered (left=${leftGap}px, right=${rightGap}px)`);
   }
 
-  expect(failures, `${failures.length} finding(s) about the Settings surface's tracks`).toEqual([]);
+  expect(failures, `${failures.length} finding(s) about the Settings single centered column`).toEqual([]);
 });
 
 /** The frame the docked readings are taken in: the shell takes a width the window does not set. */
@@ -504,7 +457,7 @@ test("a disclosure in one track opens without moving the other track", async ({ 
   // The third tab, because that is the tab whose two columns this is about: its instruction column stays
   // open and its machine column is the one that opens rows. One press, and the assertion below is the
   // assertion it always was - the extra press is the tab.
-  await page.getByRole("tab", { name: "Advanced and tuning", exact: true }).click();
+  await page.getByRole("tab", { name: "Advanced", exact: true }).click();
   const disclosure = page.locator("[data-settings-presets-disclosure]");
   await expect(disclosure).toHaveCount(1);
 

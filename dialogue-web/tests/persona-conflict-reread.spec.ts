@@ -269,6 +269,7 @@ test("an opening conflict re-reads the record, keeps the typed text, and the nex
   await stubSurface(page, "greeting");
   await serveStaleRecord(page, "greeting", "**/api/tavern/v1/greeting", saves);
   await openCharacters(page);
+  await page.getByTestId("characters-surface").locator("#characters-tab-opening").click();
 
   const editor = page.getByTestId("characters-surface").locator("[data-opening-editor]");
   const firstVariant = editor.locator("#opening-variant-0-text");

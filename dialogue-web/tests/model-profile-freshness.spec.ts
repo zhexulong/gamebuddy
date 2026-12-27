@@ -1,29 +1,20 @@
 /**
- * One durable model-profile authority, three editors, and whether they can disagree.
+ * One durable model-profile authority and one UI editor authority, and whether they can disagree.
  *
  * `ModelProfileStore` (`<runtimeRoot>/settings/model-profiles.json`) is the one
- * record; three UI entries write it through the same contract operations
- * (`readModelProfiles` / `updateModelProfile`, `GET`/`PUT
- * /api/tavern/v1/settings/profiles`):
+ * record; the Settings surface's `ModelProfilesPanel` is the one UI authority for
+ * both surfaces' thinking levels (`GET`/`PUT /api/tavern/v1/settings/profiles`):
  *
- *  - the **Game** surface's `<SurfaceModelSettings surface="game">` (GameSurface.tsx);
- *  - the **Chat** composer's drawer, `<SurfaceModelSettings surface="chat">`
- *    (ComposedReferenceGameApp.tsx, testid `chat-model-drawer`);
- *  - the **Settings** surface's `ModelProfilesPanel`, one editor per surface
+ *  - the **Game** surface carries no duplicate editor;
+ *  - the **Chat** composer's right drawer is a read-only context summary, with no
+ *    duplicate editor (testid `chat-model-drawer`);
+ *  - the **Settings** surface's `ModelProfilesPanel` holds one editor per surface
  *    (management-panels.tsx).
  *
- * These journeys save in one entry and then read what the other two SHOW, so the
- * freshness claim is measured rather than assumed: the value each entry displays,
- * and whether it needed a remount (a fresh `GET`) to catch up. They also pin the
- * key each entry edits, read from the DOM the player sees, so an entry can never
- * be quietly pointed at the other surface's profile.
- *
- * The construction-time fact (the game runtime reads its profile when a session
- * is constructed, so an edit lands on the next session) is a report item, not a
- * behavior here: the save notice (`modelProfilesApplied`) already says it, and
- * this file asserts only that the notice is the one the player sees.
+ * These journeys pin the single authority: saves land on the Settings editors, the
+ * other surfaces mount no duplicate editor, and each Settings editor displays its
+ * own durable read-back for its own key.
  */
-import { messages } from "../src/i18n";
 import { type Page, expect, test } from "./frontend-coverage";
 import { composedRootFixture } from "./composed-reference-game-fixtures";
 
@@ -159,9 +150,9 @@ function gameSurfaceEditor(page: Page) {
   return page.getByTestId("game-surface").locator('.surface-model-settings[data-surface="game"]');
 }
 
-/** The Chat drawer's editor. */
-function chatDrawerEditor(page: Page) {
-  return page.getByTestId("chat-model-drawer").locator('.surface-model-settings[data-surface="chat"]');
+/** The Chat drawer's read-only context summary. */
+function chatDrawerContext(page: Page) {
+  return page.getByTestId("chat-model-drawer").locator("[data-chat-drawer-context]");
 }
 
 /** The Settings surface's per-surface editors. */
@@ -176,7 +167,7 @@ function settingsEditor(page: Page, surface: Surface) {
  * Settings. The value each entry shows after the switch is the durable one, and
  * each switch is one fresh read (the counter proves the remount).
  */
-test("the Settings game profile and the Game surface's editor show each other's writes", async ({ page }) => {
+test("the Settings game profile auto-saves independently and Game surface has no duplicate editor", async ({ page }) => {
   const mount = await mountWithProfiles(page, { chat: "low", game: "low" });
 
   await page.goto(`/#profile=composed-reference-game&boot=${token}&panel=settings`);
@@ -185,11 +176,12 @@ test("the Settings game profile and the Game surface's editor show each other's 
   const gameEditor = settingsEditor(page, "game");
   await expect(gameEditor).toBeVisible();
   await expect(gameEditor.locator("h3")).toHaveText("Game companion");
-  await expect(gameEditor.locator("#model-profile-level-game")).toHaveValue("low");
+  await expect(gameEditor.locator("#model-profile-level-game")).toHaveCount(0);
+  await expect(gameEditor.getByRole("button", { name: "Save Game companion" })).toHaveCount(0);
+  await expect(gameEditor.getByRole("button", { name: "Low", exact: true })).toHaveAttribute("aria-pressed", "true");
   const readsBeforeSettingsSave = mount.gets.count;
 
-  await gameEditor.locator("#model-profile-level-game").fill("high");
-  await gameEditor.getByRole("button", { name: "Save Game companion" }).click();
+  await gameEditor.getByRole("button", { name: "High", exact: true }).click();
   await expect.poll(() => mount.puts.length).toBe(1);
   expect(mount.puts[0]).toEqual({
     apiVersion: 1,
@@ -197,84 +189,40 @@ test("the Settings game profile and the Game surface's editor show each other's 
     expectedRevision: 1,
     thinkingLevel: "high",
   });
-  await expect(gameEditor.locator("#model-profile-level-game")).toHaveValue("high");
-  // The Settings entry's own write re-reads nothing: its validated read-back is
-  // the durable value (management-surface-panels.tsx:1262).
+  await expect(gameEditor.getByRole("button", { name: "High", exact: true })).toHaveAttribute("aria-pressed", "true");
   expect(mount.gets.count, "the Settings entry re-read after its own save").toBe(readsBeforeSettingsSave);
 
-  // The Game entry is a different mount, reached by a surface switch. It must
-  // show the Settings entry's write, not the value it seeded with.
-  const readsBeforeGame = mount.gets.count;
   await page.getByRole("button", { name: "Game", exact: true }).click();
-  const surfaceEditor = gameSurfaceEditor(page);
-  await expect(surfaceEditor).toBeVisible();
-  await expect(surfaceEditor.locator("h3")).toHaveText("Game companion");
-  await expect(surfaceEditor.getByLabel("Thinking level")).toHaveValue("high");
-  expect(mount.gets.count, "the Game entry issued its own fresh read on mount").toBeGreaterThan(readsBeforeGame);
-  console.log(`[profile-freshness] settings->game: entry shows ${await surfaceEditor.getByLabel("Thinking level").inputValue()}`);
+  await expect(page.getByTestId("game-surface")).toBeVisible();
+  await expect(gameSurfaceEditor(page)).toHaveCount(0);
 
-  // ...and the write travels back the other way.
   const readsBeforeSettingsReturn = mount.gets.count;
-  await surfaceEditor.getByLabel("Thinking level").selectOption("max");
-  await surfaceEditor.getByRole("button", { name: "Save", exact: true }).click();
-  await expect.poll(() => mount.puts.length).toBe(2);
-  expect(mount.puts[1]).toEqual({
-    apiVersion: 1,
-    surface: "game",
-    expectedRevision: 2,
-    thinkingLevel: "max",
-  });
-  await expect(surfaceEditor.getByLabel("Thinking level")).toHaveValue("max");
-
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   const returnedGameEditor = settingsEditor(page, "game");
-  await expect(returnedGameEditor.locator("#model-profile-level-game")).toHaveValue("max");
+  await expect(returnedGameEditor.locator("#model-profile-level-game")).toHaveCount(0);
+  await expect(returnedGameEditor.getByRole("button", { name: "High", exact: true })).toHaveAttribute("aria-pressed", "true");
   expect(mount.gets.count, "the Settings entry issued its own fresh read on remount").toBeGreaterThan(readsBeforeSettingsReturn);
-  console.log(
-    `[profile-freshness] game->settings: entry shows ${await returnedGameEditor.locator("#model-profile-level-game").inputValue()}`,
-  );
 });
 
 /**
- * The Chat drawer and the Settings entry both write `"chat"`.
- *
- * The drawer must be closed before the AppBar is reachable (it is modal, and the page
- * behind it is inert), so the Chat entry is a fresh mount each time it is opened - which
- * is exactly the freshness this journey measures, in both directions.
+ * The Chat drawer is a pure read-only summary and the Settings editor is the one
+ * authority for the chat profile.
  */
-test("the Chat drawer's chat profile and the Settings chat editor show each other's writes", async ({ page }) => {
+test("the Chat drawer is a read-only summary and the Settings chat editor owns its profile", async ({ page }) => {
   const mount = await mountWithProfiles(page, { chat: "low", game: "low" });
 
   await page.goto(`/#profile=composed-reference-game&boot=${token}`);
   const chatSurface = page.getByTestId("chat-surface");
   await expect(chatSurface).toBeVisible();
   await page.getByTestId("chat-model-trigger").click();
-  const drawerEditor = chatDrawerEditor(page);
-  await expect(drawerEditor).toBeVisible();
-  await expect(drawerEditor.locator("h3")).toHaveText("Chat");
-  await expect(drawerEditor.getByLabel("Thinking level")).toHaveValue("low");
+  const drawer = page.getByTestId("chat-model-drawer");
+  await expect(drawer).toBeVisible();
+  await expect(chatDrawerContext(page)).toBeVisible();
+  await expect(drawer.locator(".surface-model-settings"), "the drawer mounts no duplicate model editor").toHaveCount(0);
+  await expect(drawer.getByLabel("Thinking level"), "the drawer is read-only and offers no thinking level control").toHaveCount(0);
+  await expect(drawer.locator("select, input, textarea"), "the drawer holds no editable field").toHaveCount(0);
 
-  await drawerEditor.getByLabel("Thinking level").selectOption("high");
-  await drawerEditor.getByRole("button", { name: "Save", exact: true }).click();
-  await expect.poll(() => mount.puts.length).toBe(1);
-  expect(mount.puts[0]).toEqual({
-    apiVersion: 1,
-    surface: "chat",
-    expectedRevision: 1,
-    thinkingLevel: "high",
-  });
-  await expect(drawerEditor.getByLabel("Thinking level")).toHaveValue("high");
-  // The player is told when the edit lands, in this exact notice (i18n.ts
-  // `modelProfilesApplied`); the sentence is read from the catalogue so a rewording
-  // cannot leave this line asserting words the product no longer says.
-  await expect(drawerEditor.locator("[data-model-notice]")).toHaveText(
-    messages("en").modelProfilesApplied,
-  );
-
-  // The drawer is modal, so the AppBar cannot switch surfaces while it is open - which is
-  // what keeps the Chat entry and the Settings entry from ever being mounted at the same
-  // time (the freshness this file measures). Measured, not assumed: a trial click asserts
-  // the entry is not reachable.
+  // The drawer is modal, so the AppBar cannot switch surfaces while it is open.
   let appBarReachable = true;
   try {
     await page.getByRole("button", { name: "Settings", exact: true }).click({ trial: true, timeout: 1_500 });
@@ -283,50 +231,33 @@ test("the Chat drawer's chat profile and the Settings chat editor show each othe
   }
   expect(appBarReachable, "the modal drawer must intercept the AppBar entry while it is open").toBe(false);
 
-  // It closes with the keyboard. The Save that just ran disabled itself, which parks
-  // focus on `<body>`; the dialog still holds the close request, so the drawer a
-  // keyboard player opened is a drawer they can leave.
+  // Escape closes the drawer.
   await page.keyboard.press("Escape");
-  await expect(page.getByTestId("chat-model-drawer")).toHaveCount(0);
+  await expect(drawer).toHaveCount(0);
 
   const readsBeforeSettings = mount.gets.count;
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   const chatEditor = settingsEditor(page, "chat");
   await expect(chatEditor.locator("h3")).toHaveText("Chat");
-  await expect(chatEditor.locator("#model-profile-level-chat")).toHaveValue("high");
+  await expect(chatEditor.locator("#model-profile-level-chat")).toHaveCount(0);
+  await expect(chatEditor.getByRole("button", { name: "Low", exact: true })).toHaveAttribute("aria-pressed", "true");
   expect(mount.gets.count, "the Settings entry issued its own fresh read on mount").toBeGreaterThan(readsBeforeSettings);
-  console.log(`[profile-freshness] chat drawer->settings: entry shows ${await chatEditor.locator("#model-profile-level-chat").inputValue()}`);
 
-  await chatEditor.locator("#model-profile-level-chat").fill("max");
-  await chatEditor.getByRole("button", { name: "Save Chat" }).click();
-  await expect.poll(() => mount.puts.length).toBe(2);
-  expect(mount.puts[1]).toEqual({
+  await chatEditor.getByRole("button", { name: "High", exact: true }).click();
+  await expect.poll(() => mount.puts.length).toBe(1);
+  expect(mount.puts[0]).toEqual({
     apiVersion: 1,
     surface: "chat",
-    expectedRevision: 2,
-    thinkingLevel: "max",
+    expectedRevision: 1,
+    thinkingLevel: "high",
   });
-
-  const readsBeforeDrawer = mount.gets.count;
-  await page.getByRole("button", { name: "Chat", exact: true }).click();
-  await page.getByTestId("chat-model-trigger").click();
-  const reopened = chatDrawerEditor(page);
-  await expect(reopened.getByLabel("Thinking level")).toHaveValue("max");
-  // A fresh read, not a specific count: opening this entry reads the profile AND the shell
-  // re-derives its model route from the same two projections, so the number of GETs is the
-  // shell's business. What this journey needs is that the entry did not show a stale value
-  // without reading one.
-  expect(mount.gets.count, "the drawer issued its own fresh read on open").toBeGreaterThan(readsBeforeDrawer);
-  console.log(`[profile-freshness] settings->chat drawer: entry shows ${await reopened.getByLabel("Thinking level").inputValue()}`);
+  await expect(chatEditor.getByRole("button", { name: "High", exact: true })).toHaveAttribute("aria-pressed", "true");
+  console.log("[profile-freshness] settings->chat editor: settings chat profile saves; drawer holds no duplicate editor");
 });
 
 /**
  * The entries edit their own key: a save on one surface never bleeds into the
  * other's displayed profile.
- *
- * The failure this catches: an entry editing (or reading) the wrong key would
- * make a `game` write appear as a `chat` value, which the cross-key read below
- * would show.
  */
 test("each entry edits its own key and a save on one surface leaves the other's displayed profile untouched", async ({ page }) => {
   const mount = await mountWithProfiles(page, { chat: "low", game: "low" });
@@ -334,25 +265,32 @@ test("each entry edits its own key and a save on one surface leaves the other's 
   await page.goto(`/#profile=composed-reference-game&boot=${token}&panel=settings`);
   const settings = page.getByTestId("settings-surface");
   await expect(settings).toBeVisible();
-  await expect(settingsEditor(page, "chat").locator("#model-profile-level-chat")).toHaveValue("low");
-  await expect(settingsEditor(page, "game").locator("#model-profile-level-game")).toHaveValue("low");
+  await expect(settingsEditor(page, "chat").locator("#model-profile-level-chat")).toHaveCount(0);
+  await expect(settingsEditor(page, "chat").getByRole("button", { name: "Low", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(settingsEditor(page, "game").locator("#model-profile-level-game")).toHaveCount(0);
+  await expect(settingsEditor(page, "game").getByRole("button", { name: "Low", exact: true })).toHaveAttribute("aria-pressed", "true");
   // The panel is on the Settings surface, and each editor names the surface it
   // edits, so "Game companion" here is the same key the Game surface edits - not
   // a second, mislabelled profile.
   await expect(settingsEditor(page, "game").locator("h3")).toHaveText("Game companion");
 
   // A Settings write to `game` only moves the `game` profile.
-  await settingsEditor(page, "game").locator("#model-profile-level-game").fill("max");
-  await settingsEditor(page, "game").getByRole("button", { name: "Save Game companion" }).click();
+  await settingsEditor(page, "game").getByRole("button", { name: "Max", exact: true }).click();
   await expect.poll(() => mount.puts.length).toBe(1);
   expect(mount.puts[0]).toMatchObject({ surface: "game" });
-  await expect(settingsEditor(page, "chat").locator("#model-profile-level-chat")).toHaveValue("low");
+  await expect(settingsEditor(page, "chat").getByRole("button", { name: "Low", exact: true })).toHaveAttribute("aria-pressed", "true");
   expect(mount.store.chat.thinkingLevel).toBe("low");
   expect(mount.store.game.thinkingLevel).toBe("max");
 
-  // The Chat entry still shows the chat profile, untouched by the game write.
+  // The chat profile is untouched and its Settings editor still shows it; the Chat
+  // drawer is a read-only summary with no duplicate editor to disagree with it.
+  await expect(settingsEditor(page, "chat").getByRole("button", { name: "Low", exact: true })).toHaveAttribute("aria-pressed", "true");
   await page.getByRole("button", { name: "Chat", exact: true }).click();
   await page.getByTestId("chat-model-trigger").click();
-  await expect(chatDrawerEditor(page).getByLabel("Thinking level")).toHaveValue("low");
-  console.log(`[profile-freshness] cross-key: chat entry shows ${await chatDrawerEditor(page).getByLabel("Thinking level").inputValue()} after a game-only write`);
+  const drawer = page.getByTestId("chat-model-drawer");
+  await expect(drawer).toBeVisible();
+  await expect(chatDrawerContext(page)).toBeVisible();
+  await expect(drawer.locator(".surface-model-settings")).toHaveCount(0);
+  expect(mount.store.chat.thinkingLevel).toBe("low");
+  console.log("[profile-freshness] cross-key: game-only write leaves chat profile low and drawer read-only");
 });

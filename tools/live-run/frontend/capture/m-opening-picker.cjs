@@ -7,7 +7,7 @@
 // editor (`data-opening-editor`). The chat the picker creates is NOT the mounted one, so the choice
 // is proven twice: the panel's own card for the created Chat, and the transcript's first row after
 // switching to that Chat — read from the row the panel itself previews with the chosen text.
-const { connect, reporter, PAGE_HELPERS, activateSurface, shot, observe, observationStart, waitForPanel, conversationShown } = require("./common.cjs");
+const { connect, reporter, PAGE_HELPERS, activateSurface, activateCharactersTab, shot, observe, observationStart, waitForPanel, conversationShown, setWindowSize, WINDOW_TIERS } = require("./common.cjs");
 const { reconciliationVerdict } = require("./reconciliation-verdict.mjs");
 
 const NEW_CHAT = '[data-testid="new-chat"]';
@@ -222,11 +222,12 @@ const waitForCreatedConversation = async (page, timeoutMs = 30000) => {
     say(`ASSERT ${name}: ${held ? "PASS" : "FAIL"} — ${detail}`);
   };
   const observationFrom = await observationStart(page);
-  await page.setViewportSize({ width: 1440, height: 900 });
+  await setWindowSize(page, WINDOW_TIERS.wide.width, WINDOW_TIERS.wide.height);
   await page.evaluate(`${PAGE_HELPERS};undefined`);
 
   say("=== ITEM: her opening set, as the 角色 surface's own editor holds it ===");
   await activateSurface(page, "角色");
+  await activateCharactersTab(page, "opening");
   await waitForPanel(page, OPENING_EDITOR);
   const editorBefore = await page.evaluate(openingEditorFacts);
   say(JSON.stringify(editorBefore, null, 1));
@@ -245,14 +246,14 @@ const waitForCreatedConversation = async (page, timeoutMs = 30000) => {
   say(`picker present: ${picker.present}; options=${picker.optionCount}`);
   if (picker.present) {
     await shot(page, "85-opening-picker-1440x900.png");
-    await page.setViewportSize({ width: 400, height: 800 });
+    await setWindowSize(page, WINDOW_TIERS.min.width, WINDOW_TIERS.min.height);
     await page.waitForTimeout(1000);
     const narrow = await page.evaluate(pickerFacts);
     say(
-      `picker @400x800: box=${JSON.stringify(narrow.box)} options=${narrow.optionCount} optionBoxes=${JSON.stringify(narrow.options.map((option) => option.box))}`,
+      `picker @${WINDOW_TIERS.min.tag}: box=${JSON.stringify(narrow.box)} options=${narrow.optionCount} optionBoxes=${JSON.stringify(narrow.options.map((option) => option.box))}`,
     );
-    await shot(page, "85-opening-picker-400x800.png");
-    await page.setViewportSize({ width: 1440, height: 900 });
+    await shot(page, `85-opening-picker-${WINDOW_TIERS.min.tag}.png`);
+    await setWindowSize(page, WINDOW_TIERS.wide.width, WINDOW_TIERS.wide.height);
     await page.waitForTimeout(900);
   }
 
@@ -301,10 +302,10 @@ const waitForCreatedConversation = async (page, timeoutMs = 30000) => {
       `chosen line=${JSON.stringify(chosen.line)}; shell's surface route showed the conversation=${landedInCreated}`,
     );
     await shot(page, "85-chosen-opening-chat-1440x900.png");
-    await page.setViewportSize({ width: 400, height: 800 });
+    await setWindowSize(page, WINDOW_TIERS.min.width, WINDOW_TIERS.min.height);
     await page.waitForTimeout(1200);
-    await shot(page, "85-chosen-opening-chat-400x800.png");
-    await page.setViewportSize({ width: 1440, height: 900 });
+    await shot(page, `85-chosen-opening-chat-${WINDOW_TIERS.min.tag}.png`);
+    await setWindowSize(page, WINDOW_TIERS.wide.width, WINDOW_TIERS.wide.height);
     await page.waitForTimeout(900);
     await activateSurface(page, "会话");
     await waitForPanel(page, CHATS_LIST);
@@ -319,6 +320,7 @@ const waitForCreatedConversation = async (page, timeoutMs = 30000) => {
 
   say("=== ITEM: her opening set edited down to exactly one ===");
   await activateSurface(page, "角色");
+  await activateCharactersTab(page, "opening");
   await waitForPanel(page, OPENING_EDITOR);
   let removed = 0;
   for (let attempt = 0; attempt < 6; attempt += 1) {

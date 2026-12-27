@@ -1,8 +1,7 @@
 import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { createInterface } from "node:readline";
-import { fileURLToPath } from "node:url";
-import { resolveWindowsPowerShell } from "./windows-powershell-executable.js";
+import { resolveWindowsNativeHelperExecutable, WindowsNativeHelperError } from "./windows-native-helper-client.js";
 
 const MAX_TIMEOUT_MS = 30_000;
 const CLOSE_TIMEOUT_MS = 1_000;
@@ -14,14 +13,6 @@ const NAME_SUFFIX = /^[A-Za-z0-9][A-Za-z0-9._-]{0,119}$/;
 const BOUNDED_DIAGNOSTIC = /^[a-z][a-z0-9_.:-]{2,159}$/i;
 const SIDECAR_DIAGNOSTIC_FALLBACK = "windows_named_mutex_sidecar_failed";
 const MAX_SIDECAR_STDERR_BYTES = 8_192;
-
-/**
- * The Windows PowerShell sidecar is started by absolute path so a reduced or
- * over-long `PATH` cannot make the broker look like a child that merely exited.
- */
-export function resolvePowershellExecutable(environment: NodeJS.ProcessEnv = process.env): string | undefined {
-  return resolveWindowsPowerShell(environment);
-}
 
 /**
  * Reduce captured sidecar stderr to one bare bounded token, so the broker's
@@ -128,6 +119,8 @@ export class WindowsNamedMutexLease {
 }
 
 export class WindowsNamedMutexBroker {
+  private readonly nativeHelperPath: string | undefined;
+  private readonly nativeHelperResolutionError: unknown;
   private child: ChildProcessWithoutNullStreams | undefined;
   private readonly pending = new Map<string, Pending>();
   private readonly lateAcquireReplies = new Set<string>();
@@ -145,6 +138,20 @@ export class WindowsNamedMutexBroker {
   private reapStarted = false;
   private stdinEnded = false;
   private failed: WindowsNamedMutexBrokerError | undefined;
+  public constructor(options: Readonly<{ nativeHelperPath?: string }> = {}) {
+    if (options.nativeHelperPath !== undefined) {
+      this.nativeHelperPath = options.nativeHelperPath;
+      this.nativeHelperResolutionError = undefined;
+      return;
+    }
+    try {
+      this.nativeHelperPath = resolveWindowsNativeHelperExecutable(process.env, import.meta.url);
+      this.nativeHelperResolutionError = undefined;
+    } catch (error) {
+      this.nativeHelperPath = undefined;
+      this.nativeHelperResolutionError = error;
+    }
+  }
   public get isLive(): boolean {
     return (
       !this.closed &&
@@ -393,24 +400,22 @@ export class WindowsNamedMutexBroker {
       throw new WindowsNamedMutexBrokerError(
         this.safetySealed ? "windows_named_mutex_broker_safety_sealed" : "windows_named_mutex_broker_closed",
       );
-    const asset = fileURLToPath(new URL("./windows-named-mutex-broker.ps1", import.meta.url));
-    // Resolve the sidecar by absolute path. A reduced or over-long PATH (Windows
-    // caps the variable at ~8191 chars, and this environment's PATH already
-    // exceeds it) would otherwise fail the launch and surface as an
-    // unattributable `windows_named_mutex_broker_exit`.
-    const powershell = resolvePowershellExecutable();
-    if (powershell === undefined) throw new WindowsNamedMutexBrokerError("windows_named_mutex_powershell_unavailable");
-    let sidecarDiagnostic = "";
-    const child = spawn(
-      powershell,
-      ["-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", asset],
-      { stdio: ["pipe", "pipe", "pipe"], windowsHide: true },
-    );
+    if (this.nativeHelperResolutionError !== undefined) throw this.nativeHelperResolutionError;
+    let child: ChildProcessWithoutNullStreams;
+    if (this.nativeHelperPath === undefined) {
+      throw new WindowsNativeHelperError("helper_not_found", "gamebuddy-win-helper.exe was not found");
+    }
+    child = spawn(this.nativeHelperPath, ["mutex-broker"], {
+      stdio: ["pipe", "pipe", "pipe"],
+      windowsHide: true,
+    });
     this.child = child;
     // Surface the sidecar's own bounded failure token. Without this a parse
     // error, a missing asset or an OS refusal is invisible to the caller, which
     // only ever observed the generic exit code.
+    child.stdout.setEncoding("utf8");
     child.stderr.setEncoding("utf8");
+    let sidecarDiagnostic = "";
     child.stderr.on("data", (chunk: string) => {
       if (sidecarDiagnostic.length < MAX_SIDECAR_STDERR_BYTES) sidecarDiagnostic = `${sidecarDiagnostic}${chunk}`;
     });

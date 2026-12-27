@@ -180,6 +180,7 @@ async function openCharacters(page: import("@playwright/test").Page): Promise<im
   await page.goto(`/#profile=composed-reference-game&boot=${token}&panel=characters`);
   const surface = page.getByTestId("characters-surface");
   await expect(surface).toBeVisible();
+  await surface.locator("#characters-tab-card").click();
   return surface;
 }
 
@@ -200,7 +201,7 @@ test("the JSON control saves the Host's own card text and clears 44 px, and the 
 
   const section = surface.locator("[data-companion-card-export-section]");
   await expect(section).toBeVisible();
-  await expect(section.locator("h3")).toHaveText("把她另存为角色卡");
+  await expect(section.locator("h3")).toHaveText("角色卡导出");
   const button = section.locator("[data-companion-card-export-json]");
   await expect(button).toBeVisible();
   // Its accessible name says what it does, and says which form it saves.
@@ -340,10 +341,10 @@ test("a companion with no picture is refused the PNG form in a sentence that nam
   // player who wanted a PNG card everything except the one step that would get her one.
   const notice = section.locator("[data-companion-card-export-notice]");
   await expect(notice).toHaveText(
-    "她还没有画像，PNG 角色卡里没有图片可放。打开她的资料，用「给她一张图片」，再导出；或者改存 JSON 角色卡——它同样携带她的设定，只是没有画像。",
+    "她还没有画像，PNG 角色卡里没有图片可放。打开她的资料，用「上传画像」，再导出；或者改存 JSON 角色卡——它同样携带她的设定，只是没有画像。",
   );
   // Both remedies are named by the label of the control the player can actually press.
-  await expect(notice).toContainText("给她一张图片");
+  await expect(notice).toContainText("上传画像");
   await expect(section.locator("[data-companion-avatar-choose]")).toHaveCount(0);
 });
 

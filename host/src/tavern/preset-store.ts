@@ -142,6 +142,23 @@ export function createPresetStore(paths: PresetStorePaths): PresetStore {
   const withPresetLock = <T>(path: string, work: () => Promise<T>): Promise<T> =>
     withPathLock(path, work, { containmentRoot: root });
 
+  const listPresets = async (): Promise<readonly PresetSummary[]> => {
+    let entries: readonly string[];
+    try {
+      entries = await readSafeDirectory(presetsRoot, root);
+    } catch (error) {
+      if (isNodeError(error) && error.code === "ENOENT") return Object.freeze([]);
+      throw error;
+    }
+    const summaries: PresetSummary[] = [];
+    for (const entry of [...entries].sort()) {
+      if (!PRESET_ID.test(entry)) continue;
+      const record = await readPreset(entry, presetPath(entry));
+      if (record !== undefined) summaries.push(record.summary);
+    }
+    return Object.freeze(summaries);
+  };
+
   return Object.freeze({
     async import(request) {
       const presetId = validPresetId(request.presetId);
@@ -169,22 +186,7 @@ export function createPresetStore(paths: PresetStorePaths): PresetStore {
       return (await this.read(presetId)).document;
     },
 
-    async list() {
-      let entries: readonly string[];
-      try {
-        entries = await readSafeDirectory(presetsRoot, root);
-      } catch (error) {
-        if (isNodeError(error) && error.code === "ENOENT") return Object.freeze([]);
-        throw error;
-      }
-      const summaries: PresetSummary[] = [];
-      for (const entry of [...entries].sort()) {
-        if (!PRESET_ID.test(entry)) continue;
-        const record = await readPreset(entry, presetPath(entry));
-        if (record !== undefined) summaries.push(record.summary);
-      }
-      return Object.freeze(summaries);
-    },
+    list: listPresets,
 
     async delete(presetId) {
       const id = validPresetId(presetId);

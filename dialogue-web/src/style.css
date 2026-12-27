@@ -193,6 +193,7 @@
   --characters-column-width: 420px;
   --characters-column-gap: 12px;
   --touch-target-min: 44px;
+  --desktop-control-height: 36px;
   --row-min-height: 52px;
   /* The press beat's own geometry: how far a held control travels. One token, so
      a nav entry, a sheet button and a disclosure summary press by the same
@@ -520,49 +521,15 @@
     z-index: 10;
   }
 
-  .app-bar-brand {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    flex: 0 0 auto;
-    min-width: 0;
-    font-weight: 600;
-    font-size: 15px;
-    color: var(--text-primary);
-  }
-
-  /* The wordmark is the first thing to go when the bar gets narrow; the brand
-   mark and the companion stay (design/26 §7.1, 375 px compact app bar). */
-  .app-bar-brand-name {
-    font-size: 14px;
-    font-weight: 600;
-    color: var(--text-primary);
-    white-space: nowrap;
-  }
-
-  /* The app-bar title is the one element every shell shares; it takes the
-   remaining width and ellipsises, so a long companion or chat name never
-   pushes the app-bar actions out of the viewport. */
+  /* The app-bar title is the one element every shell shares; the companion
+   block takes the free space while the name may shrink and ellipsise, so the
+   name and status badges stay grouped on the left. */
   .app-bar-title {
-    flex: 1 1 auto;
+    flex: 0 1 auto;
     min-width: 0;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-  }
-
-  .app-bar-brand-mark {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 28px;
-    height: 28px;
-    border-radius: var(--radius-xs);
-    background-color: var(--accent-solid);
-    color: var(--on-accent);
-    font-size: 12px;
-    font-weight: 700;
-    letter-spacing: 0.5px;
   }
 
   .app-bar-companion {
@@ -898,6 +865,10 @@
     text-align: right;
   }
 
+  .message.player .message-body {
+    align-items: flex-end;
+  }
+
   .message-bubble {
     display: flex;
     flex-direction: column;
@@ -952,7 +923,8 @@
     display: inline-flex;
     align-items: center;
     gap: var(--space-1);
-    min-height: var(--touch-target-min);
+    block-size: var(--message-pill-height);
+    min-block-size: var(--message-pill-height);
     background-color: var(--surface-raised);
     border: 1px solid var(--border-subtle);
     border-radius: var(--radius-sm);
@@ -1961,10 +1933,10 @@
   }
 
   .icon-button-small {
-    width: var(--touch-target-min);
-    height: var(--touch-target-min);
-    min-width: var(--touch-target-min);
-    min-height: var(--touch-target-min);
+    width: var(--desktop-control-height);
+    height: var(--desktop-control-height);
+    min-width: var(--desktop-control-height);
+    min-height: var(--desktop-control-height);
     border-radius: var(--radius-xs);
     display: flex;
     align-items: center;
@@ -2293,8 +2265,10 @@
     color: var(--text-disabled);
   }
 
-  .small-button:hover:not(:disabled) {
-    background-color: var(--palette-gray-700);
+  @media (hover: hover) and (pointer: fine) {
+    .small-button:hover:not(:disabled) {
+      background-color: var(--palette-gray-700);
+    }
   }
 
   .success-text {
@@ -2415,6 +2389,28 @@
     font-size: 13px;
     line-height: 1.55;
     color: var(--text-secondary);
+  }
+
+  .brand-icon-selector {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .brand-icon-option {
+    flex-direction: column;
+    min-width: 0;
+    padding: 8px 6px;
+  }
+
+  .brand-icon-option[aria-checked="true"] {
+    border-color: var(--accent-solid);
+    box-shadow: 0 0 0 1px var(--accent-solid);
+  }
+
+  .brand-icon-preview {
+    width: 48px;
+    height: 48px;
   }
 
   .management-settings-hint,
@@ -2831,32 +2827,11 @@
     margin: 8px 0 4px;
   }
 
-  /* The variant list is the one region of the opening card that scrolls itself, so
-   a player who adds openings changes the list's length and not the page's.
-
-   Measured at 1440x900 before this rule: each press of 添加开场白 added a 158 px
-   row, the card grew a row with it (757 px at three variants, 1421 px at seven),
-   and the surface grew the same (scrollHeight 1330 -> 1988) - so reaching the
-   presses scrolled the page to a 1421 px card, and the other columns' headings,
-   painted at the top of the panel, left the viewport (measured at -507 px above
-   the top edge).
-
-   The bound is the installation panel's own (`.installation-candidates`) because
-   the reason is the same one, and it belongs in the same place: on the LIST, not
-   on the box that also holds the decision. That is the record
-   `.card-import-report` carries below - a cap on the outer box "cuts exactly the
-   controls at the bottom" - and here the decision is 保存开场白, a sibling of this
-   list, so it stays painted whatever the list's length. The last row is still
-   reachable: the list is a tab stop (as `.installation-candidates` is) and its
-   rows keep the 8 px rhythm the card's own gap gave them. */
+  /* The variant list flows naturally with the page instead of trapping its own scroll. */
   .opening-variants {
     display: flex;
     flex-direction: column;
     gap: 8px;
-    max-height: min(32dvh, 300px);
-    overflow-y: auto;
-    scrollbar-width: thin;
-    scrollbar-color: var(--border-subtle) transparent;
   }
 
   /* ==========================================================================
@@ -3592,15 +3567,6 @@
     }
     to {
       transform: translateX(0);
-    }
-  }
-
-  /* The wordmark is the bar's own, so it retires on the bar's width (the shell is the container,
-   above). The three rules beside it in the 640 block below are the window's: the drawer takes
-   the whole window, and the transcript's measure is a fraction of the surface's. */
-  @container (max-width: 660px) {
-    .app-bar-brand-name {
-      display: none;
     }
   }
 
@@ -4472,8 +4438,10 @@
   }
 
   .settings-tab[aria-selected="true"] {
-    background-color: var(--surface-raised);
+    background-color: var(--surface-elevated);
     border-color: var(--border-control);
+    border-bottom-color: var(--accent-solid);
+    box-shadow: inset 0 -2px 0 var(--accent-solid);
     color: var(--text-primary);
     font-weight: 600;
   }
@@ -6623,6 +6591,10 @@
       border-left: 0;
       gap: 0;
     }
+
+    :is(.app-bar-status, .app-bar-game-status) .status-dot {
+      box-shadow: 0 0 0 2px var(--surface-panel);
+    }
   }
 
   /* ==========================================================================
@@ -6679,9 +6651,11 @@
     color: var(--danger);
   }
 
-  .small-button.danger:hover:not(:disabled) {
-    background-color: color-mix(in srgb, var(--danger) 18%, transparent);
-    border-color: var(--danger);
+  @media (hover: hover) and (pointer: fine) {
+    .small-button.danger:hover:not(:disabled) {
+      background-color: color-mix(in srgb, var(--danger) 18%, transparent);
+      border-color: var(--danger);
+    }
   }
 
   /* The danger tone is a border and an ink, so the disabled state has to take the tone back as well
@@ -8042,7 +8016,7 @@
   .message-actions {
     /* The painted plate. One number, because the pill's radius and the hit box's
        overshoot are both derived from it (`(28 - 44) / 2` = the 8 px each side). */
-    --message-pill-height: 28px;
+    --message-pill-height: calc(var(--desktop-control-height) - 8px);
   }
 
   /* THE PAGER WEARS THE SAME PLATE AS THE PILLS BESIDE IT, WHEREVER IT SITS BESIDE THEM.
@@ -8061,26 +8035,29 @@
      The condition is the complement of the 430 px break below, which is where the pager is given a
      line of its own: on that line it is the only control, so it keeps the 46 px box it has always
      had, and the two lines' 44 px floors stay 4 px apart instead of overlapping. */
-  @container (min-width: 431px) {
-    .message-actions .swipe-controls {
-      block-size: var(--message-pill-height);
-      min-block-size: var(--message-pill-height);
-    }
+  .message-actions .swipe-btn {
+    block-size: 100%;
+    min-block-size: 0;
+  }
 
-    .message-actions .swipe-btn {
-      block-size: 100%;
-      min-block-size: 0;
-    }
-
-    .message-actions .swipe-remove-btn {
-      block-size: var(--message-pill-height);
-      min-block-size: var(--message-pill-height);
-      padding-block: 0;
-      border-radius: 999px;
-    }
+  .message-actions .swipe-remove-btn {
+    block-size: var(--message-pill-height);
+    min-block-size: var(--message-pill-height);
+    padding-block: 0;
+    border: 0;
+    border-radius: 999px;
+    background-color: transparent;
   }
 
   .message-actions :is(.copy-btn, .regenerate-btn, .more-btn) {
+    position: relative;
+    block-size: var(--message-pill-height);
+    min-block-size: var(--message-pill-height);
+    padding-block: 0;
+    border-radius: 999px;
+  }
+
+  .message-actions > :is(.act-btn, .delete-btn) {
     position: relative;
     block-size: var(--message-pill-height);
     min-block-size: var(--message-pill-height);
@@ -8106,7 +8083,8 @@
      centred on the plate, and one frame wider than the padding box on each side so it is exactly as
      wide as the plate. It grows in the block direction only, because two controls 4 px apart must not
      swallow each other's taps. */
-  .message-actions :is(.copy-btn, .regenerate-btn, .more-btn, .swipe-btn, .swipe-remove-btn)::before {
+  .message-actions :is(.copy-btn, .regenerate-btn, .more-btn, .swipe-btn, .swipe-remove-btn)::before,
+  .message-actions > :is(.act-btn, .delete-btn)::before {
     content: "";
     position: absolute;
     inset-inline: -1px;
@@ -8214,5 +8192,16 @@
   .preset-delete-confirm {
     padding: var(--space-2) var(--space-3);
     background: var(--surface-panel);
+  }
+  @container (max-width: 480px) {
+    .management-settings-details div {
+      min-width: 0;
+      padding-right: var(--space-2);
+    }
+
+    .management-settings-details dd {
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
   }
 } /* end @layer theme.polish */

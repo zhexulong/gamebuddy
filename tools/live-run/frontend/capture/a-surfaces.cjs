@@ -1,13 +1,12 @@
-// Driver A: six peer surfaces at 1440x900 and 400x800 — AppBar labels, frame fill, overlays
+// Driver A: six peer surfaces at desktop tiers 1440x900, 960x640 and 720x520 — AppBar labels, frame fill, overlays
 // (must be 0), document horizontal overflow (must be 0), the product's own name in the bar, and
 // each surface heading's computed outline right after a route change.
 const path = require("node:path");
-const { connect, reporter, SHOTS, PAGE_HELPERS, shot, observe, observationStart } = require("./common.cjs");
+const { connect, reporter, SHOTS, PAGE_HELPERS, shot, observe, observationStart, forEachWindowTier, WINDOW_TIERS } = require("./common.cjs");
 
 const SURFACES = [
   { key: "chat", label: "聊天", testid: "chat-surface" },
   { key: "game", label: "游戏", testid: "game-surface" },
-  { key: "chats", label: "会话", testid: "chats-surface" },
   { key: "characters", label: "角色", testid: "characters-surface" },
   { key: "settings", label: "设置", testid: "settings-surface" },
   { key: "memory", label: "记忆", testid: "memory-surface" },
@@ -81,11 +80,6 @@ async function barFacts(page) {
       return r.width > 0 && r.height > 0;
     });
     return {
-      brandName: document.querySelector(".app-bar-brand-name")?.textContent ?? null,
-      brandNameDisplay: document.querySelector(".app-bar-brand-name") === null
-        ? null
-        : getComputedStyle(document.querySelector(".app-bar-brand-name")).display,
-      brandMark: document.querySelector(".app-bar-brand-mark")?.textContent ?? null,
       title: document.querySelector(".app-bar-title")?.textContent ?? null,
       status: document.querySelector(".app-bar-status-label")?.textContent ?? null,
       documentTitle: document.title,
@@ -181,24 +175,23 @@ async function activate(page, label) {
   const observationFrom = await observationStart(page);
   await page.evaluate(`${PAGE_HELPERS};undefined`);
 
-  for (const size of [{ w: 1440, h: 900, tag: "1440x900" }, { w: 400, h: 800, tag: "400x800" }]) {
-    await page.setViewportSize({ width: size.w, height: size.h });
+  await forEachWindowTier(page, async (size) => {
     await page.waitForTimeout(1200);
     say(`===== VIEWPORT ${size.tag} =====`);
     say("bar:", JSON.stringify(await barFacts(page)));
-    if (size.w === 400) {
-      await shot(page, "01-appbar-400x800.png");
+    if (size === WINDOW_TIERS.min) {
+      await shot(page, `01-appbar-${size.tag}.png`);
       const trigger = page.locator(".app-bar-more-trigger");
       if ((await trigger.count()) > 0 && (await trigger.isVisible())) {
         await trigger.click();
         await page.waitForTimeout(400);
         say("folded menu labels:", JSON.stringify(await page.evaluate(() => [...document.querySelectorAll(".app-bar-more-menu .nav-button .nav-label")].map((el) => el.textContent))));
-        await shot(page, "01-appbar-folded-open-400x800.png");
+        await shot(page, `01-appbar-folded-open-${size.tag}.png`);
         await page.keyboard.press("Escape");
         await page.waitForTimeout(300);
       }
     } else {
-      await shot(page, "01-appbar-1440x900.png");
+      await shot(page, `01-appbar-${size.tag}.png`);
     }
     for (const surface of SURFACES) {
       const how = await activate(page, surface.label);
@@ -212,7 +205,7 @@ async function activate(page, label) {
       );
       await shot(page, `10-${surface.key}-${size.tag}.png`);
     }
-  }
+  });
 
   await observe(page, say, "a", { sinceMs: observationFrom });
   flush();

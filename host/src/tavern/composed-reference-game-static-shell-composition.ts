@@ -7,6 +7,7 @@ import {
   type ComposedReferenceGameBrowserReadContext,
 } from "../composed-reference-game-browser.js";
 import { createReferencePipelineDialogueWebDelegatedHandler } from "../reference-pipeline-dialogue-web.delegated.js";
+import type { ShellControlPort } from "../shell-control-routes.js";
 // The listener contract this composition mounts its handlers on: one loopback address, defined once.
 import { closeListenerAfterDrain, LOOPBACK_HOST } from "../reference-pipeline-dialogue-web.core.js";
 import {
@@ -32,7 +33,7 @@ import type {
   ComposedPlatformPreferenceV1,
   ComposedReferenceGameBrowserProfile,
 } from "../composed-browser-contract/index.js";
-import type { GameBrowserStateV1 } from "../game-browser-contract/index.js";
+import type { GameBrowserStateV1, GameSettingsCapabilityV1 } from "../game-browser-contract/index.js";
 import type { TavernStateSnapshotV1 } from "./browser-contract/index.js";
 import {
   createTavernStaticArtifactRequestHandler,
@@ -84,11 +85,19 @@ export type ComposedReferenceGameStaticShellCompositionOptions = Readonly<{
    */
   companionAvatar?: CompanionAvatarRequestHandler;
   lifecycleActivationBindingSink?: ComposedReferenceGameBrowserLifecycleActivationBindingSink;
+  /** The game-specific settings capability injected into the composed Game broker. */
+  gameSettings?: GameSettingsCapabilityV1;
+  /** The runtime root's extension directory, forwarded to the composed Game broker's discovery route. */
+  extensionsRoot?: string;
+  /** The Host-owned shell lifecycle port, forwarded to the composed broker's `/api/shell/v1/*` routes. */
+  shellControlPort?: ShellControlPort;
 }>;
 
 export type ComposedReferenceGameStaticShellComposition = Readonly<{
   origin: string;
   launchUrl: string;
+  /** Mints a short-TTL, single-use renewal bootstrap token for the internal Host control seam. */
+  issueRenewalBootstrapToken(options?: Readonly<{ ttlMs?: number }>): string;
   closeAllConnections(): void;
   /** Rejects new requests, drains service work, then closes the one listener. */
   close(): Promise<void>;
@@ -148,25 +157,9 @@ export async function startComposedReferenceGameStaticShellComposition(
             ),
           }),
         }),
-    ...(options.lifecycleActivationBindingSink === undefined ||
-    (options.lifecycleActivationBindingSink.readPlayerSettings === undefined &&
-      options.lifecycleActivationBindingSink.updatePlayerSettings === undefined)
-      ? {}
-      : options.lifecycleActivationBindingSink.readPlayerSettings !== undefined &&
-          options.lifecycleActivationBindingSink.updatePlayerSettings !== undefined
-        ? {
-            stardewSettings: Object.freeze({
-              read: options.lifecycleActivationBindingSink.readPlayerSettings.bind(
-                options.lifecycleActivationBindingSink,
-              ),
-              update: options.lifecycleActivationBindingSink.updatePlayerSettings.bind(
-                options.lifecycleActivationBindingSink,
-              ),
-            }),
-          }
-        : (() => {
-            throw new Error("composed_reference_game_settings_operations_mismounted");
-          })()),
+    ...(options.gameSettings === undefined ? {} : { gameSettings: options.gameSettings }),
+    ...(options.extensionsRoot === undefined ? {} : { extensionsRoot: options.extensionsRoot }),
+    ...(options.shellControlPort === undefined ? {} : { shellControlPort: options.shellControlPort }),
   });
   const referenceHandler = createReferencePipelineDialogueWebDelegatedHandler({
     profile: options.profile.tavernProfile,
@@ -212,8 +205,11 @@ export async function startComposedReferenceGameStaticShellComposition(
   const servesManagementRoute = (method: string | undefined, pathname: string): boolean =>
     managementHandler !== undefined &&
     managementProfile !== undefined &&
-    declaresRoute(managementProfile, method, pathname) &&
-    !declaresRoute(options.profile.tavernProfile, method, pathname);
+    ((method === "POST" &&
+      pathname === "/api/tavern/v1/chat/import" &&
+      managementProfile.routeIds.includes("chat.export")) ||
+      (declaresRoute(managementProfile, method, pathname) &&
+        !declaresRoute(options.profile.tavernProfile, method, pathname)));
   try {
     options.lifecycleActivationBindingSink?.bindBrowserAdmissionIssuer(composedHandler.lifecycleActivationIssuer);
   } catch (bindError) {
@@ -240,7 +236,10 @@ export async function startComposedReferenceGameStaticShellComposition(
       response.end();
       return;
     }
-    if (pathname.startsWith("/api/composed-reference-game/")) {
+    if (
+      pathname.startsWith("/api/composed-reference-game/") ||
+      (options.shellControlPort !== undefined && pathname.startsWith("/api/shell/"))
+    ) {
       composedHandler.handle(request, response, origin);
     } else if (pathname.startsWith("/api/tavern/") && servesManagementRoute(request.method, pathname)) {
       managementHandler?.handle(request, response, origin);
@@ -271,6 +270,7 @@ export async function startComposedReferenceGameStaticShellComposition(
     // through this explicit fragment marker (the static handler rejects query
     // strings); the one-time bootstrap token stays in the same fragment.
     launchUrl: `${origin}/#profile=composed-reference-game&boot=${bootstrapToken}`,
+    issueRenewalBootstrapToken: composedHandler.issueRenewalBootstrapToken,
     closeAllConnections: () => server.closeAllConnections(),
     async close() {
       if (closed) return;

@@ -42,12 +42,26 @@
  * instead of inheriting it over every card inside it.
  */
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { readFileSync, readdirSync, statSync } from "node:fs";
+import { dirname, join, relative } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-const STYLESHEET = join(dirname(fileURLToPath(import.meta.url)), "..", "src", "style.css");
+const SRC = join(dirname(fileURLToPath(import.meta.url)), "..", "src");
+const STYLESHEET = join(SRC, "style.css");
+
+function cssFiles(directory = SRC) {
+  const out = [];
+  for (const name of readdirSync(directory).sort()) {
+    const path = join(directory, name);
+    if (statSync(path).isDirectory()) {
+      out.push(...cssFiles(path));
+      continue;
+    }
+    if (name.endsWith(".css")) out.push(path);
+  }
+  return out;
+}
 
 /** Comments and quoted strings blanked, so a brace inside them is not a brace. */
 function structural(css) {
@@ -190,21 +204,34 @@ test("gate 2.2: a named component rule sits inside its declared layer, not unlay
   }
 });
 
-test("gate 2.3: the unlayered remainder is the order statement and the token roots only", (t) => {
-  const css = readFileSync(STYLESHEET, "utf8");
-  const items = unlayeredItems(css);
-  const leaked = items.filter((item) => {
-    if (!item.ruleset) return !item.prelude.startsWith("@layer ");
-    if (isPropertyRegistration(item)) return false;
-    return !TOKEN_ROOT_SELECTOR.test(item.prelude) || !onlyCustomProperties(item.body);
-  });
-  t.diagnostic(`gate 2.3: ${items.length} unlayered top-level item(s): ${items.map((item) => item.prelude).join(", ")}`);
+test("gate 2.3: the unlayered remainder across src/**/*.css is the order statement and the token roots only", (t) => {
+  const files = cssFiles();
+  assert.ok(files.length > 0, "examined 0 stylesheet(s) under src");
+  const leaked = [];
+  let totalItems = 0;
+  let totalRulesets = 0;
+  for (const file of files) {
+    const rel = relative(join(SRC, ".."), file).replace(/\\/gu, "/");
+    const items = unlayeredItems(readFileSync(file, "utf8"));
+    totalItems += items.length;
+    totalRulesets += items.filter((item) => item.ruleset).length;
+    for (const item of items) {
+      if (!item.ruleset) {
+        if (!item.prelude.startsWith("@layer ")) leaked.push(`${rel}: ${item.prelude}`);
+      } else if (!isPropertyRegistration(item)) {
+        if (!TOKEN_ROOT_SELECTOR.test(item.prelude) || !onlyCustomProperties(item.body)) {
+          leaked.push(`${rel}: ${item.prelude}`);
+        }
+      }
+    }
+  }
+  t.diagnostic(`gate 2.3: ${files.length} stylesheet(s), ${totalItems} unlayered top-level item(s)`);
   assert.ok(
-    items.some((item) => item.ruleset),
+    totalRulesets > 0,
     "examined 0 unlayered rule(s): this gate would pass by having found nothing",
   );
   assert.deepEqual(
-    leaked.map((item) => item.prelude),
+    leaked,
     [],
     "an unlayered rule wins over every layered rule regardless of specificity; a component rule must name its layer, " +
       "and only the token roots (`:root` and `:root[data-theme=\u2026]`, declaring custom properties only) and `@property` " +

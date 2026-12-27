@@ -1,12 +1,15 @@
 import { MessageSquare } from "lucide-react";
-import type { RefObject } from "react";
+import { useCallback, useEffect, useState, type RefObject } from "react";
+import { type ChatMessagesSearchHitV1, chatTranscriptRevisionKey } from "../chat-messages-search-api";
 import type { Messages } from "../i18n";
 import type { BrowserMessageV1 } from "../reference-pipeline-api";
 import { armedRows, awaitingFirstWord, replyHasNoModel, isTurnInFlight, type ChatUIState } from "./chat-ui-state";
 import { Composer, type ComposerDraftActions, type ComposerSettingsAction, type VoiceSurfaceStateV1 } from "./Composer";
 import { SurfaceView } from "./SurfaceView";
+import { ChatSearchBar } from "./ChatSearchBar";
 import { Timeline } from "./Timeline";
 import type { ChatMutationKind } from "./message-mutation";
+import { useOlderMessages } from "./use-older-messages";
 
 /**
  * The conversation peer surface: the transcript, the composer band, and the one
@@ -20,6 +23,7 @@ import type { ChatMutationKind } from "./message-mutation";
  * this module names only what the region shows and what it calls to change it.
  */
 export function ChatSurface({
+  chatHandle = null,
   transcript,
   preview,
   companionName,
@@ -57,6 +61,7 @@ export function ChatSurface({
   composerFieldRef,
   restoreFocusTo,
 }: {
+  chatHandle?: string | null;
   transcript: readonly BrowserMessageV1[];
   preview: Readonly<{ turnHandle: string; text: string }> | null;
   companionName: string;
@@ -142,6 +147,21 @@ export function ChatSurface({
    * draws that window as a row of its own, so "she is working on it" and "it is broken" stop looking the same.
    */
   const awaitingReply = awaitingFirstWord(uiState, preview !== null);
+  const olderHistory = useOlderMessages(chatHandle, transcript);
+  const transcriptRevision = chatTranscriptRevisionKey(transcript);
+  const [jumpTarget, setJumpTarget] = useState<{ handle: string; order: number; nonce: number } | null>(null);
+  useEffect(() => {
+    setJumpTarget(null);
+  }, [chatHandle]);
+  const ensureOrderLoaded = olderHistory.ensureOrderLoaded;
+  const handleSelectHit = useCallback(
+    (hit: ChatMessagesSearchHitV1) => {
+      void ensureOrderLoaded(hit.order).then(() => {
+        setJumpTarget((prev) => ({ handle: hit.handle, order: hit.order, nonce: (prev?.nonce ?? 0) + 1 }));
+      });
+    },
+    [ensureOrderLoaded],
+  );
   return (
     <SurfaceView
       title={labels.chatPanel}
@@ -150,8 +170,30 @@ export function ChatSurface({
       className="surface-conversation"
       restoreFocusTo={restoreFocusTo}
     >
+      {chatHandle !== null && (
+        <ChatSearchBar
+          key={`chat-search:${chatHandle}`}
+          chatHandle={chatHandle}
+          transcriptRevision={transcriptRevision}
+          labels={labels}
+          onSelectHit={handleSelectHit}
+        />
+      )}
       <Timeline
-        transcript={transcript}
+        key={`timeline:${chatHandle ?? "no-chat"}`}
+        transcript={olderHistory.visibleTranscript}
+        jumpTarget={jumpTarget}
+        totalMessageCount={olderHistory.totalCount}
+        olderHistory={Object.freeze({
+          hasMore: olderHistory.hasMore,
+          loading: olderHistory.loading,
+          error: olderHistory.error,
+          onLoadOlder: olderHistory.loadOlder,
+          jumpToBottomLabel: labels.jumpToBottom,
+          loadingLabel: labels.loadingOlderMessages,
+          errorLabel: labels.loadOlderMessagesFailed,
+          retryLabel: labels.loadOlderMessagesRetry,
+        })}
         preview={preview}
         companionName={companionName}
         companionHandle={companionHandle}

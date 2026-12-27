@@ -192,15 +192,26 @@ test("source adapter never falls back to a repository helper pair", async () => 
 // BLOCKED when it is unavailable.
 // ---------------------------------------------------------------------------
 
-const publishedHelperFileName = "GameBuddy.WindowsStaleLockReclaimer.exe";
-const publishedManifestFileName = "windows-stale-lock-reclaimer.manifest.json";
-const publishedPairDestination = "native/windows-stale-lock-reclaimer/win-x64";
+const publishedHelperFileName = "gamebuddy-win-helper.exe";
+const publishedManifestFileName = "windows-native-helper.manifest.json";
+const publishedPairDestination = "native/windows-native-helper/win-x64";
 const publishedInventorySchema = "gamebuddy-host-production-inventory/v4";
-const publishedOriginKind = "verified_windows_stale_lock_reclaimer";
+const publishedOriginKind = "verified_windows_native_helper";
+const publishedManifestCommands = ["version", "reparse-inspector", "pick-folder", "reclaim-stale-lock"];
 const staleAgo = () => new Date(Date.now() - 6 * 60_000);
 
-function fixtureCanonicalManifest(sha256: string): string {
-  return `{"schemaVersion":1,"protocolVersion":1,"rid":"win-x64","helperFileName":"${publishedHelperFileName}","sha256":"${sha256}"}\n`;
+function fixtureManifest(helperBytes: Buffer, sha256 = createHash("sha256").update(helperBytes).digest("hex")): string {
+  return `${JSON.stringify({
+    schemaVersion: "gamebuddy-win-helper-manifest/v1",
+    schema: "gamebuddy-win-helper/v1",
+    helperFileName: publishedHelperFileName,
+    version: "0.4.0",
+    target: "x86_64-pc-windows-msvc",
+    crtStatic: true,
+    sizeBytes: helperBytes.length,
+    sha256,
+    commands: publishedManifestCommands,
+  })}\n`;
 }
 
 function fixtureInventory(helperSha256: string, manifestSha256: string): string {
@@ -241,7 +252,7 @@ async function makePublishedPairFixture() {
   await mkdir(pairRoot, { recursive: true });
   const helperBytes = Buffer.from("fixture-helper-bytes-v1", "utf8");
   const sha256 = createHash("sha256").update(helperBytes).digest("hex");
-  const manifest = fixtureCanonicalManifest(sha256);
+  const manifest = fixtureManifest(helperBytes, sha256);
   const helperPath = resolve(pairRoot, publishedHelperFileName);
   const manifestPath = resolve(pairRoot, publishedManifestFileName);
   await writeFile(helperPath, helperBytes);
@@ -278,7 +289,7 @@ test("published adapter requires the Host-TCB generation inventory binding", asy
     const helperBytes = Buffer.from("fixture-helper-bytes-v2", "utf8");
     const sha256 = createHash("sha256").update(helperBytes).digest("hex");
     await writeFile(resolve(pairRoot, publishedHelperFileName), helperBytes);
-    await writeFile(resolve(pairRoot, publishedManifestFileName), fixtureCanonicalManifest(sha256), "utf8");
+    await writeFile(resolve(pairRoot, publishedManifestFileName), fixtureManifest(helperBytes, sha256), "utf8");
     await assert.rejects(createPublishedWindowsStaleLockReclaimer(root), /windows_stale_lock_reclaimer_unavailable/);
   } finally {
     await rm(root, { recursive: true, force: true });
@@ -301,7 +312,7 @@ test("published adapter names the regression aside left beside the helper pair",
     await assert.rejects(createPublishedWindowsStaleLockReclaimer(fixture.root), (error: Error) => {
       assert.match(error.message, /windows_stale_lock_reclaimer_unavailable/);
       assert.ok(error.message.includes(".build-test-repro-initial-aside"));
-      assert.ok(error.message.includes("node scripts/build-windows-stale-lock-reclaimer.mjs"));
+      assert.ok(error.message.includes("node scripts/build-windows-native-helper-rs.mjs"));
       return true;
     });
     await rm(aside, { recursive: true });
@@ -446,7 +457,7 @@ test("published adapter revalidates the canonical manifest immediately before ea
   try {
     const capability = await createPublishedWindowsStaleLockReclaimer(fixture.root);
     const other = createHash("sha256").update("other-helper-bytes").digest("hex");
-    await writeFile(fixture.manifestPath, fixtureCanonicalManifest(other), "utf8");
+    await writeFile(fixture.manifestPath, fixtureManifest(fixture.helperBytes, other), "utf8");
     await assert.rejects(
       reclaimStaleLock(capability, resolve(fixture.root, "candidate.lock"), "stale_malformed"),
       /windows_stale_lock_reclaimer_unavailable/,
@@ -464,22 +475,23 @@ test("published adapter reclaims a real stale lock through a verified emitted pa
     return;
   }
   const hostRoot = resolve(fileURLToPath(new URL("../..", import.meta.url)));
-  const realHelper = resolve(
-    hostRoot,
-    "native",
-    "windows-stale-lock-reclaimer",
-    ".dist",
-    "win-x64",
-    publishedHelperFileName,
-  );
+  const realPairRoot = resolve(hostRoot, "native-rs", "gamebuddy-win-helper", ".dist", "win-x64");
+  const realHelper = resolve(realPairRoot, publishedHelperFileName);
+  const realManifest = resolve(realPairRoot, publishedManifestFileName);
   let helperState;
+  let manifestState;
   try {
-    helperState = await lstat(realHelper);
+    [helperState, manifestState] = await Promise.all([lstat(realHelper), lstat(realManifest)]);
   } catch {
     t.skip("BLOCKED: exact helper publication is unavailable; published-pair positive control cannot be claimed");
     return;
   }
-  if (!helperState.isFile() || helperState.isSymbolicLink()) {
+  if (
+    !helperState.isFile() ||
+    helperState.isSymbolicLink() ||
+    !manifestState.isFile() ||
+    manifestState.isSymbolicLink()
+  ) {
     t.skip("BLOCKED: exact helper publication is unavailable; published-pair positive control cannot be claimed");
     return;
   }
@@ -489,13 +501,13 @@ test("published adapter reclaims a real stale lock through a verified emitted pa
     const pairRoot = resolve(root, ...publishedPairDestination.split("/"));
     await mkdir(pairRoot, { recursive: true });
     const helperBytes = await readFile(realHelper);
+    const manifestBytes = await readFile(realManifest);
     const sha256 = createHash("sha256").update(helperBytes).digest("hex");
-    const manifest = fixtureCanonicalManifest(sha256);
     await writeFile(resolve(pairRoot, publishedHelperFileName), helperBytes);
-    await writeFile(resolve(pairRoot, publishedManifestFileName), manifest, "utf8");
+    await writeFile(resolve(pairRoot, publishedManifestFileName), manifestBytes);
     await writeFile(
       resolve(root, "production-inventory.json"),
-      fixtureInventory(sha256, createHash("sha256").update(manifest).digest("hex")),
+      fixtureInventory(sha256, createHash("sha256").update(manifestBytes).digest("hex")),
       "utf8",
     );
     capability = await createPublishedWindowsStaleLockReclaimer(root);
@@ -512,6 +524,16 @@ test("published adapter reclaims a real stale lock through a verified emitted pa
     if (capability !== undefined) await closeWindowsStaleLockReclaimer(capability);
     await rm(root, { recursive: true, force: true });
   }
+});
+
+test("reclaimer spawns the unified helper with the fixed reclaim-stale-lock command", async () => {
+  const observed: Array<readonly string[]> = [];
+  const capability = createTestWindowsStaleLockReclaimer((_command, args) => {
+    observed.push([...args]);
+    return createPersistentWindowsStaleLockHelperChild(() => "reclaimed");
+  });
+  assert.equal(await reclaimStaleLock(capability, absoluteCandidate, "stale_malformed"), "reclaimed");
+  assert.deepEqual(observed, [["reclaim-stale-lock"]]);
 });
 
 test("one capability serves sequential operations through one verified helper process", async () => {

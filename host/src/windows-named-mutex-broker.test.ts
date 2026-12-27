@@ -2,17 +2,22 @@ import assert from "node:assert/strict";
 import { type ChildProcess, fork, spawn } from "node:child_process";
 import { EventEmitter, once } from "node:events";
 import { existsSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import test from "node:test";
+import { resolveWindowsPowerShell } from "./windows-powershell-executable.js";
+import { enableTestWindowsNativeHelperOverride } from "./test-support/windows-native-helper.test-support.js";
+import { WindowsNativeHelperError } from "./windows-native-helper-client.js";
 import {
   WindowsNamedMutexBroker,
   WindowsNamedMutexBrokerError,
   WindowsNamedMutexLease,
   boundedSidecarDiagnostic,
-  resolvePowershellExecutable,
   windowsNamedMutexName,
 } from "./windows-named-mutex-broker.js";
+
+if (process.platform === "win32") enableTestWindowsNativeHelperOverride();
 
 const unique = () => `test-${process.pid}-${Date.now()}-${Math.random().toString(16).slice(2)}`;
 const timeout = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -31,7 +36,7 @@ async function retainedAbandon(name: string): Promise<ChildProcess> {
     // Absolute path: a reduced or over-long PATH must not turn this into an
     // ENOENT that reads as a product failure (same reason the broker itself
     // now resolves the sidecar by absolute path).
-    resolvePowershellExecutable() ?? "powershell.exe",
+    resolveWindowsPowerShell() ?? "powershell.exe",
     [
       "-NoLogo",
       "-NoProfile",
@@ -927,6 +932,33 @@ test("held native mutex remains blocked after malformed sidecar reply and failed
   }
 });
 
+test("broker fails closed when the native Rust helper is unavailable instead of falling back to PowerShell", async (t) => {
+  if (process.platform !== "win32") {
+    t.skip("win32 only: the broker requires a Windows named-mutex sidecar");
+    return;
+  }
+  const previousPath = process.env.GAMEBUDDY_WIN_HELPER_PATH;
+  const previousAllowOverride = process.env.GAMEBUDDY_ALLOW_DEV_HELPER_OVERRIDE;
+  try {
+    process.env.GAMEBUDDY_ALLOW_DEV_HELPER_OVERRIDE = "1";
+    process.env.GAMEBUDDY_WIN_HELPER_PATH = join(tmpdir(), "gb-broker-missing-helper", "gamebuddy-win-helper.exe");
+    const broker = new WindowsNamedMutexBroker();
+    try {
+      await assert.rejects(
+        broker.acquire(windowsNamedMutexName(unique())),
+        (error: unknown) => error instanceof WindowsNativeHelperError && error.code === "helper_not_found",
+      );
+    } finally {
+      await broker.close();
+    }
+  } finally {
+    if (previousPath === undefined) delete process.env.GAMEBUDDY_WIN_HELPER_PATH;
+    else process.env.GAMEBUDDY_WIN_HELPER_PATH = previousPath;
+    if (previousAllowOverride === undefined) delete process.env.GAMEBUDDY_ALLOW_DEV_HELPER_OVERRIDE;
+    else process.env.GAMEBUDDY_ALLOW_DEV_HELPER_OVERRIDE = previousAllowOverride;
+  }
+});
+
 test("production broker exposes no request or killForTest control-plane API", async () => {
   // A member reaches a caller through the instance (inheriting the prototype) or
   // through the module's exports. Both are read from the module that is actually
@@ -944,27 +976,20 @@ test("production broker exposes no request or killForTest control-plane API", as
       "WindowsNamedMutexBrokerError",
       "WindowsNamedMutexLease",
       "boundedSidecarDiagnostic",
-      "resolvePowershellExecutable",
       "windowsNamedMutexName",
     ],
     "the broker module's published surface drifted: a control-plane export must not ride along with it",
   );
 });
 
-test("the sidecar is resolved by absolute path so a reduced PATH cannot fake an exit", () => {
-  // The Windows environment variable holding PATH is capped at ~8191 characters;
-  // this repository's inherited PATH already exceeds it. A bare `powershell.exe`
-  // therefore fails to launch and the broker could only report the generic
-  // `windows_named_mutex_broker_exit`, indistinguishable from a real crash.
-  const resolved = resolvePowershellExecutable({ SystemRoot: "C:\\Windows" });
+test("the retained-abandon test sidecar resolves PowerShell by absolute path", () => {
+  const resolved = resolveWindowsPowerShell({ SystemRoot: "C:\\Windows" });
   assert.equal(resolved, join("C:\\Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe"));
-  // The repository-relative test harness must not depend on the ambient PATH.
   assert.equal(existsSync(resolved!), true);
-  assert.equal(resolvePowershellExecutable({}), undefined);
-  assert.equal(resolvePowershellExecutable({ windir: "" }), undefined);
-  // Case-insensitive alias is honoured the way Windows exposes it.
+  assert.equal(resolveWindowsPowerShell({}), undefined);
+  assert.equal(resolveWindowsPowerShell({ windir: "" }), undefined);
   assert.equal(
-    resolvePowershellExecutable({ SYSTEMROOT: "D:\\Win" }),
+    resolveWindowsPowerShell({ SYSTEMROOT: "D:\\Win" }),
     join("D:\\Win", "System32", "WindowsPowerShell", "v1.0", "powershell.exe"),
   );
 });

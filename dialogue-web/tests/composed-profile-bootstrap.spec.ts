@@ -221,7 +221,7 @@ test("the Game data disclosure is closed by default and reveals the Host's own p
   await expect(disclosure).toBeVisible();
   // The summary is the player-facing name of the dump and stays the catalogue's: the
   // disclosure is the element's own, and nothing about it moved into a rendered body.
-  await expect(disclosure.locator("> summary")).toHaveText("Game data and diagnostics");
+  await expect(disclosure.locator("> summary")).toHaveText("Diagnostics");
   // Closed by default: the panel's reading order is unchanged until the player asks
   // for it.
   expect(await disclosure.evaluate((node) => (node as HTMLDetailsElement).open)).toBe(false);

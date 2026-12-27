@@ -50,6 +50,13 @@ import { REPLY_ALLOWED_ATTR, REPLY_ALLOWED_TAGS, replyConstruct, type ReplySpeak
 /** The class a `*beat*` (any `<em>`) gets so narration can read as narration. */
 export const ACTION_BEAT_CLASS = "message-action";
 
+const EXTERNAL_IMAGE_BLOCKED_CLASS = "message-external-image-blocked";
+
+const EXTERNAL_IMAGE_HIDDEN_LABEL = Object.freeze({
+  en: "External image hidden for privacy",
+  zh: "已为隐私隐藏外部图片",
+});
+
 /**
  * The class a leading prosody tag's badge wears.
  *
@@ -121,7 +128,7 @@ export function splitLeadingMoodTags(text: string): Readonly<{ tags: readonly st
  * so the badge takes the bubble's first row instead.
  */
 function withMoodTags(html: string, tags: readonly string[]): string {
-  if (tags.length === 0) return html;
+  if (tags.length === 0 || typeof document === "undefined") return html;
   const host = document.createElement("div");
   host.innerHTML = html;
   const first = host.firstElementChild;
@@ -165,15 +172,13 @@ markdown.use({
 /**
  * The sources an image in a reply may be painted from, and the whole policy.
  *
- * `https:` and an inlined raster `data:` URL, and nothing else. `http:` is mixed content on the
- * product's origin plus a request to a third party the player never chose; a relative URL
- * resolves against the shell and would let a reply address the product's own routes; and
- * `data:image/svg+xml` is a document that can carry script, so an SVG is not a raster here.
- * The regexp is the single spelling of the policy: it decides the `src` DOMPurify keeps, and a
- * refused source leaves the `<img>` with its `alt` text and no picture.
+ * Owner ruling (Option B, 2026-12-26): aligned with `SECURITY_HEADERS` `img-src 'self' data:` —
+ * bounded inlined raster `data:` URLs only (`png`/`jpeg`/`gif`/`webp`). Direct `https:` URLs
+ * are refused to prevent third-party tracking pixels; `http:` is mixed content; relative URLs
+ * could address the product's own routes; and `data:image/svg+xml` can carry script.
  */
-const SAFE_IMAGE_SOURCE =
-  /^(?:https:\/\/[\w\-._~:/?#\[\]@!$&'()*+,;=%]+|data:image\/(?:png|jpeg|gif|webp);base64,[A-Za-z0-9+/]+={0,2})$/u;
+const MAX_INLINE_RASTER_DATA_URL_LENGTH = 2_000_000;
+const SAFE_IMAGE_SOURCE = /^data:image\/(?:png|jpeg|gif|webp);base64,[A-Za-z0-9+/]+={0,2}$/u;
 
 /**
  * The sanitizer's options, exported so the gate can hold the allowlist against the
@@ -191,15 +196,54 @@ export const COMPANION_MARKDOWN_SANITIZE_CONFIG = {
   ALLOW_ARIA_ATTR: false,
 };
 
+const blockedExternalImages = new WeakSet<Node>();
+
+function resolveExternalImageHiddenLabel(lang: string | undefined): string {
+  const effectiveLang = lang ?? (typeof document !== "undefined" ? document.documentElement.lang : "");
+  return effectiveLang.toLowerCase().startsWith("zh") ? EXTERNAL_IMAGE_HIDDEN_LABEL.zh : EXTERNAL_IMAGE_HIDDEN_LABEL.en;
+}
+
+function withExternalImagePlaceholders(html: string, lang: string | undefined): string {
+  if (!html.includes(EXTERNAL_IMAGE_BLOCKED_CLASS) || typeof document === "undefined") return html;
+  const host = document.createElement("div");
+  host.innerHTML = html;
+  const blocked = host.querySelectorAll(`img.${EXTERNAL_IMAGE_BLOCKED_CLASS}`);
+  if (blocked.length === 0) return html;
+  const notice = resolveExternalImageHiddenLabel(lang);
+  for (const img of blocked) {
+    const alt = img.getAttribute("alt")?.trim() ?? "";
+    const placeholder = document.createElement("span");
+    placeholder.className = MOOD_TAG_CLASS;
+    placeholder.setAttribute("data-external-image-hidden", "true");
+    placeholder.textContent = alt.length > 0 ? `${alt} (${notice})` : notice;
+    img.replaceWith(placeholder);
+  }
+  return host.innerHTML;
+}
+
 DOMPurify.addHook("uponSanitizeAttribute", (node, attribute) => {
   if (attribute.attrName !== "src") return;
   // `src` is an image's source and nothing else, and it must be one the policy names: the
   // allowlist admits the attribute, this decides which values may hold it.
-  if (node.nodeName !== "IMG" || !SAFE_IMAGE_SOURCE.test(attribute.attrValue)) attribute.keepAttr = false;
+  if (
+    node.nodeName !== "IMG" ||
+    attribute.attrValue.length > MAX_INLINE_RASTER_DATA_URL_LENGTH ||
+    !SAFE_IMAGE_SOURCE.test(attribute.attrValue)
+  ) {
+    if (node.nodeName === "IMG") blockedExternalImages.add(node);
+    attribute.keepAttr = false;
+  }
 });
 
 DOMPurify.addHook("afterSanitizeAttributes", (node) => {
-  if (node.nodeName === "EM") node.setAttribute("class", ACTION_BEAT_CLASS);
+  if (node.nodeName === "EM") {
+    node.setAttribute("class", ACTION_BEAT_CLASS);
+    return;
+  }
+  if (node.nodeName === "IMG" && blockedExternalImages.has(node)) {
+    blockedExternalImages.delete(node);
+    node.setAttribute("class", EXTERNAL_IMAGE_BLOCKED_CLASS);
+  }
 });
 
 /**
@@ -241,7 +285,7 @@ const BLOCK_CONTAINERS = new Set(["UL", "OL", "LI", "BLOCKQUOTE"]);
  * below-the-rule placement rather than nesting a caret inside a void element.
  */
 function withTrailingHtml(html: string, trailingHtml: string): string {
-  if (trailingHtml === "") return html;
+  if (trailingHtml === "" || typeof document === "undefined") return html;
   const host = document.createElement("div");
   host.innerHTML = html;
   const blocks = [...host.children];
@@ -304,7 +348,10 @@ export function MarkdownMessage({
     const { tags, speech } = carriesProsodyTag(speaker)
       ? splitLeadingMoodTags(text)
       : { tags: [] as readonly string[], speech: text };
-    return withMoodTags(withTrailingHtml(renderCompanionMarkdown(speech), trailingHtml), tags);
-  }, [text, trailingHtml, speaker]);
+    return withMoodTags(
+      withTrailingHtml(withExternalImagePlaceholders(renderCompanionMarkdown(speech), lang), trailingHtml),
+      tags,
+    );
+  }, [text, trailingHtml, speaker, lang]);
   return <div className={className} data-testid={testId} lang={lang} dangerouslySetInnerHTML={{ __html: html }} />;
 }

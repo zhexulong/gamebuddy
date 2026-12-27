@@ -69,6 +69,12 @@
     "helper": "GameBuddy.WindowsStardewFolderPicker.exe",
     "manifest": "windows-stardew-folder-picker.manifest.json"
   },
+  "windowsNativeHelper": {
+    "kind": "verified_windows_native_helper",
+    "destination": "native/windows-native-helper/win-x64",
+    "helper": "gamebuddy-win-helper.exe",
+    "manifest": "windows-native-helper.manifest.json"
+  },
   "externalRuntimeClosure": {
     "kind": "declared_external_runtime_closure",
     "packages": [

@@ -113,6 +113,21 @@ function familyLabel(labels: Messages, familyId: string): string {
  * region is bounded and counted instead: the panel says where the setting starts, the summary says
  * how much of it is left, and the rows stay one per family, in the Mod's own order.
  */
+export function actionPolicySummaryText(total: number, withheld: number, labels: Messages): string {
+  if (total === 0) return labels.gameSettingsActionPolicyNonePublished;
+  const allowed = String(total - withheld);
+  const totalText = String(total);
+  if (withheld === 0) {
+    return labels.gameSettingsActionPolicySummaryAllAllowed
+      .replace("{{allowed}}", allowed)
+      .replace("{{total}}", totalText);
+  }
+  return labels.gameSettingsActionPolicySummary
+    .replace("{{allowed}}", allowed)
+    .replace("{{total}}", totalText)
+    .replace("{{withheld}}", String(withheld));
+}
+
 function ActionPolicyRegion({
   families,
   denied,
@@ -130,6 +145,7 @@ function ActionPolicyRegion({
 }>): ReactElement {
   const total = families.length;
   const withheld = families.filter((family) => denied.has(family.familyId)).length;
+  const summaryText = actionPolicySummaryText(total, withheld, labels);
   return (
     <section
       className="game-player-settings-policy"
@@ -137,29 +153,26 @@ function ActionPolicyRegion({
       data-policy-summary={total === 0 ? "none_published" : withheld === 0 ? "all_allowed" : "some_withheld"}
     >
       <div className="game-player-settings-policy-head">
-        <h4 className="game-player-settings-group" id={ACTION_POLICY_HEADING_ID}>
-          {labels.gameSettingsActionPolicyTitle}
-        </h4>
-        <p className="game-player-settings-policy-summary" data-testid="game-action-policy-summary">
-          {total === 0
-            ? labels.gameSettingsActionPolicyNonePublished
-            : labels.gameSettingsActionPolicySummary
-                .replace("{{allowed}}", String(total - withheld))
-                .replace("{{total}}", String(total))
-                .replace("{{withheld}}", String(withheld))}
-        </p>
+        <div className="game-player-settings-policy-title">
+          <h4 className="game-player-settings-group" id={ACTION_POLICY_HEADING_ID}>
+            {labels.gameSettingsActionPolicyTitle}
+          </h4>
+          <p className="game-player-settings-policy-summary" data-testid="game-action-policy-summary">
+            {summaryText}
+          </p>
+        </div>
+        {total > 0 && (
+          <div className="game-player-settings-policy-bulk">
+            <button type="button" className="small-button" disabled={saving} onClick={() => onSetAllDenied(false)}>
+              {labels.gameSettingsActionPolicyAllowAll}
+            </button>
+            <button type="button" className="small-button" disabled={saving} onClick={() => onSetAllDenied(true)}>
+              {labels.gameSettingsActionPolicyWithholdAll}
+            </button>
+          </div>
+        )}
       </div>
       <p className="surface-model-settings-hint">{labels.gameSettingsActionPolicyHint}</p>
-      {total > 0 && (
-        <div className="game-player-settings-policy-bulk">
-          <button type="button" className="small-button" disabled={saving} onClick={() => onSetAllDenied(false)}>
-            {labels.gameSettingsActionPolicyAllowAll}
-          </button>
-          <button type="button" className="small-button" disabled={saving} onClick={() => onSetAllDenied(true)}>
-            {labels.gameSettingsActionPolicyWithholdAll}
-          </button>
-        </div>
-      )}
       {total > 0 && (
         <ul className="game-player-settings-families">
           {families.map((family) => {
@@ -171,10 +184,10 @@ function ActionPolicyRegion({
                     readable at a glance: the input itself is clipped out of the visual flow, so
                     without a face the only sign of a withheld family was dimmed text. */}
                 <label className="game-player-settings-family">
-                  <span className="game-player-settings-family-name">{familyText}</span>
                   <span className="game-player-settings-tick" aria-hidden="true">
                     <Check size={14} aria-hidden="true" />
                   </span>
+                  <span className="game-player-settings-family-name">{familyText}</span>
                   <input
                     type="checkbox"
                     className="surface-delivery-pacing-input"
@@ -304,7 +317,6 @@ export function GamePlayerSettings({
   return (
     <section className="surface-model-settings game-player-settings" aria-label={labels.gameSettingsTitle}>
       <h3 className="surface-model-settings-title">{labels.gameSettingsTitle}</h3>
-      <p className="surface-model-settings-hint">{labels.gameSettingsIntro}</p>
 
       {unavailable ? (
         <p className="state-placeholder">{labels.gameSettingsUnavailable}</p>

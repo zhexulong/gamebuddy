@@ -9,7 +9,7 @@
 // this driver first ensures the row it needs exists rather than assuming one is mounted. When the
 // open conversation carries no message of its own, it gets one real turn, gated exactly as driver F
 // gates its own (`GB_SHOTS_CREDENTIAL_PRESENT`, set by the orchestrator; the value never crosses in).
-const { connect, reporter, PAGE_HELPERS, activateSurface, shot, readDurableTranscript, canStartTurn , observe, observationStart, waitForPanel } = require("./common.cjs");
+const { connect, reporter, PAGE_HELPERS, activateSurface, shot, readDurableTranscript, canStartTurn , observe, observationStart, waitForPanel, setWindowSize, WINDOW_TIERS } = require("./common.cjs");
 const { continuityLine } = require("./capability.cjs");
 const { deliverPress, pressVerdict } = require("./submit-answer.cjs");
 
@@ -199,7 +199,7 @@ const surfaceSentence = () => (document.querySelector(".reference-turn-notice")?
       body,
     });
   });
-  await page.setViewportSize({ width: 1440, height: 900 });
+  await setWindowSize(page, WINDOW_TIERS.wide.width, WINDOW_TIERS.wide.height);
   await page.evaluate(`${PAGE_HELPERS};undefined`);
   await activateSurface(page, "聊天");
   // The surface's data, waited for instead of guessed at. 1800 ms was the old budget for "the
@@ -325,16 +325,16 @@ const surfaceSentence = () => (document.querySelector(".reference-turn-notice")?
   say(`the editor is open again for the rest of the flow: ${(await page.evaluate(editorFacts)).present}`);
   await row.scrollIntoViewIfNeeded().catch(() => undefined);
   await shot(page, "86-message-editor-open-1440x900.png");
-  await page.setViewportSize({ width: 400, height: 800 });
+  await setWindowSize(page, WINDOW_TIERS.min.width, WINDOW_TIERS.min.height);
   await page.waitForTimeout(1200);
   await row.scrollIntoViewIfNeeded().catch(() => undefined);
   const editorNarrow = await page.evaluate(editorFacts);
-  say(`editor @400x800: ${JSON.stringify({ form: editorNarrow.form, field: editorNarrow.field?.box, save: editorNarrow.save?.box, cancel: editorNarrow.cancel?.box })}`);
-  await shot(page, "86-message-editor-open-400x800.png");
-  await page.setViewportSize({ width: 1440, height: 900 });
+  say(`editor @${WINDOW_TIERS.min.tag}: ${JSON.stringify({ form: editorNarrow.form, field: editorNarrow.field?.box, save: editorNarrow.save?.box, cancel: editorNarrow.cancel?.box })}`);
+  await shot(page, `86-message-editor-open-${WINDOW_TIERS.min.tag}.png`);
+  await setWindowSize(page, WINDOW_TIERS.wide.width, WINDOW_TIERS.wide.height);
   await page.waitForTimeout(1000);
 
-  const edited = `${original}（改过）`;
+  const edited = original === "在吗？" ? "在吗？刚忙完。" : `${original} 刚忙完。`;
   await page.locator('[data-testid="message-edit-field"]').fill(edited);
   await page.waitForTimeout(500);
   const editorFilled = await page.evaluate(editorFacts);
@@ -376,9 +376,9 @@ const surfaceSentence = () => (document.querySelector(".reference-turn-notice")?
     ])}`,
   );
   await shot(page, "86-message-edited-1440x900.png");
-  await page.setViewportSize({ width: 400, height: 800 });
+  await setWindowSize(page, WINDOW_TIERS.min.width, WINDOW_TIERS.min.height);
   await page.waitForTimeout(1200);
-  await shot(page, "86-message-edited-400x800.png");
+  await shot(page, `86-message-edited-${WINDOW_TIERS.min.tag}.png`);
 
   await observe(page, say, "n", { sinceMs: observationFrom });
   flush();

@@ -28,6 +28,7 @@ import {
   TavernAppearanceChoiceV1Schema,
   type TavernAppearanceChoiceV1,
 } from "./tavern-appearance-choices.generated.js";
+import * as brandIconPref from "./brand-icon-preference.js";
 import { BrowserEventResyncReasonV1Schema } from "./chat-event-stream-resync-reasons.generated.js";
 import { BrowserTurnProblemCodeV1Schema } from "./turn-terminal-failure-reasons.generated.js";
 import { NavigationItemId, type TavernBrowserNavigationItemIdV1 } from "./tavern-navigation-item-ids.generated.js";
@@ -136,6 +137,11 @@ const isMemoryText = (value: string): boolean =>
  */
 const isGamePromptAdditionText = (value: string): boolean =>
   !hasUnpairedUtf16Surrogate(value) && value.length <= MAX_GAME_PROMPT_ADDITION_CHARS;
+export const IDENTITY_PROFILE_TEXT_MAX_LENGTH = 262_144;
+const isIdentityProfileText = (value: string): boolean =>
+  !hasUnpairedUtf16Surrogate(value) &&
+  value === value.normalize("NFC") &&
+  value.length <= IDENTITY_PROFILE_TEXT_MAX_LENGTH;
 const isCanonicalUnpaddedBase64Url = (value: string): boolean => {
   if (!/^[A-Za-z0-9_-]+$/.test(value) || value.length % 4 === 1) return false;
   const finalValue = BASE64URL_ALPHABET.indexOf(value.at(-1)!);
@@ -144,6 +150,7 @@ const isCanonicalUnpaddedBase64Url = (value: string): boolean => {
 Format.Set("tavern-browser-nfc-utf8-text-v1", isNfcUtf8Text);
 Format.Set("tavern-browser-memory-text-v1", isMemoryText);
 Format.Set("tavern-browser-game-prompt-addition-v1", isGamePromptAdditionText);
+Format.Set("tavern-browser-identity-profile-text-v1", isIdentityProfileText);
 Format.Set("tavern-browser-canonical-base64url-v1", isCanonicalUnpaddedBase64Url);
 
 const strictObject = <T extends Record<string, TSchema>>(properties: T) =>
@@ -1095,6 +1102,7 @@ const OperationId = Type.Union([
   Type.Literal("settings.game-prompt.update"),
   Type.Literal("settings.appearance.read"),
   Type.Literal("settings.appearance.update"),
+  ...brandIconPref.BRAND_ICON_OPERATION_ID_LITERALS,
   Type.Literal("settings.embedding.read"),
   Type.Literal("settings.embedding.update"),
   Type.Literal("settings.memory-collection.read"),
@@ -1172,6 +1180,7 @@ const LabelKey = Type.Union([
   Type.Literal("tavern.operation.settings.game-prompt.update"),
   Type.Literal("tavern.operation.settings.appearance.read"),
   Type.Literal("tavern.operation.settings.appearance.update"),
+  ...brandIconPref.BRAND_ICON_LABEL_KEY_LITERALS,
   Type.Literal("tavern.operation.settings.embedding.read"),
   Type.Literal("tavern.operation.settings.embedding.update"),
   Type.Literal("tavern.operation.settings.memory-collection.read"),
@@ -1546,15 +1555,7 @@ export const UpdateCompanionWorldBookCommandV1Schema = strictObject({
   expectedRevision: Type.Integer({ minimum: 1, maximum: Number.MAX_SAFE_INTEGER }),
   entries: Type.Array(CompanionWorldBookEntryV1Schema, { maxItems: 128 }),
 });
-/**
- * The longest authored profile text the browser may read, in UTF-16 code units.
- *
- * It is the same authored-text bound the neighbouring schema projections carry
- * (`ScenarioV1Schema`, `GreetingV1Schema`, `CompanionCharacterVoiceV1Schema`),
- * and it exists in the same shape as `COMPANION_WORLD_BOOK_CONTENT_MAX_LENGTH`:
- * a field that renders past it is refused with a named code rather than
- * truncated, because a silently shortened field would read as the author's text.
- */
+/** Longest authored scenario/opening text the browser may read (UTF-16 code units). */
 export const COMPANION_PROFILE_TEXT_MAX_LENGTH = 8_192;
 /**
  * The longest single-line profile label: a name, a set label, a variant label.
@@ -1576,24 +1577,24 @@ const CompanionProfilePersonaV1Schema = strictObject({
   core: Type.Union([
     Type.String({
       minLength: 1,
-      maxLength: COMPANION_PROFILE_TEXT_MAX_LENGTH,
-      format: "tavern-browser-nfc-utf8-text-v1",
+      maxLength: IDENTITY_PROFILE_TEXT_MAX_LENGTH,
+      format: "tavern-browser-identity-profile-text-v1",
     }),
     Type.Null(),
   ]),
   interactionStyle: Type.Union([
     Type.String({
       minLength: 1,
-      maxLength: COMPANION_PROFILE_TEXT_MAX_LENGTH,
-      format: "tavern-browser-nfc-utf8-text-v1",
+      maxLength: IDENTITY_PROFILE_TEXT_MAX_LENGTH,
+      format: "tavern-browser-identity-profile-text-v1",
     }),
     Type.Null(),
   ]),
   expressionStyle: Type.Union([
     Type.String({
       minLength: 1,
-      maxLength: COMPANION_PROFILE_TEXT_MAX_LENGTH,
-      format: "tavern-browser-nfc-utf8-text-v1",
+      maxLength: IDENTITY_PROFILE_TEXT_MAX_LENGTH,
+      format: "tavern-browser-identity-profile-text-v1",
     }),
     Type.Null(),
   ]),
@@ -1639,23 +1640,21 @@ const CompanionProfileGreetingsV1Schema = strictObject({
   label: Type.Union([Type.String({ minLength: 1, maxLength: COMPANION_PROFILE_NAME_MAX_LENGTH }), Type.Null()]),
   variants: Type.Array(CompanionProfileOpeningVariantV1Schema, { maxItems: 16 }),
 });
-/**
- * The read-only character inspector's projection: one companion's own authored
- * facts, addressed by the same opaque handle the roster projected.
- *
- * It is NOT the mounted editor's projection. `persona.read` is the PLAYER's
- * persona; `scenario.read`/`greeting.read` and the world-book read resolve only
- * the mounted companion. This is the one read that resolves any roster
- * companion and returns what SHE carries: her name, her persona, her scenario,
- * her openings and her own world book. It is read-only by construction - the
- * schema declares no command and no route serves a write - so the inspector can
- * never become a second, divergent place to edit a field another panel owns.
- *
- * `present` on each group is the fact the panel tells apart: "she was made
- * without one" versus "she has one and it is empty". Every authored string is
- * rendered through the run's macro table before it leaves the Host, exactly as
- * the scenario and world-book projections do.
- */
+/** Read-only inspector projection for any roster companion handle. */
+const MAX_BEHAVIOUR_HOOKS = BEHAVIOUR_HOOK_LIMITS.maxHooks;
+export const CompanionHabitsV1Schema = strictObject({
+  apiVersion: ApiVersion,
+  profileRevision: Revision,
+  items: Type.Array(
+    strictObject({
+      id: Type.String({ minLength: 1, maxLength: 200 }),
+      text: Type.String({ minLength: 1, maxLength: 200 }),
+      disabled: Type.Boolean(),
+    }),
+    { maxItems: MAX_BEHAVIOUR_HOOKS },
+  ),
+  staleDisabledIds: Type.Array(Type.String({ minLength: 1, maxLength: 200 }), { maxItems: MAX_BEHAVIOUR_HOOKS }),
+});
 export const CompanionProfileV1Schema = strictObject({
   apiVersion: ApiVersion,
   name: Type.String({ minLength: 1, maxLength: COMPANION_PROFILE_NAME_MAX_LENGTH }),
@@ -1674,6 +1673,11 @@ export const CompanionProfileV1Schema = strictObject({
   scenario: CompanionProfileScenarioV1Schema,
   greetings: CompanionProfileGreetingsV1Schema,
   worldBook: CompanionWorldBookV1Schema,
+  habits: strictObject({
+    present: Type.Boolean(),
+    items: CompanionHabitsV1Schema.properties.items,
+    staleDisabledIds: CompanionHabitsV1Schema.properties.staleDisabledIds,
+  }),
 });
 /** The PNG card ceiling, base64-inflated - the decoder's own PNG input bound. */
 const CARD_FILE_BASE64_MAX_CHARS = Math.ceil(ST_CARD_DECODER_LIMITS_V1.inputBytesPng / 3) * 4;
@@ -1821,7 +1825,11 @@ export const CompanionActivationV1Schema = strictObject({
  * text - the same shape the prompt renders.
  */
 export const CompanionCharacterVoiceV1Schema = strictObject({
-  text: Type.String({ minLength: 1, maxLength: 8_192, format: "tavern-browser-nfc-utf8-text-v1" }),
+  text: Type.String({
+    minLength: 1,
+    maxLength: IDENTITY_PROFILE_TEXT_MAX_LENGTH,
+    format: "tavern-browser-identity-profile-text-v1",
+  }),
   source: Type.Union([Type.Literal("card"), Type.Literal("player")]),
 });
 /**
@@ -1842,7 +1850,11 @@ export const UpdateCompanionVoiceCommandV1Schema = Type.Union([
   strictObject({
     apiVersion: ApiVersion,
     expectedProfileRevision: Revision,
-    text: Type.String({ minLength: 1, maxLength: 8_192, format: "tavern-browser-nfc-utf8-text-v1" }),
+    text: Type.String({
+      minLength: 1,
+      maxLength: IDENTITY_PROFILE_TEXT_MAX_LENGTH,
+      format: "tavern-browser-identity-profile-text-v1",
+    }),
   }),
   strictObject({
     apiVersion: ApiVersion,
@@ -1866,13 +1878,13 @@ export const MAX_COMPANION_EXAMPLES = 64;
 export const CompanionExamplePairV1Schema = strictObject({
   user: Type.String({
     minLength: 1,
-    maxLength: COMPANION_PROFILE_TEXT_MAX_LENGTH,
-    format: "tavern-browser-nfc-utf8-text-v1",
+    maxLength: IDENTITY_PROFILE_TEXT_MAX_LENGTH,
+    format: "tavern-browser-identity-profile-text-v1",
   }),
   companion: Type.String({
     minLength: 1,
-    maxLength: COMPANION_PROFILE_TEXT_MAX_LENGTH,
-    format: "tavern-browser-nfc-utf8-text-v1",
+    maxLength: IDENTITY_PROFILE_TEXT_MAX_LENGTH,
+    format: "tavern-browser-identity-profile-text-v1",
   }),
 });
 /**
@@ -1884,7 +1896,6 @@ export const CompanionExamplePairV1Schema = strictObject({
  * for. The read is not the place to tell those apart - there is nothing to show either way.
  */
 /** The most rules a card may carry, mirrored from `BEHAVIOUR_HOOK_LIMITS.maxHooks`. */
-const MAX_BEHAVIOUR_HOOKS = BEHAVIOUR_HOOK_LIMITS.maxHooks;
 export const CompanionExamplesV1Schema = strictObject({
   apiVersion: ApiVersion,
   profileRevision: Revision,
@@ -1904,19 +1915,6 @@ export const UpdateCompanionExamplesCommandV1Schema = strictObject({
  * The habit list as the panel reads it: one readable line per rule, the player's switches marked, and the ids that no
  * longer name a rule (what a re-imported card leaves behind).
  */
-export const CompanionHabitsV1Schema = strictObject({
-  apiVersion: ApiVersion,
-  profileRevision: Revision,
-  items: Type.Array(
-    strictObject({
-      id: Type.String({ minLength: 1, maxLength: 200 }),
-      text: Type.String({ minLength: 1, maxLength: 200 }),
-      disabled: Type.Boolean(),
-    }),
-    { maxItems: MAX_BEHAVIOUR_HOOKS },
-  ),
-  staleDisabledIds: Type.Array(Type.String({ minLength: 1, maxLength: 200 }), { maxItems: MAX_BEHAVIOUR_HOOKS }),
-});
 /**
  * One save of her switches: the whole disabled set, CASed on the profile revision the browser read. An empty array
  * restores the card's own set, which removes the profile member rather than storing an empty list - the shape every
@@ -2258,7 +2256,7 @@ export const PresetIdSchema = Type.String({
 
 export const PresetAssemblyReadV1Schema = strictObject({
   apiVersion: ApiVersion,
-  presets: Type.Array(PresetAssemblySurfaceV1Schema, { maxItems: 100 }),
+  presets: Type.Array(PresetAssemblySurfaceV1Schema),
   activePreset: Type.Optional(PresetActiveBindingV1Schema),
 });
 
@@ -3680,6 +3678,7 @@ const RouteDescriptors = Object.freeze([
     request: TavernAppearancePreferenceCommandV1Schema,
     success: { status: 200, contentType: "application/json", schema: TavernAppearancePreferenceV1Schema },
   }),
+  ...brandIconPref.BRAND_ICON_ROUTE_DESCRIPTORS,
   route({
     routeId: "settings.embedding.read",
     method: "GET",
@@ -4424,6 +4423,7 @@ export const TavernBrowserContractV1 = Object.freeze({
     TavernGamePromptAdditionCommandV1Schema,
     TavernAppearancePreferenceV1Schema,
     TavernAppearancePreferenceCommandV1Schema,
+    ...brandIconPref.BRAND_ICON_SCHEMAS,
     TavernEmbeddingPreferenceV1Schema,
     TavernEmbeddingPreferenceCommandV1Schema,
     TavernMemoryCollectionConsentV1Schema,

@@ -1,10 +1,11 @@
 import { spawn } from "node:child_process";
-import { lstat, mkdir, mkdtemp, readFile, rename, rm, symlink, writeFile } from "node:fs/promises";
+import { lstat, mkdir, mkdtemp, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+import { verifyWindowsNativeHelperRsPair } from "./build-windows-native-helper-rs.mjs";
 import { readArtifactConfig } from "./production-artifact.mjs";
 
 const scriptPath = fileURLToPath(import.meta.url);
@@ -59,10 +60,11 @@ function finish(result) {
 async function readVerifiedSourceHelperSha256() {
   // This is audit metadata only. The emitted adapter below is the sole
   // authority that validates and mints use of this fixed source build pair.
-  const manifest = await readFile(resolve(hostRoot, "native", "windows-reparse-inspector", ".dist", "win-x64", "windows-reparse-inspector.manifest.json"), "utf8");
-  const match = /^\{"schemaVersion":1,"protocolVersion":1,"rid":"win-x64","helperFileName":"GameBuddy\.WindowsReparseInspector\.exe","sha256":"([a-f0-9]{64})"\}\n$/.exec(manifest);
-  if (match === null) throw new Error("fixed_helper_pair_unavailable");
-  return match[1];
+  const verified = await verifyWindowsNativeHelperRsPair({
+    root: resolve(hostRoot, "native-rs", "gamebuddy-win-helper", ".dist", "win-x64"),
+  });
+  if (!verified.commands.includes("reparse-inspector")) throw new Error("fixed_helper_pair_unavailable");
+  return verified.sha256;
 }
 
 async function compileCurrentSource(emittedRoot) {
@@ -124,7 +126,7 @@ async function runBoundedProcess(command, args) {
 
 async function loadBuildInspectorAdapter(emittedRoot) {
   // This fresh adapter alone derives the repository-fixed source helper pair
-  // at host/native/windows-reparse-inspector/.dist/win-x64 and mints its opaque
+  // at host/native-rs/gamebuddy-win-helper/.dist/win-x64 and mints its opaque
   // build capability after its own manifest/hash verification.
   const adapter = await import(pathToFileURL(resolve(emittedRoot, "windows-reparse-inspector", "index.js")).href);
   const boundary = adapter?.BUILD_ARTIFACT_REPARSE_INSPECTION;

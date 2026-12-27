@@ -10,6 +10,7 @@ import {
 import { DEFAULT_IDENTITY_PROFILE, writeIdentityProfile } from "../identity-profile.js";
 import { resolveRuntimePaths } from "../runtime-identity.js";
 import { writeWorldBook } from "../worldbook.js";
+import { TavernBrowserValidatorsV1 } from "./browser-contract/index.js";
 import { TavernArtifactStore } from "./artifact-store.js";
 import { createCompanionProfileService } from "./companion-profile-service.js";
 import { createGreetingManagementService } from "./greeting-management/greeting-management.js";
@@ -250,5 +251,51 @@ test("a handle the roster never projected reads as null rather than an empty com
     assert.ok(COMPANION_PROFILE_TEXT_MAX_LENGTH > 0);
   } finally {
     await rm(seeded.root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  }
+});
+
+test("the inspector projection read() returns is accepted by the browser contract schema the dispatcher checks", async () => {
+  const seeded = await seed();
+  try {
+    const profile = await seeded.read();
+    assert.ok(profile !== null);
+    assert.equal(
+      TavernBrowserValidatorsV1.CompanionProfileV1Schema.Check(profile),
+      true,
+      "companionProfileService.read() projected fields the CompanionProfileV1Schema rejects; the route then throws companion_profile_service_unavailable",
+    );
+  } finally {
+    await rm(seeded.root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  }
+});
+
+test("a persona authored at the durable profile ceiling is accepted by the inspector wire schema", async () => {
+  const root = await canonicalTestRoot("gamebuddy-companion-profile-long-persona-");
+  try {
+    const runtimePaths = resolveRuntimePaths(identity, root);
+    const core = "长".repeat(10_000);
+    await writeIdentityProfile(runtimePaths.identityProfilePath, {
+      ...DEFAULT_IDENTITY_PROFILE,
+      profileId: "profile_long_persona",
+      identity: { ...DEFAULT_IDENTITY_PROFILE.identity, name: "Mira" },
+      persona: { core },
+    });
+    const service = createCompanionProfileService({
+      store: new TavernArtifactStore(root),
+      runtimeRoot: root,
+      playerId: identity.playerId,
+      locale: async () => "en-US",
+      resolveCompanion: async () => ({ ...identity, name: "Mira" }),
+    });
+    const profile = await service.read("handle_01");
+    assert.ok(profile !== null);
+    assert.equal(profile.persona.core, core);
+    assert.equal(
+      TavernBrowserValidatorsV1.CompanionProfileV1Schema.Check(profile),
+      true,
+      "a persona the durable identity profile accepts was refused by CompanionProfileV1Schema, so companion.profile.read would throw companion_profile_service_unavailable",
+    );
+  } finally {
+    await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
 });

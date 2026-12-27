@@ -206,6 +206,7 @@ test("item 23: the opening editor's variant list is what scrolls, not the page",
   await stubCharacters(page);
   await page.goto(`/#profile=composed-reference-game&boot=${token}&panel=characters`);
   await expect(page.getByTestId("characters-surface")).toBeVisible();
+  await page.locator("#characters-tab-opening").click();
   await expect(page.locator("[data-opening-editor]")).toBeVisible();
   // The card paints before its read lands (h3, hint, loading line), so the rows are
   // what "the editor is ready" means here.

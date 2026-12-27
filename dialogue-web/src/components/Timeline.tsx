@@ -10,9 +10,12 @@ import type { ChatMutationKind } from "./message-mutation";
  * has deliberately scrolled back and owns the viewport.
  */
 const TAIL_FOLLOW_THRESHOLD_PX = 24;
+const LOAD_OLDER_THRESHOLD_PX = 120;
+const JUMP_TO_BOTTOM_THRESHOLD_PX = 200;
+const SEARCH_HIT_HIGHLIGHT_MS = 1600;
 
-function isAtBottom(element: HTMLElement): boolean {
-  return element.scrollHeight - element.scrollTop - element.clientHeight <= TAIL_FOLLOW_THRESHOLD_PX;
+function distanceFromBottom(element: HTMLElement): number {
+  return element.scrollHeight - element.scrollTop - element.clientHeight;
 }
 
 /**
@@ -84,8 +87,23 @@ export function Timeline({
   replyTruncated = false,
   turnInFlight = false,
   awaitingReply = false,
+  totalMessageCount,
+  olderHistory,
+  jumpTarget = null,
 }: {
   transcript: readonly BrowserMessageV1[];
+  totalMessageCount?: number;
+  jumpTarget?: { handle: string; order: number; nonce: number } | null;
+  olderHistory?: Readonly<{
+    hasMore: boolean;
+    loading: boolean;
+    error: boolean;
+    onLoadOlder: () => void;
+    jumpToBottomLabel: string;
+    loadingLabel: string;
+    errorLabel: string;
+    retryLabel: string;
+  }>;
   preview?: Readonly<{ turnHandle: string; text: string }> | null;
   companionName: string;
   /** The mounted companion's own roster handle: how her picture is addressed. */
@@ -144,11 +162,6 @@ export function Timeline({
     /** The catalogue's words for the Host's own greeting-variant labels. */
     openingVariantDefault: string;
     openingVariantAlternate: string;
-    /**
-     * The sentence an opening row carries once the Host has sealed the choice: the fact, and the one
-     * place another opening still exists.
-     */
-    openingSealed: string;
     /** The rewind control and the confirmation it opens. */
     rewindHere: string;
     rewindHereName: string;
@@ -314,10 +327,7 @@ export function Timeline({
    * surface heading and the invitation already name the screen and a second title
    * would only stack (gate 7 pins that).
    */
-  const conversationName =
-    chatTitle !== null || transcript.length > 0 || preview !== null
-      ? (chatTitle ?? labels.untitledChat.replace("{{index}}", "").trim())
-      : null;
+  const conversationName = chatTitle !== null && chatTitle.trim().length > 0 ? chatTitle : null;
   const sectionRef = useRef<HTMLElement>(null);
   /**
    * Whether the reader is parked at the newest content. A streaming reply
@@ -328,6 +338,17 @@ export function Timeline({
    * already-populated transcript still begins scrolled to the end on mount.
    */
   const atBottomRef = useRef(true);
+  const lastScrollTopRef = useRef(0);
+  const [showJumpToBottom, setShowJumpToBottom] = useState(false);
+  const olderAnchorRef = useRef<{ scrollHeight: number; scrollTop: number; firstHandle: string | null } | null>(null);
+  const olderHistoryRef = useRef(olderHistory);
+  const firstHandle = transcript[0]?.handle ?? null;
+  const firstHandleRef = useRef(firstHandle);
+  const effectiveTotalCount = totalMessageCount ?? transcript.length;
+  useLayoutEffect(() => {
+    olderHistoryRef.current = olderHistory;
+    firstHandleRef.current = firstHandle;
+  });
   const onSwipeRef = useRef(onSwipe);
   const onSwipeRemoveRef = useRef(onSwipeRemove);
   const onSwipeRemoveConfirmRef = useRef(onSwipeRemoveConfirm);
@@ -503,120 +524,229 @@ export function Timeline({
     const section = sectionRef.current;
     if (section === null) return;
     const onScroll = (): void => {
-      atBottomRef.current = isAtBottom(section);
+      const nextTop = section.scrollTop;
+      const scrolledUp = nextTop < lastScrollTopRef.current - 1;
+      lastScrollTopRef.current = nextTop;
+      const gap = distanceFromBottom(section);
+      if (gap <= TAIL_FOLLOW_THRESHOLD_PX) {
+        atBottomRef.current = true;
+        setShowJumpToBottom(false);
+      } else if (scrolledUp) {
+        atBottomRef.current = false;
+        setShowJumpToBottom(gap > JUMP_TO_BOTTOM_THRESHOLD_PX);
+      }
+      const history = olderHistoryRef.current;
+      if (
+        history !== undefined &&
+        history.hasMore &&
+        !history.loading &&
+        !history.error &&
+        scrolledUp &&
+        nextTop <= LOAD_OLDER_THRESHOLD_PX &&
+        section.scrollHeight > section.clientHeight
+      ) {
+        olderAnchorRef.current = {
+          scrollHeight: section.scrollHeight,
+          scrollTop: nextTop,
+          firstHandle: firstHandleRef.current,
+        };
+        history.onLoadOlder();
+      }
     };
     section.addEventListener("scroll", onScroll, { passive: true });
     return () => section.removeEventListener("scroll", onScroll);
   }, []);
 
-  // Keep the newest content in view, but only while the reader is already
-  // following it. A layout effect runs synchronously after the DOM mutation and
-  // before paint, so the decision uses the reader's last real scroll and cannot
-  // race an asynchronous scroll event triggered by the content change itself.
-  // The effect re-runs when the visible content changes (message count, the
-  // streaming preview text, or the optimistic player message appearing or
-  // clearing) and on mount; a reader who scrolled up keeps their position,
-  // because `atBottomRef` is then false.
+  // Preserve reading position when earlier messages are prepended above the
+  // current first row; otherwise follow the tail only while parked at bottom.
   useLayoutEffect(() => {
     const section = sectionRef.current;
-    if (section === null || !atBottomRef.current) return;
+    if (section === null) return;
+    const anchor = olderAnchorRef.current;
+    if (anchor !== null && firstHandle !== null && firstHandle !== anchor.firstHandle) {
+      olderAnchorRef.current = null;
+      const heightDelta = section.scrollHeight - anchor.scrollHeight;
+      if (heightDelta > 0) {
+        const restoredTop = anchor.scrollTop + heightDelta;
+        section.scrollTop = restoredTop;
+        lastScrollTopRef.current = restoredTop;
+        return;
+      }
+    }
+    if (!atBottomRef.current) return;
+    const snapToBottom = (): void => {
+      section.scrollTop = section.scrollHeight;
+      lastScrollTopRef.current = section.scrollTop;
+    };
+    snapToBottom();
+    setShowJumpToBottom(false);
+    const frame = requestAnimationFrame(() => {
+      if (atBottomRef.current) snapToBottom();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [firstHandle, transcript.length, preview?.text, pendingPlayerMessage?.text]);
+
+  const handleJumpToBottom = useCallback(() => {
+    const section = sectionRef.current;
+    if (section === null) return;
+    atBottomRef.current = true;
     section.scrollTop = section.scrollHeight;
-  }, [transcript.length, preview?.text, pendingPlayerMessage?.text]);
+    lastScrollTopRef.current = section.scrollTop;
+    setShowJumpToBottom(false);
+  }, []);
+
+  useEffect(() => {
+    if (jumpTarget === null || jumpTarget === undefined) return;
+    atBottomRef.current = false;
+    const section = sectionRef.current;
+    if (section === null) return;
+    let target: HTMLElement | null = null;
+    if (typeof CSS !== "undefined" && typeof CSS.escape === "function") {
+      const selector = `[data-message-handle="${CSS.escape(jumpTarget.handle)}"]`;
+      const element = section.querySelector(selector);
+      target = element instanceof HTMLElement ? element : null;
+    } else {
+      const element = Array.from(section.querySelectorAll("[data-message-handle]")).find(
+        (candidate) => candidate.getAttribute("data-message-handle") === jumpTarget.handle,
+      );
+      target = element instanceof HTMLElement ? element : null;
+    }
+    if (target === null) return;
+    const hit = target;
+    hit.scrollIntoView({ block: "center" });
+    hit.classList.add("is-search-hit");
+    const timer = setTimeout(() => hit.classList.remove("is-search-hit"), SEARCH_HIT_HIGHLIGHT_MS);
+    return () => {
+      clearTimeout(timer);
+      hit.classList.remove("is-search-hit");
+    };
+  }, [jumpTarget]);
 
   return (
-    // The transcript scrolls, and a scrollable region that cannot take focus is
-    // unreachable for a keyboard-only player (axe: scrollable-region-focusable,
-    // serious). tabIndex makes the region itself the scroll target; the label is
-    // already the region's accessible name, so focus announces where it landed.
-    <section ref={sectionRef} className="timeline" aria-label={labels.chatTranscript} tabIndex={0}>
-      {/* The conversation's one spoken fact - see the state above for what it says and why the
+    <div className="timeline-frame">
+      {/* The transcript scrolls, and a scrollable region that cannot take focus is
+          unreachable for a keyboard-only player (axe: scrollable-region-focusable,
+          serious). tabIndex makes the region itself the scroll target; the label is
+          already the region's accessible name, so focus announces where it landed. */}
+      <section ref={sectionRef} className="timeline" aria-label={labels.chatTranscript} tabIndex={0}>
+        {/* The conversation's one spoken fact - see the state above for what it says and why the
           streaming row says nothing. `role="status"` is the product's own polite region (`AppBar`,
           the composer, the row's own receipts), so the reader is told once and nothing interrupts;
           `visually-hidden` because the same fact is already on screen for everyone else. */}
-      <p className="visually-hidden" role="status" data-testid="chat-announcement">
-        {announcement}
-      </p>
-      {/* The title band names the conversation the player is reading: the Host's
+        <p className="visually-hidden" role="status" data-testid="chat-announcement">
+          {announcement}
+        </p>
+        {/* The title band names the conversation the player is reading: the Host's
           own title when it published one, otherwise the catalogue's word for an
           untitled conversation. It is the one place the surface says which
           conversation is open after a switch. */}
-      {conversationName !== null && (
-        <div className="timeline-heading">
-          <h1>{conversationName}</h1>
-        </div>
-      )}
-      {transcript.length === 0 && preview === null && pendingPlayerMessage === null ? (
-        // A conversation that has not started yet is the first thing a player
-        // sees. The dry "no messages" line it used to carry reads as a surface
-        // that failed to load; one warm invitation in the secondary grey says the
-        // same fact as an invitation instead, and the app bar above already
-        // carries the companion's monogram and name. It is the transcript's own
-        // zero state, so the first message replaces it.
-        //
-        // The optimistic player message is that first message already: the
-        // moment the player sends, it is appended below this block, and leaving
-        // the invitation up as well showed the player a zero state and their own
-        // in-flight line at the same time. The invitation belongs to the empty
-        // conversation, so it yields to the message that ends the emptiness.
-        <div className="empty-state empty-state-anchor" data-empty-anchor="">
-          <p className="empty-state-opening">{labels.emptyChatOpening.replace("{{name}}", anchorName)}</p>
-        </div>
-      ) : (
-        <ol className="message-list">
-          {transcript.map((message, index) => (
-            <MessageBubble
-              key={message.handle}
-              message={message}
-              companionName={companionName}
-              companionHandle={companionHandle}
-              companionDigest={companionDigest}
-              playerLabel={labels.you}
-              labels={labels}
-              pending={pending !== null && pending.handle === message.handle ? pending.kind : null}
-              onSwipe={swipeHandler}
-              onSwipeRemove={swipeRemoveHandler}
-              onSwipeRemoveConfirm={swipeRemoveConfirmHandler}
-              onSwipeRemoveCancel={onSwipeRemoveCancel === undefined ? undefined : handleSwipeRemoveCancel}
-              swipeRemoveArmed={swipeRemoveArmedHandle === message.handle}
-              onRegenerate={regenerateOffers?.(message, index) === true ? regenerateHandler : undefined}
-              onOpeningVariant={openingVariantHandler}
-              onActFromHere={actFromHereHandler}
-              onActRewind={actRewindHandler}
-              onActFork={actForkHandler}
-              onActCancel={onActCancel === undefined ? undefined : handleActCancel}
-              actArmed={actArmedHandle === message.handle}
-              onEdit={editHandler}
-              onDelete={deleteHandler}
-              onDeleteConfirm={deleteConfirmHandler}
-              onDeleteCancel={onDeleteCancel === undefined ? undefined : handleDeleteCancel}
-              deleteArmed={deleteArmedHandle === message.handle}
-              truncatedNote={message.handle === truncatedHandle ? labels.chatReplyCutOff : null}
-              removedCount={transcript.length - message.order}
-            />
-          ))}
-          {preview !== null && (
-            <MessageBubble
-              message={Object.freeze({
-                // The preview exists only for the active event-stream turn;
-                // suffixing preserves a React key disjoint from durable rows.
-                handle: `${preview.turnHandle}_preview`,
-                role: "companion" as const,
-                text: preview.text,
-                locale: "und" as const,
-                order: transcript.length,
-                revision: 0,
-              })}
-              companionName={companionName}
-              companionHandle={companionHandle}
-              companionDigest={companionDigest}
-              playerLabel={labels.you}
-              labels={labels}
-              streaming
-            />
-          )}
-        </ol>
-      )}
-      {/* The optimistic player message, appended to the reading flow the moment the
+        {conversationName !== null && (
+          <div className="timeline-heading">
+            <h1>{conversationName}</h1>
+          </div>
+        )}
+        {olderHistory !== undefined && (olderHistory.loading || olderHistory.error) && (
+          <div className="timeline-history-status" role="status" data-testid="timeline-history-status">
+            {olderHistory.loading ? (
+              <span>{olderHistory.loadingLabel}</span>
+            ) : (
+              <>
+                <span>{olderHistory.errorLabel}</span>
+                <button
+                  type="button"
+                  className="small-button timeline-history-retry"
+                  onClick={() => {
+                    const section = sectionRef.current;
+                    if (section !== null) {
+                      olderAnchorRef.current = {
+                        scrollHeight: section.scrollHeight,
+                        scrollTop: section.scrollTop,
+                        firstHandle,
+                      };
+                    }
+                    olderHistory.onLoadOlder();
+                  }}
+                >
+                  {olderHistory.retryLabel}
+                </button>
+              </>
+            )}
+          </div>
+        )}
+        {transcript.length === 0 && preview === null && pendingPlayerMessage === null ? (
+          // A conversation that has not started yet is the first thing a player
+          // sees. The dry "no messages" line it used to carry reads as a surface
+          // that failed to load; one warm invitation in the secondary grey says the
+          // same fact as an invitation instead, and the app bar above already
+          // carries the companion's monogram and name. It is the transcript's own
+          // zero state, so the first message replaces it.
+          //
+          // The optimistic player message is that first message already: the
+          // moment the player sends, it is appended below this block, and leaving
+          // the invitation up as well showed the player a zero state and their own
+          // in-flight line at the same time. The invitation belongs to the empty
+          // conversation, so it yields to the message that ends the emptiness.
+          <div className="empty-state empty-state-anchor" data-empty-anchor="">
+            <p className="empty-state-opening">{labels.emptyChatOpening.replace("{{name}}", anchorName)}</p>
+          </div>
+        ) : (
+          <ol className="message-list">
+            {transcript.map((message, index) => (
+              <MessageBubble
+                key={message.handle}
+                message={message}
+                showAuthor={message.role !== "companion" || index === 0 || transcript[index - 1]?.role !== "companion"}
+                companionName={companionName}
+                companionHandle={companionHandle}
+                companionDigest={companionDigest}
+                playerLabel={labels.you}
+                labels={labels}
+                pending={pending !== null && pending.handle === message.handle ? pending.kind : null}
+                onSwipe={swipeHandler}
+                onSwipeRemove={swipeRemoveHandler}
+                onSwipeRemoveConfirm={swipeRemoveConfirmHandler}
+                onSwipeRemoveCancel={onSwipeRemoveCancel === undefined ? undefined : handleSwipeRemoveCancel}
+                swipeRemoveArmed={swipeRemoveArmedHandle === message.handle}
+                onRegenerate={regenerateOffers?.(message, index) === true ? regenerateHandler : undefined}
+                onOpeningVariant={openingVariantHandler}
+                onActFromHere={actFromHereHandler}
+                onActRewind={actRewindHandler}
+                onActFork={actForkHandler}
+                onActCancel={onActCancel === undefined ? undefined : handleActCancel}
+                actArmed={actArmedHandle === message.handle}
+                onEdit={editHandler}
+                onDelete={deleteHandler}
+                onDeleteConfirm={deleteConfirmHandler}
+                onDeleteCancel={onDeleteCancel === undefined ? undefined : handleDeleteCancel}
+                deleteArmed={deleteArmedHandle === message.handle}
+                truncatedNote={message.handle === truncatedHandle ? labels.chatReplyCutOff : null}
+                removedCount={effectiveTotalCount - message.order}
+              />
+            ))}
+            {preview !== null && (
+              <MessageBubble
+                message={Object.freeze({
+                  // The preview exists only for the active event-stream turn;
+                  // suffixing preserves a React key disjoint from durable rows.
+                  handle: `${preview.turnHandle}_preview`,
+                  role: "companion" as const,
+                  text: preview.text,
+                  locale: "und" as const,
+                  order: transcript.length,
+                  revision: 0,
+                })}
+                showAuthor={transcript.length === 0 || transcript[transcript.length - 1]?.role !== "companion"}
+                companionName={companionName}
+                companionHandle={companionHandle}
+                companionDigest={companionDigest}
+                playerLabel={labels.you}
+                labels={labels}
+                streaming
+              />
+            )}
+          </ol>
+        )}
+        {/* The optimistic player message, appended to the reading flow the moment the
           player sends and cleared the moment the Host's own transcript carries the
           same line. `data-pending` is that marker for the shell.
 
@@ -626,49 +756,60 @@ export function Timeline({
           carries none while this is visible, so a duplicate can never be the thing
           that gets counted. Rendering it separately is what made sending jump: a
           grey box the player wrote in became a wine bubble under a monogram. */}
-      {pendingPlayerMessage !== null && (
-        <div className="message-pending" data-pending="true" data-testid="optimistic-player-message">
-          <MessageBubble
-            as="div"
-            message={Object.freeze({
-              // The key is the send's own idempotency key, not a durable handle:
-              // this row is a local echo and never names a Host record.
-              handle: `pending_${pendingPlayerMessage.idempotencyKey}`,
-              role: "player" as const,
-              text: pendingPlayerMessage.text,
-              locale: "und" as const,
-              order: transcript.length,
-              revision: 0,
-            })}
-            companionName={companionName}
-            companionHandle={companionHandle}
-            playerLabel={labels.you}
-            labels={labels}
-            waitingNote={labels.chatSending}
-          />
-        </div>
-      )}
-      {/* Her side of the transcript while she has not written a word of it yet: a turn is mounted and no delta has
+        {pendingPlayerMessage !== null && (
+          <div className="message-pending" data-pending="true" data-testid="optimistic-player-message">
+            <MessageBubble
+              as="div"
+              message={Object.freeze({
+                // The key is the send's own idempotency key, not a durable handle:
+                // this row is a local echo and never names a Host record.
+                handle: `pending_${pendingPlayerMessage.idempotencyKey}`,
+                role: "player" as const,
+                text: pendingPlayerMessage.text,
+                locale: "und" as const,
+                order: transcript.length,
+                revision: 0,
+              })}
+              companionName={companionName}
+              companionHandle={companionHandle}
+              playerLabel={labels.you}
+              labels={labels}
+              waitingNote={labels.chatSending}
+            />
+          </div>
+        )}
+        {/* Her side of the transcript while she has not written a word of it yet: a turn is mounted and no delta has
           painted (see `awaitingReply`). It is drawn outside `message-list` for the same reason the optimistic player
           row is - it is not one of the transcript's durable rows - and it repeats the app bar's own word rather than
           coining a second one. `aria-busy` says this row is about to be replaced (`MessageBubble` says the same of a
           streaming or waiting row); there is deliberately no `role="status"`, because the bar's region already spoke
           this moment and a second sentence about it is how a reader learns to ignore both. */}
-      {awaitingReply && (
-        <div className="message-pending" data-pending="true" data-testid="companion-awaiting-reply">
-          <div className="message companion" aria-busy="true" data-waiting="true">
-            <CompanionAvatar
-              handle={companionHandle}
-              name={anchorName}
-              className="avatar-small"
-              digest={companionDigest}
-            />
-            <div className="message-body">
-              <span className="message-waiting">{labels.generating}</span>
+        {awaitingReply && (
+          <div className="message-pending" data-pending="true" data-testid="companion-awaiting-reply">
+            <div className="message companion" aria-busy="true" data-waiting="true">
+              <CompanionAvatar
+                handle={companionHandle}
+                name={anchorName}
+                className="avatar-small"
+                digest={companionDigest}
+              />
+              <div className="message-body">
+                <span className="message-waiting">{labels.generating}</span>
+              </div>
             </div>
           </div>
-        </div>
+        )}
+      </section>
+      {showJumpToBottom && olderHistory !== undefined && (
+        <button
+          type="button"
+          className="small-button timeline-jump-bottom"
+          data-testid="timeline-jump-bottom"
+          onClick={handleJumpToBottom}
+        >
+          {olderHistory.jumpToBottomLabel} ↓
+        </button>
       )}
-    </section>
+    </div>
   );
 }

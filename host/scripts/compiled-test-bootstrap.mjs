@@ -58,8 +58,8 @@ export function assertTestArtifactCarriesOverlay(root = resolve(dirname(fileURLT
 export const reclaimerHelperPairRequirement = Object.freeze({
   code: "windows_stale_lock_reclaimer_unavailable",
   requirement:
-    "the verified build helper pair host/native/windows-stale-lock-reclaimer/.dist/win-x64 (GameBuddy.WindowsStaleLockReclaimer.exe and windows-stale-lock-reclaimer.manifest.json): two regular non-reparse files whose manifest is the canonical manifest of the helper's own sha256, with no .build-test-*-aside leftover beside them",
-  publish: "node host/scripts/build-windows-stale-lock-reclaimer.mjs (on Windows, with the .NET SDK pinned by global.json)",
+    "the verified build helper pair host/native-rs/gamebuddy-win-helper/.dist/win-x64 (gamebuddy-win-helper.exe and windows-native-helper.manifest.json): two regular non-reparse files whose manifest is the canonical gamebuddy-win-helper-manifest/v1 manifest of the helper's own sha256 and size, with no .build-test-*-aside leftover beside them",
+  publish: "node host/scripts/build-windows-native-helper-rs.mjs (on Windows)",
 });
 
 /**

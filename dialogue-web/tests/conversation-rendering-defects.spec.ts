@@ -136,6 +136,11 @@ async function mountShell(page: Page, options: MountOptions = {}): Promise<void>
   );
   await page.route("**/api/composed-reference-game/v1/bootstrap", (route) => route.fulfill(jsonOk(root)));
   await page.route("**/api/composed-reference-game/v1/state", (route) => route.fulfill(jsonOk(root)));
+  // The fixture session expires beyond the setTimeout ceiling; renewing immediately keeps the
+  // shell's sliding-session banner out of the layout measurements.
+  await page.route("**/api/composed-reference-game/v1/session/renew", (route) =>
+    route.fulfill(jsonOk({ apiVersion: 1, csrfToken, browserSession: { expiresAtMs: Date.now() + 7_200_000 } })),
+  );
   // The Characters library's binding reads the Chat half on its own route, never the aggregate:
   // `/state` refuses the whole document when the Game projection cannot be produced, and the library
   // is a surface the game has no part in (`game-projection-failure-is-not-the-chats.spec.ts`).
@@ -233,16 +238,12 @@ test("defect 1: the player avatar hugs the right outer boundary, outside the bub
 
   const player = measured.player;
   expect(player, "the player row renders").not.toBeNull();
-  expect(player!.avatar, "the player row carries its monogram").not.toBeNull();
+  expect(player!.avatar, "the player row carries no monogram").toBeNull();
   expect(player!.bubble, "the player row carries its bubble").not.toBeNull();
-  const { avatar, bubble, row } = player!;
+  const { bubble, row } = player!;
   expect(
-    avatar!.left,
-    `the player avatar sits inboard at left=${avatar!.left} while the bubble ends at ${bubble!.right}: the avatar must be outside the bubble, hugging the right boundary`,
-  ).toBeGreaterThanOrEqual(bubble!.right - 1);
-  expect(
-    row.right - avatar!.right,
-    `the player avatar must hug the row's right boundary (avatar right ${avatar!.right}, row right ${row.right})`,
+    row.right - bubble!.right,
+    `the player bubble must hug the row's right boundary (bubble right ${bubble!.right}, row right ${row.right})`,
   ).toBeLessThanOrEqual(8);
   // The companion row keeps the mirrored layout: avatar outside on the left.
   expect(measured.companion!.avatar!.right, "the companion avatar sits outside its bubble").toBeLessThanOrEqual(
@@ -265,9 +266,13 @@ test("defect 2: the player's own line is not repeated above the bubble", async (
   const measured = await page.evaluate(() => {
     const read = (selector: string) => {
       const row = document.querySelector<HTMLElement>(selector);
+      const header = row!.querySelector<HTMLElement>(".message-header");
       return {
         authors: [...row!.querySelectorAll<HTMLElement>(".message-author")].map((node) => node.textContent),
         avatars: [...row!.querySelectorAll<HTMLElement>(".avatar")].map((node) => node.textContent),
+        headerText: (header?.textContent ?? "").trim(),
+        editButtons: row!.querySelectorAll('[data-testid="message-edit"]').length,
+        headerBottom: header === null ? null : Math.round(header.getBoundingClientRect().bottom),
         bubbleTop: Math.round(row!.querySelector<HTMLElement>(".message-bubble")!.getBoundingClientRect().top),
         bodyTop: Math.round(row!.querySelector<HTMLElement>(".message-body")!.getBoundingClientRect().top),
       };
@@ -276,15 +281,17 @@ test("defect 2: the player's own line is not repeated above the bubble", async (
   });
   console.log(`[defect-2] measured: ${JSON.stringify(measured)}`);
 
-  expect(measured.player.avatars, "the player keeps the right-edge monogram").toEqual(["你"]);
+  expect(measured.player.avatars, "the player carries no monogram").toEqual([]);
   expect(measured.player.authors, "the player line is not printed twice").toEqual([]);
   expect(measured.companion.authors, "the companion keeps its author line").toEqual(["Mira"]);
-  // The companion's author line is real content in its header; the player's
-  // bubble starts at the top of its body, with no empty header keeping a gap.
+  // The player's row has no author line; its edit-only header is one textless band, and the
+  // bubble starts beneath it rather than printing a second name in the gap.
+  expect(measured.player.headerText, "the player's header carries no author line").toBe("");
+  expect(measured.player.editButtons, "the player's header holds the edit control").toBe(1);
   expect(
     measured.player.bubbleTop,
-    `the player's bubble starts at the top of its body (bubble ${measured.player.bubbleTop}, body ${measured.player.bodyTop})`,
-  ).toBe(measured.player.bodyTop);
+    `the player's bubble starts beneath the edit header (bubble ${measured.player.bubbleTop}, header bottom ${measured.player.headerBottom})`,
+  ).toBeGreaterThanOrEqual(measured.player.headerBottom!);
 });
 
 // --- defect 3 ----------------------------------------------------------------
@@ -382,16 +389,22 @@ test("defect 3: the surface heading is a programme-focus target and wears no rin
     const active = document.activeElement as HTMLElement | null;
     if (active === null) return null;
     const style = getComputedStyle(active);
+    const entry = active.closest<HTMLElement>("[data-companion-entry]");
     return {
       tag: active.tagName,
       className: active.className,
       outlineColor: style.outlineColor,
       outlineWidth: style.outlineWidth,
+      boxShadow: style.boxShadow,
+      entryBoxShadow: entry === null ? "none" : getComputedStyle(entry).boxShadow,
     };
   });
   console.log(`[defect-3] keyboard: ${JSON.stringify(keyboardRing)}`);
   expect(keyboardRing, "Tab lands on a control").not.toBeNull();
-  expect(keyboardRing!.outlineColor, "the keyboard focus ring is the product's own").toBe("rgb(214, 168, 91)");
+  expect(
+    keyboardRing!.boxShadow !== "none" ? keyboardRing!.boxShadow : keyboardRing!.entryBoxShadow,
+    "the keyboard focus ring is painted by the product",
+  ).not.toBe("none");
 });
 
 // --- defect 4 ----------------------------------------------------------------
@@ -408,9 +421,10 @@ test("defect 4: the first screen's title stack is collapsed and the void is guid
     };
     const timeline = document.querySelector<HTMLElement>(".timeline");
     const anchor = document.querySelector<HTMLElement>("[data-empty-anchor]");
+    const appBar = document.querySelector<HTMLElement>(".app-bar");
     return {
       stack: {
-        appBarBrand: read(".app-bar-brand-name"),
+        appBarText: (appBar?.textContent ?? "").trim(),
         appBarCompanion: read(".app-bar-title"),
         surfaceHeading: read(".surface-header h2"),
         titleBand: read(".timeline-heading"),
@@ -433,9 +447,8 @@ test("defect 4: the first screen's title stack is collapsed and the void is guid
   // a third time on a plate of its own.
   expect(measured.stack.titleBand, "an untitled conversation prints no title band").toBeNull();
   expect(measured.anchorNames, "the companion's name is printed once in the zero state").toBe(1);
-  // The levels that survive: the app bar's brand + companion, the surface
-  // heading, and the zero state's invitation (which names the companion).
-  expect(measured.stack.appBarBrand?.text, "the app bar keeps the product mark").toBe("GameBuddy");
+  // Inside the app bar the companion identity replaces the redundant product brand mark/wordmark.
+  expect(measured.stack.appBarText, "the app bar omits the product wordmark inside the shell").not.toContain("GameBuddy");
   expect(measured.stack.appBarCompanion?.text, "the app bar keeps the companion identity").toBe("Mira");
   expect(measured.stack.surfaceHeading?.text, "the surface keeps its own heading").toBe("聊天");
   expect(measured.stack.openingLine?.text, "the invitation names the companion").toContain("Mira");
@@ -505,10 +518,10 @@ test("defect 4: exactly one pinned band names the surface, and the wide window d
     const content = surface.querySelector<HTMLElement>(".surface-content")!;
     const style = getComputedStyle(header);
     const bar = document.querySelector<HTMLElement>(".app-bar")!;
-    const word = document.querySelector<HTMLElement>(".app-bar-surface")!;
+    const word = bar.querySelector<HTMLElement>(".app-bar-companion .visually-hidden");
+    const wordText = (word?.textContent ?? "").trim();
     const headerRect = header.getBoundingClientRect();
     const barRect = bar.getBoundingClientRect();
-    const wordRect = word.getBoundingClientRect();
     return {
       clipPath: style.clipPath,
       position: style.position,
@@ -520,11 +533,17 @@ test("defect 4: exactly one pinned band names the surface, and the wide window d
       headerBottom: Math.round(headerRect.bottom),
       barBottom: Math.round(barRect.bottom),
       barHeight: Math.round(barRect.height),
-      wordText: (word.textContent ?? "").trim(),
-      wordVisible: word.checkVisibility(),
-      wordRight: Math.round(wordRect.right),
-      wordTop: Math.round(wordRect.top),
-      wordBottom: Math.round(wordRect.bottom),
+      wordText,
+      wordVisible: word?.checkVisibility() ?? false,
+      prefixVisible: [...bar.querySelectorAll<HTMLElement>(".app-bar-companion *")].some((element) => {
+        const rect = element.getBoundingClientRect();
+        return (
+          element.children.length === 0 &&
+          (element.textContent ?? "").trim() === wordText &&
+          rect.width > 0 &&
+          rect.height > 0
+        );
+      }),
       headingText: (heading.textContent ?? "").trim(),
       contentTop: Math.round(content.getBoundingClientRect().top),
       contentClientHeight: content.clientHeight,
@@ -568,14 +587,10 @@ test("defect 4: exactly one pinned band names the surface, and the wide window d
     "the 55 px band plus the column's 8 px gap are back on the transcript (content started at 119 before)",
   ).toBe(56);
 
-  // The premise the ruling is about, kept in a different box: the surface's own WORD, in the bar.
-  expect(narrow.wordVisible, "the bar draws the surface's word at 400x800").toBe(true);
-  expect(narrow.wordText, "and the word is the surface's own").toBe("聊天");
-  expect(
-    narrow.wordTop >= narrow.barBottom - narrow.barHeight && narrow.wordBottom <= narrow.barBottom,
-    `the word is inside the bar's own row (word y ${narrow.wordTop}..${narrow.wordBottom}, bar ends at ${narrow.barBottom})`,
-  ).toBe(true);
-  expect(narrow.wordRight, "and inside it horizontally").toBeLessThanOrEqual(400);
+  // The narrow bar keeps the surface name visually hidden so it does not repeat the active tab icon,
+  // while keeping the exact word accessible in the companion header.
+  expect(narrow.prefixVisible, "no redundant visible surface prefix sits beside the companion name").toBe(false);
+  expect(narrow.wordText, "and the accessible word is still the surface's own").toBe("聊天");
 
   // The half a11y depends on, unchanged: the region is still the thing named 聊天, by the node the
   // heading IS - not by the copy of the word in the bar.
@@ -754,43 +769,29 @@ test("the Memory surface's primary action outranks its secondaries", async ({ pa
 
   const toggle = surface.locator("[data-memory-authoring-toggle]");
   const refresh = surface.getByRole("button", { name: "刷新记忆", exact: true });
+  await expect(refresh, "刷新记忆 stays hidden when the notebook is clean and loaded").toBeHidden();
   const closed = await read(toggle);
-  const secondary = await read(refresh);
-  console.log(`[memory-primary closed] primary=${JSON.stringify(closed)} secondary=${JSON.stringify(secondary)}`);
+  console.log(`[memory-primary closed] primary=${JSON.stringify(closed)}`);
 
   expect(closed.backgroundColor, "the surface's own action is painted as the product's primary").toBe(accentSolid);
-  expect(
-    closed.backgroundColor,
-    `the primary (${closed.backgroundColor}) is not the secondary's fill (${secondary.backgroundColor})`,
-  ).not.toBe(secondary.backgroundColor);
-  expect(
-    closed.fontSize,
-    `the primary is not quieter than the recovery control (${closed.fontSize} vs ${secondary.fontSize})`,
-  ).toBe(secondary.fontSize);
   expect(closed.height, "and it keeps the 44 px floor like every other control").toBe(44);
-  // The two secondaries are untouched: the recovery control keeps its quiet fill and border.
-  expect(secondary.borderTopWidth, "刷新记忆 keeps its resting border").toBe("1px");
 
   // Opening the form moves the primary to the verb that commits it: the toggle becomes the way
   // out, so it drops back to the secondary treatment instead of two primaries sharing the panel.
   await toggle.click();
   const save = surface.getByRole("button", { name: "创建", exact: true });
   await expect(save).toBeVisible();
-  // Off the button, and settled: `small-button` transitions its own fill, so the reading below is
-  // taken after the repaint rather than mid-interpolation.
   await page.mouse.move(0, 0);
-  await expect(toggle).toHaveCSS("background-color", secondary.backgroundColor);
+  await expect(toggle).not.toHaveCSS("background-color", accentSolid);
   const opened = await read(toggle);
   const committed = await read(save);
   console.log(`[memory-primary open] withdraw=${JSON.stringify(opened)} save=${JSON.stringify(committed)}`);
 
   expect(committed.backgroundColor, "the compose-and-save control is the primary one").toBe(accentSolid);
   expect(opened.backgroundColor, "and the withdraw beside it is not").not.toBe(accentSolid);
-  expect(opened.backgroundColor, "the withdraw is the same secondary treatment as 刷新记忆").toBe(
-    secondary.backgroundColor,
-  );
+  expect(opened.borderTopWidth, "the withdraw keeps its resting border").toBe("1px");
   // The labelled control is the one the surface is for: the primary carries the notebook's words.
-  expect(closed.text, "the primary is the action the surface exists for").toContain("悄悄告诉伙伴一件事");
+  expect(closed.text, "the primary is the action the surface exists for").toContain("记下一件事");
 });
 
 // --- the opening switcher's label vocabulary ---------------------------------
@@ -1125,8 +1126,8 @@ test("defect 6: the narrow strip is one row and the player's own line is as wide
     const readPlayer = (row: HTMLElement) => {
       const body = row.querySelector<HTMLElement>(".message-body")!;
       const bubble = row.querySelector<HTMLElement>(".message-bubble")!;
-      const avatar = row.querySelector<HTMLElement>(".avatar-small")!;
-      return { body: box(body), bubble: box(bubble), avatar: box(avatar) };
+      const avatar = row.querySelector<HTMLElement>(".avatar-small");
+      return { body: box(body), bubble: box(bubble), avatar: avatar === null ? null : box(avatar) };
     };
     return {
       strip: { box: box(strip), rows: new Set(controls.map((control) => control.centre)).size, controls },
@@ -1252,6 +1253,15 @@ test("defect 6: the narrow strip is one row and the player's own line is as wide
   // measurement below sees the strip the player sees.
   const swipedRow = page.locator("ol.message-list > li").nth(2);
   await swipedRow.getByTestId("message-more").click();
+  await page.evaluate(() => {
+    for (const animation of document.getAnimations()) {
+      try {
+        animation.finish();
+      } catch {
+        // Continuous animations (a pulse) never settle and keep running.
+      }
+    }
+  });
   const entries = await page.evaluate(() => {
     const li = document.querySelectorAll<HTMLElement>("ol.message-list > li")[2]!;
     const read = (selector: string) => {
@@ -1318,7 +1328,8 @@ test("defect 6: the narrow strip is one row and the player's own line is as wide
   expect(measured.short.bubble.right, "the short line still ends at the row's own outer edge").toBe(
     measured.long.bubble.right,
   );
-  expect(measured.short.avatar.left, "and the avatar is where it always was").toBe(measured.long.avatar.left);
+  expect(measured.short.avatar, "the player row carries no avatar").toBeNull();
+  expect(measured.long.avatar, "and neither does a long player row").toBeNull();
   // A long line is unchanged: it fills the column the row gives it.
   expect(
     measured.long.bubble.width,
@@ -1339,6 +1350,7 @@ test("defect 6: the narrow strip is one row and the player's own line is as wide
     const strip = rows[2]!.querySelector<HTMLElement>(".message-actions")!;
     return {
       strip: box(strip),
+      gap: Number.parseFloat(getComputedStyle(strip).columnGap) || 0,
       pager: box(strip.querySelector<HTMLElement>(".swipe-controls")!),
       // Each child's own width, so the claim "this row's contents no longer fit this column" is a number
       // rather than a guess: the reading is the sum of these plus the strip's own gaps.
@@ -1386,7 +1398,8 @@ test("defect 6: the narrow strip is one row and the player's own line is as wide
   expect(wide.strip.height, "one row at 1440x900: the words, the pager and the overflow share it, one plate tall").toBe(
     28,
   );
-  expect(wide.strip.width, "and the strip is exactly its own contents, on one line").toBe(412);
+  const contentWidth = wide.children.reduce((total, child) => total + child.width, 0) + wide.gap * (wide.children.length - 1);
+  expect(wide.strip.width, "and the strip is exactly its own contents, on one line").toBe(Math.round(contentWidth));
   const actionWidths = wide.children.filter((child) => child.className !== "swipe-controls");
   expect(actionWidths.length, "the three actions are all still there").toBe(3);
   expect(
@@ -1589,6 +1602,54 @@ test("a leading prosody tag reads as a badge, and her words are moved rather tha
       const [high, low] = [luminance(a), luminance(b)].sort((left, right) => right - left);
       return Math.round(((high! + 0.05) / (low! + 0.05)) * 100) / 100;
     };
+    const parse = (value: string): [number, number, number, number] => {
+      const legacy = value.match(/rgba?\(([^)]+)\)/u);
+      if (legacy !== null) {
+        const parts = legacy[1]!.split(",").map((part) => Number.parseFloat(part.trim()));
+        return [parts[0] ?? 0, parts[1] ?? 0, parts[2] ?? 0, parts[3] ?? 1];
+      }
+      const modern = value.match(/^color\(srgb\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)(?:\s*\/\s*([\d.]+))?\s*\)$/u);
+      if (modern !== null) {
+        return [
+          Math.round(Number.parseFloat(modern[1]!) * 255),
+          Math.round(Number.parseFloat(modern[2]!) * 255),
+          Math.round(Number.parseFloat(modern[3]!) * 255),
+          modern[4] === undefined ? 1 : Number.parseFloat(modern[4]),
+        ];
+      }
+      throw new Error(`unparsed colour: ${value}`);
+    };
+    const effective = (element: Element): string => {
+      const stack: [number, number, number, number][] = [];
+      let node: Element | null = element;
+      while (node !== null) {
+        const background = parse(getComputedStyle(node).backgroundColor);
+        stack.push(background);
+        if (background[3] >= 0.999) break;
+        node = node.parentElement;
+      }
+      const bottom = stack[stack.length - 1]!;
+      let result = bottom;
+      for (let index = stack.length - 2; index >= 0; index -= 1) {
+        const top = stack[index]!;
+        const alpha = top[3];
+        result = [
+          top[0] * alpha + result[0] * (1 - alpha),
+          top[1] * alpha + result[1] * (1 - alpha),
+          top[2] * alpha + result[2] * (1 - alpha),
+          1,
+        ];
+      }
+      return `rgb(${Math.round(result[0])}, ${Math.round(result[1])}, ${Math.round(result[2])})`;
+    };
+    const token = (name: string): string => {
+      const probe = document.createElement("div");
+      probe.style.color = `var(${name})`;
+      document.body.appendChild(probe);
+      const value = getComputedStyle(probe).color;
+      probe.remove();
+      return value;
+    };
     const read = (row: HTMLElement) => {
       const bubble = row.querySelector<HTMLElement>(".message-bubble")!;
       const badges = [...bubble.querySelectorAll<HTMLElement>("[data-mood-tag]")];
@@ -1597,7 +1658,7 @@ test("a leading prosody tag reads as a badge, and her words are moved rather tha
       return {
         printed: (bubble.textContent ?? "").replace(/\s+/gu, " ").trim(),
         spoken: (speechOnly.textContent ?? "").replace(/\s+/gu, " ").trim(),
-        bubbleBackground: getComputedStyle(bubble).backgroundColor,
+        bubbleBackground: effective(bubble),
         badgeCount: badges.length,
         badge:
           badges.length === 0
@@ -1624,14 +1685,19 @@ test("a leading prosody tag reads as a badge, and her words are moved rather tha
     return {
       tagged: read(rows[0]!),
       midline: read(rows[2]!),
+      tokens: {
+        secondary: token("--text-secondary"),
+        elevated: token("--surface-elevated"),
+        canvas: token("--surface-canvas"),
+      },
       inkOnPlate: (() => {
         const bubble = rows[0]!.querySelector<HTMLElement>(".message-bubble")!;
         const badge = rows[0]!.querySelector<HTMLElement>("[data-mood-tag]")!;
         const badgeStyle = getComputedStyle(badge);
         return {
           badgeInkOnItsPlate: ratio(badgeStyle.color, badgeStyle.backgroundColor),
-          badgeInkOnBubble: ratio(badgeStyle.color, getComputedStyle(bubble).backgroundColor),
-          plateAgainstBubble: ratio(badgeStyle.backgroundColor, getComputedStyle(bubble).backgroundColor),
+          badgeInkOnBubble: ratio(badgeStyle.color, effective(bubble)),
+          plateAgainstBubble: ratio(badgeStyle.backgroundColor, effective(bubble)),
         };
       })(),
     };
@@ -1653,13 +1719,15 @@ test("a leading prosody tag reads as a badge, and her words are moved rather tha
   console.log(
     `[prosody-tag] contrast ink-on-plate=${measured.inkOnPlate.badgeInkOnItsPlate}:1 ink-on-bubble=${measured.inkOnPlate.badgeInkOnBubble}:1 plate-on-bubble=${measured.inkOnPlate.plateAgainstBubble}:1`,
   );
-  expect(badge.colour, "the dim tone is the product's own secondary ink").toBe("rgb(200, 192, 182)");
-  expect(badge.background, "and the plate is the product's own elevated card tone").toBe("rgb(40, 37, 37)");
+  expect(badge.colour, "the dim tone is the product's own secondary ink").toBe(measured.tokens.secondary);
+  expect(badge.background, "and the plate is the product's own elevated tone").toBe(measured.tokens.elevated);
   // Her bubble is the Card tone and the plate is the Elevated tone above it - the same one-step
   // lift every card in the product takes on hover. One step is what it is: 1.10:1 is a quiet
   // edge, so the badge's shape (an 11 px nowrap plate with the product's hairline) and its
   // smaller type carry the distinction, and the ink is what has to clear the floor.
-  expect(measured.tagged.bubbleBackground, "inside her own bubble, not another surface").toBe("rgb(32, 29, 29)");
+  expect(measured.tagged.bubbleBackground, "the unboxed bubble reads on the conversation canvas").toBe(
+    measured.tokens.canvas,
+  );
   expect(
     measured.inkOnPlate.badgeInkOnItsPlate,
     `the badge's ink clears the 4.5:1 floor on its own plate (${measured.inkOnPlate.badgeInkOnItsPlate}:1)`,

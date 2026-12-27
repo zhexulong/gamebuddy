@@ -29,7 +29,9 @@ import { type Messages, messages } from "../src/i18n";
 import { validatePresetAssemblyRead } from "../src/preset-assembly-surface";
 import { type Page, expect, test } from "./frontend-coverage";
 import { composedRootFixture, platform } from "./composed-reference-game-fixtures";
+import { DESKTOP, MIN_WINDOW } from "./viewport-policy";
 
+const catalogue = messages("en");
 const token = "A".repeat(43);
 const csrfToken = `${"C".repeat(42)}A`;
 const chatHandle = `${"B".repeat(42)}A`;
@@ -271,6 +273,17 @@ async function stubPresetSurface(
   await page.route("**/api/tavern/v1/draft", (route) =>
     route.fulfill(jsonOk({ apiVersion: 1, revision: 0, text: null })),
   );
+  // The fixture session expires far beyond the setTimeout ceiling; renewing immediately keeps the
+  // shell's sliding-session banner out of the layout measurements.
+  await page.route("**/api/composed-reference-game/v1/session/renew", (route) =>
+    route.fulfill(
+      jsonOk({
+        apiVersion: 1,
+        csrfToken,
+        browserSession: { expiresAtMs: Date.now() + 7_200_000 },
+      }),
+    ),
+  );
   await page.route("**/api/tavern/v1/presets", (route) =>
     route.fulfill(jsonOk({ apiVersion: 1, presets, ...(activePreset === undefined ? {} : { activePreset }) })),
   );
@@ -325,7 +338,9 @@ async function readRendered(page: Page): Promise<RenderedFacts> {
       unfilled: list("[data-preset-unfilled]", "data-preset-marker", "unfilled marker"),
       macros: list("[data-preset-macros]", "data-preset-macro", "macro"),
       depthLine: text(surface.querySelector("[data-preset-depth-line]"), "depth line"),
-      blocks: blockNodes.map((node) => (node.textContent ?? "").trim()),
+      blocks: blockNodes.map((node) =>
+        ((node.querySelector(":scope > span")?.textContent ?? node.textContent) ?? "").trim(),
+      ),
       regionScrollTop: content === null ? null : content.scrollTop,
       windowHeight: window.innerHeight,
       rects: [
@@ -391,6 +406,15 @@ async function expectPresetReadout(
   await page.goto(`/#profile=composed-reference-game&boot=${token}&panel=presets`);
   await expect(page.getByTestId("presets-surface")).toBeVisible();
   await expect(page.getByTestId("presets-surface").getByRole("heading", { name: SURFACE.name ?? "" })).toBeVisible();
+  const depthDisclosure = page.locator("[data-preset-depth-disclosure]");
+  await expect(depthDisclosure, "internal depth injection details are disclosed").toHaveCount(1);
+  await expect(depthDisclosure, "depth injection details start closed").not.toHaveAttribute("open", "");
+  // Open the disclosure without scrolling the panel so the column measurement below still
+  // reads the region at its own top.
+  await depthDisclosure.evaluate((node) => {
+    (node as HTMLDetailsElement).open = true;
+  });
+  await expect(depthDisclosure).toHaveAttribute("open", "");
 
   const rendered = await readRendered(page);
   console.log(`[preset-surface ${viewport.width}x${viewport.height}] ${JSON.stringify(rendered)}`);
@@ -423,6 +447,11 @@ async function expectPresetReadout(
     SURFACE.depth.blocks.map((block) => block.identifier),
     "depth blocks",
   );
+  for (const block of SURFACE.depth.blocks) {
+    const disable = page.locator(`[data-preset-entry-disable="${block.identifier}"]`);
+    await expect(disable, `active depth block ${block.identifier} offers Disable symmetrically with enabled entries`).toBeVisible();
+    await expect(disable).toHaveText(catalogue.presetEntryDisable);
+  }
 
   // The negative half: what the assembly FILLED must never be shown as a gap.
   for (const marker of Object.keys(ASSEMBLY_MARKERS)) {
@@ -465,6 +494,9 @@ async function expectPresetReadout(
   expect(overridden, `the fixture really writes ${levelRow.key}`).not.toBeUndefined();
   expect(levelRow.value, `the fixture really changes ${levelRow.key} at this level`).not.toBe(overridden);
 
+  const diagnostics = page.locator("[data-preset-diagnostics-disclosure]");
+  await expect(diagnostics, "developer diagnostics and sampling keys start collapsed").not.toHaveAttribute("open", "");
+  await diagnostics.locator("summary").click();
   const samplingList = page.locator("[data-preset-sampling]");
   await samplingList.scrollIntoViewIfNeeded();
   const renderedKeys = await samplingList
@@ -598,6 +630,9 @@ test("a preset with nothing to report says so on all four counts", async ({ page
   await stubPresetSurface(page, [clean]);
   await page.goto(`/#profile=composed-reference-game&boot=${token}&panel=presets`);
   const surface = page.getByTestId("presets-surface");
+  const diagnostics = surface.locator("[data-preset-diagnostics-disclosure]");
+  await expect(diagnostics, "empty reassurance rows start collapsed").not.toHaveAttribute("open", "");
+  await diagnostics.locator("summary").click();
   await expect(surface.locator("[data-preset-disabled-none]")).toHaveText(catalogue.presetDisabledNone);
   await expect(surface.locator("[data-preset-unfilled-none]")).toHaveText(catalogue.presetUnfilledNone);
   await expect(surface.locator("[data-preset-macros-none]")).toHaveText(catalogue.presetMacrosNone);
@@ -608,10 +643,10 @@ test("a preset with nothing to report says so on all four counts", async ({ page
   await expect(surface.locator("[data-preset-depth-blocks]"), "no depth block is listed").toHaveCount(0);
 });
 
-test("the preset surface names the entry switch, the unfilled markers, the unusable macros, the depths and the sampling in force at 400x800", async ({
+test("the preset surface names the entry switch, the unfilled markers, the unusable macros, the depths and the sampling in force at 720x520", async ({
   page,
 }) => {
-  const rendered = await expectPresetReadout(page, { width: 400, height: 800 });
+  const rendered = await expectPresetReadout(page, MIN_WINDOW);
   const expected = expectedReadout();
   // The switch as the player reads it: the total, how many entries are on, and how many are off.
   expect(rendered.entriesLine, "the entries line does not state the assembly's own split").toBe(expected.entriesLine);
@@ -625,18 +660,18 @@ test("the preset surface names the entry switch, the unfilled markers, the unusa
   expect(rendered.depthLine, "the depth line does not state the assembly's own count and depths").toBe(
     expected.depthLine,
   );
-  // Where they sit: every readout inside the 400x800 window, with the region at the top of its own scroll.
+  // Where they sit: every readout inside the 720x520 window, with the region at the top of its own scroll.
   expect(rendered.regionScrollTop, "the region is at its top when this is measured").toBe(0);
   for (const rect of rendered.rects)
     expect(
       rect.top >= 0 && rect.bottom <= rendered.windowHeight,
-      `the ${rect.readout} is outside the 400x800 window: it reads top ${rect.top}, bottom ${rect.bottom}, ` +
+      `the ${rect.readout} is outside the 720x520 window: it reads top ${rect.top}, bottom ${rect.bottom}, ` +
         `window ${rendered.windowHeight} px`,
     ).toBe(true);
 });
 
 test("the same five facts are named at 1440x900", async ({ page }) => {
-  const rendered = await expectPresetReadout(page, { width: 1440, height: 900 });
+  const rendered = await expectPresetReadout(page, DESKTOP);
   const expected = expectedReadout();
   // The same five facts, at the wide window: the panel states them in the same words rather than widening them into
   // a summary, so a player on a desktop reads what a player on a phone reads.
@@ -719,6 +754,7 @@ test("which preset is in force is named in every state, and an unreported bindin
     await stubPresetSurface(page, [SURFACE], activePreset);
     await page.reload();
     await expect(surface).toBeVisible();
+    await expect(surface.locator("[data-preset-active]")).toBeVisible();
     const shown = await readBindingLine(page);
     console.log(`[preset-binding/${what}] ${JSON.stringify(shown)}`);
     expect(shown.state, `${what}: the panel names the state it read`).toBe(state);
@@ -794,6 +830,7 @@ test("a read the Host refused and a reply this build cannot read say different t
   );
   await page.goto(`/#profile=composed-reference-game&boot=${token}&panel=presets`);
   await expect(surface).toBeVisible();
+  await expect(surface.locator("[data-preset-read-failed]")).toBeVisible();
   const refused = await readFailureBanner(page);
   console.log(`[preset-read/host-refused] ${JSON.stringify(refused)}`);
 
@@ -803,6 +840,7 @@ test("a read the Host refused and a reply this build cannot read say different t
   await stubPresetSurface(page, [{ ...SURFACE, entries: { ...SURFACE.entries, total: SURFACE.entries.total + 1 } }]);
   await page.reload();
   await expect(surface).toBeVisible();
+  await expect(surface.locator("[data-preset-reply-unreadable]")).toBeVisible();
   const unreadable = await readFailureBanner(page);
   console.log(`[preset-read/reply-unreadable] ${JSON.stringify(unreadable)}`);
 
@@ -945,6 +983,9 @@ test("a preset with no composed model says the sampling was not measured", async
   await stubPresetSurface(page, [unmeasured]);
   await page.goto(`/#profile=composed-reference-game&boot=${token}&panel=presets`);
   const surface = page.getByTestId("presets-surface");
+  const diagnostics = surface.locator("[data-preset-diagnostics-disclosure]");
+  await expect(diagnostics).not.toHaveAttribute("open", "");
+  await diagnostics.locator("summary").click();
   const line = surface.locator("[data-preset-sampling-unavailable]");
   await line.scrollIntoViewIfNeeded();
   await expect(line, "the absence is stated in words rather than rendered as an empty section").toHaveText(
@@ -1081,6 +1122,8 @@ test("preset surface supports importing, binding, re-enabling disabled entries, 
 
   const firstDisabled = SURFACE.disabledEntries[0]!;
   await surface.locator(`[data-preset-entry-enable="${firstDisabled}"]`).click();
+  await expect(surface.locator("[data-preset-disabled]")).toHaveCount(0);
+  await surface.locator("[data-preset-diagnostics-disclosure] > summary").click();
   await expect(surface.locator("[data-preset-disabled-none]")).toBeVisible();
 
   const downloadPromise = page.waitForEvent("download");

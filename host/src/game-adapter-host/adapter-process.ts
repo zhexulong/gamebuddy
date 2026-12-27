@@ -1,6 +1,5 @@
 import { type ChildProcessWithoutNullStreams, spawn, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import type { Static } from "typebox";
 import {
@@ -16,8 +15,7 @@ import {
   validateGameAdapterMessage,
 } from "../game-adapter-contract/contract.js";
 import type { TerminalExecutionState } from "../terminal-execution-states.generated.js";
-import { requireWindowsPowerShell } from "../windows-powershell-executable.js";
-import { prepareWindowsPlayerLaunchedAiClientJobAssembly } from "../windows-player-launched-ai-client-job-assembly.js";
+import { resolveWindowsNativeHelperExecutable, WindowsNativeHelperError } from "../windows-native-helper-client.js";
 import { type AdapterObservationIngressResult, GameAdapterObservationAdmission } from "./observation-admission.js";
 
 export type GameAdapterProcessFailure = Readonly<{
@@ -308,9 +306,6 @@ export class GameAdapterProcessHost {
     let child: ChildProcessWithoutNullStreams;
     let windowsSpecLine: string | undefined;
     if (process.platform === "win32") {
-      const powershell = requireWindowsPowerShell(process.env, "game_adapter_process_windows_powershell_unavailable");
-      const helperAsset = fileURLToPath(new URL("../windows-player-launched-ai-client-job.ps1", import.meta.url));
-      const jobAssembly = prepareWindowsPlayerLaunchedAiClientJobAssembly(helperAsset);
       windowsSpecLine = JSON.stringify({
         executable: options.command,
         args: [...(options.args ?? [])],
@@ -320,27 +315,20 @@ export class GameAdapterProcessHost {
       });
       if (Buffer.byteLength(windowsSpecLine, "utf8") > GAME_ADAPTER_MAX_FRAME_BYTES)
         throw new Error("game_adapter_process_launch_spec_too_large");
-      child = spawn(
-        powershell,
-        [
-          "-NoLogo",
-          "-NoProfile",
-          "-NonInteractive",
-          "-ExecutionPolicy",
-          "Bypass",
-          "-File",
-          helperAsset,
-          "-JobAssemblyPath",
-          jobAssembly,
-        ],
-        {
-          cwd: options.cwd,
-          env: windowsHelperEnvironment(),
-          shell: false,
-          windowsHide: true,
-          stdio: ["pipe", "pipe", "pipe"],
-        },
+      const nativeHelperPath = resolveWindowsNativeHelperExecutable(
+        process.env,
+        new URL("../windows-native-helper-client.js", import.meta.url).href,
       );
+      if (nativeHelperPath === undefined) {
+        throw new WindowsNativeHelperError("helper_not_found", "gamebuddy-win-helper.exe was not found");
+      }
+      child = spawn(nativeHelperPath, ["job-runner"], {
+        cwd: options.cwd,
+        env: windowsHelperEnvironment(),
+        shell: false,
+        windowsHide: true,
+        stdio: ["pipe", "pipe", "pipe"],
+      });
     } else {
       child = spawn(options.command, [...(options.args ?? [])], {
         cwd: options.cwd,

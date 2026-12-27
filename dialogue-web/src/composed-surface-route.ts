@@ -22,7 +22,8 @@ export const PRESETS_PANEL = "presets" as const;
 
 /** The panel the URL currently names, or null for the conversation itself. */
 function readPanelFromUrl(): string | null {
-  return new URLSearchParams(window.location.hash.slice(1)).get(PANEL_PARAM);
+  const panel = new URLSearchParams(window.location.hash.slice(1)).get(PANEL_PARAM);
+  return panel === CHATS_PANEL ? null : panel;
 }
 
 /**

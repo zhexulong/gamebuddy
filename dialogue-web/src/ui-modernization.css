@@ -1,0 +1,285 @@
+/* Scoped Wave 2a polish in @layer theme.polish using declared design tokens only. */
+
+@layer theme.polish {
+  /* 1. Game surface: calm single-layered installation panel & left-aligned checkboxes. */
+  .installation-mod-loader {
+    white-space: nowrap;
+    font-weight: 500;
+    padding: 1px 6px;
+    background-color: transparent;
+    border: none;
+    border-radius: var(--radius-xs);
+    color: var(--text-secondary);
+  }
+
+  .installation-mod-loader[data-mod-loader="missing"] {
+    background-color: color-mix(in srgb, var(--warning) 10%, transparent);
+    color: var(--warning);
+  }
+
+  .game-installation-panel,
+  .installation-source {
+    background-color: transparent;
+    border-color: transparent;
+    padding-inline: 0;
+  }
+
+  .installation-candidate {
+    background-color: var(--surface-panel);
+    border-color: var(--border-subtle);
+    box-shadow: none;
+  }
+
+  .game-player-settings-policy {
+    background-color: var(--surface-elevated);
+    border-color: transparent;
+    box-shadow: none;
+  }
+  .game-player-settings-policy-head {
+    align-items: center;
+  }
+  .game-player-settings-policy-title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--space-1) var(--space-3);
+  }
+  .game-player-settings-policy-bulk {
+    display: flex;
+    flex-wrap: nowrap;
+    gap: var(--space-1);
+    margin-left: auto;
+  }
+  .game-player-settings-policy-bulk .small-button {
+    background-color: transparent;
+    border-color: transparent;
+    color: var(--text-secondary);
+    font-size: 12px;
+    padding-inline: var(--space-2);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .game-player-settings-policy-bulk .small-button:hover:not(:disabled) {
+      background-color: var(--surface-card);
+      color: var(--text-primary);
+    }
+  }
+
+  .game-player-settings-families {
+    grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
+    column-gap: var(--space-6);
+  }
+  .game-player-settings-family {
+    justify-content: flex-start;
+  }
+  .game-player-settings-family:hover {
+    background-color: var(--surface-card);
+  }
+
+  .game-player-settings-family:has(> .surface-delivery-pacing-input:checked) > .game-player-settings-tick {
+    background-color: var(--accent-solid);
+    border-color: var(--accent-solid);
+    color: var(--on-accent);
+  }
+
+  .surface-game > .surface-content {
+    padding-bottom: max(var(--space-6), env(safe-area-inset-bottom));
+  }
+
+  .surface-game.game-installation-unregistered .composed-game-drawer > #game-group-next-step,
+  .surface-game.game-connection-none .composed-game-drawer > :is(#game-group-session, #game-group-connection) {
+    display: none;
+  }
+
+  @container (min-width: 1140px) {
+    .surface-game > .surface-content > .game-installation-panel + .composed-game-drawer {
+      grid-column: 2;
+      grid-template-columns: 1fr;
+      grid-template-rows: auto;
+    }
+
+    .surface-game.game-installation-unregistered.game-connection-none > .surface-content > *,
+    .surface-game.game-installation-unregistered > .surface-content > .game-installation-panel {
+      grid-column: 1 / -1;
+      width: 100%;
+      max-width: 960px;
+      margin-inline: auto;
+    }
+
+    .surface-game
+      > .surface-content
+      > .game-installation-panel
+      + .composed-game-drawer:has(> [data-capability-state="unpublished"]),
+    .surface-game.game-connection-none .composed-game-drawer:has(> [data-capability-state="unpublished"]) {
+      grid-template-rows: auto;
+    }
+
+    .surface-game
+      > .surface-content
+      > .game-installation-panel
+      + .composed-game-drawer:has(> [data-capability-state="unpublished"])
+      > :is(#game-group-next-step, .game-capability-board, #game-group-session, #game-group-connection) {
+      grid-column: 1;
+      grid-row: auto;
+    }
+
+    .surface-game.game-connection-none
+      .composed-game-drawer:has(> [data-capability-state="unpublished"])
+      > :is(#game-group-next-step, .game-capability-board) {
+      grid-row: auto;
+    }
+  }
+
+  /* 2. Settings surface: single centered reading column, underline tabs & flat profile rows. */
+  [data-settings-tracks] {
+    grid-template-columns: minmax(0, 1fr);
+    max-width: 720px;
+    margin-inline: auto;
+    gap: var(--space-3);
+  }
+  [data-settings-tracks] .management-settings-section {
+    gap: var(--space-2);
+  }
+
+  .settings-tabpanel {
+    --exceeds-form-measure: "Settings tabpanel hosts the 720px centered reading column";
+  }
+  .settings-tablist {
+    --exceeds-form-measure: "Settings tablist spans the 720px centered column";
+    display: flex;
+    align-items: stretch;
+    gap: var(--space-5);
+    max-width: 720px;
+    margin-inline: auto;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+  .settings-tab {
+    flex: 0 0 auto;
+    padding: 0 var(--space-2);
+    border: none;
+    border-radius: 0;
+    background-color: transparent;
+    color: var(--text-secondary);
+    font-size: 13px;
+    font-weight: 500;
+    box-shadow: inset 0 -2px 0 transparent;
+    transition:
+      color var(--motion-duration-fast) var(--motion-ease-out),
+      box-shadow var(--motion-duration-fast) var(--motion-ease-out),
+      background-color var(--motion-duration-fast) var(--motion-ease-out);
+  }
+  .settings-tab[aria-selected="true"] {
+    background-color: transparent;
+    border: none;
+    box-shadow: inset 0 -2px 0 var(--accent-solid);
+    color: var(--text-primary);
+    font-weight: 600;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .settings-tab:hover:not([aria-selected="true"]) {
+      color: var(--text-primary);
+      background-color: var(--surface-elevated);
+    }
+  }
+  @media (max-width: 520px) {
+    .settings-tablist {
+      display: grid;
+      grid-auto-flow: column;
+      grid-auto-columns: minmax(0, 1fr);
+      gap: 0;
+    }
+    .settings-tab {
+      padding: 4px 6px;
+      font-size: 12px;
+    }
+  }
+  .model-profile-editor {
+    background-color: transparent;
+    border: none;
+    border-bottom: 1px solid var(--border-subtle);
+    border-radius: 0;
+    box-shadow: none;
+    padding: var(--space-3) 0;
+  }
+  .model-profile-editor:last-child {
+    border-bottom: none;
+  }
+  .model-profile-editor .model-profile-presets {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px;
+    padding: 3px;
+    margin-top: var(--space-1);
+    background-color: var(--surface-elevated);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-sm);
+    align-self: flex-start;
+  }
+  .model-profile-editor .model-profile-preset-btn {
+    flex: 1 0 auto;
+    min-width: 0;
+    padding: 0 10px;
+    border: 1px solid transparent;
+    border-radius: var(--radius-xs);
+    background-color: transparent;
+    color: var(--text-secondary);
+    font-size: 12px;
+    font-weight: 500;
+    box-shadow: none;
+  }
+  .model-profile-editor .model-profile-preset-btn[aria-pressed="true"] {
+    background-color: var(--surface-card);
+    border-color: var(--palette-burgundy-border);
+    color: var(--text-primary);
+    font-weight: 600;
+    box-shadow: var(--shadow-card);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .model-profile-editor .model-profile-preset-btn:hover:not(:disabled):not([aria-pressed="true"]) {
+      background-color: var(--surface-panel);
+      color: var(--text-primary);
+    }
+  }
+  /* 3. Chat surface: hover/focus reveal for per-message actions on desktop. */
+  @media (hover: hover) and (pointer: fine) {
+    .message .message-actions {
+      opacity: 0;
+      transition: opacity var(--motion-duration-fast) var(--motion-ease-out);
+    }
+    .message:hover .message-actions,
+    .message:focus-within .message-actions,
+    .message:is([data-pending], [data-streaming], [data-waiting]) .message-actions,
+    .message .message-actions-editing,
+    .message .message-actions:has(.message-confirm, .message-more-menu, .message-copy-notice) {
+      opacity: 1;
+    }
+  }
+  .companion-inspector-unavailable {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-3);
+    padding: var(--space-3);
+    background-color: var(--surface-elevated);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-sm);
+  }
+  .companion-inspector-unavailable > p {
+    margin: 0;
+    font-size: 13px;
+    color: var(--text-secondary);
+  }
+  .shell-maintenance-link {
+    color: var(--accent);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+  .shell-maintenance-link:hover {
+    color: var(--text-primary);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .settings-tab,
+    .message .message-actions {
+      transition: none;
+    }
+  }
+}

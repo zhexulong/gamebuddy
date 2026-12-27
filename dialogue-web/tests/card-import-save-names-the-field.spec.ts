@@ -27,6 +27,7 @@ test("pressing import with an empty paste box says what to paste, and sends noth
   await page.goto(`/#profile=composed-reference-game&boot=${token}`);
   await openCharactersSurface(page);
   const surface = page.getByTestId("characters-surface");
+  await surface.locator("#characters-tab-card").click();
   // The paste path is the disclosure's own arm; the file picker above it stays the primary one.
   await surface.locator("[data-card-import] summary").click();
   const box = surface.getByRole("textbox", { name: "Paste card text" });

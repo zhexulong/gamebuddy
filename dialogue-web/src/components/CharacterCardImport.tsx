@@ -439,7 +439,7 @@ export function CharacterCardImport({
   const stagedReport = stagedCard === null ? null : reportOf(stagedCard);
 
   return (
-    <section aria-label={labels.importTitle} data-card-import>
+    <section id="characters-section-import" aria-label={labels.importTitle} data-card-import>
       <h3>{labels.importTitle}</h3>
       <p className="management-settings-hint">{labels.importHint}</p>
 
@@ -567,7 +567,7 @@ export function CharacterCardImport({
         </div>
       )}
 
-      {history !== "unavailable" && (
+      {history !== "unavailable" && (history === "failed" || history.entries.length > 0) && (
         <section aria-label={labels.historyTitle} data-card-import-history>
           <h4>{labels.historyTitle}</h4>
           <p className="management-settings-hint">{labels.historyHint}</p>
@@ -575,30 +575,31 @@ export function CharacterCardImport({
             <p className="error-banner" role="status">
               {labels.historyFailed}
             </p>
-          ) : history.entries.length === 0 ? (
-            <p>{labels.historyEmpty}</p>
           ) : (
             <ul data-import-history-entries>
-              {history.entries.map((entry) => (
-                <li key={entry.importId} data-import-history-entry>
-                  <span>{entry.cardName}</span>
-                  <span className="management-settings-hint">{new Date(entry.occurredAtMs).toLocaleString()}</span>
-                  <ul data-import-history-counts>
-                    <li>
-                      {labels.dispositionAccepted} · {entry.counts.accepted_typed}
-                    </li>
-                    <li>
-                      {labels.dispositionPreserved} · {entry.counts.preserved_opaque}
-                    </li>
-                    <li>
-                      {labels.dispositionDropped} · {entry.counts.dropped_unsupported}
-                    </li>
-                    <li>
-                      {labels.dispositionRejected} · {entry.counts.rejected_invalid}
-                    </li>
-                  </ul>
-                </li>
-              ))}
+              {history.entries.map((entry) => {
+                const badges = [
+                  { key: "accepted", label: labels.dispositionAccepted, count: entry.counts.accepted_typed },
+                  { key: "preserved", label: labels.dispositionPreserved, count: entry.counts.preserved_opaque },
+                  { key: "dropped", label: labels.dispositionDropped, count: entry.counts.dropped_unsupported },
+                  { key: "rejected", label: labels.dispositionRejected, count: entry.counts.rejected_invalid },
+                ].filter((item) => item.count > 0);
+                return (
+                  <li key={entry.importId} data-import-history-entry>
+                    <span>{entry.cardName}</span>
+                    <span className="management-settings-hint">{new Date(entry.occurredAtMs).toLocaleString()}</span>
+                    {badges.length > 0 && (
+                      <ul data-import-history-counts>
+                        {badges.map((badge) => (
+                          <li key={badge.key}>
+                            {badge.label} · {badge.count}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </li>
+                );
+              })}
             </ul>
           )}
         </section>

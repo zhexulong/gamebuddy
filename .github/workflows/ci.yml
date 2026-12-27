@@ -793,3 +793,112 @@ jobs:
           global-json-file: global.json
       - run: dotnet build desktop/GameBuddy.Desktop/GameBuddy.Desktop.csproj -c Release
       - run: dotnet build desktop/installer/GameBuddy.Setup -c Debug
+
+  rust-native:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.99.0
+          target: x86_64-pc-windows-msvc
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            host/native-rs/gamebuddy-win-helper -> target
+            desktop/setup-rs -> target
+            desktop-tauri -> target
+      - run: node tools/check-rust-crates-hygiene.mjs
+      - name: Check gamebuddy-win-helper (fmt + clippy)
+        run: |
+          cargo fmt --check
+          cargo clippy --all-targets --target x86_64-pc-windows-msvc -- -D warnings
+        working-directory: host/native-rs/gamebuddy-win-helper
+      - name: Test gamebuddy-win-helper
+        run: cargo test --target x86_64-pc-windows-msvc
+        working-directory: host/native-rs/gamebuddy-win-helper
+      - name: Build gamebuddy-win-helper (release)
+        run: cargo build --release --target x86_64-pc-windows-msvc
+        working-directory: host/native-rs/gamebuddy-win-helper
+      - name: Check desktop/setup-rs (fmt + clippy)
+        run: |
+          cargo fmt --check
+          cargo clippy --all-targets --target x86_64-pc-windows-msvc -- -D warnings
+        working-directory: desktop/setup-rs
+      - name: Test desktop/setup-rs
+        run: cargo test --target x86_64-pc-windows-msvc
+        working-directory: desktop/setup-rs
+      - name: Build desktop/setup-rs (release)
+        run: cargo build --release --target x86_64-pc-windows-msvc
+        working-directory: desktop/setup-rs
+      - name: Check desktop-tauri (fmt + clippy)
+        run: |
+          cargo fmt --check
+          cargo clippy --all-targets --target x86_64-pc-windows-msvc -- -D warnings
+        working-directory: desktop-tauri
+      - name: Test desktop-tauri
+        run: cargo test --target x86_64-pc-windows-msvc
+        working-directory: desktop-tauri
+      - name: Build desktop-tauri (release)
+        run: cargo build --release --target x86_64-pc-windows-msvc
+        working-directory: desktop-tauri
+      - name: Supply-chain and license check (cargo-deny)
+        uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          arguments: --config deny.toml --all-features check
+          manifest-path: desktop-tauri/Cargo.toml
+      - name: Supply-chain and license check (desktop/setup-rs)
+        uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          arguments: --config deny.toml --all-features check
+          manifest-path: desktop/setup-rs/Cargo.toml
+      - name: Supply-chain and license check (gamebuddy-win-helper)
+        uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          arguments: --config deny.toml --all-features check
+          manifest-path: host/native-rs/gamebuddy-win-helper/Cargo.toml
+      - name: Check release executables for VC++ runtime dependencies
+        shell: pwsh
+        run: |
+          $command = Get-Command dumpbin.exe -ErrorAction SilentlyContinue
+          $dumpbinPath = if ($null -ne $command) { $command.Source } else { $null }
+          if ($null -eq $dumpbinPath) {
+            $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+            if (-not (Test-Path -LiteralPath $vswhere)) { throw 'vswhere_not_found' }
+            $vsPath = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+            if (-not $vsPath) { throw 'msvc_toolchain_not_found' }
+            $candidate = Get-ChildItem -LiteralPath (Join-Path $vsPath 'VC\Tools\MSVC') -Filter dumpbin.exe -Recurse |
+              Where-Object { $_.FullName -match 'Hostx64\\x64\\dumpbin\.exe$' } |
+              Sort-Object FullName -Descending |
+              Select-Object -First 1
+            if ($null -ne $candidate) { $dumpbinPath = $candidate.FullName }
+          }
+          if ($null -eq $dumpbinPath) { throw 'dumpbin_not_found' }
+          $exes = @(
+            'host/native-rs/gamebuddy-win-helper/target/x86_64-pc-windows-msvc/release/gamebuddy-win-helper.exe',
+            'desktop/setup-rs/target/x86_64-pc-windows-msvc/release/gamebuddy-setup.exe',
+            'desktop-tauri/target/x86_64-pc-windows-msvc/release/gamebuddy-tauri-spike.exe'
+          )
+          $forbidden = '(VCRUNTIME140[^\.\s]*|MSVCP140[^\.\s]*)\.dll'
+          $failed = $false
+          foreach ($exe in $exes) {
+            if (-not (Test-Path -LiteralPath $exe)) { throw "release_executable_missing:$exe" }
+            $output = & $dumpbinPath /dependents $exe 2>&1 | Out-String
+            if ($LASTEXITCODE -ne 0) { throw "dumpbin_failed:$exe" }
+            if ($output -notmatch 'Image has the following dependencies') { throw "dumpbin_output_unreadable:$exe" }
+            Write-Output "dumpbin /dependents $exe"
+            Write-Output $output
+            if ($output -match $forbidden) {
+              Write-Output "::error::forbidden_vc_runtime_dependency:$exe"
+              $failed = $true
+            }
+            $headers = & $dumpbinPath /headers $exe 2>&1 | Out-String
+            if ($LASTEXITCODE -ne 0) { throw "dumpbin_headers_failed:$exe" }
+            if ($headers -notmatch 'extended DLL characteristics') {
+              Write-Output "::error::missing_cetcompat_header:$exe"
+              $failed = $true
+            }
+          }
+          if ($failed) { exit 1 }

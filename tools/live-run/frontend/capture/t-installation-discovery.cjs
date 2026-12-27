@@ -23,7 +23,7 @@
 // 选择游戏文件夹 opens the OS folder picker: the control is read (name, box, disabled), and the driver
 // says plainly that the native dialog is out of its reach. 确认 registers an installation into this run's
 // durable state, which the task scopes this driver out of; it too is read, not clicked.
-const { connect, reporter, PAGE_HELPERS, activateSurface, shot, observe, observationStart, waitForPanelSettled } = require("./common.cjs");
+const { connect, reporter, PAGE_HELPERS, activateSurface, shot, observe, observationStart, waitForPanelSettled, setWindowSize, WINDOW_TIERS } = require("./common.cjs");
 const { reconciliationVerdict } = require("./reconciliation-verdict.mjs");
 const {
   INSTALLATION_CONTROL: CONTROL,
@@ -32,10 +32,7 @@ const {
   INSTALLATION_PANEL_SELECTOR,
 } = require("./installation-panel.cjs");
 
-const WIDTHS = [
-  { w: 1440, h: 900, tag: "1440x900" },
-  { w: 400, h: 800, tag: "400x800" },
-];
+const WIDTHS = [WINDOW_TIERS.wide, WINDOW_TIERS.default, WINDOW_TIERS.min];
 
 /**
  * The panel's typed state -> the sentence a player reads (`installationStateLabel` + `dialogue-web/src/i18n.ts`).
@@ -332,10 +329,10 @@ const scrollPanelIntoView = () => {
     return { panel, host, expected, locale };
   };
 
-  // ── The panel at both widths, and the Host's own answer for the same moment ──
+  // ── The panel at the desktop tiers, and the Host's own answer for the same moment ──
   let lastAnswer = "unknown";
   for (const size of WIDTHS) {
-    await page.setViewportSize({ width: size.w, height: size.h });
+    await setWindowSize(page, size.width, size.height);
     await page.waitForTimeout(800);
     await activateSurface(page, "游戏");
     const firstSample = await page.evaluate(readPanel);
@@ -370,7 +367,7 @@ const scrollPanelIntoView = () => {
   }
 
   // ── Drive the re-scan (重新查找) — the one control that starts work again ──
-  await page.setViewportSize({ width: 1440, height: 900 });
+  await setWindowSize(page, WINDOW_TIERS.wide.width, WINDOW_TIERS.wide.height);
   await page.waitForTimeout(700);
   say("===== DRIVING THE RE-SCAN (重新查找) =====");
   say(`before the re-scan: data-state=${JSON.stringify((await page.evaluate(readPanel)).dataState)}`);
@@ -397,37 +394,16 @@ const scrollPanelIntoView = () => {
   lastAnswer = afterRetry.expected.host;
   await shot(page, "91-installation-after-rescan-1440x900.png");
 
-  // ── Drive the cancel (取消) — the control that abandons the read ──
-  say("===== DRIVING THE CANCEL (取消) =====");
-  const wireBeforeCancel = wire.length;
-  say(`cancel click: ${await page.evaluate(clickNamedControl, { labels: names("cancel") })}`);
-  /*
-   * The cancel's own answer. The panel leaves `data-state` where it was while the request is outstanding (the
-   * press shows on its controls instead: every one of them is disabled while `pending !== "none"`), so this waits
-   * for the states 取消 can settle ON rather than for "a settled state" - the latter would read the state the press
-   * started from.
-   */
-  const cancellation = await waitForPanelSettled(page, {
-    name: "installation-after-cancel",
-    panel: INSTALLATION_PANEL_SELECTOR,
-    settledStates: INSTALLATION_CANCEL_STATES,
-  });
-  for (const state of cancellation.observed) if (state) observed.add(state);
-  say(
-    `the cancel settled in data-state=${JSON.stringify(cancellation.state)} after ${String(cancellation.waitedMs)}ms (every state read while waiting: ${JSON.stringify(cancellation.observed)})`,
-  );
-  const afterCancel = await page.evaluate(readPanel);
-  if (afterCancel.dataState) observed.add(afterCancel.dataState);
-  const cancelWire = wire.slice(wireBeforeCancel);
-  const cancelAnswer = cancelWire.find((entry) => entry.path.endsWith("/discovery/cancel")) ?? null;
-  say(`the wire the cancel produced: ${JSON.stringify(cancelWire)}`);
-  say(`after the cancel: ${JSON.stringify({ dataState: afterCancel.dataState, statusText: afterCancel.statusText })}`);
+  // ── Verify cancel (取消) is hidden when idle/settled ──
+  say("===== VERIFYING CANCEL (取消) ABSENT WHEN SETTLED =====");
+  const cancelResult = await page.evaluate(clickNamedControl, { labels: names("cancel") });
+  say(`cancel click when settled (${afterRetry.panel.dataState}): ${cancelResult}`);
   check(
-    "cancel[cancelled]",
-    afterCancel.dataState === "cancelled",
-    `the Host's own cancel route answered ${cancelAnswer === null ? "no POST .../discovery/cancel" : `HTTP ${cancelAnswer.status}`}, so a settled cancel must show data-state='cancelled'; it shows ${JSON.stringify(afterCancel.dataState)}`,
+    "cancel[hidden-when-idle]",
+    cancelResult.startsWith("no_control:"),
+    `expected cancel control to stay hidden once settled in ${JSON.stringify(afterRetry.panel.dataState)}, got ${cancelResult}`,
   );
-  await shot(page, "91-installation-after-cancel-1440x900.png");
+  await shot(page, "91-installation-after-rescan-idle-1440x900.png");
 
   // ── The controls the driver reads but must not drive ──
   say("===== THE CONTROLS THIS DRIVER MAY NOT DRIVE =====");

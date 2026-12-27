@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "./frontend-coverage";
+import { LAYOUT_PAIR } from "./viewport-policy";
 
 /**
  * Editing the player's own message, mounted, with its own measurements.
@@ -116,10 +117,7 @@ test("the edit control is the row's own icon: a real button, outside the strip, 
 }) => {
   await openConversation(page);
 
-  for (const viewport of [
-    { width: 1440, height: 900 },
-    { width: 400, height: 800 },
-  ]) {
+  for (const viewport of LAYOUT_PAIR) {
     await page.setViewportSize(viewport);
     const affordance = await page.evaluate(() => window.chatProbe.editAffordance("h1"));
     const where = `${viewport.width}x${viewport.height}`;
@@ -195,10 +193,7 @@ test("opening the editor gives the words the player wrote, and nothing is sent u
 test("the bubble gives way to the editor in place, and Escape restores it at the same box", async ({ page }) => {
   await openConversation(page);
 
-  for (const viewport of [
-    { width: 1440, height: 900 },
-    { width: 400, height: 800 },
-  ]) {
+  for (const viewport of LAYOUT_PAIR) {
     await page.setViewportSize(viewport);
     const where = `${viewport.width}x${viewport.height}`;
 

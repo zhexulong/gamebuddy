@@ -21,10 +21,6 @@ import type { TavernConnectionThinkingLevelV1 } from "./model-thinking-levels.ge
 const STORAGE_KEY = "gamebuddy.tavern.ui-locale";
 
 const en = {
-  // The product's own name, and nothing more: the architecture noun behind it is
-  // internal vocabulary a player never needs, and printing it beside the brand
-  // made the app bar read as two products.
-  appName: "GameBuddy",
   skipToChat: "Skip to chat",
   readOnlyChat: "Read-only chat",
   online: "Online",
@@ -52,7 +48,7 @@ const en = {
   gameStatusDisconnected: "Game disconnected",
   gameStatusNoSession: "No game yet",
   voiceUnavailable: "Voice unavailable",
-  voiceReady: "Companion's voice is ready",
+  voiceReady: "Companion voice ready",
   voiceSpeaking: "Companion speaking…",
   you: "You",
   companion: "Companion",
@@ -76,7 +72,7 @@ const en = {
   gameState: "Game state",
   gameActionsPaused: "Game actions are paused.",
   gameResumeCancel: "Cancel",
-  gameSyncing: "Syncing the game connection...",
+  gameSyncing: "Syncing the game connection…",
   // The same pair's other half: the ending GameBuddy really reported (`instance.status: stopped`,
   // `playerHostExitCode`), which the attempt after it does NOT need a fresh GameBuddy for. The one
   // fact that tells the two shapes apart is the exit the Host published, and it changes every part of
@@ -102,6 +98,8 @@ const en = {
   gameSituationFarm: "I'm on your farm.",
   gameSituationNotInFarm: "I'm not on your farm yet.",
   gameSituationNotRead: "I haven't seen your game yet.",
+  gameSituationCandidate: "Found your Stardew Valley folder — pick one below to connect.",
+  gameCandidateDetectedShort: "Select a detected installation above to continue.",
   gameSituationPaused: "My hands are still - say the word and I'll carry on.",
   gameSituationConnecting: "I'm getting back in step with the game.",
   gameSituationNextAction: "Next: {{action}}",
@@ -123,7 +121,6 @@ const en = {
   // opening to start from. The options are named with the same vocabulary the
   // opening bubble's own switcher uses (`opening-variant-labels.ts`).
   openingPickerTitle: "Choose an opening",
-  openingPickerHint: "This Chat begins with the opening you pick.",
   openingExpand: "Read it all",
   openingUse: "Use this opening",
   openingCollapse: "Show less",
@@ -134,9 +131,8 @@ const en = {
   openingCollapseName: "Show less: {{name}}",
   // A created Chat whose chosen opening could not be committed: the Chat exists and
   // is durable, so the one fact to state is which opening it does start on.
-  chatCreatedWithDefaultOpening:
-    "The Chat was created, but it could not be started on the opening you picked. It opens with the default opening.",
-  exportChat: "Export Chat",
+  chatCreatedWithDefaultOpening: "The Chat was created with the default opening instead of the one you picked.",
+  exportChat: "Export chat",
   renameChat: "Rename Chat",
   // The rename button's own affordance is `renameChat`; this names the FIELD that button opens,
   // so the affordance and the field it edits are two controls with two accessible names.
@@ -197,6 +193,25 @@ const en = {
   memoryChapterRemove: "Remove",
   memoryChapterSave: "Save",
   memoryChapterCancel: "Cancel",
+  memorySharedPremisesTitle: "Shared promises",
+  memorySharedPremisesHint:
+    "Each save carries its own shared promise. Your edit becomes the wording she follows (locked); automatic rewrites can be paused separately.",
+  memorySharedPremisesEmpty: "No shared promise exists for this save yet.",
+  memorySharedPremisesSaveFailed: "Save failed",
+  memorySharedPremisesSaveLabel: "Save",
+  memorySharedPremisesOriginPlayer: "Player word",
+  memorySharedPremisesOriginHistorian: "Auto-organized",
+  memorySharedPremisesLocked: "Locked",
+  memorySharedPremisesUnlocked: "Unlocked",
+  memorySharedPremisesAutoPaused: "Auto-update paused",
+  memorySharedPremisesAutoOn: "Auto-update on",
+  memorySharedPremisesFieldLabel: "Shared promise text",
+  memorySharedPremisesEditingUnavailable: "Editing is unavailable",
+  memorySharedPremisesSaveAndLock: "Save promise & lock",
+  memorySharedPremisesUnlock: "Unlock",
+  memorySharedPremisesLock: "Lock",
+  memorySharedPremisesResumeAuto: "Resume auto-update",
+  memorySharedPremisesPauseAuto: "Pause auto-update",
   /** What the correction's own press says when the field it cannot honour is empty. */
   memoryChapterRequired: "A chapter needs its words before it can be kept.",
   /** …and what the two entry editors say, the player's own new memory and a row's correction. */
@@ -273,7 +288,7 @@ const en = {
   // model the endpoint does not serve; an endpoint that cannot be reached - because naming the
   // product's own "runtime" pointed at nothing.
   chatFailedRuntimeUnavailable:
-    "This reply never reached a model: the endpoint GameBuddy sends your messages to turned it down - the API key is missing, wrong or revoked, the model you picked is not one that endpoint serves, or the endpoint could not be reached. Open Settings (Connection and model), fix the connection there, then send this message again; sending it unchanged will be turned down the same way.",
+    "The model endpoint refused this request. Check your API key, model, and URL in Settings (Connection and model) before resending — sending it unchanged will be turned down the same way.",
   // One sentence per classified cause. The Host reads the cause from the provider's own status line
   // and publishes it as a closed class beside `problemCode` (`providerFailure`), because the
   // paragraph above covers five causes and therefore prescribes nothing: a player holding a
@@ -332,7 +347,7 @@ const en = {
   back: "Back",
   success: "Saved successfully.",
   failure: "Operation failed.",
-  voiceSettings: "Voice settings",
+  voiceSettings: "Voice",
   voiceDisclosure: "Assistant text may be sent to Xiaomi MiMo cloud TTS.",
   voiceConsent: "Cloud TTS consent",
   voiceConsentUndecided: "Not decided",
@@ -360,7 +375,7 @@ const en = {
   voicePersonaGentleMaid: "Gentle maid",
   voicePersonaEnergeticYouth: "Energetic youth",
   voicePersonaSteadyMature: "Steady and mature",
-  languageSettings: "Companion language",
+  languageSettings: "Language",
   languageHint: "The language your companion speaks. It applies from the next time your companion starts.",
   languageChinese: "Chinese (Simplified)",
   languageEnglish: "English",
@@ -380,13 +395,17 @@ const en = {
   appearanceLight: "Light",
   appearanceDark: "Dark",
   appearanceUnavailable: "The appearance preference is unavailable.",
+  brandIconTitle: "Icon Style",
+  brandIconCore: "Core (D-0)",
+  brandIconDots: "Pulse Dots (D-2)",
+  brandIconBars: "Thinking Bars (D-3)",
   embeddingSettings: "Semantic memory search",
   embeddingHint: "Local Chinese semantic search for Memory.",
   embeddingSwitchLabel: "Enable local Chinese semantic search",
   embeddingEnabledStatus: "On — enabled by default.",
   embeddingDisabledStatus: "Off — Memory search uses keyword/FTS only.",
   embeddingHintDetail:
-    "Uses the local Xenova/bge-small-zh-v1.5 (q8, ~24 MB) model. On first use it downloads once to the shared cache (%LOCALAPPDATA%\\GameBuddy\\data\\models). If offline, download fails, or switched off, search falls back to keyword/FTS without blocking play.",
+    "Uses the local Xenova/bge-small-zh-v1.5 (q8, ~24 MB) model. On first use it downloads once to the shared cache (%LOCALAPPDATA%\GameBuddy\data\models). If offline, download fails, or switched off, search falls back to keyword/FTS without blocking play.",
   embeddingUnavailable: "Semantic memory search settings are unavailable.",
   memoryCollectionSettings: "Long-term memory collection",
   memoryCollectionHint: "Controls whether session reflection saves new memories and notes to local context.db.",
@@ -407,6 +426,9 @@ const en = {
   voiceSettingsUnavailable: "Voice settings are unavailable.",
 
   connectionSettings: "Connection and model",
+  connectionAdd: "Add connection",
+  connectionLocalPresetsLabel: "Local OpenAI-compatible presets",
+  connectionLocalPresetCustom: "Custom endpoint",
   connectionActiveLabel: "Active connection",
   // What this section configures, and where the rest of the work happens. It deliberately says
   // nothing about whether a reply can reach a model: that answer is derived in `chat-model-route.ts`
@@ -499,8 +521,7 @@ const en = {
   connectionModelCatalog: "suggested by GameBuddy; the endpoint decides",
   connectionModelsCatalog: "suggestions from GameBuddy's catalog",
   connectionModelOffered: "Models offered",
-  connectionModelsOfferedAmong: "models offered; the one you picked is among them.",
-  connectionModelsOfferedNotAmong: "models offered, but not the one you picked.",
+  connectionModelsOfferedNotAmong: "offered — selected model not listed.",
   connectionTestResult: "Test result",
   connectionReadiness: "Readiness",
   connectionReadinessUnconfigured: "Not configured",
@@ -556,10 +577,11 @@ const en = {
   // The model itself is chosen in the connection form, where the endpoint that serves it is named,
   // so a hint promising "any model name" here would point at a field this panel no longer has.
   modelProfilesHint:
-    "How much thinking the chat and the game each do before answering. The model itself comes from the connection you activated in Connection and model above.",
+    "How much thinking the chat and the game each do before answering. The model itself comes from the connection you activated in Connection and model.",
   modelProfilesChat: "Chat",
   modelProfilesGame: "Game companion",
   modelProfilesThinkingLevel: "Thinking level",
+  connectionDefaultThinkingLevel: "Default thinking",
   // One phrasing for the thinking-level field of every record that has one, so the three
   // controls on Settings cannot read as three indistinguishable fields: the record's own name
   // goes into the sentence. A surface editor passes its heading (`modelProfilesChat` /
@@ -581,6 +603,14 @@ const en = {
   chatContextWorldBooks: "World books",
   chatContextWorldBooksAttached: "{{count}} attached",
   chatContextWorldBooksNone: "None attached",
+  chatContextPersona: "Persona",
+  chatContextMemory: "Memory",
+  chatContextMemoryCount: "{{count}} notes",
+  chatContextMemoryEmpty: "No notes yet",
+  chatContextLastTurnLatency: "Last turn",
+  chatContextLatencyValue: "{{total}}s",
+  chatContextLatencyWithTtft: "TTFT {{ttft}}s · {{total}}s",
+  chatContextUnavailable: "Unavailable",
   // The companion's message affordances (design/26 §6.3: one declared icon family,
   // never an emoji standing in for a structural control).
   swipeNavigation: "Message variants",
@@ -614,6 +644,10 @@ const en = {
   // reply landed. The moment it STARTS is the app bar's own `role="status"` ("Thinking…", from
   // `appBarStatus`), which speaks on admission and holds until the turn is terminal.
   chatReplyReady: "Her reply is ready.",
+  jumpToBottom: "Jump to bottom",
+  loadingOlderMessages: "Loading earlier messages…",
+  loadOlderMessagesFailed: "Could not load earlier messages",
+  loadOlderMessagesRetry: "Retry",
   // The rewind control: a message's own strip, one button, and what pressing it will remove. A
   // rewind is destructive and has no undo, so the arm states the consequence and only the confirm
   // sends it - the same shape the Chats row's archive/trash uses. The owner's later ruling
@@ -648,8 +682,7 @@ const en = {
   // sentence the editor above promised, on the rows it promised it about: an edit rewrites one row and
   // leaves the rest where they are, so those rows are honest rather than wrong - and the one thing they
   // owe the player is to say which side of the correction they are on.
-  answeredEarlierWording:
-    "A message above this one was corrected after it was written, so it still answers the earlier wording.",
+  answeredEarlierWording: "Replied before edit",
   editMessageField: "Your message",
   editMessageSave: "Save",
   editMessageCancel: "Cancel",
@@ -715,10 +748,8 @@ const en = {
   // disappears. The row it disappears from is where the player looks, so the sentence stands there
   // and names the one place another opening is still available - a NEW Chat, which is a second
   // conversation rather than a rewrite of this one.
-  openingSealed: "Locked after your first message. Start a new chat to pick another.",
-
   problemBootstrapUnavailableTitle: "Unable to open chat",
-  problemBootstrapUnavailableDetail: "The bootstrap handoff is unavailable.",
+  problemBootstrapUnavailableDetail: "Startup handoff unavailable. Please reopen GameBuddy.",
   // Three faults a player meets while a chat cannot be read, and three headings: the card's `<h1>` is
   // what a player reads first and compares between two failures, so a heading it shares with another
   // fault is the card saying nothing where it must say what. The retryable refusal clears itself, the
@@ -729,11 +760,9 @@ const en = {
   problemReconciliationFailedTitle: "Chat needs to be read again",
   problemReconciliationFailedDetail: "The chat state could not be safely reconciled.",
   problemSessionExpiredTitle: "This page has expired",
-  problemSessionExpiredDetail:
-    "The GameBuddy run this page was reading has ended, so there is nothing to read. Start GameBuddy again and reload the page it opens.",
+  problemSessionExpiredDetail: "The GameBuddy run behind this chat has ended. Restart GameBuddy to continue.",
   problemRouteUnavailableTitle: "Unable to reach chat",
-  problemRouteUnavailableDetail:
-    "This GameBuddy build does not serve the route the page asked for. Update GameBuddy or reload the page.",
+  problemRouteUnavailableDetail: "This GameBuddy build does not serve what was requested. Update GameBuddy or refresh.",
   // The problem screen's one control, whose call the shell owns: it re-reads the composed state the
   // screen came from, so it says what it does rather than naming a mechanism.
   problemRetryRead: "Read it again",
@@ -788,8 +817,7 @@ const en = {
   problemChatMessageNotFoundDetail:
     "This conversation no longer has that message. Read it again and pick another point to rewind to.",
   problemChatMessageRevisionConflictTitle: "The conversation moved",
-  problemChatMessageRevisionConflictDetail:
-    "This message is no longer where the page read it. Reload the page and try again.",
+  problemChatMessageRevisionConflictDetail: "This message is no longer where it was. Refresh the chat and try again.",
   // The variant removal's own refusal: the position has one attempt left, and a reply with no words is
   // not a state this conversation has.
   problemChatSwipeLastVariantTitle: "That is her only reply",
@@ -847,7 +875,7 @@ const en = {
     "GameBuddy could not match this to your earlier attempt, so it did not run it again. Reload the chat and try again.",
   problemNoSuchItemTitle: "That is not there any more",
   problemNoSuchItemDetail:
-    "What this names is gone - it was removed or replaced. Reload the page and choose again from what is shown.",
+    "What this names is gone — it was removed or replaced. Refresh and choose again from what is shown.",
   problemServiceUnavailableTitle: "GameBuddy is not available right now",
   problemServiceUnavailableDetail:
     "One of GameBuddy's own services could not be used just now, so the chat could not go on. Try again in a moment.",
@@ -958,7 +986,7 @@ const en = {
     "The request could not be taken as it was sent. Reload the game page and try again.",
   gameProblemRouteUnavailableTitle: "Unable to reach the game",
   gameProblemRouteUnavailableDetail:
-    "This GameBuddy build does not serve the game route the page asked for. Update GameBuddy or reload the page.",
+    "This GameBuddy build does not serve that game route. Update GameBuddy or refresh.",
   gameProblemStateUnavailableTitle: "The game is not available right now",
   gameProblemStateUnavailableDetail:
     "GameBuddy could not read or settle the game's own state just now. Reload the game page to see where it stands, then try again.",
@@ -1025,7 +1053,7 @@ const en = {
    * opens are one fact, with a verb in front because a button that repeats a heading beside that
    * heading names nothing it does.
    */
-  presetsOpen: "Open the presets",
+  presetsOpen: "Presets",
   /**
    * The readout's way back. Settings opened it, so Settings is where it returns: the surface is a
    * full-region page reached from a disclosure, and a player who is done reading has no other exit
@@ -1034,19 +1062,20 @@ const en = {
    */
   presetBackToSettings: "Back to Settings",
   presetReadOnlyHint:
-    "Import SillyTavern JSON presets, choose which preset is active, enable switched-off prompts, export the original JSON, or remove unused presets.",
-  presetImportButton: "Import preset JSON",
+    "Import SillyTavern JSON presets, choose which preset is active, enable or disable prompt entries, export the original JSON, or remove unused presets.",
+  presetImportButton: "Import preset",
   presetImportFileLabel: "Choose preset JSON file",
-  presetBind: "Use this preset",
-  presetUnbind: "Stop using",
-  presetExport: "Export JSON",
+  presetBind: "Enable",
+  presetUnbind: "Disable",
+  presetExport: "Export",
   presetDelete: "Delete",
   presetDeleteConfirmPrompt: "Delete preset {{name}}?",
   presetDeleteConfirmYes: "Delete",
   presetDeleteConfirmNo: "Cancel",
   presetEntryEnable: "Enable",
   presetEntryDisable: "Disable",
-  presetEntryEnabledNotice: "Updated prompt entry.",
+  presetEntryEnabledNotice: "Enabled prompt entry.",
+  presetEntryDisabledNotice: "Disabled prompt entry.",
   presetTreeMasterTitle: "Preset master (shared across Chat and Game)",
   presetTreeChatTitle: "Chat branch",
   presetTreeGameTitle: "Game branch",
@@ -1061,14 +1090,14 @@ const en = {
   presetImportInvalid: "That file is not a valid preset JSON.",
   presetImportDuplicate: "A preset with that name is already imported.",
   presetActionFailed: "The preset could not be updated.",
-  presetEntriesLine: "Entries: {{total}} · {{enabled}} enabled · {{disabled}} disabled",
-  presetDisabledTitle: "Switched off",
+  presetEntriesLine: "{{enabled}} / {{total}} enabled",
+  presetDisabledTitle: "Disabled entries",
   presetDisabledNone: "No entry is switched off.",
-  presetUnfilledTitle: "Markers with no content source",
+  presetUnfilledTitle: "Empty markers",
   presetUnfilledNone: "Every marker has a content source.",
-  presetMacrosTitle: "Macros this product cannot evaluate",
+  presetMacrosTitle: "Unsupported macros",
   presetMacrosNone: "Every macro this preset spells is implemented.",
-  presetDepthTitle: "How deep in the chat it is inserted",
+  presetDepthTitle: "Insert depth",
   presetDepthLine: "{{count}} blocks at depths {{depths}}",
   presetDepthNone: "No entry is injected at a depth.",
   presetEmpty: "No preset has been imported yet.",
@@ -1079,12 +1108,12 @@ const en = {
   presetActiveMissing: "{{preset}} is bound but is no longer imported: import it again, or bind another preset.",
   presetActiveUnreported:
     "GameBuddy did not report which preset is in use, so this build cannot say whether these requests go through one.",
-  presetSamplingTitle: "Sampling in force",
+  presetSamplingTitle: "Active sampling",
   presetSamplingHint:
     "What each sampler key is actually sent as, and which layer decided it: a preset value can be overridden by the model or the thinking level, and a key nobody sets is simply left out.",
   presetSamplingUnavailable:
     "Sampling not measured: no composed model exists for this preset yet, so nothing states what would be sent.",
-  presetNotAppliedTitle: "Managed by GameBuddy",
+  presetNotAppliedTitle: "Managed items",
   presetNotAppliedNone: "This preset states no field this product recognises and leaves out.",
   presetNotAppliedReasonModelOwnedSetting:
     "is not sent: the context window and output reserve belong to the selected model.",
@@ -1106,19 +1135,52 @@ const en = {
   samplingTemperatureUnavailable:
     "This version of GameBuddy does not offer the sampler setting, so it cannot show or change it.",
 
-  // Shell (design/104 §2): brand mark, single contextual drawer, panel groups.
-  appMark: "GB",
+  // Shell (design/104 §2): single contextual drawer, panel groups.
   chatPanel: "Chat",
   gamePanel: "Game",
-  chatsPanel: "Chats",
+  chatsPanel: "Sessions",
+  chatsSearchPlaceholder: "Search sessions…",
+  chatsImport: "Import chat",
+  chatsImportFileLabel: "Choose chat file (.jsonl or .json)",
+  chatsImportSuccess: "Imported {{count}} message(s).",
+  chatsImportSuccessSkipped: "Imported {{count}} message(s) ({{skipped}} skipped).",
+  chatsImportFailed: "Could not import this chat file.",
+  chatsImportBatchSummary: "Imported {{ok}}/{{total}} chat(s) ({{messages}} messages).",
+  chatsImportBatchWithIssues:
+    "Imported {{ok}}/{{total}} chat(s) ({{messages}} messages; {{skipped}} skipped, {{failed}} failed).",
+  chatsImportFileFailure: "{{file}}: {{reason}}",
+  chatsImportBatchFailedFiles: "Failed files: {{failures}}",
+  chatsImportRefreshFailed: "The imported chat could not be refreshed in this list. Reload the page to see it.",
+  chatSearchOpen: "Search in chat",
+  chatSearchPlaceholder: "Search messages…",
+  chatSearchNoResults: "No matches",
+  chatSearchPrev: "Previous match",
+  chatSearchNext: "Next match",
+  shellMaintenanceTitle: "Updates & diagnostics",
+  shellMaintenanceHint: "Check for a newer GameBuddy release, or open the folder that holds diagnostic logs.",
+  shellMaintenanceCheckUpdate: "Check for updates",
+  shellMaintenanceCheckingUpdate: "Checking for updates…",
+  shellMaintenanceUpdateCompleted: "Update check finished.",
+  shellMaintenanceOpenDiagnostics: "Open diagnostics",
+  shellMaintenanceOpeningDiagnostics: "Opening diagnostics…",
+  shellMaintenanceDiagnosticsRequested: "Asked GameBuddy to open the diagnostics folder.",
+  shellMaintenanceDiagnosticsOpened: "Opened the diagnostics folder.",
+  shellMaintenanceAttachedExternalHost:
+    "Another GameBuddy window is already running this game. Close it from its tray icon or window, then check for updates here.",
+  shellMaintenanceUnavailable:
+    "Updates and diagnostics are not available right now. Close GameBuddy completely, open it again, and try once more.",
+  shellMaintenanceNotFound:
+    "This GameBuddy version does not include that action. Update GameBuddy to the newest version and try again.",
+  shellMaintenanceNetwork: "Could not reach GameBuddy. Check your connection and try again.",
+  shellMaintenanceFailed: "That did not finish. Close GameBuddy completely, open it again, and try once more.",
   charactersPanel: "Characters",
   settingsPanel: "Settings",
   // The Settings surface's three tabs. The middle one is `connectionSettings` (the same two regions the
   // surface has always called by that name), so only the two this split introduces are named here.
   settingsTabPreferences: "Preferences",
-  settingsTabAdvanced: "Advanced and tuning",
+  settingsTabAdvanced: "Advanced",
   memoryPanel: "Memory",
-  loading: "Loading...",
+  loading: "Loading…",
   chatsEmpty: "No chats yet.",
   untitled: "Untitled",
   memoryEmpty: "No memories yet.",
@@ -1127,10 +1189,10 @@ const en = {
   voiceRevoked: "Revoked",
   voiceUndecided: "Undecided",
   gameStateUnavailable:
-    "GameBuddy cannot read your game with this profile. Reload the page; if it stays empty, check Game installation.",
+    "GameBuddy cannot read your game with this profile. Refresh; if it stays empty, check Game installation.",
   gameGroupConnection: "Connection",
   gameGroupNextStep: "Next step",
-  gameGroupSession: "This game",
+  gameGroupSession: "Current game",
 
   // Game facts. Every value is a localized player outcome; the raw Host enum
   // (`connected_idle`, `state_unavailable`, ...) is never rendered (design/104 §10).
@@ -1211,7 +1273,7 @@ const en = {
   // cannot be carried out in that folder.
   gameInstallationCannotLoadMods:
     "We found Stardew Valley, but it is the Microsoft Store / PC Game Pass copy, and that folder cannot load mods. To play with the companion, use a copy you can install SMAPI into — the Steam or GOG version, or a folder you choose yourself — or play Stardew Valley without it.",
-  gameInstallationModLoaderPresent: "SMAPI is already installed here, so this folder can run the companion.",
+  gameInstallationModLoaderPresent: "SMAPI ready",
   // The chip above says the loader is missing; this is the player's way to it. It names the loader and the
   // site it opens rather than saying "click here", because the sentence is the only thing that tells a
   // player what a link in a row of chips will do.
@@ -1304,13 +1366,14 @@ const en = {
   // Game data disclosure. The dump is what the composed state route publishes
   // (`game.state.read`), read-only, and the panel says so rather than showing an
   // empty box.
-  gameDiagnostics: "Game data and diagnostics",
-  gameCompanionPreferences: "Daily habits & companion rules",
+  gameDiagnostics: "Diagnostics",
+  gameCompanionPreferences: "Habits & instructions",
   gameDiagnosticsPublished: "Read-only diagnostics for this run.",
   gameDiagnosticsJson: "The game and this run of it, as published",
   gameDiagnosticsUnavailable: "No game data is published for this profile, so there is nothing to show.",
   // The one control that holds the app bar's trailing peers on a 400 px strip.
   appBarMore: "More",
+  appBarNav: "Main navigation",
 
   // The companion capability board and the three-step start guide.
   //
@@ -1319,19 +1382,19 @@ const en = {
   // `actionAuthority`); it is never a hand-written list of abilities. Every
   // sentence here is player language for one published fact, so a raw enum, an
   // operation id or an ability id is never rendered (design/104 §10).
-  gameBoardTitle: "What you can do together",
+  gameBoardTitle: "Available actions",
   // The board's one line. Each states one published fact, and the three are three
   // different answers: how much the game says the companion can do, a game that is
   // here and has published nothing, and a session with no game in it at all.
-  gameBoardLinePublished: "{{count}} things your companion can do with you.",
+  gameBoardLinePublished: "{{count}} available activities.",
   gameBoardLineAttachedEmpty: "Game connected; waiting for available actions.",
   gameBoardLineNoGame: "Start a game to see what your companion can do here.",
   gameBoardWaiting:
     "The companion's abilities come from the game itself. They appear here once the game reports them for the farm you are playing.",
-  gameBoardCompanionTitle: "Your companion",
+  gameBoardCompanionTitle: "Companion",
   gameBoardCompanionPresent: "{{name}} is with you in the farm.",
   gameBoardCompanionAbsent: "No companion has taken a cabin in your farm yet.",
-  gameBoardAbilitiesPublished: "{{count}} things published",
+  gameBoardAbilitiesPublished: "{{count}} available",
   gameBoardAbilitiesUnpublished: "Nothing published yet",
   gameBoardAbilitiesPublishedDetail: "These are the abilities the game itself reported.",
   gameBoardAbilitiesUnpublishedDetail: "Waiting for the game to report available actions.",
@@ -1348,12 +1411,12 @@ const en = {
   chatSwitchFailed: "The chat switched, but this window could not follow it. Open it again from Chats.",
 
   // --- optimistic send lane: the sent text is visible before the Host answers ---
-  chatSending: "Sending...",
+  chatSending: "Sending…",
 
   // --- class A/B action split lane (appended): a focus transfer aborts, a state change waits ---
   // The transient acknowledgement while a Chat switch is in flight. The row stays enabled, so this
   // says the request is out rather than that the switch was refused.
-  chatSelectSwitching: "Switching...",
+  chatSelectSwitching: "Switching…",
   // The fail-closed answer: the mounted turn could not be aborted, so the runtime deliberately stays
   // where it is instead of being torn down under that turn. The selection itself is recorded.
   chatSelectTurnNotAbortable:
@@ -1376,7 +1439,7 @@ const en = {
   // what is NOT in it, because a player who reads "backup" and finds their game saves missing would
   // be right to feel misled. A refusal names the authority by the Host's own id: the set of ids is
   // the Host's declaration, and a table of translated names here would silently omit the next one.
-  profileBackupTitle: "Back up your profile",
+  profileBackupTitle: "Profile backup",
   profileBackupHint:
     "One file with your chats, companions, world info, memory and settings. Your game installation, game saves and model credentials are not in it.",
   profileBackupExport: "Save backup file",
@@ -1388,7 +1451,7 @@ const en = {
   profileBackupImport: "Restore backup file",
   profileBackupImportBusy: "Restoring…",
   profileBackupImportStaged:
-    "Restore queued for the next start ({{authorities}} sections, {{entries}} files). Restart the companion to apply it.",
+    "Restore queued ({{authorities}} sections, {{entries}} files). Restart GameBuddy to apply.",
   profileBackupImportRefused: "This backup was not accepted: {{reason}}.",
   profileBackupImportRefusedAuthority: " Section: {{authority}}.",
   profileBackupImportFailed: "The backup file could not be imported.",
@@ -1420,8 +1483,6 @@ const en = {
   // co-op night floor is read once, at embodiment initialisation, so it waits for the
   // next world load. A field that cannot be changed at all is not offered.
   gameSettingsTitle: "Companion settings",
-  gameSettingsIntro:
-    "What the companion may do on your farm. These are your own settings, kept in GameBuddy rather than in the mod's config file.",
   gameSettingsActionPolicyTitle: "What the companion may do",
   gameSettingsActionPolicyHint:
     "Switch off anything you would rather she never touched. A change takes effect within a few seconds, even while the game is running.",
@@ -1430,6 +1491,7 @@ const en = {
   // filled from the draft on screen rather than from the Host's record, so the line and the boxes
   // beside it cannot disagree while an edit is unsaved.
   gameSettingsActionPolicySummary: "{{allowed}} of {{total}} allowed · {{withheld}} withheld",
+  gameSettingsActionPolicySummaryAllAllowed: "{{allowed}} of {{total}} allowed",
   gameSettingsActionPolicyNonePublished:
     "This game has published no action families, so there is nothing to switch off yet.",
   gameSettingsActionPolicyAllowAll: "Allow all",
@@ -1437,7 +1499,7 @@ const en = {
   gameSettingsCoopTitle: "Farmers needed before night falls",
   gameSettingsCoopHint:
     "How many players must be online before the companion may end the day. A change takes effect the next time the world loads.",
-  gameSettingsWindowModeTitle: "While she plays",
+  gameSettingsWindowModeTitle: "Window mode",
   gameSettingsWindowModeHint: "How her own game window behaves. A change takes effect the next time the world loads.",
   gameSettingsWindowModeVisible: "Visible (present, no focus steal)",
   gameSettingsWindowModeBackground: "Background (hidden, muted, no render)",
@@ -1480,7 +1542,7 @@ const en = {
   // composes its instructions when it starts, so the sentence says "next start" instead of
   // borrowing the action policy's "within seconds". A save that quietly did nothing visible
   // until the next launch, with no sentence saying so, would read as a broken control.
-  gamePromptAdditionTitle: "Extra instructions for your companion",
+  gamePromptAdditionTitle: "Companion instructions",
   gamePromptAdditionHint:
     "Written into the instructions she plays with. Say what you want her to do, or to leave alone.",
   gamePromptAdditionField: "Your extra instructions",
@@ -1495,7 +1557,6 @@ type MessageKey = keyof typeof en;
 export type Messages = Readonly<Record<MessageKey, string>>;
 
 const zh: Messages = {
-  appName: "GameBuddy",
   skipToChat: "跳至聊天内容",
   readOnlyChat: "只读会话",
   online: "在线",
@@ -1510,8 +1571,8 @@ const zh: Messages = {
   gameStatusDisconnected: "游戏未连接",
   gameStatusNoSession: "还没有游戏",
   voiceUnavailable: "语音不可用",
-  voiceReady: "角色的声音已就绪",
-  voiceSpeaking: "角色正在说话…",
+  voiceReady: "伙伴语音已就绪",
+  voiceSpeaking: "伙伴正在说话…",
   you: "你",
   companion: "角色",
   chatTranscript: "聊天记录",
@@ -1525,7 +1586,7 @@ const zh: Messages = {
   gameState: "游戏状态",
   gameActionsPaused: "游戏行动已暂停。",
   gameResumeCancel: "取消",
-  gameSyncing: "正在同步游戏连接...",
+  gameSyncing: "正在同步游戏连接…",
   gameEndedQuarantined:
     "《星露谷物语》在伙伴住进农场前就退出了。GameBuddy 看着它结束，所以那次启动已经过去了，什么都没被留住：不用退出 GameBuddy，游戏就能再开下一局。再按一次「启用伙伴陪玩」，下一局会像第一局那样开始。",
   gameNotRead: "GameBuddy 还没读到你的游戏，所以现在还不能说你的伙伴能做什么。请再读一次。",
@@ -1537,6 +1598,8 @@ const zh: Messages = {
   gameSituationFarm: "我在你的农场上。",
   gameSituationNotInFarm: "我还没进到你的农场。",
   gameSituationNotRead: "我还没看到你的游戏。",
+  gameSituationCandidate: "已发现《星露谷物语》目录，请在下方确认连接。",
+  gameCandidateDetectedShort: "请在上方选定安装目录后继续。",
   gameSituationPaused: "行动先停着，等你说一声继续。",
   gameSituationConnecting: "正在和游戏对一遍现在的样子。",
   gameSituationNextAction: "下一步：{{action}}",
@@ -1555,14 +1618,13 @@ const zh: Messages = {
   // Chat Actions
   newChat: "新建会话",
   openingPickerTitle: "选择开场白",
-  openingPickerHint: "会话将以您选择的开场白开始。",
   openingExpand: "展开全文",
   openingUse: "用这个开场",
   openingCollapse: "收起",
   openingExpandName: "展开全文：{{name}}",
   openingCollapseName: "收起：{{name}}",
-  chatCreatedWithDefaultOpening: "会话已创建，但无法以您选择的开场白开始，将使用默认开场白。",
-  exportChat: "导出聊天",
+  chatCreatedWithDefaultOpening: "会话已创建，没能用上你选的开场白，已改为默认开场白。",
+  exportChat: "导出会话",
   renameChat: "重命名会话",
   renameChatTitleField: "会话标题",
   deleteChat: "删除会话",
@@ -1592,7 +1654,7 @@ const zh: Messages = {
   // Persona
   userPersona: "你的设定",
   personaName: "你的显示名称",
-  personaDescription: "设定描述 (外貌、身份、习惯等)",
+  personaDescription: "设定描述（外貌、身份、习惯等）",
   save: "保存",
   discard: "丢弃",
 
@@ -1619,6 +1681,25 @@ const zh: Messages = {
   memoryChapterRemove: "移除",
   memoryChapterSave: "保存",
   memoryChapterCancel: "取消",
+  memorySharedPremisesTitle: "共同约定",
+  memorySharedPremisesHint:
+    "跟随当前存档：每份存档各有一条共同约定；改动后以你的文字为准（已锁定），自动改写可单独暂停。",
+  memorySharedPremisesEmpty: "这份存档还没有共同约定。",
+  memorySharedPremisesSaveFailed: "保存失败",
+  memorySharedPremisesSaveLabel: "存档",
+  memorySharedPremisesOriginPlayer: "由你定",
+  memorySharedPremisesOriginHistorian: "自动整理",
+  memorySharedPremisesLocked: "已锁定",
+  memorySharedPremisesUnlocked: "未锁定",
+  memorySharedPremisesAutoPaused: "自动改写已暂停",
+  memorySharedPremisesAutoOn: "自动改写开启",
+  memorySharedPremisesFieldLabel: "共同约定正文",
+  memorySharedPremisesEditingUnavailable: "当前不可修改",
+  memorySharedPremisesSaveAndLock: "保存约定并锁定",
+  memorySharedPremisesUnlock: "解锁",
+  memorySharedPremisesLock: "锁定",
+  memorySharedPremisesResumeAuto: "恢复自动改写",
+  memorySharedPremisesPauseAuto: "暂停自动改写",
   memoryChapterRequired: "这一章还没有内容，存不下来。",
   memoryCreateRequired: "先写下要她记住的内容，再保存。",
   memoryItemRequired: "这条记忆还没有内容，存不下来。",
@@ -1643,7 +1724,7 @@ const zh: Messages = {
   memoryArchiveConfirmNo: "取消",
 
   // Composer
-  typeMessagePlaceholder: "给伙伴发送消息… (Enter 发送, Shift+Enter 换行)",
+  typeMessagePlaceholder: "给伙伴发消息…",
   // 紧凑布局的提示：见英文目录同名字段的说明。
   typeMessagePlaceholderCompact: "给伙伴发送消息…",
   send: "发送",
@@ -1659,7 +1740,7 @@ const zh: Messages = {
   chatFailedNoVisiblePresentation: "她没能开口，回复没有显示出来。你可以重试。",
   // 拒绝分类：英文目录同名字段说明了承载它的 wire 代码（runtime_unavailable）和理由。
   chatFailedRuntimeUnavailable:
-    "这条回复没有送到模型：GameBuddy 转发消息的那个端点拒绝了它——API Key 缺失、错误或已被吊销，你选的模型该端点不提供，或者根本连不上它。请打开「设置 → 连接与模型」检查连接，改好之后再发这一条；原样重发会以同样的方式被拒绝。",
+    "模型服务拒绝了这次请求。请到「设置 → 连接与模型」检查 API Key、模型和地址后再发；原样重发还会以同样的方式被拒绝。",
   // 每种已分类原因一句话，见英文目录同名字段的说明。每句都说明玩家可以做什么；
   // 上下文超长那句不得过度承诺：只有「对话太长」时开新会话才真的有用，
   // 而固定底座（系统提示词、工具、记忆、作者上下文）不是玩家能缩短的东西。
@@ -1702,9 +1783,9 @@ const zh: Messages = {
   theme: "主题",
   close: "关闭",
   back: "返回",
-  success: "保存成功。",
+  success: "保存成功",
   failure: "操作失败。",
-  voiceSettings: "语音设置",
+  voiceSettings: "语音",
   voiceDisclosure: "助手文本可能会发送到 Xiaomi MiMo 云端 TTS。",
   voiceConsent: "云端 TTS 授权",
   voiceConsentUndecided: "未决定",
@@ -1728,7 +1809,7 @@ const zh: Messages = {
   voicePersonaGentleMaid: "温婉女仆音",
   voicePersonaEnergeticYouth: "元气少年音",
   voicePersonaSteadyMature: "沉稳磁性音",
-  languageSettings: "伙伴语言",
+  languageSettings: "语言",
   languageHint: "伙伴说话使用的语言，下次伙伴启动时生效。",
   languageChinese: "简体中文",
   languageEnglish: "English",
@@ -1745,13 +1826,17 @@ const zh: Messages = {
   appearanceLight: "浅色",
   appearanceDark: "深色",
   appearanceUnavailable: "外观偏好不可用。",
+  brandIconTitle: "图标样式",
+  brandIconCore: "静默核（默认）",
+  brandIconDots: "三方核呼吸波",
+  brandIconBars: "三竖条律动",
   embeddingSettings: "语义记忆检索",
   embeddingHint: "本地中文语义检索（embedding）。",
   embeddingSwitchLabel: "启用本地中文语义检索",
   embeddingEnabledStatus: "已开启——默认启用。",
   embeddingDisabledStatus: "已关闭——记忆检索仅使用关键词/FTS。",
   embeddingHintDetail:
-    "使用本地 Xenova/bge-small-zh-v1.5（q8，约 24 MB）模型；首次使用时按需下载一次到共享缓存（%LOCALAPPDATA%\\GameBuddy\\data\\models）。离线、下载失败或关闭时自动回退到关键词/FTS 检索，不阻塞游玩。",
+    "使用本地 Xenova/bge-small-zh-v1.5（q8，约 24 MB）模型；首次使用时按需下载一次到共享缓存（%LOCALAPPDATA%\GameBuddy\data\models）。离线、下载失败或关闭时自动回退到关键词/FTS 检索，不阻塞游玩。",
   embeddingUnavailable: "语义记忆检索设置不可用。",
   memoryCollectionSettings: "长期记忆提取授权",
   memoryCollectionHint: "控制会话结束反思是否向本地 context.db 写入新的长期记忆与便签。",
@@ -1771,12 +1856,15 @@ const zh: Messages = {
   voiceSettingsUnavailable: "语音设置不可用。",
 
   connectionSettings: "连接与模型",
+  connectionAdd: "添加连接",
+  connectionLocalPresetsLabel: "本地 OpenAI 兼容端点",
+  connectionLocalPresetCustom: "自定义端点",
   connectionActiveLabel: "当前连接",
   connectionSetupNotice:
     "一条保存的连接由渠道、它提供的模型和该渠道的凭据组成。选择渠道和它提供的模型，然后在这里保存连接。保存后的记录会出现在下方：在那里测试，测试通过即可启用。",
   connectionNeedsYourKey:
     "还没有连接，所以她暂时没有可用的模型来回答。请自备：在下方选择渠道和它提供的模型，填入你在该渠道的 API Key，保存并测试。GameBuddy 本身不提供任何端点。",
-  connectionProviderNone: "请选择渠道……",
+  connectionProviderNone: "请选择渠道…",
   connectionActivationNotice: "连接已启用。你发的下一条消息就走它，包括当前这个会话（只要它处于空闲状态）。",
   connectionProvider: "渠道",
   connectionRecommended: "推荐",
@@ -1822,8 +1910,7 @@ const zh: Messages = {
   connectionModelCatalog: "GameBuddy 的建议，最终以端点为准",
   connectionModelsCatalog: "GameBuddy 目录里的建议",
   connectionModelOffered: "可用模型",
-  connectionModelsOfferedAmong: "个模型可选，你选的模型在其中。",
-  connectionModelsOfferedNotAmong: "个模型可选，但没有你选的那个。",
+  connectionModelsOfferedNotAmong: "个可用模型里没有你选的那个。",
   connectionTestResult: "测试结果",
   connectionReadiness: "状态",
   connectionReadinessUnconfigured: "未配置",
@@ -1863,10 +1950,11 @@ const zh: Messages = {
   connectionLevelMax: "最大",
 
   modelProfilesTitle: "模型配置",
-  modelProfilesHint: "聊天和游戏各自在回答前思考多少。模型本身来自你在上方「连接与模型」中启用的连接。",
+  modelProfilesHint: "聊天和游戏各自在回答前思考多少。模型本身来自你在「连接与模型」中启用的连接。",
   modelProfilesChat: "聊天",
   modelProfilesGame: "游戏陪玩",
   modelProfilesThinkingLevel: "思考强度",
+  connectionDefaultThinkingLevel: "默认思考强度",
   thinkingLevelOf: "{{record}}思考强度",
   modelProfilesRecommended: "建议模型",
   modelProfilesApply: "保存",
@@ -1875,7 +1963,7 @@ const zh: Messages = {
   modelProfilesUnavailable: "模型配置不可用。",
   modelProfilesLevelRequired: "请填写思考强度。",
   chatModelSettings: "聊天模型配置",
-  chatContextSummary: "当前上下文与快捷入口",
+  chatContextSummary: "当前上下文",
   chatContextCompanion: "当前伙伴",
   chatContextConnection: "当前连接",
   chatContextPreset: "当前预设",
@@ -1883,6 +1971,14 @@ const zh: Messages = {
   chatContextWorldBooks: "世界书",
   chatContextWorldBooksAttached: "已关联 {{count}} 本",
   chatContextWorldBooksNone: "未关联",
+  chatContextPersona: "角色摘要",
+  chatContextMemory: "记忆手札",
+  chatContextMemoryCount: "已记 {{count}} 条",
+  chatContextMemoryEmpty: "暂无记忆",
+  chatContextLastTurnLatency: "最近回复",
+  chatContextLatencyValue: "{{total}}s",
+  chatContextLatencyWithTtft: "首字 {{ttft}}s · 总计 {{total}}s",
+  chatContextUnavailable: "暂时无法读取",
   // 伙伴消息上的控件(design/26 §6.3:只用一套已声明的图标族,不用 emoji 冒充结构控件)。
   swipeNavigation: "消息变体",
   swipePrevious: "上一个变体",
@@ -1910,6 +2006,10 @@ const zh: Messages = {
   // 它**开始**的那一刻由顶栏自己的 `role="status"`（「思考中…」，来自 `appBarStatus`）说出，从受理一直
   // 持续到这一轮终态。
   chatReplyReady: "她的回复已经写好了。",
+  jumpToBottom: "回到底部",
+  loadingOlderMessages: "正在加载更早消息…",
+  loadOlderMessagesFailed: "更早消息加载失败",
+  loadOlderMessagesRetry: "重试",
   // 回退控件：消息自己的操作条上一个按钮，并说清按下去会删掉什么。回退不可撤销，所以先确认再发送，与
   // 会话行上的归档/删除同一形状。主人后来的裁定（2026-10-20）就是这里的措辞：回退**保留**它点名的那条
   // 消息、只删掉其后的内容（与 Pi、SillyTavern 一致），所以数目是这条之后的条数，玩家自己那一行也是合法
@@ -1937,7 +2037,7 @@ const zh: Messages = {
   // 标记本身，落在每一条“写在一版已经不在的字上”的行上。它是上面编辑器答应过的那句话，落在它答应的那些行上：
   // 编辑只改一行，其余各行原地不动，所以那些行并没有错，只是所回应的字已经换了——它们欠玩家的一件事，就是说清
   // 自己站在这次更正的那一边。
-  answeredEarlierWording: "这条写下之后，上面的消息被改过，所以它回应的仍是先前那版文字。",
+  answeredEarlierWording: "修改前回应的内容",
   editMessageField: "你的消息",
   editMessageSave: "保存",
   editMessageCancel: "取消",
@@ -1979,19 +2079,16 @@ const zh: Messages = {
   // 同一个事实的另一半，落在选择已经没有了的时刻：第一条不属于开场白的消息就把它封住了
   // （`openingLockedAtEventIdOf`），所以上面那个翻页器直接消失。消失的位置就是玩家会去看的位置，
   // 所以这句话落在那里，并点名另一个开场白唯一还在的地方——新建会话，那是另一场对话，而不是改写这一场。
-  openingSealed: "发出首条消息后开场白即锁定；新建会话可选择其他开场白。",
-
   problemBootstrapUnavailableTitle: "无法打开聊天",
-  problemBootstrapUnavailableDetail: "Bootstrap 令牌不可用。",
+  problemBootstrapUnavailableDetail: "启动凭证不可用，请重新打开 GameBuddy。",
   problemTemporarilyUnavailableTitle: "聊天还没准备好",
   problemTemporarilyUnavailableDetail: "聊天状态暂时不可用。",
   problemReconciliationFailedTitle: "聊天需要重新读取",
   problemReconciliationFailedDetail: "聊天状态未能安全对齐。",
-  problemSessionExpiredTitle: "这个页面已经失效",
-  problemSessionExpiredDetail:
-    "这个页面所连接的那次 GameBuddy 运行已经结束，因此没有可读取的内容。请重新启动 GameBuddy，并重新加载它打开的页面。",
+  problemSessionExpiredTitle: "本次会话已失效",
+  problemSessionExpiredDetail: "后台的 GameBuddy 已经退出。重新打开 GameBuddy 后再继续。",
   problemRouteUnavailableTitle: "无法访问聊天",
-  problemRouteUnavailableDetail: "当前 GameBuddy 版本不提供该页面请求的路由。请更新 GameBuddy，或重新加载页面。",
+  problemRouteUnavailableDetail: "当前版本的 GameBuddy 不支持这项操作。请更新 GameBuddy，或刷新重试。",
   problemRetryRead: "重新读取",
   problemStepElsewhere: "下一步就是这句话里点名的那个控件，GameBuddy 没有第二个。",
   problemStepSelfHealsHostRetries: "不用点：GameBuddy 会把手上的事做完，这个状态自己就消失了。",
@@ -2003,8 +2100,7 @@ const zh: Messages = {
   problemStepNoStepAlreadyTrue: "这里不用做什么：这已经就是你要的状态。",
   problemStepNoStepNotThisArtifact: "这里改变不了：这个名字指向的东西不是 GameBuddy 能对它做什么的东西。",
   problemInternalErrorTitle: "GameBuddy 内部出错了",
-  problemInternalErrorDetail:
-    "是 GameBuddy 自己出了错，不是你的聊天出了问题。这一页说不清是哪一部分，GameBuddy 已经把它记下来了。请再读一次；如果还是一样，从系统托盘退出 GameBuddy（Quit GameBuddy），再重新打开。",
+  problemInternalErrorDetail: "GameBuddy 内部出错了。请重试；如果还不行，请彻底退出后重新打开。",
   problemBootHostNotAnsweringTitle: "GameBuddy 没有响应",
   problemBootHostNotAnsweringDetail:
     "提供这个页面的 GameBuddy 没有在运行，所以这里没有聊天可读。请从系统托盘图标启动 GameBuddy，再打开它给出的页面。",
@@ -2019,11 +2115,11 @@ const zh: Messages = {
     "打开这个页面的那次启动没有指定任何对话，而这个页面也无法自己创建一段。再读一次同样什么都没有：请从系统托盘图标重新启动 GameBuddy；如果它停在同一处，请发送它启动窗口给出的报告。",
   problemBootPageMismatchTitle: "这个页面和这个 GameBuddy 不匹配",
   problemBootPageMismatchDetail:
-    "打开它的页面和回应它的 GameBuddy 对“读取聊天”的理解不一致，所以这里显示不了聊天。请关闭这个页面并重新启动 GameBuddy；如果还是同一个页面、同样的结果，请更新 GameBuddy。",
+    "当前界面和 GameBuddy 对「读取聊天」的版本不一致，暂时显示不了聊天。请重启 GameBuddy；若仍如此，请更新版本。",
   problemChatMessageNotFoundTitle: "这条消息已经不在了",
   problemChatMessageNotFoundDetail: "这个对话里已经没有这条消息了。请重新读取，另选一个回退位置。",
   problemChatMessageRevisionConflictTitle: "对话已经变化",
-  problemChatMessageRevisionConflictDetail: "这条消息已经不在页面上显示的位置了。请重新加载页面后重试。",
+  problemChatMessageRevisionConflictDetail: "这条消息已经不在原来的位置了。请刷新对话后重试。",
   problemChatSwipeLastVariantTitle: "只剩这一个版本了",
   problemChatSwipeLastVariantDetail: "这条消息没有其他版本可以切换。要删掉这条回复本身，请删除这条消息。",
   problemChatRewindOpeningRetainedTitle: "这是开场问候",
@@ -2061,8 +2157,7 @@ const zh: Messages = {
   problemRepeatNotMatchedDetail:
     "GameBuddy 无法确认这与刚才那次是同一个请求，因此没有再次执行。请重新加载聊天后再试一次。",
   problemNoSuchItemTitle: "那一项已经不在了",
-  problemNoSuchItemDetail:
-    "这次操作指向的内容已经不在了——它被删除或被替换了。请重新加载页面，从当前显示的内容里重新选择。",
+  problemNoSuchItemDetail: "这项内容已经不在了，可能删掉了或换了新的。请刷新后再选。",
   problemServiceUnavailableTitle: "GameBuddy 现在不可用",
   problemServiceUnavailableDetail: "GameBuddy 自己的某个服务现在用不了，聊天无法继续。请稍后再试。",
   problemChatServiceClosedTitle: "这个聊天已经关闭",
@@ -2136,8 +2231,7 @@ const zh: Messages = {
   gameProblemRequestRejectedTitle: "GameBuddy 无法接受这次请求",
   gameProblemRequestRejectedDetail: "请求不能按发送的样子被接受。请重新加载游戏页面，再试一次。",
   gameProblemRouteUnavailableTitle: "无法访问游戏",
-  gameProblemRouteUnavailableDetail:
-    "当前 GameBuddy 版本不提供该页面请求的游戏路由。请更新 GameBuddy，或重新加载页面。",
+  gameProblemRouteUnavailableDetail: "当前版本的 GameBuddy 不支持这项游戏操作。请更新 GameBuddy，或刷新重试。",
   gameProblemStateUnavailableTitle: "游戏现在不可用",
   gameProblemStateUnavailableDetail:
     "GameBuddy 刚才无法读取或确认游戏自身的状态。请重新加载游戏页面，看清它现在的情况，再试一次。",
@@ -2171,10 +2265,10 @@ const zh: Messages = {
   greetingVariantText: "变体文本",
   greetingAddVariant: "添加变体",
   authoredContentSaving: "保存中…",
-  authoredContentSaved: "已保存。",
+  authoredContentSaved: "已保存",
   authoredContentError: "无法保存。内容已在其他位置更改；请重新加载后再试。",
   chatRetentionArchive: "归档",
-  chatRetentionTrash: "删除",
+  chatRetentionTrash: "移入回收站",
   chatRetentionFailed: "无法更改聊天生命周期。",
   cardImportTitle: "导入角色卡",
   cardImportHint: "把角色卡的文本粘贴到这里。创建之前，你可以先看清她带来了哪些内容。",
@@ -2196,23 +2290,24 @@ const zh: Messages = {
   // 预设面（design/architecture/tavern-preset-compatibility.md §2.1、§2.5、§4）。预设只读，因此这里的每一行都是关于装配的事实，而不是控件。
   presetsPanel: "预设",
   // 打开只读页面的控件（英文目录同名字段的说明）：它带着目的地的名字，前面加动词，因为紧挨着同名标题的按钮什么也没说。
-  presetsOpen: "查看预设",
+  presetsOpen: "预设",
   // 只读页面的返回路径：是设置打开了它，所以回到设置。它说的是目的地，不是手势——单说“返回”说不出按下去会到哪里。
   presetBackToSettings: "返回设置",
   presetReadOnlyHint:
-    "可导入 SillyTavern JSON 预设、选择当前使用的预设、重新启用已关闭的条目、导出原始 JSON 或删除不再需要的预设。",
-  presetImportButton: "导入预设 JSON",
+    "可导入 SillyTavern JSON 预设、选择当前使用的预设、启用或停用预设条目、导出原始 JSON 或删除不再需要的预设。",
+  presetImportButton: "导入预设",
   presetImportFileLabel: "选择预设 JSON 文件",
-  presetBind: "使用此预设",
-  presetUnbind: "取消使用",
-  presetExport: "导出 JSON",
+  presetBind: "启用",
+  presetUnbind: "停用",
+  presetExport: "导出",
   presetDelete: "删除",
   presetDeleteConfirmPrompt: "确定删除预设「{{name}}」吗？",
   presetDeleteConfirmYes: "删除",
   presetDeleteConfirmNo: "取消",
   presetEntryEnable: "启用",
   presetEntryDisable: "停用",
-  presetEntryEnabledNotice: "已更新该预设条目。",
+  presetEntryEnabledNotice: "已开启该预设条目。",
+  presetEntryDisabledNotice: "已停用该预设条目。",
   presetTreeMasterTitle: "预设总（Chat 与 Game 共享）",
   presetTreeChatTitle: "Chat 分支",
   presetTreeGameTitle: "Game 分支",
@@ -2227,14 +2322,14 @@ const zh: Messages = {
   presetImportInvalid: "该文件不是有效的预设 JSON。",
   presetImportDuplicate: "已导入过同名预设。",
   presetActionFailed: "无法更新预设。",
-  presetEntriesLine: "条目：{{total}} · {{enabled}} 启用 · {{disabled}} 关闭",
-  presetDisabledTitle: "已关闭",
+  presetEntriesLine: "{{enabled}} / {{total}} 条已启用",
+  presetDisabledTitle: "已关闭条目",
   presetDisabledNone: "没有已关闭的条目。",
-  presetUnfilledTitle: "没有内容来源的标记",
+  presetUnfilledTitle: "空内容标记",
   presetUnfilledNone: "每个标记都有内容来源。",
-  presetMacrosTitle: "本产品无法求值的宏",
+  presetMacrosTitle: "未支持宏",
   presetMacrosNone: "这个预设用到的宏都已实现。",
-  presetDepthTitle: "插入深度（离对话结尾多远）",
+  presetDepthTitle: "插入深度",
   presetDepthLine: "{{count}} 个块，深度 {{depths}}",
   presetDepthNone: "没有条目注入到某个深度。",
   presetEmpty: "还没有导入预设。",
@@ -2244,15 +2339,15 @@ const zh: Messages = {
   presetActiveBound: "当前使用：{{preset}}——它启用的条目会用在这次聊天的请求里。",
   presetActiveMissing: "绑定的 {{preset}} 已不在预设库里：请重新导入它，或改绑其他预设。",
   presetActiveUnreported: "GameBuddy 没有说明哪个预设正在使用，因此这里无法说明这些请求是否经过预设。",
-  presetSamplingTitle: "实际生效的采样参数",
+  presetSamplingTitle: "生效采样参数",
   presetSamplingHint:
     "每个采样键真正下发的值，以及由哪一层决定：预设里的值可能被模型或思考等级覆盖；没有被设置的键就不会发送。",
   presetSamplingUnavailable: "未测量采样参数：这个预设还没有合成后的模型，因此无法说明会下发什么。",
-  presetNotAppliedTitle: "由 GameBuddy 统一管理",
+  presetNotAppliedTitle: "托管项",
   presetNotAppliedNone: "这个预设没有填写本产品会识别但不下发的字段。",
   presetNotAppliedReasonModelOwnedSetting: "不下发：上下文窗口与输出上限属于所选模型。",
   presetNotAppliedReasonHostOwnedTransport: "不下发：这个产品始终使用流式传输，不由预设决定。",
-  presetNotAppliedReasonNoValueToSend: "不下发：SillyTavern 用 -1 表示“随机”，因此没有种子可下发。",
+  presetNotAppliedReasonNoValueToSend: "不下发：SillyTavern 用 -1 表示「随机」，因此没有种子可下发。",
   presetNotAppliedReasonOneCompletionPerCall: "不下发：本产品每次只请求一个补全。",
   samplingTemperatureTitle: "采样温度",
   samplingTemperatureHint: "每次请求下发的温度。回复开始重复时通常是温度太高；留空则沿用当前生效预设里的值。",
@@ -2264,17 +2359,48 @@ const zh: Messages = {
   samplingTemperatureSave: "保存温度",
   samplingTemperatureUnavailable: "这个版本的 GameBuddy 没有提供采样设置，因此这里无法显示或修改。",
 
-  // 外壳（design/104 §2）：品牌标记、唯一上下文抽屉、面板分组。
-  appMark: "GB",
+  // 外壳（design/104 §2）：唯一上下文抽屉、面板分组。
   chatPanel: "聊天",
   gamePanel: "游戏",
   chatsPanel: "会话",
+  chatsSearchPlaceholder: "搜索会话…",
+  chatsImport: "导入会话",
+  chatsImportFileLabel: "选择会话文件（.jsonl 或 .json）",
+  chatsImportSuccess: "已导入 {{count}} 条消息。",
+  chatsImportSuccessSkipped: "已导入 {{count}} 条消息（跳过 {{skipped}} 条系统行）。",
+  chatsImportFailed: "无法导入这个会话文件。",
+  chatsImportBatchSummary: "已导入 {{ok}}/{{total}} 个会话（共 {{messages}} 条消息）。",
+  chatsImportBatchWithIssues:
+    "已导入 {{ok}}/{{total}} 个会话（共 {{messages}} 条消息；跳过 {{skipped}} 条系统行，{{failed}} 个文件失败）。",
+  chatsImportFileFailure: "{{file}}：{{reason}}",
+  chatsImportBatchFailedFiles: "失败的文件：{{failures}}",
+  chatsImportRefreshFailed: "已导入的会话无法刷新到列表中，请刷新页面查看。",
+  chatSearchOpen: "搜索聊天记录",
+  chatSearchPlaceholder: "搜索消息内容…",
+  chatSearchNoResults: "未找到匹配",
+  chatSearchPrev: "上一条匹配",
+  chatSearchNext: "下一条匹配",
+  shellMaintenanceTitle: "版本与诊断",
+  shellMaintenanceHint: "检查是否有新版 GameBuddy，或打开存放诊断日志的文件夹。",
+  shellMaintenanceCheckUpdate: "检查更新",
+  shellMaintenanceCheckingUpdate: "正在检查更新…",
+  shellMaintenanceUpdateCompleted: "已检查更新。",
+  shellMaintenanceOpenDiagnostics: "打开诊断目录",
+  shellMaintenanceOpeningDiagnostics: "正在打开诊断目录…",
+  shellMaintenanceDiagnosticsRequested: "已请求 GameBuddy 打开诊断目录。",
+  shellMaintenanceDiagnosticsOpened: "已打开诊断目录。",
+  shellMaintenanceAttachedExternalHost:
+    "另一个 GameBuddy 窗口已经在运行这个游戏。请先从托盘图标或窗口关闭它，然后再在这里检查更新。",
+  shellMaintenanceUnavailable: "版本和诊断功能现在不可用。请完全关闭 GameBuddy 再重新打开，然后重试。",
+  shellMaintenanceNotFound: "这个版本的 GameBuddy 还没有这项功能。请更新到最新版本后再试。",
+  shellMaintenanceNetwork: "连接不上 GameBuddy。请检查网络连接后再试。",
+  shellMaintenanceFailed: "这件事没有完成。请完全关闭 GameBuddy 再重新打开，然后重试。",
   charactersPanel: "角色",
   settingsPanel: "设置",
-  settingsTabPreferences: "常规偏好",
-  settingsTabAdvanced: "高级与调优",
+  settingsTabPreferences: "通用",
+  settingsTabAdvanced: "高级",
   memoryPanel: "记忆",
-  loading: "加载中...",
+  loading: "加载中…",
   chatsEmpty: "还没有聊天。",
   untitled: "未命名",
   memoryEmpty: "还没有记忆。",
@@ -2282,10 +2408,10 @@ const zh: Messages = {
   voiceAccepted: "已接受",
   voiceRevoked: "已撤销",
   voiceUndecided: "未决定",
-  gameStateUnavailable: "这个配置下 GameBuddy 读不到你的游戏。请刷新页面；如果还是空着，去「游戏安装」看看。",
-  gameGroupConnection: "连接",
+  gameStateUnavailable: "当前配置下读不到你的游戏。请刷新重试；如果还是显示不出来，到「游戏安装」检查一下。",
+  gameGroupConnection: "连接状态",
   gameGroupNextStep: "下一步",
-  gameGroupSession: "这次游戏",
+  gameGroupSession: "当前游戏",
 
   // 游戏事实。每个取值都是本地化的玩家结果，绝不显示 Host 原始枚举
   // （`connected_idle`、`state_unavailable` 等，design/104 §10）。
@@ -2354,15 +2480,15 @@ const zh: Messages = {
   gameInstallationNoCandidates: "未找到《星露谷物语》安装位置。",
   gameInstallationResultUnavailable: "无法读取游戏安装搜索结果。",
   gameInstallationCannotLoadMods:
-    "已找到《星露谷物语》，但它是 Microsoft Store / PC Game Pass 版本，那种目录无法加载模组。想和伙伴一起玩，请使用可以安装 SMAPI 的版本（Steam 或 GOG 版本，或者你自行选择的一个文件夹）；也可以不使用伙伴，直接玩《星露谷物语》。",
+    "已找到《星露谷物语》，但它是 Microsoft Store / PC Game Pass 版本，那种目录无法加载模组。想和伙伴一起玩，请使用可以安装游戏模组加载器（SMAPI）的版本（Steam 或 GOG 版本，或者你自行选择的一个文件夹）；也可以不使用伙伴，直接玩《星露谷物语》。",
   gameInstallationModLoaderMissing:
-    "已找到《星露谷物语》，但这个目录里没有模组加载器（SMAPI）。请先安装 SMAPI，再重新查找；也可以选择已经装有 SMAPI 的游戏文件夹。",
-  gameInstallationModLoaderPresent: "这里已经装好了 SMAPI，这个文件夹可以直接加载伙伴。",
+    "已找到《星露谷物语》，但这个目录里没有游戏模组加载器（SMAPI）。请先安装 SMAPI，再重新查找；也可以选择已经装有 SMAPI 的游戏文件夹。",
+  gameInstallationModLoaderPresent: "SMAPI 已就绪",
   gameInstallationModLoaderAcquire: "安装 SMAPI（打开 smapi.io）",
   gameCompanionModReady: "伙伴 Mod 已在游戏目录中，星露谷现在可以加载它了。",
   gameCompanionModNotReported:
     "没有收到伙伴 Mod 的安装结果，无法确认它是否已在游戏目录中。如果游戏里没有出现伙伴，请检查 Mods/GameBuddy 文件夹。",
-  gameCompanionModLoaderMissing: "伙伴 Mod 需要先安装 SMAPI。安装 SMAPI 后再试。",
+  gameCompanionModLoaderMissing: "伙伴 Mod 需要先安装游戏模组加载器（SMAPI）。安装 SMAPI 后再试。",
   gameCompanionModModsDirectoryMissing: "该游戏目录没有 Mods 文件夹。先用 SMAPI 启动一次游戏，它会自动创建，然后重试。",
   gameCompanionModModsDirectoryNotWritable: "游戏目录的 Mods 文件夹无法写入。请关闭星露谷和所有模组管理器后重试。",
   gameCompanionModForeignModPresent: "Mods/GameBuddy 属于其他模组，伙伴不会覆盖别人的文件夹。",
@@ -2382,8 +2508,8 @@ const zh: Messages = {
   gameInstallationConfirm: "确认",
   gameInstallationChooseFolder: "选择游戏文件夹",
   gameModLoaderInstallRequired:
-    "这个文件夹里有《星露谷物语》，但没有装模组加载器。请先到 smapi.io 安装 SMAPI：伙伴 Mod 运行在它之上，而它属于它自己的项目，本应用不附带分发。",
-  gameModLoaderInstallThenRetry: "SMAPI 装进该文件夹后，点下面的“重新查找”，伙伴 Mod 会自动配置好。",
+    "这个文件夹里有《星露谷物语》，但没有装游戏模组加载器（SMAPI）。请先到 smapi.io 安装 SMAPI：伙伴 Mod 运行在它之上，而它属于它自己的项目，本应用不附带分发。",
+  gameModLoaderInstallThenRetry: "SMAPI 装进该文件夹后，点下面的「重新查找」，伙伴 Mod 会自动配置好。",
   gameInstallationFindAgain: "重新查找",
   gameInstallationSourceSteamRegistry: "通过 Steam 找到",
   gameInstallationSourceSteamVdf: "在 Steam 库文件夹中找到",
@@ -2392,28 +2518,29 @@ const zh: Messages = {
   gameInstallationSourceOther: "已在这台电脑上找到",
   gameInstallationCandidateName: "《星露谷物语》",
   gameInstallationCandidateLocation: "{{name}}（{{location}}）",
-  gameInstallationHintPathHidden: "路径已隐藏",
+  gameInstallationHintPathHidden: "已识别本地游戏目录（路径已隐藏）",
 
-  gameDiagnostics: "游戏数据与诊断",
-  gameCompanionPreferences: "日常习性与伴侣约定",
+  gameDiagnostics: "数据与诊断",
+  gameCompanionPreferences: "日常习性与约定",
   gameDiagnosticsPublished: "本次运行的只读诊断信息。",
   gameDiagnosticsJson: "按发布内容呈现的游戏与它这次运行",
   gameDiagnosticsUnavailable: "该档案未发布游戏数据，因此没有可显示的内容。",
   appBarMore: "更多",
+  appBarNav: "主导航",
 
   // 伴玩能力台与三步起步指引。能力台由游戏投影真正发布的能力面推导而来
   // （`capabilitySummary`、`role`/`companionName`、`actionAuthority`），
   // 绝不是手写的能力清单：每句话都是某一个已发布事实的玩家语言，
   // 因此原始枚举、操作 id 或能力 id 永远不会出现在界面上（design/104 §10）。
-  gameBoardTitle: "和伙伴一起能做的事",
-  gameBoardLinePublished: "伙伴可以和你一起做 {{count}} 件事。",
+  gameBoardTitle: "可用能力",
+  gameBoardLinePublished: "当前有 {{count}} 项可一起做的事。",
   gameBoardLineAttachedEmpty: "游戏已连接，正在等待游戏上报可用行动。",
   gameBoardLineNoGame: "启动游戏后，这里会显示伙伴能做的事。",
   gameBoardWaiting: "伙伴能做的事由游戏本身决定。游戏为你正在玩的农场报上来之后，它们会出现在这里。",
-  gameBoardCompanionTitle: "你的伙伴",
+  gameBoardCompanionTitle: "当前伙伴",
   gameBoardCompanionPresent: "{{name}} 已经在农场里陪你。",
   gameBoardCompanionAbsent: "农场里还没有伙伴住进小屋。",
-  gameBoardAbilitiesPublished: "已公布 {{count}} 件事",
+  gameBoardAbilitiesPublished: "已公布 {{count}} 项",
   gameBoardAbilitiesUnpublished: "等待游戏上报",
   gameBoardAbilitiesPublishedDetail: "这些是游戏自己报上来的能力。",
   gameBoardAbilitiesUnpublishedDetail: "正在等待游戏上报可用行动。",
@@ -2429,7 +2556,7 @@ const zh: Messages = {
   chatSwitchFailed: "会话已切换，但这个窗口没能跟过去。请到会话列表里再打开它。",
 
   // --- 乐观发送 lane：在 Host 回应前先显示已发送文本 ---
-  chatSending: "发送中...",
+  chatSending: "发送中…",
 
   // --- Class A/B 动作分层 lane（追加）：焦点转移会中止，状态变更等待 ---
   // 切换会话进行中的临时提示：该行仍可点击，所以它表示请求已发出，而不是切换被拒绝。
@@ -2446,7 +2573,7 @@ const zh: Messages = {
   chatExportSaved: "已保存 {{file}}。",
   chatExportFailed: "无法导出这个会话。",
   chatExportDropped: "文件中不包含：{{fields}}。",
-  profileBackupTitle: "备份你的档案",
+  profileBackupTitle: "档案备份",
   profileBackupHint: "一个文件，包含会话、角色、世界书、记忆和设置。不包含游戏安装、游戏存档和模型凭据。",
   profileBackupExport: "保存备份文件",
   profileBackupBusy: "正在保存…",
@@ -2455,7 +2582,7 @@ const zh: Messages = {
   profileBackupFailed: "无法生成备份。",
   profileBackupImport: "导入备份文件",
   profileBackupImportBusy: "正在恢复…",
-  profileBackupImportStaged: "已在下次启动时恢复（{{authorities}} 项、{{entries}} 个文件）。重启伴侣后生效。",
+  profileBackupImportStaged: "已加入恢复队列（{{authorities}} 项、{{entries}} 个文件），重启 GameBuddy 后生效。",
   profileBackupImportRefused: "未接受这份备份：{{reason}}。",
   profileBackupImportRefusedAuthority: "涉及部分：{{authority}}。",
   profileBackupImportFailed: "无法导入备份文件。",
@@ -2482,24 +2609,24 @@ const zh: Messages = {
   // 重新读取，所以对运行中的游戏生效；联机夜晚人数只在角色初始化时读取一次，因此要等下
   // 一次世界载入。根本改不了的字段不提供。
   gameSettingsTitle: "伙伴设置",
-  gameSettingsIntro: "伙伴在你的农场上能做什么。这些是你自己的设置，保存在 GameBuddy 里，不用去改模组的配置文件。",
   gameSettingsActionPolicyTitle: "伙伴可以做什么",
   gameSettingsActionPolicyHint: "关掉你不希望她碰的事情。游戏运行中保存后，几秒内就会生效。",
   // 这一行是整块区域的摘要：不管名单是什么样子它都成立，所以不用读完（或滚完）二十一行，就能知道这份设置还剩下多少。
   // 三个数字取自屏幕上正在编辑的草稿，而不是宿主保存的记录，所以改过还没保存时这一行和旁边的勾选框不会互相矛盾。
   gameSettingsActionPolicySummary: "允许 {{allowed}} / {{total}} · 已关掉 {{withheld}} 项",
+  gameSettingsActionPolicySummaryAllAllowed: "允许 {{allowed}} / {{total}}",
   gameSettingsActionPolicyNonePublished: "这个游戏还没有公布任何可以做的事项，所以暂时没有可关掉的内容。",
   gameSettingsActionPolicyAllowAll: "全部允许",
   gameSettingsActionPolicyWithholdAll: "全部暂停",
   gameSettingsCoopTitle: "入夜前需要到场的玩家人数",
   gameSettingsCoopHint: "伙伴结束一天之前，需要有几位玩家在线。更改在下次载入世界时生效。",
-  gameSettingsWindowModeTitle: "她玩的时候",
+  gameSettingsWindowModeTitle: "窗口模式",
   gameSettingsWindowModeHint: "她那扇游戏窗口的表现。改动在下次世界加载时生效。",
   gameSettingsWindowModeVisible: "可见（出现但不抢焦点）",
   gameSettingsWindowModeBackground: "后台（隐藏、静音且不渲染）",
   gameSettingsWorldNameNote: "农场的名字在创建世界时确定，之后无法更改。",
   gameSettingsSave: "保存设置",
-  gameSettingsSaved: "已保存。",
+  gameSettingsSaved: "已保存",
   gameSettingsConflict: "这些设置已被别人先行修改，你的更改没有保存。下方列表已刷新，请确认后重试。",
   gameSettingsUnavailable: "暂时无法读取这些设置。",
   gameSettingsSaveFailed: "无法保存这些设置。",
@@ -2528,7 +2655,7 @@ const zh: Messages = {
   // Player-editable Game prompt addition. The when-sentence is the requirement behind the
   // whole group: the addition is composed into a game's instructions when that game starts,
   // so it says "next start" rather than claiming a running game changed.
-  gamePromptAdditionTitle: "给你的伙伴的额外指令",
+  gamePromptAdditionTitle: "伙伴额外指令",
   gamePromptAdditionHint: "这些内容会写进她进行游戏时收到的指令里。写你希望她做、或不要去碰的事。",
   gamePromptAdditionField: "你的额外指令",
   gamePromptAdditionEffective: "保存的指令会在下次启动游戏时生效；正在运行的游戏仍使用启动时的那一份。",
@@ -2566,6 +2693,27 @@ export function recordLabel(template: string, record: string): string {
 
 export function messages(locale: Locale): Messages {
   return locale === "zh-CN" ? zh : en;
+}
+
+export function thinkingLevelShortLabel(labels: Messages, level: TavernConnectionThinkingLevelV1): string {
+  switch (level) {
+    case "off":
+      return labels.connectionLevelOff;
+    case "minimal":
+      return labels.connectionLevelMinimal;
+    case "low":
+      return labels.connectionLevelLow;
+    case "medium":
+      return labels.connectionLevelMedium;
+    case "high":
+      return labels.connectionLevelHigh;
+    case "xhigh":
+      return labels.connectionLevelXHigh;
+    case "max":
+      return labels.connectionLevelMax;
+    default:
+      return assertNever(level);
+  }
 }
 
 export function thinkingLevelDisplayLabel(labels: Messages, level: TavernConnectionThinkingLevelV1): string {

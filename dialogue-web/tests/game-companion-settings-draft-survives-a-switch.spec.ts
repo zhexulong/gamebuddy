@@ -69,7 +69,7 @@ test("the companion settings a player typed are still there after a switch away 
   const farmingRow = page.locator("label.game-player-settings-family", {
     hasText: "Farming: tilling, watering, planting, harvest",
   });
-  const windowMode = page.getByLabel("While she plays");
+  const windowMode = page.getByLabel("Window mode");
   await expect(coopFloor, "the record the Host holds is on screen").toHaveValue("1");
   await expect(farming).toBeChecked();
   await expect(windowMode).toHaveValue("visible");

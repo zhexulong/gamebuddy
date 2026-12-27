@@ -1,13 +1,17 @@
 import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 import {
-  GameBrowserValidatorsV1,
   composeGameProfile,
   type GameBrowserStateV1,
+  GameBrowserValidatorsV1,
 } from "../game-browser-contract/index.js";
 import { createGameBrowserStateProvider } from "./game-browser-state-provider.js";
 import { createGameEventStream } from "./game-event-stream.js";
 import type {
+  GameSurfaceRoleLifecycleReader,
+  GameSurfaceRoleLifecycleView,
   StardewGameSurfaceActionAuthorityReader,
   StardewGameSurfaceActionAuthorityView,
   StardewGameSurfaceAttachmentCabinView,
@@ -18,10 +22,6 @@ import type {
   StardewGameSurfaceLaunchReadinessReader,
   StardewGameSurfaceLaunchReadinessView,
 } from "./game-surface-reader-types.js";
-import type {
-  StardewRoleLifecycleReader,
-  StardewRoleLifecycleView,
-} from "../games/stardew/stardew-role-lifecycle-view.js";
 
 const context = {
   csrfToken: "QWxhZGRpbjpvcGVuIHNlc2FtZQ",
@@ -68,7 +68,7 @@ function attachedSurface(): StardewGameSurfaceAttachmentReader {
   return attachment(Object.freeze({ status: "attached", generation: 1, connectionStatus: "connected_idle" }));
 }
 
-function lifecycle(view: StardewRoleLifecycleView, onRead = () => {}): StardewRoleLifecycleReader {
+function lifecycle(view: GameSurfaceRoleLifecycleView, onRead = () => {}): GameSurfaceRoleLifecycleReader {
   return Object.freeze({
     async readRoleLifecycleView() {
       onRead();
@@ -77,7 +77,7 @@ function lifecycle(view: StardewRoleLifecycleView, onRead = () => {}): StardewRo
   });
 }
 
-function notStartedView(): StardewRoleLifecycleView {
+function notStartedView(): GameSurfaceRoleLifecycleView {
   return Object.freeze({
     schemaVersion: 1,
     playerHost: Object.freeze({ state: "not_started", ownership: "none" }),
@@ -85,7 +85,7 @@ function notStartedView(): StardewRoleLifecycleView {
   });
 }
 
-function unavailableView(): StardewRoleLifecycleView {
+function unavailableView(): GameSurfaceRoleLifecycleView {
   return Object.freeze({
     schemaVersion: 1,
     playerHost: Object.freeze({ state: "unavailable", ownership: "player_external" }),
@@ -100,7 +100,7 @@ function unavailableView(): StardewRoleLifecycleView {
 function authenticatedView(
   compatibility: "verified" | "compatible_unverified" | "below_minimum_warning" | "hard_incompatible",
   attachmentAllowed = compatibility !== "hard_incompatible",
-): StardewRoleLifecycleView {
+): GameSurfaceRoleLifecycleView {
   return Object.freeze({
     schemaVersion: 1,
     playerHost: Object.freeze({
@@ -659,4 +659,31 @@ test("a mount that holds no stream publishes no checkpoint rather than an empty 
   ).readState(context);
   assert.equal(Object.hasOwn(state, "eventStream"), false);
   assert.equal(GameBrowserValidatorsV1.GameBrowserStateV1Schema.Check(state), true);
+});
+
+test("game-browser modules import no stardew game or composition module", () => {
+  const currentDirectory = fileURLToPath(new URL(".", import.meta.url));
+  const localTs = readdirSync(currentDirectory)
+    .filter((name) => name.endsWith(".ts"))
+    .sort();
+  const directory =
+    localTs.length > 0 ? currentDirectory : fileURLToPath(new URL("../../src/game-browser/", import.meta.url));
+  const files =
+    localTs.length > 0
+      ? localTs
+      : readdirSync(directory)
+          .filter((name) => name.endsWith(".ts"))
+          .sort();
+  assert.ok(files.length > 0, "game-browser directory has no TypeScript modules to inspect");
+  for (const file of files) {
+    const source = readFileSync(`${directory}${file}`, "utf8");
+    const specifiers = [...source.matchAll(/(?:from|import)\s*(?:\(\s*)?["']([^"']+)["']/gu)].map((match) => match[1]);
+    for (const specifier of specifiers) {
+      assert.equal(
+        /(?:games|composition)\/stardew/u.test(specifier ?? ""),
+        false,
+        `${file} imports stardew module ${specifier}`,
+      );
+    }
+  }
 });

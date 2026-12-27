@@ -107,6 +107,7 @@ export type PathLockRecoveryResult = Readonly<{
     | "identity_changed_during_observation"
     | "reparse_or_link"
     | "lock_disappeared"
+    | "windows_reclaimer_timeout"
     | "windows_reclaimer_unavailable";
 }>;
 
@@ -380,6 +381,9 @@ async function acquireFileLock(
       await verifyLeaf(lockPath);
       const recovery = await reclaimStaleLock(lockPath);
       if (recovery.outcome === "unsafe") throw new Error("unsafe_path_boundary");
+      if (recovery.reason === "windows_reclaimer_timeout") {
+        throw new Error("durable_path_lock_reclaim_timeout");
+      }
       if (Date.now() >= deadline) throw new Error("durable_path_lock_timeout");
       await delay(LOCK_POLL_MS);
     }
@@ -568,7 +572,10 @@ export async function reclaimStaleLock(lockPath: string): Promise<PathLockRecove
   let category: WindowsStaleLockReclaimCategory;
   try {
     category = await nativeReclaimStaleLock(capability, resolve(lockPath), policy);
-  } catch {
+  } catch (error) {
+    if (error instanceof Error && error.message.includes("operation_timeout")) {
+      return recoveryResult("kept", "windows_reclaimer_timeout");
+    }
     return recoveryResult("kept", "windows_reclaimer_unavailable");
   }
   return mapReclaimCategory(category, policy);

@@ -1,7 +1,7 @@
 {
   "note": "Store-opening source lines per committed host/src test file. Update deliberately, in its own commit; a file with no entry has an allowance of zero.",
-  "revision": "8a7acf65f",
-  "files": 62,
+  "revision": "5c93fa381",
+  "files": 61,
   "openings": {
     "composition/companion-session-reflection.test.ts": 1,
     "composition/stardew/continuity-semantic-game-runtime-materializer/game-runtime-attachment.private.test.ts": 1,
@@ -26,9 +26,8 @@
     "game-relationship-tone-mount.private.test.ts": 2,
     "magic-context-airp-kv-invariants.test.ts": 1,
     "magic-context-memory-roundtrip.private.test.ts": 2,
-    "profile-backup/profile-backup-export.private.test.ts": 5,
+    "profile-backup/profile-backup-export.private.test.ts": 1,
     "prompt-field-delivery.private.test.ts": 1,
-    "run-trace-memory-recall.private.test.ts": 2,
     "tavern-management-dialogue-web.chat-select.private.test.ts": 1,
     "tavern-management-dialogue-web.delete-route.private.test.ts": 2,
     "tavern-management-dialogue-web.new-chat.private.test.ts": 1,

@@ -8,9 +8,8 @@
 // reached. The bytes behind an avatar cannot be hashed from inside the page; what the page CAN say
 // is whether the image decoded (`naturalWidth > 0`) instead of falling back, which is the fact that
 // matters - the byte identity is proven separately by `scratch/probe-avatar-e2e.mjs`.
-const path = require("node:path");
 const zlib = require("node:zlib");
-const { connect, reporter, SHOTS, PAGE_HELPERS, activateSurface, shot, REPO_ROOT, observe, observationStart } = require("./common.cjs");
+const { connect, reporter, SHOTS, PAGE_HELPERS, activateSurface, activateCharactersTab, shot, observe, observationStart, setWindowSize, WINDOW_TIERS } = require("./common.cjs");
 
 /**
  * A real PNG character card: signature + IHDR + tEXt(`chara`) + IEND, CRC32s correct.
@@ -21,27 +20,6 @@ const { connect, reporter, SHOTS, PAGE_HELPERS, activateSurface, shot, REPO_ROOT
  * brought with it - the case this item exists to record - while a `.json` card's companion is the
  * monogram fallback in the same element.
  */
-/**
- * The same PNG card the HOST's own tests hand to the decoder, so a refusal here cannot be a
- * difference between two hand-rolled PNG writers.
- *
- * The path comes from `common.cjs`'s `REPO_ROOT` rather than from `../../../` here. It used to be
- * `../../../host/dist-test/...`, which reached `tools/host/dist-test` after the kit moved to
- * `tools/live-run/frontend/capture`, so the require always threw, the fallback silently built the PNG,
- * and the comment above this function claimed a shared fixture the driver was not using. Measured on a
- * full run: `HOST FIXTURE UNAVAILABLE (Cannot find module '...\tools\host\dist-test\...')` while
- * `host/dist-test/test-support/png-card.test-support.js` was present.
- */
-function hostPngCardFile(cardJson) {
-  try {
-    const fixture = require(path.join(REPO_ROOT, "host", "dist-test", "test-support", "png-card.test-support.js"));
-    return Buffer.from(fixture.pngCardFile(cardJson));
-  } catch (error) {
-    console.log(`HOST FIXTURE UNAVAILABLE (${String(error).slice(0, 120)}) - using the driver's own PNG builder`);
-    return pngCardFile(cardJson);
-  }
-}
-
 function crc32(bytes) {
   let crc = 0xffffffff;
   for (const byte of bytes) {
@@ -58,16 +36,59 @@ function chunk(type, data) {
   crc.writeUInt32BE(crc32(body), 0);
   return Buffer.concat([length, body, crc]);
 }
+function lerpChannel(a, b, t) {
+  const clamped = Math.max(0, Math.min(1, t));
+  return Math.round(a + (b - a) * clamped);
+}
 function pngCardFile(cardJson) {
+  const size = 64;
+  const paper = [243, 236, 225];
+  const outer = [176, 138, 108];
+  const inner = [123, 94, 72];
+  const center = (size - 1) / 2;
   const ihdr = Buffer.alloc(13);
-  ihdr.writeUInt32BE(1, 0);
-  ihdr.writeUInt32BE(1, 4);
+  ihdr.writeUInt32BE(size, 0);
+  ihdr.writeUInt32BE(size, 4);
   ihdr[8] = 8;
   ihdr[9] = 6;
-  // One real pixel: a filter byte then RGBA. Without IDAT the file is a container with
-  // no picture, and the import refuses it - which is what the first attempt of this
-  // driver learned (`surfaceMentionsImportFailure: true` with no review).
-  const idat = zlib.deflateSync(Buffer.from([0x00, 0x40, 0x80, 0xc0, 0xff]));
+  // A calm 64x64 warm-paper portrait medallion so the imported-card shot renders a tasteful avatar
+  // instead of the Host test fixture's 1x1 #ff0000 pixel.
+  const raw = Buffer.alloc(size * (1 + size * 4));
+  for (let row = 0; row < size; row += 1) {
+    const base = row * (1 + size * 4);
+    raw[base] = 0;
+    const dy = (row - center) / center;
+    for (let column = 0; column < size; column += 1) {
+      const dx = (column - center) / center;
+      const dist = Math.hypot(dx, dy);
+      const vignette = Math.min(1, dist * 0.45);
+      let r = lerpChannel(paper[0], 226, vignette);
+      let g = lerpChannel(paper[1], 215, vignette);
+      let b = lerpChannel(paper[2], 198, vignette);
+      const archDist = Math.hypot(dx * 1.15, (dy + 0.14) * 1.15);
+      const discAlpha = Math.max(0, Math.min(1, (0.64 - dist) * 20));
+      if (discAlpha > 0) {
+        const shade = Math.max(0, Math.min(1, 0.45 + (dx * 0.35 + dy * 0.45) * 0.7));
+        r = lerpChannel(r, lerpChannel(outer[0], inner[0], shade), discAlpha);
+        g = lerpChannel(g, lerpChannel(outer[1], inner[1], shade), discAlpha);
+        b = lerpChannel(b, lerpChannel(outer[2], inner[2], shade), discAlpha);
+      }
+      const headAlpha = Math.max(0, Math.min(1, (0.21 - archDist) * 20));
+      const shoulderAlpha = Math.max(0, Math.min(1, (0.42 - Math.hypot(dx * 0.9, (dy - 0.52) * 1.1)) * 18)) * discAlpha;
+      const figureAlpha = Math.max(headAlpha, shoulderAlpha);
+      if (figureAlpha > 0) {
+        r = lerpChannel(r, paper[0], figureAlpha * 0.85);
+        g = lerpChannel(g, paper[1], figureAlpha * 0.85);
+        b = lerpChannel(b, paper[2], figureAlpha * 0.85);
+      }
+      const pixel = base + 1 + column * 4;
+      raw[pixel] = r;
+      raw[pixel + 1] = g;
+      raw[pixel + 2] = b;
+      raw[pixel + 3] = 255;
+    }
+  }
+  const idat = zlib.deflateSync(raw);
   const payload = Buffer.concat([Buffer.from("chara\0", "latin1"), Buffer.from(cardJson, "latin1")]);
   return Buffer.concat([
     Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
@@ -82,7 +103,7 @@ function pngCardFile(cardJson) {
   const { browser, page } = await connect();
   const { say, flush } = reporter("l-new-surfaces.txt");
   const observationFrom = await observationStart(page);
-  await page.setViewportSize({ width: 1440, height: 900 });
+  await setWindowSize(page, WINDOW_TIERS.wide.width, WINDOW_TIERS.wide.height);
   await page.evaluate(`${PAGE_HELPERS};undefined`);
   await activateSurface(page, "角色");
   await page.waitForTimeout(1500);
@@ -157,6 +178,8 @@ function pngCardFile(cardJson) {
 
   // The World Info library's authoring panel.
   say("=== ITEM: the World Info library's authoring panel ===");
+  await activateCharactersTab(page, "worldbook");
+  await page.waitForTimeout(400);
   const panelBefore = await page.evaluate(() => {
     const panel = document.querySelector("[data-world-book]");
     if (panel === null) return { present: false };
@@ -302,14 +325,17 @@ function pngCardFile(cardJson) {
   say(JSON.stringify(transcript, null, 1));
   say(`player rows carry no image: ${transcript.filter((row) => row.role === "player").every((row) => row.hasImage === false)}`);
   await shot(page, "75-chat-avatars-1440x900.png");
-  await page.setViewportSize({ width: 400, height: 800 });
+  await setWindowSize(page, WINDOW_TIERS.min.width, WINDOW_TIERS.min.height);
   await page.waitForTimeout(1200);
-  await shot(page, "75-chat-avatars-400x800.png");
+  await shot(page, `75-chat-avatars-${WINDOW_TIERS.min.tag}.png`);
+  await setWindowSize(page, WINDOW_TIERS.wide.width, WINDOW_TIERS.wide.height);
+  await page.waitForTimeout(900);
 
   // A PNG card, imported through the surface's own picker: this is what makes a real
   // picture appear, and the only way to measure that the browser decodes it.
   say("=== ITEM: a PNG card's picture, imported and shown ===");
   await activateSurface(page, "角色");
+  await activateCharactersTab(page, "card");
   await page.waitForTimeout(1200);
   // The stage route's own answer, so a refusal is named rather than guessed at from the
   // surface's generic sentence.
@@ -339,7 +365,7 @@ function pngCardFile(cardJson) {
   await page.locator("[data-card-import-file]").first().setInputFiles({
     name: "picture-card.png",
     mimeType: "image/png",
-    buffer: hostPngCardFile(
+    buffer: pngCardFile(
       // The payload is base64 of the UTF-8 JSON, which is what a real card carries: `tEXt` is a
       // latin1 chunk, so a raw JSON with non-ASCII text in it comes back mangled (a Chinese
       // glyph's bytes turn into control characters) and the decoder refuses it as invalid JSON.

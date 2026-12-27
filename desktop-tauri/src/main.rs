@@ -1,0 +1,1304 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+#![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
+
+mod bootstrap;
+mod companion_switch;
+mod handoff;
+mod instance;
+mod job;
+mod layout;
+#[cfg(test)]
+mod parser_proptests;
+#[cfg(windows)]
+mod raii;
+mod release_manifest;
+mod rollback;
+mod runtime_supervisor;
+mod sha256;
+mod sidecar_launch;
+mod tray_policy;
+mod update;
+mod voice_supervisor;
+mod webview_policy;
+
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use bootstrap::{
+    BootstrapClient, BootstrapError, BootstrapSession, SessionCookie, parse_launch_url,
+    render_native_error_html,
+};
+use tauri::image::Image;
+use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::{Manager, WebviewWindow};
+
+const MAIN_WINDOW_LABEL: &str = "main";
+const TRAY_ICON_ID: &str = "gamebuddy-tray";
+const TRAY_OPEN_ID: &str = "tray-open";
+const TRAY_LAUNCH_REGISTERED_GAME_ID: &str = "tray-launch-registered-game";
+const TRAY_HIDE_ID: &str = "tray-hide-to-tray";
+const TRAY_QUIT_ID: &str = "tray-quit";
+const RENEWAL_COOLDOWN: Duration = Duration::from_secs(10);
+const MAX_CONSECUTIVE_RENEWAL_ATTEMPTS: u32 = 3;
+const RENEWAL_TIMEOUT: Duration = Duration::from_secs(5);
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum RenewalRoute {
+    Spawned {
+        discovery_path: PathBuf,
+        local_application_data: PathBuf,
+        controlled_node_path: PathBuf,
+        data_root: PathBuf,
+        expected_host_pid: u32,
+    },
+    AttachedExternal,
+}
+
+pub(crate) enum StartupPlan {
+    BootstrapReady {
+        clean_url: String,
+        cookie: SessionCookie,
+        renewal: RenewalRoute,
+    },
+    ErrorHtml(String),
+}
+
+struct PendingStartup(Mutex<Option<StartupPlan>>);
+
+struct SidecarJob(Mutex<Option<sidecar_launch::SidecarProcess>>);
+
+struct CloseHintState {
+    shown_hide_hint: AtomicBool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum RenewalResponseDecision {
+    Ignore,
+    SuppressedCooldown,
+    Trigger,
+    Exhausted,
+}
+
+struct RenewalThrottle {
+    last_attempt: Option<Instant>,
+    consecutive_attempts: u32,
+    locked_out: bool,
+}
+
+impl RenewalThrottle {
+    fn new() -> Self {
+        Self {
+            last_attempt: None,
+            consecutive_attempts: 0,
+            locked_out: false,
+        }
+    }
+
+    fn on_response(
+        &mut self,
+        response_uri: &str,
+        status: u16,
+        active_origin: Option<&str>,
+        now: Instant,
+    ) -> RenewalResponseDecision {
+        if !response_is_active_loopback_401(response_uri, status, active_origin) {
+            return RenewalResponseDecision::Ignore;
+        }
+        if self.locked_out {
+            return RenewalResponseDecision::Exhausted;
+        }
+        if let Some(last) = self.last_attempt
+            && now.saturating_duration_since(last) < RENEWAL_COOLDOWN
+        {
+            return RenewalResponseDecision::SuppressedCooldown;
+        }
+        if self.consecutive_attempts >= MAX_CONSECUTIVE_RENEWAL_ATTEMPTS {
+            self.locked_out = true;
+            return RenewalResponseDecision::Exhausted;
+        }
+        self.consecutive_attempts += 1;
+        self.last_attempt = Some(now);
+        RenewalResponseDecision::Trigger
+    }
+
+    fn record_success(&mut self) {
+        self.consecutive_attempts = 0;
+        self.locked_out = false;
+    }
+}
+
+fn response_is_active_loopback_401(
+    response_uri: &str,
+    status: u16,
+    active_origin: Option<&str>,
+) -> bool {
+    if status != 401 {
+        return false;
+    }
+    let Some(active_origin) = active_origin else {
+        return false;
+    };
+    let Some(response_origin) = webview_policy::loopback_origin_from_url(response_uri) else {
+        return false;
+    };
+    response_origin == active_origin
+}
+
+struct RenewalRuntime {
+    route: RenewalRoute,
+    active_origin: Arc<Mutex<Option<String>>>,
+    throttle: Mutex<RenewalThrottle>,
+    in_flight: AtomicBool,
+}
+
+impl RenewalRuntime {
+    fn new(route: RenewalRoute, active_origin: Arc<Mutex<Option<String>>>) -> Self {
+        Self {
+            route,
+            active_origin,
+            throttle: Mutex::new(RenewalThrottle::new()),
+            in_flight: AtomicBool::new(false),
+        }
+    }
+
+    fn evaluate_response(
+        &self,
+        response_uri: &str,
+        status: u16,
+        active_origin: Option<&str>,
+        now: Instant,
+    ) -> RenewalResponseDecision {
+        match self.throttle.lock() {
+            Ok(mut throttle) => throttle.on_response(response_uri, status, active_origin, now),
+            Err(_) => RenewalResponseDecision::Exhausted,
+        }
+    }
+
+    fn record_success(&self) {
+        if let Ok(mut throttle) = self.throttle.lock() {
+            throttle.record_success();
+        }
+    }
+}
+
+fn unix_ms_now() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|duration| u64::try_from(duration.as_millis()).unwrap_or(u64::MAX))
+        .unwrap_or(0)
+}
+
+fn obtain_renewal_session(
+    route: &RenewalRoute,
+    expected_origin: &str,
+) -> Result<BootstrapSession, handoff::RenewalError> {
+    match route {
+        RenewalRoute::Spawned {
+            discovery_path,
+            local_application_data,
+            controlled_node_path,
+            data_root,
+            expected_host_pid,
+        } => {
+            let bytes = std::fs::read(discovery_path).map_err(|_| {
+                handoff::RenewalError::new(
+                    "renewal_discovery_unavailable",
+                    "active spawned host discovery record is unavailable",
+                )
+            })?;
+            let context = instance::DiscoveryContext {
+                local_application_data,
+                controlled_generation_node_path: controlled_node_path,
+                allow_dev_attach: false,
+                now_unix_ms: unix_ms_now(),
+            };
+            let record = instance::parse_and_validate_discovery_record(&bytes, &context).map_err(
+                |error| {
+                    handoff::RenewalError::new(
+                        "renewal_discovery_invalid",
+                        format!("active spawned host discovery record is invalid: {error}"),
+                    )
+                },
+            )?;
+            if record.owner != instance::DiscoveryOwner::Spawned
+                || record.pid != *expected_host_pid
+                || !layout::same_windows_path(&record.root, data_root)
+            {
+                return Err(handoff::RenewalError::new(
+                    "renewal_discovery_mismatch",
+                    format!(
+                        "discovery record (owner={}, pid={}) does not match the active spawned host",
+                        record.owner.as_str(),
+                        record.pid
+                    ),
+                ));
+            }
+            let request_id = handoff::new_renewal_request_id();
+            handoff::renew_bootstrap_session(
+                &record.handoff_control_pipe,
+                *expected_host_pid,
+                expected_origin,
+                &request_id,
+                RENEWAL_TIMEOUT,
+            )
+        }
+        RenewalRoute::AttachedExternal => Err(handoff::RenewalError::new(
+            "renewal_unsupported_attached_external_host",
+            "attached external host does not expose a launcher-owned renewal control pipe",
+        )),
+    }
+}
+
+fn parse_registered_game_args(args: &[String]) -> Option<tray_policy::RegisteredGame> {
+    let mut uri = None;
+    let mut label = None;
+    let mut index = 0;
+    while index < args.len() {
+        match args[index].as_str() {
+            "--registered-game-uri" => {
+                index += 1;
+                uri = Some(args.get(index).cloned()?);
+            }
+            "--registered-game-label" => {
+                index += 1;
+                label = Some(args.get(index).cloned()?);
+            }
+            _ => {}
+        }
+        index += 1;
+    }
+    match uri {
+        Some(uri) => tray_policy::RegisteredGame::new(label.as_deref(), uri.trim()).ok(),
+        None => tray_policy::RegisteredGame::from_environment(),
+    }
+}
+
+fn build_startup_plan(
+    args: impl Iterator<Item = String>,
+    sidecar_process: &mut Option<sidecar_launch::SidecarProcess>,
+) -> StartupPlan {
+    let mut launch_url = None;
+    let mut args = args;
+    while let Some(argument) = args.next() {
+        if argument == "--launch-url" {
+            match args.next() {
+                Some(value) => launch_url = Some(value),
+                None => {
+                    return StartupPlan::ErrorHtml(render_native_error_html(
+                        &BootstrapError::LaunchUrl(bootstrap::LaunchUrlError::Malformed(
+                            "--launch-url requires a value",
+                        )),
+                    ));
+                }
+            }
+        }
+    }
+
+    let Some(launch_url) = launch_url else {
+        return sidecar_launch::plan_no_arg_startup(sidecar_process);
+    };
+    let parsed = match parse_launch_url(&launch_url) {
+        Ok(parsed) => parsed,
+        Err(error) => {
+            return StartupPlan::ErrorHtml(render_native_error_html(&BootstrapError::LaunchUrl(
+                error,
+            )));
+        }
+    };
+    match BootstrapClient::no_proxy().bootstrap(&parsed) {
+        Ok(session) => StartupPlan::BootstrapReady {
+            clean_url: session.clean_url,
+            cookie: session.cookie,
+            renewal: RenewalRoute::AttachedExternal,
+        },
+        Err(error) => StartupPlan::ErrorHtml(render_native_error_html(&error)),
+    }
+}
+
+fn html_data_url(html: &str) -> String {
+    let mut url = String::from("data:text/html;charset=utf-8,");
+    for byte in html.bytes() {
+        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'.' | b'_' | b'~') {
+            url.push(byte as char);
+        } else {
+            url.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    url
+}
+
+fn clear_error_data_url(allowed_error_data_url: &Arc<Mutex<Option<String>>>) {
+    if let Ok(mut slot) = allowed_error_data_url.lock() {
+        *slot = None;
+    }
+}
+
+fn navigate_to_error_html(
+    window: &WebviewWindow,
+    allowed_error_data_url: &Arc<Mutex<Option<String>>>,
+    html: &str,
+) {
+    clear_error_data_url(allowed_error_data_url);
+    if let Ok(url) = tauri::Url::parse(&html_data_url(html)) {
+        if let Ok(mut slot) = allowed_error_data_url.lock() {
+            *slot = Some(url.as_str().to_owned());
+        }
+        let _ = window.navigate(url);
+    }
+}
+
+fn tray_icon_image() -> Image<'static> {
+    Image::new_owned(include_bytes!("../icons/tray-32x32.rgba").to_vec(), 32, 32)
+}
+
+struct ShellTrayActions {
+    app: tauri::AppHandle,
+    window: WebviewWindow,
+}
+
+impl tray_policy::TrayActionHandler for ShellTrayActions {
+    fn open_presentation(&mut self) -> bool {
+        let shown = self.window.show().is_ok();
+        let unminimized = self.window.unminimize().is_ok();
+        let focused = self.window.set_focus().is_ok();
+        shown && unminimized && focused
+    }
+
+    fn hide_to_tray(&mut self) {
+        let _ = self.window.hide();
+    }
+
+    fn launch_game(&mut self, target: &tray_policy::GameLaunchUri) -> bool {
+        let Ok(validated) = tray_policy::registered_game_launch_uri(target.as_str()) else {
+            return false;
+        };
+        launch_registered_uri(validated.as_str())
+    }
+
+    fn stop_epoch(&mut self) -> bool {
+        let process = self
+            .app
+            .state::<SidecarJob>()
+            .0
+            .lock()
+            .ok()
+            .and_then(|mut slot| slot.take());
+        if let Some(mut process) = process {
+            if let Some(child) = process.child.as_ref() {
+                let (declared, margin) = process.shutdown_deadlines.unwrap_or((8_000, 2_000));
+                let budget = runtime_supervisor::ShutdownBudget::new(declared, margin);
+                drop(process.host_stdin.take());
+                let mut exited = false;
+                let remaining = budget.remaining_ms();
+                if remaining > 0 {
+                    let wait_ms = budget.take(remaining);
+                    if let Ok(Some(_)) = child.wait(wait_ms) {
+                        exited = true;
+                    }
+                }
+                if !exited {
+                    let _ = child.terminate();
+                    let _ = child.wait(5_000);
+                }
+                eprintln!(
+                    "{{\"event\":\"sidecar_shutdown\",\"declaredMs\":{},\"marginMs\":{},\"limitMs\":{},\"consumedMs\":{},\"remainingMs\":{},\"exited\":{}}}",
+                    budget.declared_ms(),
+                    budget.margin_ms(),
+                    budget.limit_ms(),
+                    budget.consumed_ms(),
+                    budget.remaining_ms(),
+                    exited
+                );
+            }
+            drop(process.voice_gateway.take());
+            drop(process);
+        }
+        self.app.exit(0);
+        true
+    }
+}
+
+#[cfg(windows)]
+fn launch_registered_uri(uri: &str) -> bool {
+    use windows_sys::Win32::UI::Shell::ShellExecuteW;
+    use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+
+    let operation: Vec<u16> = "open".encode_utf16().chain(std::iter::once(0)).collect();
+    let target: Vec<u16> = uri.encode_utf16().chain(std::iter::once(0)).collect();
+    // SAFETY: ShellExecuteW receives NUL-terminated verb and target strings and null parameter and directory pointers.
+    let result = unsafe {
+        ShellExecuteW(
+            std::ptr::null_mut(),
+            operation.as_ptr(),
+            target.as_ptr(),
+            std::ptr::null(),
+            std::ptr::null(),
+            SW_SHOWNORMAL,
+        )
+    };
+    result as isize > 32
+}
+
+#[cfg(not(windows))]
+fn launch_registered_uri(uri: &str) -> bool {
+    let _ = uri;
+    false
+}
+
+fn dispatch_tray_intent(app: &tauri::AppHandle, intent: tray_policy::TrayIntent) {
+    let Some(window) = app.get_webview_window(MAIN_WINDOW_LABEL) else {
+        return;
+    };
+    let policy = app.state::<tray_policy::TrayPolicy>();
+    let mut actions = ShellTrayActions {
+        app: app.clone(),
+        window,
+    };
+    let outcome = policy.dispatch(intent, &mut actions);
+    if !matches!(outcome.intent, tray_policy::TrayIntent::Quit)
+        && let Some(tray) = app.tray_by_id(TRAY_ICON_ID)
+    {
+        let _ = tray.set_tooltip(Some(outcome.tooltip.as_str()));
+    }
+}
+
+#[cfg(windows)]
+const TRAY_ICON_UID: u32 = 1;
+
+#[cfg(windows)]
+fn copy_utf16_field(text: &str, slots: &mut [u16]) {
+    if slots.is_empty() {
+        return;
+    }
+    let limit = slots.len() - 1;
+    for (slot, unit) in slots.iter_mut().zip(text.encode_utf16()).take(limit) {
+        *slot = unit;
+    }
+}
+
+#[cfg(windows)]
+fn show_tray_balloon(app: &tauri::AppHandle, title: &str, body: &str) -> bool {
+    use std::mem::size_of;
+    use windows_sys::Win32::UI::Shell::{
+        NIF_INFO, NIIF_INFO, NIM_MODIFY, NOTIFYICONDATAW, Shell_NotifyIconW,
+    };
+
+    let Some(tray) = app.tray_by_id(TRAY_ICON_ID) else {
+        return false;
+    };
+    let Ok(hwnd) = tray.with_inner_tray_icon(|inner| inner.window_handle() as usize) else {
+        return false;
+    };
+    let mut data = NOTIFYICONDATAW {
+        cbSize: u32::try_from(size_of::<NOTIFYICONDATAW>()).unwrap_or(0),
+        hWnd: hwnd as _,
+        uID: TRAY_ICON_UID,
+        uFlags: NIF_INFO,
+        dwInfoFlags: NIIF_INFO,
+        ..Default::default()
+    };
+    copy_utf16_field(title, &mut data.szInfoTitle);
+    copy_utf16_field(body, &mut data.szInfo);
+    // SAFETY: Shell_NotifyIconW receives an initialized NOTIFYICONDATAW whose handle and buffers were filled in this scope.
+    unsafe { Shell_NotifyIconW(NIM_MODIFY, &data) != 0 }
+}
+
+fn handle_tray_menu(app: &tauri::AppHandle, menu_id: &str) {
+    let intent = match menu_id {
+        TRAY_OPEN_ID => tray_policy::TrayIntent::Open,
+        TRAY_LAUNCH_REGISTERED_GAME_ID => tray_policy::TrayIntent::StartGame,
+        TRAY_HIDE_ID => tray_policy::TrayIntent::HideToTray,
+        TRAY_QUIT_ID => tray_policy::TrayIntent::Quit,
+        _ => return,
+    };
+    dispatch_tray_intent(app, intent);
+}
+
+fn build_tray(app: &tauri::App) -> tauri::Result<()> {
+    let open = MenuItem::with_id(app, TRAY_OPEN_ID, "打开主界面", true, None::<&str>)?;
+    let hide = MenuItem::with_id(app, TRAY_HIDE_ID, "隐藏到托盘", true, None::<&str>)?;
+    let separator = PredefinedMenuItem::separator(app)?;
+    let quit = MenuItem::with_id(app, TRAY_QUIT_ID, "退出", true, None::<&str>)?;
+    let launch_label = app
+        .state::<tray_policy::TrayPolicy>()
+        .launch_label()
+        .map(str::to_owned);
+    let menu = match launch_label {
+        Some(label) => {
+            let start_game = MenuItem::with_id(
+                app,
+                TRAY_LAUNCH_REGISTERED_GAME_ID,
+                label.as_str(),
+                true,
+                None::<&str>,
+            )?;
+            Menu::with_items(app, &[&open, &start_game, &hide, &separator, &quit])?
+        }
+        None => Menu::with_items(app, &[&open, &hide, &separator, &quit])?,
+    };
+    let _tray = TrayIconBuilder::with_id(TRAY_ICON_ID)
+        .icon(tray_icon_image())
+        .tooltip(tray_policy::truncate_tooltip(tray_policy::DEFAULT_STATUS))
+        .menu(&menu)
+        .on_menu_event(|app, event| handle_tray_menu(app, event.id().as_ref()))
+        .on_tray_icon_event(|tray, event| match event {
+            TrayIconEvent::Click {
+                button: MouseButton::Left,
+                button_state: MouseButtonState::Up,
+                ..
+            }
+            | TrayIconEvent::DoubleClick {
+                button: MouseButton::Left,
+                ..
+            } => dispatch_tray_intent(tray.app_handle(), tray_policy::TrayIntent::Open),
+            _ => {}
+        })
+        .build(app)?;
+    Ok(())
+}
+
+#[cfg(windows)]
+fn install_webview_guards(
+    window: &WebviewWindow,
+    active_origin: Arc<Mutex<Option<String>>>,
+    allowed_error_data_url: Arc<Mutex<Option<String>>>,
+    renewal: Arc<RenewalRuntime>,
+) -> std::io::Result<()> {
+    let renewal_window = window.clone();
+    window
+        .with_webview(move |platform_webview| {
+            let controller = platform_webview.controller();
+            if let Err(reason) = attach_webview_guards(
+                controller,
+                active_origin,
+                allowed_error_data_url,
+                renewal,
+                renewal_window,
+            ) {
+                eprintln!("WebView2 security guard setup failed: {reason}");
+            }
+        })
+        .map_err(|error| std::io::Error::other(format!("WebView2 guard dispatch failed: {error}")))
+}
+
+#[cfg(not(windows))]
+fn install_webview_guards(
+    _window: &WebviewWindow,
+    _active_origin: Arc<Mutex<Option<String>>>,
+    _allowed_error_data_url: Arc<Mutex<Option<String>>>,
+    _renewal: Arc<RenewalRuntime>,
+) -> std::io::Result<()> {
+    Ok(())
+}
+
+#[cfg(windows)]
+fn report_renewal_failure(
+    window: &WebviewWindow,
+    allowed_error_data_url: &Arc<Mutex<Option<String>>>,
+    error: &handoff::RenewalError,
+) {
+    eprintln!(
+        "{{\"event\":\"session_renewal\",\"status\":\"failed\",\"code\":\"{}\"}}",
+        error.code
+    );
+    let html = bootstrap::render_error_page(
+        "会话续期失败",
+        "会话续期失败，请重启 GameBuddy 或外部 Host。",
+        &[
+            ("错误代码", error.code.to_owned()),
+            ("原因", error.detail.clone()),
+        ],
+    );
+    navigate_to_error_html(window, allowed_error_data_url, &html);
+}
+
+#[cfg(windows)]
+fn inject_cookie_via_window(window: &WebviewWindow, cookie: &SessionCookie) -> Result<(), String> {
+    use std::sync::mpsc;
+
+    let (sender, receiver) = mpsc::channel();
+    let owned_cookie = cookie.clone();
+    let dispatched = window.with_webview(move |platform_webview| {
+        let result = inject_cookie_into_webview2(platform_webview.controller(), &owned_cookie);
+        let _ = sender.send(result);
+    });
+    if let Err(error) = dispatched {
+        return Err(format!("WebView2 dispatch failed: {error}"));
+    }
+    match receiver.recv_timeout(Duration::from_secs(5)) {
+        Ok(result) => result,
+        Err(_) => Err("WebView2 cookie injection did not complete in time".to_owned()),
+    }
+}
+
+#[cfg(windows)]
+fn spawn_renewal_attempt(
+    runtime: Arc<RenewalRuntime>,
+    window: WebviewWindow,
+    allowed_error_data_url: Arc<Mutex<Option<String>>>,
+    expected_origin: String,
+) {
+    let failure_window = window.clone();
+    let failure_error_url = Arc::clone(&allowed_error_data_url);
+    let failure_runtime = Arc::clone(&runtime);
+    let spawned = std::thread::Builder::new()
+        .name("session-renewal".to_owned())
+        .spawn(move || {
+            match obtain_renewal_session(&runtime.route, &expected_origin) {
+                Ok(session) => match inject_cookie_via_window(&window, &session.cookie) {
+                    Ok(()) => {
+                        runtime.record_success();
+                        eprintln!("{{\"event\":\"session_renewal\",\"status\":\"renewed\"}}");
+                    }
+                    Err(reason) => {
+                        let error =
+                            handoff::RenewalError::new("renewal_cookie_injection_failed", reason);
+                        report_renewal_failure(&window, &allowed_error_data_url, &error);
+                    }
+                },
+                Err(error) => {
+                    report_renewal_failure(&window, &allowed_error_data_url, &error);
+                }
+            }
+            runtime.in_flight.store(false, Ordering::Release);
+        });
+    if let Err(error) = spawned {
+        let failure = handoff::RenewalError::new(
+            "renewal_dispatch_failed",
+            format!("session renewal worker could not start: {error}"),
+        );
+        report_renewal_failure(&failure_window, &failure_error_url, &failure);
+        failure_runtime.in_flight.store(false, Ordering::Release);
+    }
+}
+
+#[cfg(windows)]
+fn attach_webview_guards(
+    controller: webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Controller,
+    active_origin: Arc<Mutex<Option<String>>>,
+    allowed_error_data_url: Arc<Mutex<Option<String>>>,
+    renewal: Arc<RenewalRuntime>,
+    renewal_window: WebviewWindow,
+) -> Result<(), String> {
+    use webview2_com::Microsoft::Web::WebView2::Win32::{ICoreWebView2_2, ICoreWebView2_4};
+    use webview2_com::{
+        DownloadStartingEventHandler, NavigationStartingEventHandler,
+        NewWindowRequestedEventHandler, WebResourceResponseReceivedEventHandler, take_pwstr,
+    };
+    use windows_core::{Interface, PWSTR};
+
+    // SAFETY: WebView2 event registration uses the live controller interface; returned interfaces and event tokens stay valid in this scope.
+    unsafe {
+        let core = controller
+            .CoreWebView2()
+            .map_err(|error| format!("CoreWebView2 unavailable: {error}"))?;
+        let navigation_origin = Arc::clone(&active_origin);
+        let navigation_error_url = Arc::clone(&allowed_error_data_url);
+        let mut navigation_token = 0_i64;
+        core.add_NavigationStarting(
+            &NavigationStartingEventHandler::create(Box::new(move |_, args| {
+                let Some(args) = args else {
+                    return Ok(());
+                };
+                let mut uri = PWSTR::null();
+                args.Uri(&mut uri)?;
+                let uri = take_pwstr(uri);
+                let allowed_origin = navigation_origin.lock().ok().and_then(|slot| slot.clone());
+                let allowed_error_url = navigation_error_url
+                    .lock()
+                    .ok()
+                    .and_then(|slot| slot.clone());
+                if webview_policy::decide_navigation(
+                    &uri,
+                    allowed_origin.as_deref(),
+                    allowed_error_url.as_deref(),
+                ) == webview_policy::NavigationDecision::Block
+                {
+                    args.SetCancel(true)?;
+                }
+                Ok(())
+            })),
+            &mut navigation_token,
+        )
+        .map_err(|error| format!("NavigationStarting guard unavailable: {error}"))?;
+
+        let mut new_window_token = 0_i64;
+        core.add_NewWindowRequested(
+            &NewWindowRequestedEventHandler::create(Box::new(move |_, args| {
+                let Some(args) = args else {
+                    return Ok(());
+                };
+                let mut uri = PWSTR::null();
+                let decision = if args.Uri(&mut uri).is_ok() {
+                    webview_policy::decide_new_window(&take_pwstr(uri))
+                } else {
+                    webview_policy::NavigationDecision::Block
+                };
+                if decision == webview_policy::NavigationDecision::Block {
+                    args.SetHandled(true)?;
+                }
+                Ok(())
+            })),
+            &mut new_window_token,
+        )
+        .map_err(|error| format!("NewWindowRequested guard unavailable: {error}"))?;
+
+        let core4: ICoreWebView2_4 = core
+            .cast()
+            .map_err(|error| format!("ICoreWebView2_4 unavailable: {error}"))?;
+        let download_origin = Arc::clone(&active_origin);
+        let mut download_token = 0_i64;
+        core4
+            .add_DownloadStarting(
+                &DownloadStartingEventHandler::create(Box::new(move |_, args| {
+                    let Some(args) = args else {
+                        return Ok(());
+                    };
+                    let uri = args.DownloadOperation().ok().and_then(|operation| {
+                        let mut uri = PWSTR::null();
+                        operation.Uri(&mut uri).ok().map(|_| take_pwstr(uri))
+                    });
+                    let allowed_origin = download_origin.lock().ok().and_then(|slot| slot.clone());
+                    let decision = match uri {
+                        Some(uri) => {
+                            webview_policy::decide_download(&uri, allowed_origin.as_deref())
+                        }
+                        None => webview_policy::DownloadDecision::BlockExternal,
+                    };
+                    if decision == webview_policy::DownloadDecision::BlockExternal {
+                        args.SetCancel(true)?;
+                        args.SetHandled(true)?;
+                    }
+                    Ok(())
+                })),
+                &mut download_token,
+            )
+            .map_err(|error| format!("DownloadStarting guard unavailable: {error}"))?;
+
+        let response_runtime = Arc::clone(&renewal);
+        let response_window = renewal_window;
+        let response_error_url = Arc::clone(&allowed_error_data_url);
+        let mut response_token = 0_i64;
+        let core2: ICoreWebView2_2 = core
+            .cast()
+            .map_err(|error| format!("ICoreWebView2_2 unavailable: {error}"))?;
+        core2
+            .add_WebResourceResponseReceived(
+                &WebResourceResponseReceivedEventHandler::create(Box::new(move |_, args| {
+                    let Some(args) = args else {
+                        return Ok(());
+                    };
+                    let uri = args.Request().ok().and_then(|request| {
+                        let mut uri = PWSTR::null();
+                        request.Uri(&mut uri).ok().map(|_| take_pwstr(uri))
+                    });
+                    let status = args.Response().ok().and_then(|response| {
+                        let mut code = 0_i32;
+                        response
+                            .StatusCode(&mut code)
+                            .ok()
+                            .and_then(|_| u16::try_from(code).ok())
+                    });
+                    let (Some(uri), Some(status)) = (uri, status) else {
+                        return Ok(());
+                    };
+                    let active_origin = response_runtime
+                        .active_origin
+                        .lock()
+                        .ok()
+                        .and_then(|slot| slot.clone());
+                    let decision = response_runtime.evaluate_response(
+                        &uri,
+                        status,
+                        active_origin.as_deref(),
+                        Instant::now(),
+                    );
+                    if decision == RenewalResponseDecision::Trigger {
+                        let Some(expected_origin) = active_origin else {
+                            return Ok(());
+                        };
+                        if response_runtime
+                            .in_flight
+                            .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+                            .is_ok()
+                        {
+                            spawn_renewal_attempt(
+                                Arc::clone(&response_runtime),
+                                response_window.clone(),
+                                Arc::clone(&response_error_url),
+                                expected_origin,
+                            );
+                        }
+                    }
+                    Ok(())
+                })),
+                &mut response_token,
+            )
+            .map_err(|error| format!("WebResourceResponseReceived guard unavailable: {error}"))?;
+        let _ = (
+            navigation_token,
+            new_window_token,
+            download_token,
+            response_token,
+        );
+    }
+    Ok(())
+}
+
+#[cfg(windows)]
+fn inject_cookie_into_webview2(
+    controller: webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Controller,
+    cookie: &SessionCookie,
+) -> Result<(), String> {
+    use webview2_com::Microsoft::Web::WebView2::Win32::{
+        COREWEBVIEW2_COOKIE_SAME_SITE_KIND_STRICT, ICoreWebView2_13, ICoreWebView2Profile5,
+    };
+    use windows_core::{HSTRING, Interface};
+
+    // SAFETY: WebView2 cookie injection uses the live controller and profile interfaces with checked Windows cookie results.
+    unsafe {
+        let core = controller
+            .CoreWebView2()
+            .map_err(|error| format!("CoreWebView2 unavailable: {error}"))?;
+        let core13: ICoreWebView2_13 = core
+            .cast()
+            .map_err(|error| format!("ICoreWebView2_13 unavailable: {error}"))?;
+        let profile = core13
+            .Profile()
+            .map_err(|error| format!("WebView2 profile unavailable: {error}"))?;
+        let profile5: ICoreWebView2Profile5 = profile
+            .cast()
+            .map_err(|error| format!("ICoreWebView2Profile5 unavailable: {error}"))?;
+        let manager = profile5
+            .CookieManager()
+            .map_err(|error| format!("WebView2 CookieManager unavailable: {error}"))?;
+        let name = HSTRING::from(cookie.name());
+        let value = HSTRING::from(cookie.value_for_webview_injection());
+        let domain = HSTRING::from("127.0.0.1");
+        let path = HSTRING::from("/");
+        let webview_cookie = manager
+            .CreateCookie(&name, &value, &domain, &path)
+            .map_err(|error| format!("CreateCookie failed: {error}"))?;
+        webview_cookie
+            .SetIsHttpOnly(true)
+            .map_err(|error| format!("SetIsHttpOnly failed: {error}"))?;
+        webview_cookie
+            .SetSameSite(COREWEBVIEW2_COOKIE_SAME_SITE_KIND_STRICT)
+            .map_err(|error| format!("SetSameSite failed: {error}"))?;
+        webview_cookie
+            .SetIsSecure(cookie.secure())
+            .map_err(|error| format!("SetIsSecure failed: {error}"))?;
+        manager
+            .AddOrUpdateCookie(&webview_cookie)
+            .map_err(|error| format!("AddOrUpdateCookie failed: {error}"))?;
+    }
+    Ok(())
+}
+
+fn launch_bootstrapped(
+    window: WebviewWindow,
+    cookie: SessionCookie,
+    clean_url: String,
+    allowed_error_data_url: Arc<Mutex<Option<String>>>,
+) {
+    #[cfg(windows)]
+    {
+        let dispatch_window = window.clone();
+        let navigation_window = window.clone();
+        let webview_error_url = Arc::clone(&allowed_error_data_url);
+        let dispatched = dispatch_window.with_webview(move |platform_webview| {
+            let controller = platform_webview.controller();
+            match inject_cookie_into_webview2(controller, &cookie) {
+                Ok(()) => match tauri::Url::parse(&clean_url) {
+                    Ok(url) => {
+                        clear_error_data_url(&webview_error_url);
+                        let _ = navigation_window.navigate(url);
+                    }
+                    Err(error) => {
+                        let html = render_native_error_html(&BootstrapError::Protocol(format!(
+                            "sanitized navigation URL rejected: {error}"
+                        )));
+                        navigate_to_error_html(&navigation_window, &webview_error_url, &html);
+                    }
+                },
+                Err(reason) => {
+                    let html = render_native_error_html(&BootstrapError::Protocol(format!(
+                        "WebView2 cookie injection failed: {reason}"
+                    )));
+                    navigate_to_error_html(&navigation_window, &webview_error_url, &html);
+                }
+            }
+        });
+        if let Err(error) = dispatched {
+            let html = render_native_error_html(&BootstrapError::Protocol(format!(
+                "WebView2 dispatch failed: {error}"
+            )));
+            navigate_to_error_html(&window, &allowed_error_data_url, &html);
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (window, cookie, clean_url, allowed_error_data_url);
+    }
+}
+
+fn secondary_instance_error_html() -> String {
+    bootstrap::render_error_page(
+        "GameBuddy 已经在运行",
+        "无法唤醒正在运行的 GameBuddy 主界面。请到屏幕右下角托盘图标右键点击 GameBuddy，并选择“退出”，然后再重新打开 GameBuddy。",
+        &[
+            ("错误代码", "primary_instance_unavailable".to_owned()),
+            (
+                "原因",
+                "secondary invocation could not deliver the bounded open intent to the primary instance"
+                    .to_owned(),
+            ),
+        ],
+    )
+}
+
+fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let registered_game = parse_registered_game_args(&args);
+    let sidecar_job = match job::JobObject::new_kill_on_close() {
+        Ok(job) => job,
+        Err(error) => {
+            eprintln!("failed to create the sidecar Job Object: {error}");
+            std::process::exit(1);
+        }
+    };
+    let mut sidecar_process = Some(sidecar_launch::SidecarProcess {
+        job: sidecar_job,
+        child: None,
+        host_stdin: None,
+        voice_gateway: None,
+        shutdown_deadlines: None,
+    });
+
+    let mut primary_lease = None;
+    let mut secondary_plan = None;
+    match instance::acquire_primary_instance_lease(instance::INSTALLED_PARTITION) {
+        Ok((instance::PrimaryLeaseState::Primary { recovered }, lease)) => {
+            if recovered {
+                eprintln!(
+                    "{{\"event\":\"primary_instance\",\"category\":\"{}\"}}",
+                    instance::PRIMARY_INSTANCE_RECOVERED_CATEGORY
+                );
+            }
+            primary_lease = lease;
+        }
+        Ok((instance::PrimaryLeaseState::Secondary, _)) => {
+            match instance::send_primary_intent(
+                instance::PrimaryIntent::Open,
+                Duration::from_secs(5),
+            ) {
+                Ok(()) => return,
+                Err(_) => {
+                    secondary_plan = Some(StartupPlan::ErrorHtml(secondary_instance_error_html()));
+                }
+            }
+        }
+        Err(error) => {
+            eprintln!("primary instance lease acquisition failed: {error}");
+            std::process::exit(1);
+        }
+    }
+    let is_primary = primary_lease.is_some();
+    let plan = secondary_plan
+        .unwrap_or_else(|| build_startup_plan(args.into_iter(), &mut sidecar_process));
+    let active_origin = Arc::new(Mutex::new(None::<String>));
+    let allowed_error_data_url = Arc::new(Mutex::new(None::<String>));
+
+    let result = tauri::Builder::default()
+        .manage(PendingStartup(Mutex::new(Some(plan))))
+        .manage(SidecarJob(Mutex::new(sidecar_process)))
+        .manage(CloseHintState {
+            shown_hide_hint: AtomicBool::new(false),
+        })
+        .manage(tray_policy::TrayPolicy::new(registered_game))
+        .setup(move |app| {
+            let window = app
+                .get_webview_window(MAIN_WINDOW_LABEL)
+                .ok_or_else(|| std::io::Error::other("main WebviewWindow is missing"))?;
+            let plan = app
+                .state::<PendingStartup>()
+                .0
+                .lock()
+                .map_err(|_| std::io::Error::other("startup plan lock poisoned"))?
+                .take();
+
+            build_tray(app)?;
+            if is_primary {
+                let intent_handle = app.handle().clone();
+                if let Err(error) = instance::start_primary_intent_server(move |_intent| {
+                    if let Some(window) = intent_handle.get_webview_window(MAIN_WINDOW_LABEL) {
+                        let _ = window.show();
+                        let _ = window.unminimize();
+                        let _ = window.set_focus();
+                    }
+                }) {
+                    eprintln!("primary intent server unavailable: {error}");
+                }
+            }
+            let window_event_handle = app.handle().clone();
+            window.on_window_event(move |event| {
+                if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                    api.prevent_close();
+                    dispatch_tray_intent(
+                        &window_event_handle,
+                        tray_policy::TrayIntent::CloseWindowX,
+                    );
+                    let hint = window_event_handle.state::<CloseHintState>();
+                    if !hint.shown_hide_hint.swap(true, Ordering::AcqRel) {
+                        if let Some(tray) = window_event_handle.tray_by_id(TRAY_ICON_ID) {
+                            let _ = tray.set_tooltip(Some(tray_policy::truncate_tooltip(
+                                tray_policy::HIDDEN_TO_TRAY_SENTENCE,
+                            )));
+                        }
+                        #[cfg(windows)]
+                        {
+                            if !show_tray_balloon(
+                                &window_event_handle,
+                                tray_policy::HIDE_BALLOON_TITLE,
+                                tray_policy::HIDE_BALLOON_BODY,
+                            ) {
+                                eprintln!("托盘气泡提示发送失败，已仅保留托盘图标提示。");
+                            }
+                        }
+                        eprintln!("GameBuddy 已最小化到托盘；右键托盘图标选择“退出”可彻底退出。");
+                    }
+                }
+            });
+
+            let (initial_origin, renewal_route) = match &plan {
+                Some(StartupPlan::BootstrapReady {
+                    clean_url, renewal, ..
+                }) => (
+                    webview_policy::loopback_origin_from_url(clean_url),
+                    renewal.clone(),
+                ),
+                _ => (None, RenewalRoute::AttachedExternal),
+            };
+            if let Some(origin) = initial_origin
+                && let Ok(mut slot) = active_origin.lock()
+            {
+                *slot = Some(origin);
+            }
+            let renewal_runtime = Arc::new(RenewalRuntime::new(
+                renewal_route,
+                Arc::clone(&active_origin),
+            ));
+            install_webview_guards(
+                &window,
+                Arc::clone(&active_origin),
+                Arc::clone(&allowed_error_data_url),
+                renewal_runtime,
+            )?;
+
+            match plan {
+                Some(StartupPlan::BootstrapReady {
+                    clean_url,
+                    cookie,
+                    renewal: _,
+                }) => {
+                    clear_error_data_url(&allowed_error_data_url);
+                    launch_bootstrapped(window, cookie, clean_url, allowed_error_data_url)
+                }
+                Some(StartupPlan::ErrorHtml(html)) => {
+                    navigate_to_error_html(&window, &allowed_error_data_url, &html)
+                }
+                None => {}
+            }
+            Ok(())
+        })
+        .run(tauri::generate_context!());
+    if let Err(error) = result {
+        eprintln!("GameBuddy Tauri spike shell failed to run: {error}");
+        drop(primary_lease);
+        std::process::exit(1);
+    }
+    drop(primary_lease);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        MAX_CONSECUTIVE_RENEWAL_ATTEMPTS, RENEWAL_COOLDOWN, RenewalResponseDecision, RenewalRoute,
+        RenewalThrottle, StartupPlan, build_startup_plan, obtain_renewal_session,
+        parse_registered_game_args, response_is_active_loopback_401,
+    };
+    use std::path::PathBuf;
+    use std::time::{Duration, Instant};
+
+    #[test]
+    fn local_placeholder_shell_guides_shortcut_launch_and_tray_quit() {
+        let shell = include_str!("../ui/index.html");
+        assert!(shell.contains("正在叫醒你的伙伴…"));
+        assert!(shell.contains("animation: gb-hint-in 0.6s ease 10s forwards;"));
+        assert!(shell.contains("桌面快捷方式"));
+        assert!(shell.contains("开始菜单快捷方式"));
+        assert!(shell.contains("右下角托盘图标"));
+        assert!(shell.contains("右键点击右下角托盘里的 GameBuddy 图标并选择“退出”"));
+        assert!(!shell.contains("--card"));
+    }
+
+    #[test]
+    fn launch_url_fast_path_rejects_missing_value_without_touching_sidecar_startup() {
+        let mut slot = None;
+        let plan = build_startup_plan(["--launch-url".to_owned()].into_iter(), &mut slot);
+        assert!(matches!(plan, StartupPlan::ErrorHtml(html) if html.contains("启动链接无效")));
+        assert!(slot.is_none());
+    }
+
+    #[test]
+    fn registered_game_cli_is_optional_and_strict() {
+        assert!(parse_registered_game_args(&[]).is_none());
+        assert!(
+            parse_registered_game_args(&[
+                "--registered-game-uri".to_owned(),
+                "https://example.com".to_owned()
+            ])
+            .is_none()
+        );
+        let game = parse_registered_game_args(&[
+            "--registered-game-uri".to_owned(),
+            "steam://rungameid/12345".to_owned(),
+            "--registered-game-label".to_owned(),
+            "测试游戏".to_owned(),
+        ])
+        .expect("registered");
+        assert_eq!(game.label(), "测试游戏");
+        assert_eq!(game.launch_uri().as_str(), "steam://rungameid/12345");
+    }
+
+    #[test]
+    fn renewal_filter_watches_only_active_loopback_401_responses() {
+        let active = "http://127.0.0.1:43111";
+        assert!(response_is_active_loopback_401(
+            "http://127.0.0.1:43111/api/composed-reference-game/v1/state",
+            401,
+            Some(active)
+        ));
+        assert!(response_is_active_loopback_401(
+            "http://127.0.0.1:43111/?x=1",
+            401,
+            Some(active)
+        ));
+        for uri in [
+            "http://127.0.0.1:43112/api/state",
+            "http://127.0.0.2:43111/api/state",
+            "https://127.0.0.1:43111/api/state",
+            "http://example.com/api/state",
+            "data:text/html;charset=utf-8,hello",
+            "not a url",
+        ] {
+            assert!(!response_is_active_loopback_401(uri, 401, Some(active)));
+        }
+        for status in [200_u16, 204, 302, 400, 403, 404, 409, 500] {
+            assert!(!response_is_active_loopback_401(
+                "http://127.0.0.1:43111/api/state",
+                status,
+                Some(active)
+            ));
+        }
+        assert!(!response_is_active_loopback_401(
+            "http://127.0.0.1:43111/api/state",
+            401,
+            None
+        ));
+    }
+
+    #[test]
+    fn renewal_throttle_is_cooldown_guarded_and_never_loops() {
+        let active = Some("http://127.0.0.1:43111");
+        let uri = "http://127.0.0.1:43111/api/state";
+        let start = Instant::now();
+        let mut throttle = RenewalThrottle::new();
+        assert_eq!(
+            throttle.on_response(uri, 401, active, start),
+            RenewalResponseDecision::Trigger
+        );
+        assert_eq!(throttle.consecutive_attempts, 1);
+        assert_eq!(
+            throttle.on_response(uri, 401, active, start + Duration::from_secs(1)),
+            RenewalResponseDecision::SuppressedCooldown
+        );
+        assert_eq!(
+            throttle.on_response(
+                uri,
+                401,
+                active,
+                start + RENEWAL_COOLDOWN + Duration::from_millis(1)
+            ),
+            RenewalResponseDecision::Trigger
+        );
+        assert_eq!(throttle.consecutive_attempts, 2);
+        assert_eq!(
+            throttle.on_response(
+                uri,
+                401,
+                active,
+                start + RENEWAL_COOLDOWN * 2 + Duration::from_millis(2)
+            ),
+            RenewalResponseDecision::Trigger
+        );
+        assert_eq!(throttle.consecutive_attempts, 3);
+        assert_eq!(
+            throttle.on_response(
+                uri,
+                401,
+                active,
+                start + RENEWAL_COOLDOWN * 3 + Duration::from_millis(3)
+            ),
+            RenewalResponseDecision::Exhausted
+        );
+        assert!(throttle.locked_out);
+        assert_eq!(
+            throttle.on_response(uri, 401, active, start + RENEWAL_COOLDOWN * 10),
+            RenewalResponseDecision::Exhausted
+        );
+        assert_eq!(
+            MAX_CONSECUTIVE_RENEWAL_ATTEMPTS, 3,
+            "consecutive renewal attempts must be bounded"
+        );
+        throttle.record_success();
+        assert!(!throttle.locked_out);
+        assert_eq!(throttle.consecutive_attempts, 0);
+        assert_eq!(
+            throttle.on_response(uri, 401, active, start + RENEWAL_COOLDOWN * 11),
+            RenewalResponseDecision::Trigger
+        );
+        assert_eq!(
+            throttle.on_response("http://127.0.0.1:43112/api/state", 401, active, start),
+            RenewalResponseDecision::Ignore
+        );
+        assert_eq!(
+            throttle.on_response(uri, 204, active, start),
+            RenewalResponseDecision::Ignore
+        );
+    }
+
+    #[test]
+    fn renewal_failure_is_structured_for_attached_external_and_missing_discovery() {
+        let error =
+            obtain_renewal_session(&RenewalRoute::AttachedExternal, "http://127.0.0.1:43111")
+                .expect_err("attached external host must fail closed");
+        assert_eq!(error.code, "renewal_unsupported_attached_external_host");
+        assert!(!error.detail.is_empty());
+
+        let route = RenewalRoute::Spawned {
+            discovery_path: PathBuf::from(r"C:\definitely\absent\host-discovery.json"),
+            local_application_data: PathBuf::from(r"C:\Users\player\AppData\Local"),
+            controlled_node_path: PathBuf::from(r"C:\Programs\GameBuddy\runtime\node.exe"),
+            data_root: PathBuf::from(r"C:\Users\player\AppData\Local\GameBuddy\data"),
+            expected_host_pid: 4242,
+        };
+        let error = obtain_renewal_session(&route, "http://127.0.0.1:43111")
+            .expect_err("missing discovery must fail closed");
+        assert_eq!(error.code, "renewal_discovery_unavailable");
+        assert!(!error.detail.is_empty());
+    }
+}

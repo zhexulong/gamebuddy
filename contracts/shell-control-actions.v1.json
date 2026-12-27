@@ -1,0 +1,17 @@
+{
+  "schema": "vocabulary-contract/v1",
+  "purpose": "The fixed parameterless shell control actions exposed by /api/shell/v1/*.",
+  "members": ["quit", "check-update", "open-diagnostics"],
+  "outputs": {
+    "host": {
+      "path": "host/src/shell-control-actions.generated.ts",
+      "symbol": "SHELL_ACTIONS",
+      "type": "ShellAction"
+    },
+    "ts": {
+      "path": "dialogue-web/src/shell-control-actions.generated.ts",
+      "symbol": "SHELL_ACTIONS",
+      "type": "ShellAction"
+    }
+  }
+}

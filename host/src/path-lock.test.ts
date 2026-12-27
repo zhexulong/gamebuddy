@@ -526,13 +526,23 @@ test("the real helper reclaims a five-second-old dead owner's lock", async (t) =
     return;
   }
   const helperPath = fileURLToPath(
-    new URL(
-      "../native/windows-stale-lock-reclaimer/.dist/win-x64/GameBuddy.WindowsStaleLockReclaimer.exe",
-      import.meta.url,
-    ),
+    new URL("../native-rs/gamebuddy-win-helper/.dist/win-x64/gamebuddy-win-helper.exe", import.meta.url),
   );
-  const published = await lstat(helperPath).catch(() => undefined);
-  if (published === undefined || !published.isFile() || published.isSymbolicLink()) {
+  const manifestPath = fileURLToPath(
+    new URL("../native-rs/gamebuddy-win-helper/.dist/win-x64/windows-native-helper.manifest.json", import.meta.url),
+  );
+  const [published, publishedManifest] = await Promise.all([
+    lstat(helperPath).catch(() => undefined),
+    lstat(manifestPath).catch(() => undefined),
+  ]);
+  if (
+    published === undefined ||
+    !published.isFile() ||
+    published.isSymbolicLink() ||
+    publishedManifest === undefined ||
+    !publishedManifest.isFile() ||
+    publishedManifest.isSymbolicLink()
+  ) {
     t.skip("BLOCKED: the emitted helper pair is unavailable; the real binary's rule cannot be claimed");
     return;
   }

@@ -320,6 +320,7 @@ function MessageEditor({
  */
 export const MessageBubble = memo(function MessageBubble({
   message,
+  showAuthor = true,
   companionName,
   companionHandle,
   companionDigest,
@@ -350,6 +351,7 @@ export const MessageBubble = memo(function MessageBubble({
   labels,
 }: {
   message: BrowserMessageV1;
+  showAuthor?: boolean;
   companionName: string;
   /** The mounted companion's own roster handle: how her picture is addressed. */
   companionHandle: string | null;
@@ -491,7 +493,6 @@ export const MessageBubble = memo(function MessageBubble({
       openingVariantDefault: string;
       openingVariantAlternate: string;
       /** The sentence the opening row carries once the Host has sealed the choice. */
-      openingSealed: string;
       rewindHere: string;
       rewindHereName: string;
       rewindConfirmPrompt: string;
@@ -555,6 +556,7 @@ export const MessageBubble = memo(function MessageBubble({
     }>;
 }) {
   const isPlayer = message.role === "player";
+  const showCompanionAuthor = !isPlayer && showAuthor;
   const authorName = isPlayer ? playerLabel : companionName;
   const swipeInfo = message.swipeInfo;
   const openingVariant = message.openingVariant;
@@ -565,21 +567,6 @@ export const MessageBubble = memo(function MessageBubble({
     !isPlayer && openingVariant !== undefined && !openingVariant.locked && openingVariant.count > 1
       ? openingVariant
       : undefined;
-  /**
-   * The other half of that fact: the Host sealed the choice, so the pager above is gone - and the row
-   * it disappeared from says so instead of going quiet.
-   *
-   * A card ships several openings, and choosing one happens while a Chat is being created (the picker)
-   * or while it is still nothing but its opening (this pager). After the first message the Host refuses
-   * the choice by name (`chat_opening_locked`, `commitGreetingOpeningVariant`), because swapping the row
-   * the whole exchange was written on would rewrite the record rather than the conversation. That is a
-   * deliberate line, not a defect - and the player who wants a different opening is owed the one place
-   * it still exists: a NEW Chat, which is a second conversation and leaves this one as it is.
-   */
-  const openingSealedNote =
-    !isPlayer && openingVariant !== undefined && openingVariant.locked && openingVariant.count > 1
-      ? labels.openingSealed
-      : null;
   /**
    * The line a row carries when it was written against a version of the conversation that no longer
    * exists: a message ABOVE it was rewritten in place afterwards, so the words it answers are gone.
@@ -1165,17 +1152,18 @@ export const MessageBubble = memo(function MessageBubble({
    * Whether this row has anything to put behind the trigger. A row with nothing over what comes after it
    * and nothing to delete keeps NO overflow rather than an empty one - the dead-control defect.
    */
-  const moreOffered = rewindOffered || forkOffered || deletePoint !== undefined;
+  const moreItems = [rewindEntry, forkEntry, deleteEntry].filter((entry) => entry !== null);
   /**
    * The trigger and the panel it opens.
    *
-   * The panel is out of flow (`.message-more-menu` in style.css) so opening it cannot move the bubble, the
-   * strip or a single row below it - the same rule the copy receipt follows. It is suppressed while the
-   * editor is open, because the strip IS the editor then: a destructive entry beside Save and Cancel is the
-   * mis-click every confirmation on this row already steps around.
+   * A single offered action renders directly in the strip instead of hiding inside a one-item overflow menu.
+   * When two or more actions exist, the panel hangs out of flow (`.message-more-menu`) so opening it moves
+   * nothing. It is suppressed while the editor is open.
    */
   const moreEntry =
-    moreOffered && !stripReplaced && editor === null ? (
+    moreItems.length === 1 && !stripReplaced && editor === null ? (
+      moreItems[0]
+    ) : moreItems.length >= 2 && !stripReplaced && editor === null ? (
       <div className="message-more" ref={moreRef}>
         <button
           ref={moreTriggerRef}
@@ -1215,41 +1203,21 @@ export const MessageBubble = memo(function MessageBubble({
 
   return (
     <Row
-      className={`message ${isPlayer ? "player" : "companion"}${waitingNote === null ? "" : " message-waiting-row"}`}
+      className={`message ${isPlayer ? "player" : "companion"}${!isPlayer && !showAuthor ? " message-continued" : ""}${waitingNote === null ? "" : " message-waiting-row"}`}
       data-handle={message.handle}
+      data-message-handle={message.handle}
+      data-message-order={message.order}
       {...(busy ? { "aria-busy": "true" as const, "data-pending": pending } : {})}
       {...(waitingNote === null ? {} : { "aria-busy": "true" as const, "data-waiting": "true" as const })}
       {...(streaming ? { "aria-busy": "true" as const, "data-streaming": "true" as const } : {})}
     >
-      {/* The avatar is the row's first child on both sides, and the player's
-          row is mirrored by `flex-direction: row-reverse` (style.css): the
-          monogram ends up outside the bubble, hugging the outer boundary. The
-          companion's side carries her real picture when the Host has one;
-          everything else about the element - size, plate, `aria-hidden` - is the
-          monogram it already was. */}
-      <CompanionAvatar
-        handle={isPlayer ? null : companionHandle}
-        name={authorName}
-        className="avatar-small"
-        digest={companionDigest}
-      />
+      {showCompanionAuthor && (
+        <CompanionAvatar handle={companionHandle} name={authorName} className="avatar-small" digest={companionDigest} />
+      )}
       <div className="message-body">
-        {/* The header band belongs to the author line, and to the row's edit control.
-
-            The author line itself is the companion's only: the player's own monogram already sits at the
-            row's edge, so printing the same name again reads as "[你] 你: 你好" - a duplicate of the
-            avatar rather than an attribution. The edit control, though, is at the row's TOP-RIGHT on
-            BOTH sides, which is where a 44 px target can sit above the words without covering one: the
-            band is the half of the row a reply's controls do not use, and it is the pattern the owner
-            pointed at (Google AI Studio's prompt rows carry their edit affordance at the top right).
-
-            The player's row therefore renders the band whenever it is a row the player may rewrite - not only
-            while the plate is painted - because the band is 18 px of the row's own geometry: a band that came
-            and went with the editor would move the field 22 px up (18 px of band and the body's own gap) the
-            moment the field replaced the bubble. */}
-        {(!isPlayer || editPoint !== undefined) && (
+        {(showCompanionAuthor || editPoint !== undefined) && (
           <div className="message-header">
-            {!isPlayer && <span className="message-author">{authorName}</span>}
+            {showCompanionAuthor && <span className="message-author">{authorName}</span>}
             {editOffered && (
               <button
                 ref={editRevealerRef}
@@ -1530,17 +1498,8 @@ export const MessageBubble = memo(function MessageBubble({
             {truncatedNote}
           </p>
         )}
-        {/* The sealed opening's line, on the row whose switcher the seal took and in the same place
-            and shape as the length-ceiling note: information under the strip, with no control of its
-            own - the alternative it names is a New Chat, which is another conversation rather than a
-            press on this row. */}
-        {openingSealedNote !== null && (
-          <p className="message-opening-sealed" data-testid="message-opening-sealed">
-            {openingSealedNote}
-          </p>
-        )}
         {/* The row that answered a wording the chat no longer shows, in the same place and shape as the
-            two notes above it and for the same reason: it is information about the words being read,
+            note above it and for the same reason: it is information about the words being read,
             not a fault and not a control. Saving an edit rewrites one row and leaves the rows under it
             exactly where they are, so this is the row saying which side of that line it is on. */}
         {answeredEarlierWordingNote !== null && (

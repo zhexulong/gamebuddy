@@ -2,6 +2,20 @@ import { createRoot } from "react-dom/client";
 import { ComposedReferenceGameApp } from "./components/ComposedReferenceGameApp";
 import "./style.css";
 import "./memory-shared-premises.css";
+import "./shell-status-notice.css";
+import "./generic-game-surface.css";
+import "./generic-game-surface-details.css";
+import "./ui-modernization.css";
+import "./ui-polish-surfaces.css";
+import "./ui-polish-controls.css";
+import "./ui-polish-layout.css";
+import "./ui-polish-motion.css";
+import "./ui-characters-workbench.css";
+import "./ui-polish-v8.css";
+import "./ui-sessions-drawer.css";
+import "./ui-connection-presets.css";
+import "./ui-chat-search.css";
+import "./ui-polish-v10.css";
 
 /**
  * The one browser entry point.

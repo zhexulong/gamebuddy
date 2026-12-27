@@ -1,20 +1,20 @@
 // Driver G: the "what looks wrong" sweep. Pixels cannot be read back by the observer, so every
 // claim is a computed fact: clipped/truncated text, elements crossing the viewport edge or the app
 // bar, controls under the 44 px touch floor, the lowest text contrasts, and blocks that are large
-// but carry almost no text. Runs for six surfaces at both widths.
-const { connect, reporter, PAGE_HELPERS, activateSurface, shot , observe, observationStart } = require("./common.cjs");
+// but carry almost no text. Runs for six surfaces at each desktop tier.
+const { connect, reporter, PAGE_HELPERS, activateSurface, shot , observe, observationStart, forEachWindowTier } = require("./common.cjs");
 
 const SURFACES = [
   { key: "chat", label: "聊天", testid: "chat-surface" },
   { key: "game", label: "游戏", testid: "game-surface" },
-  { key: "chats", label: "会话", testid: "chats-surface" },
   { key: "characters", label: "角色", testid: "characters-surface" },
   { key: "settings", label: "设置", testid: "settings-surface" },
   { key: "memory", label: "记忆", testid: "memory-surface" },
 ];
 
 const sweep = (testid) => {
-  const surface = document.querySelector(`section[data-testid="${testid}"]`);
+  const surface = document.querySelector(`[data-testid="${testid}"]`);
+  if (surface === null) return { testid, present: false };
   const visible = (el) => {
     const r = el.getBoundingClientRect();
     const style = getComputedStyle(el);
@@ -139,8 +139,7 @@ const sweep = (testid) => {
   const observationFrom = await observationStart(page);
   await page.evaluate(`${PAGE_HELPERS};undefined`);
 
-  for (const size of [{ w: 1440, h: 900, tag: "1440x900" }, { w: 400, h: 800, tag: "400x800" }]) {
-    await page.setViewportSize({ width: size.w, height: size.h });
+  await forEachWindowTier(page, async (size) => {
     await page.waitForTimeout(900);
     for (const surface of SURFACES) {
       await activateSurface(page, surface.label);
@@ -149,7 +148,7 @@ const sweep = (testid) => {
       say(JSON.stringify(await page.evaluate(sweep, surface.testid)));
       await shot(page, `99-${surface.key}-${size.tag}.png`);
     }
-  }
+  });
 
   await observe(page, say, "g", { sinceMs: observationFrom });
   flush();

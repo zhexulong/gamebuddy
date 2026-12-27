@@ -1,7 +1,14 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
-import { SettingsRevisionConflict } from "./settings/settings-revision-conflict.js";
 import type { IncomingMessage, ServerResponse } from "node:http";
-
+import {
+  createRenewalBootstrapToken,
+  DEFAULT_PREVIOUS_SESSION_GRACE_MS,
+  hasAdmissibleSecFetchSite,
+  isExactOrigin,
+  isSameOriginMutation,
+  isSameOriginRead,
+  type RenewalBootstrapToken,
+} from "./session-broker-auth.js";
 import {
   COMPOSED_PLATFORM_ROUTES_V1,
   ComposedReferenceGameBrowserValidatorsV1,
@@ -20,15 +27,16 @@ import {
 import {
   GameBrowserValidatorsV1,
   type GameBrowserStateV1,
-  type StardewPlayerSettingsCommandV1,
-  type StardewPlayerSettingsV1,
   type GameDiscoveryReadResultV1,
   type GameDiscoveryConfirmCommandV1,
   type GameDiscoveryMutationResultV1,
+  type GameSettingsCapabilityV1,
   type GAME_BROWSER_OPERATION_IDS_V1,
   type GameEventV1,
 } from "./game-browser-contract/index.js";
 import type { GameEventStream, GameResyncReason } from "./game-browser/game-event-stream.js";
+import { discoverInstalledExtensions, type DiscoveredExtension } from "./extensions/extension-loader.js";
+import { handleShellControlRequest, type ShellControlPort } from "./shell-control-routes.js";
 
 export type ComposedReferenceGameBrowserReadContext = Readonly<{
   csrfToken: string;
@@ -54,6 +62,8 @@ export type ComposedReferenceGameBrowserPlatformSeam = Readonly<{
 export type ComposedReferenceGameBrowserRequestHandlerOptions = Readonly<{
   profile: ComposedReferenceGameBrowserProfile;
   bootstrapToken: string;
+  /** Deterministic clock seam for the session rotation grace window and bounded renewal TTLs. */
+  now?: () => number;
   readChat: (context: ComposedReferenceGameBrowserReadContext) => Promise<TavernStateSnapshotV1>;
   readGame?: (context: ComposedReferenceGameBrowserReadContext) => Promise<GameBrowserStateV1>;
   /**
@@ -101,13 +111,15 @@ export type ComposedReferenceGameBrowserRequestHandlerOptions = Readonly<{
    * is reachable: the fixture fields, the bridge credentials and the operator's
    * provisioning block are not this surface's to show.
    */
-  stardewSettings?: Readonly<{
-    read(admission: ComposedReferenceGameBrowserLifecycleActivationAdmission): Promise<StardewPlayerSettingsV1>;
-    update(
-      admission: ComposedReferenceGameBrowserLifecycleActivationAdmission,
-      command: StardewPlayerSettingsCommandV1,
-    ): Promise<StardewPlayerSettingsV1>;
-  }>;
+  gameSettings?: GameSettingsCapabilityV1;
+  /**
+   * The directory extension manifests are discovered under. Absent means this
+   * mount publishes no extensions route configuration: the route still answers
+   * `configured: false` with empty arrays rather than inventing an empty root.
+   */
+  extensionsRoot?: string;
+  /** The Host-owned shell lifecycle port that serves `/api/shell/v1/*`. */
+  shellControlPort?: ShellControlPort;
 }>;
 
 /**
@@ -117,8 +129,11 @@ export type ComposedReferenceGameBrowserRequestHandlerOptions = Readonly<{
 export type ComposedReferenceGameBrowserLifecycleActivationBindingSink = Readonly<{
   bindBrowserAdmissionIssuer(issuer: ComposedReferenceGameBrowserLifecycleActivationIssuer): void;
   gameDiscovery?: NonNullable<ComposedReferenceGameBrowserRequestHandlerOptions["gameDiscovery"]>;
-  readPlayerSettings?: NonNullable<ComposedReferenceGameBrowserRequestHandlerOptions["stardewSettings"]>["read"];
-  updatePlayerSettings?: NonNullable<ComposedReferenceGameBrowserRequestHandlerOptions["stardewSettings"]>["update"];
+  readPlayerSettings?(admission: ComposedReferenceGameBrowserLifecycleActivationAdmission): Promise<unknown>;
+  updatePlayerSettings?(
+    admission: ComposedReferenceGameBrowserLifecycleActivationAdmission,
+    command: unknown,
+  ): Promise<unknown>;
 }>;
 
 type BrowserSession = Readonly<{
@@ -136,15 +151,20 @@ type LifecycleActivationFacts = Readonly<{
 type JsonObject = Record<string, unknown>;
 
 const BOOTSTRAP_PATH = "/api/composed-reference-game/v1/bootstrap";
+const SESSION_RENEW_PATH = "/api/composed-reference-game/v1/session/renew";
 const STATE_PATH = "/api/composed-reference-game/v1/state";
 const GAME_PATH = "/api/composed-reference-game/v1/game";
 const GAME_EVENTS_PATH = "/api/composed-reference-game/v1/events";
+const EXTENSIONS_PATH = "/api/composed-reference-game/v1/extensions";
 const DISCOVERY_PATH = `${GAME_PATH}/installation/discovery`;
 const DISCOVERY_CONFIRM_PATH = `${DISCOVERY_PATH}/confirm`;
 const DISCOVERY_RETRY_PATH = `${DISCOVERY_PATH}/retry`;
 const DISCOVERY_CANCEL_PATH = `${DISCOVERY_PATH}/cancel`;
 const DISCOVERY_PICKER_PATH = `${DISCOVERY_PATH}/manual-picker`;
-const STARDEW_SETTINGS_PATH = "/api/composed-reference-game/v1/game/stardew/settings";
+// source-expiry: wave3-settings-extension-split
+const COMPAT_SETTINGS_OPERATION_IDS = ["game.stardew.settings.read", "game.stardew.settings.update"] as const;
+// source-expiry: wave3-settings-extension-split
+const COMPAT_SETTINGS_ROUTE_PATH = "/api/composed-reference-game/v1/game/stardew/settings";
 const SESSION_COOKIE_NAME = "gb_composed_reference_game_session";
 const SESSION_DURATION_MS = 7_200_000;
 const MAX_BOOTSTRAP_BODY_BYTES = 4_096;
@@ -326,19 +346,6 @@ function sendLifecycleProblem(response: ServerResponse, statusCode: number, erro
   sendProblem(response, statusCode, code, projectedLifecycleCause(error, code));
 }
 
-/**
- * The bounded code a settings route refusal answers with.
- *
- * `stardew_settings_revision_conflict` is the one refusal the player can act on: the
- * record moved under them, so the next step is to read it again. It is mapped from the
- * store's own typed conflict rather than from a message, so no other failure can ever
- * be mistaken for it.
- */
-function stardewSettingsProblemCode(error: unknown): string {
-  if (error instanceof SettingsRevisionConflict) return "stardew_settings_revision_conflict";
-  return "state_unavailable";
-}
-
 async function readBody(request: IncomingMessage, maximumBytes: number): Promise<Buffer> {
   const chunks: Buffer[] = [];
   let totalBytes = 0;
@@ -386,19 +393,6 @@ function requestHasExpectedHost(request: IncomingMessage, origin: URL): boolean 
 function hasEmptyRequestBodyHeaders(request: IncomingMessage): boolean {
   const contentLength = request.headers["content-length"];
   return request.headers["transfer-encoding"] === undefined && (contentLength === undefined || contentLength === "0");
-}
-
-function isExactOrigin(request: IncomingMessage, origin: string): boolean {
-  return request.headers.origin === origin;
-}
-
-function isSameOriginSafeGet(request: IncomingMessage, origin: string): boolean {
-  const requestOrigin = request.headers.origin;
-  if (requestOrigin !== undefined) {
-    return requestOrigin === origin;
-  }
-
-  return request.headers["sec-fetch-site"] === "same-origin";
 }
 
 function isEmptyQuery(url: URL): boolean {
@@ -475,6 +469,8 @@ export type ComposedReferenceGameBrowserLifecycleActivationAdmission = Readonly<
 type DelegatedAuthState = Readonly<{
   /** Reads the broker's live session; an expired session is retired first. */
   currentSession(): BrowserSession | undefined;
+  /** Reads the rotated-out session while its read-only grace window holds. */
+  previousSession(): BrowserSession | undefined;
 }>;
 
 const delegatedAuthCapabilities = new WeakSet<object>();
@@ -483,6 +479,7 @@ const delegatedAuthContextSessions = new WeakMap<object, BrowserSession>();
 
 type LifecycleActivationIssuerState = Readonly<{
   currentSession(): BrowserSession | undefined;
+  previousSession(): BrowserSession | undefined;
   /**
    * The admitted wire shapes this broker publishes, by the one-shot operation each answers as. The route table is the
    * only declaration of them: a wire shape can mint no admission unless a row names it, and the operation a row is
@@ -503,6 +500,7 @@ type LifecycleActivationAdmissionState = {
   readonly issuer: object;
   readonly session: BrowserSession;
   readonly operation: LifecycleAdmissionOperation;
+  readonly readOnly: boolean;
   consumed: boolean;
 };
 
@@ -533,23 +531,28 @@ export function verifyComposedReferenceGameBrowserAuth(
   origin: string,
 ): ComposedReferenceGameBrowserAuthContext | null {
   const state = delegatedAuthStates.get(capability);
-  if (state === undefined || !isSameOriginSafeGet(request, origin)) {
+  if (state === undefined || !isSameOriginRead(request, origin)) {
     return null;
   }
 
-  const activeSession = state.currentSession();
   const bearerToken = parseSingleCookie(request.headers.cookie, SESSION_COOKIE_NAME);
-  if (
-    activeSession === undefined ||
-    activeSession.expiresAtMs <= Date.now() ||
-    bearerToken === undefined ||
-    !timingSafeStringEqual(bearerToken, activeSession.bearerToken)
-  ) {
+  if (bearerToken === undefined) {
+    return null;
+  }
+  const activeSession = state.currentSession();
+  const previousSession = request.method === "GET" ? state.previousSession() : undefined;
+  const matchedSession =
+    activeSession !== undefined && timingSafeStringEqual(bearerToken, activeSession.bearerToken)
+      ? activeSession
+      : previousSession !== undefined && timingSafeStringEqual(bearerToken, previousSession.bearerToken)
+        ? previousSession
+        : undefined;
+  if (matchedSession === undefined) {
     return null;
   }
 
   const context = Object.freeze({});
-  delegatedAuthContextSessions.set(context, activeSession);
+  delegatedAuthContextSessions.set(context, matchedSession);
   return context;
 }
 
@@ -627,33 +630,45 @@ export function issueComposedReferenceGameBrowserLifecycleActivationAdmission(
     originUrl.protocol !== "http:" ||
     !isLiteralLoopbackOrigin(originUrl) ||
     requestUrl.origin !== originUrl.origin ||
-    !requestHasExpectedHost(request, originUrl) ||
-    (request.method === "POST"
-      ? !isExactOrigin(request, origin) || !isExactJsonContentType(singleHeaderValue(request.headers["content-type"]))
-      : !isSameOriginSafeGet(request, origin))
+    !requestHasExpectedHost(request, originUrl)
+  ) {
+    return null;
+  }
+  const readOnly = request.method === "GET";
+  if (
+    readOnly
+      ? !isSameOriginRead(request, origin)
+      : !isSameOriginMutation(request, origin) ||
+        !isExactJsonContentType(singleHeaderValue(request.headers["content-type"]))
   ) {
     return null;
   }
 
-  const activeSession = issuerState.currentSession();
   const bearerToken = parseSingleCookie(request.headers.cookie, SESSION_COOKIE_NAME);
+  if (bearerToken === undefined) {
+    return null;
+  }
   const submittedCsrf = singleHeaderValue(request.headers["x-csrf-token"]);
-  if (
-    activeSession === undefined ||
-    activeSession.expiresAtMs <= Date.now() ||
-    bearerToken === undefined ||
-    !timingSafeStringEqual(bearerToken, activeSession.bearerToken) ||
-    (request.method === "POST" &&
-      (submittedCsrf === undefined || !timingSafeStringEqual(submittedCsrf, activeSession.csrfToken)))
-  ) {
+  const activeSession = issuerState.currentSession();
+  const previousSession = readOnly ? issuerState.previousSession() : undefined;
+  const matchedSession =
+    activeSession !== undefined &&
+    timingSafeStringEqual(bearerToken, activeSession.bearerToken) &&
+    (readOnly || (submittedCsrf !== undefined && timingSafeStringEqual(submittedCsrf, activeSession.csrfToken)))
+      ? activeSession
+      : previousSession !== undefined && timingSafeStringEqual(bearerToken, previousSession.bearerToken)
+        ? previousSession
+        : undefined;
+  if (matchedSession === undefined) {
     return null;
   }
 
   const admission: ComposedReferenceGameBrowserLifecycleActivationAdmission = Object.freeze({});
   lifecycleActivationAdmissions.set(admission, {
     issuer,
-    session: activeSession,
+    session: matchedSession,
     operation,
+    readOnly,
     consumed: false,
   });
   return admission;
@@ -677,12 +692,17 @@ export function consumeComposedReferenceGameBrowserLifecycleActivationAdmission<
 
   const issuerState = lifecycleActivationIssuers.get(issuer);
   const activeSession = issuerState?.currentSession();
+  const previousSession = admissionState.readOnly ? issuerState?.previousSession() : undefined;
+  const admissibleSession =
+    activeSession !== undefined && activeSession === admissionState.session
+      ? activeSession
+      : previousSession !== undefined && previousSession === admissionState.session
+        ? previousSession
+        : undefined;
   if (
     admissionState.issuer !== issuer ||
     admissionState.operation !== expectedOperation ||
-    activeSession === undefined ||
-    activeSession !== admissionState.session ||
-    activeSession.expiresAtMs <= Date.now()
+    admissibleSession === undefined
   ) {
     return undefined;
   }
@@ -692,8 +712,8 @@ export function consumeComposedReferenceGameBrowserLifecycleActivationAdmission<
   admissionState.consumed = true;
   return callback(
     Object.freeze({
-      browserSessionId: activeSession.lifecycleSessionId,
-      expiresAtMs: activeSession.expiresAtMs,
+      browserSessionId: admissibleSession.lifecycleSessionId,
+      expiresAtMs: admissibleSession.expiresAtMs,
     }),
   );
 }
@@ -725,7 +745,7 @@ type ComposedBrowserRoute = Readonly<{
 }>;
 
 /** The inbound kinds that carry no lifecycle admission. */
-type SessionRouteKind = "bootstrap" | "state_read" | "game_read" | "game_events";
+type SessionRouteKind = "bootstrap" | "session_renew" | "state_read" | "game_read" | "game_events" | "extensions_read";
 
 /** What a route requires of the request body before its seam runs. */
 type RouteBody =
@@ -734,7 +754,9 @@ type RouteBody =
   /** Exactly zero bytes: the activation command is named by its admission, not by a body. */
   | Readonly<{ kind: "empty" }>
   /** One JSON command, bound by the route's own schema. */
-  | Readonly<{ kind: "command"; check(value: unknown): boolean }>;
+  | Readonly<{ kind: "command"; check(value: unknown): boolean }>
+  /** One JSON value as-is, for a capability that validates its own command shape. */
+  | Readonly<{ kind: "json" }>;
 
 /** The command a route's seam takes, or the fact that the request was already refused. */
 type CommandRead = Readonly<{ ok: true; command: unknown }> | Readonly<{ ok: false }>;
@@ -881,7 +903,7 @@ async function readRouteCommand(context: RouteRequest, body: RouteBody): Promise
     return { ok: false };
   }
 
-  if (!body.check(command)) {
+  if (body.kind === "command" && !body.check(command)) {
     sendProblem(context.response, 409, "malformed_request");
     return { ok: false };
   }
@@ -972,6 +994,12 @@ export type ComposedReferenceGameBrowserRequestHandler = Readonly<{
   readonly delegatedAuthCapability: ComposedReferenceGameBrowserDelegatedAuthCapability;
   /** Fieldless capability for an internal lifecycle coordinator. */
   readonly lifecycleActivationIssuer: ComposedReferenceGameBrowserLifecycleActivationIssuer;
+  /**
+   * Mints a short-TTL, single-use renewal bootstrap token for the internal Host control seam.
+   * It is never published over HTTP; the launcher redeems it through the ordinary bootstrap route
+   * to rotate bearer/cookie/CSRF and slide the new session's two-hour expiry forward from renewal time.
+   */
+  issueRenewalBootstrapToken(options?: Readonly<{ ttlMs?: number }>): string;
   close(): Promise<void>;
 }>;
 
@@ -1014,15 +1042,17 @@ export function createComposedReferenceGameBrowserRequestHandler(
   ) {
     throw new Error("Composed reference-game discovery operations are mismounted");
   }
-  const settingsOperationIds = ["game.stardew.settings.read", "game.stardew.settings.update"] as const;
+  const settingsOperationIds = options.gameSettings?.operationIds ?? COMPAT_SETTINGS_OPERATION_IDS;
+  const settingsRoutePath = options.gameSettings?.routePath ?? COMPAT_SETTINGS_ROUTE_PATH;
   const settingsOperationsMounted = settingsOperationIds.map(
-    (id) => options.profile.gameProfile?.operationIds.includes(id) === true,
+    (id) => (options.profile.gameProfile?.operationIds as readonly string[] | undefined)?.includes(id) === true,
   );
   const settingsMounted = settingsOperationsMounted.some(Boolean);
   const settingsCallbacksMounted =
-    options.stardewSettings !== undefined &&
-    typeof options.stardewSettings.read === "function" &&
-    typeof options.stardewSettings.update === "function";
+    options.gameSettings !== undefined &&
+    typeof options.gameSettings.read === "function" &&
+    typeof options.gameSettings.update === "function" &&
+    typeof options.gameSettings.problemCode === "function";
   if (
     settingsMounted !== settingsCallbacksMounted ||
     settingsOperationsMounted.some((mounted) => mounted !== settingsMounted)
@@ -1033,6 +1063,11 @@ export function createComposedReferenceGameBrowserRequestHandler(
   let closed = false;
   let bootstrapConsumed = false;
   let session: BrowserSession | undefined;
+  let previousSession: BrowserSession | undefined;
+  let previousSessionGraceExpiresAtMs = 0;
+  let renewalBootstrapToken: RenewalBootstrapToken | undefined;
+  let consumedRenewalBootstrapToken: string | undefined;
+  const readNow = (): number => (options.now === undefined ? Date.now() : options.now());
   const dispatches = new Set<Promise<void>>();
   /** Every open Game event connection, so a closed handler stops answering on all of them. */
   const gameEventConnections = new Set<() => void>();
@@ -1043,12 +1078,44 @@ export function createComposedReferenceGameBrowserRequestHandler(
     if (closed) {
       return undefined;
     }
-    if (session !== undefined && session.expiresAtMs <= Date.now()) {
+    const nowMs = readNow();
+    if (session !== undefined && session.expiresAtMs <= nowMs) {
       session = undefined;
     }
     return session;
   };
-  delegatedAuthStates.set(delegatedAuthCapability, { currentSession });
+  const currentPreviousSession = (): BrowserSession | undefined => {
+    if (closed || previousSession === undefined) {
+      return undefined;
+    }
+    const nowMs = readNow();
+    if (previousSessionGraceExpiresAtMs <= nowMs || previousSession.expiresAtMs <= nowMs) {
+      previousSession = undefined;
+      previousSessionGraceExpiresAtMs = 0;
+      return undefined;
+    }
+    return previousSession;
+  };
+  const authenticateShellControl = (request: IncomingMessage, _origin: string): BrowserSession | null => {
+    const bearerToken = parseSingleCookie(request.headers.cookie, SESSION_COOKIE_NAME);
+    if (bearerToken === undefined) return null;
+    const activeSession = currentSession();
+    return activeSession !== undefined && timingSafeStringEqual(bearerToken, activeSession.bearerToken)
+      ? activeSession
+      : null;
+  };
+  const issueRenewalBootstrapToken = (renewalOptions?: Readonly<{ ttlMs?: number }>): string => {
+    if (closed) {
+      throw new Error("composed_reference_game_browser_closed");
+    }
+    const minted = createRenewalBootstrapToken(readNow(), renewalOptions?.ttlMs);
+    renewalBootstrapToken = minted;
+    return minted.token;
+  };
+  delegatedAuthStates.set(delegatedAuthCapability, {
+    currentSession,
+    previousSession: currentPreviousSession,
+  });
 
   // Registered with its issuer state below, once the route table that decides which wire shapes it may admit exists.
   const lifecycleActivationIssuer: ComposedReferenceGameBrowserLifecycleActivationIssuer = Object.freeze({});
@@ -1224,6 +1291,42 @@ export function createComposedReferenceGameBrowserRequestHandler(
   };
 
   /**
+   * Validates and consumes one submitted bootstrap token (renewal or launch) at `nowMs`. Returns the refusal cause,
+   * or undefined once the token has been redeemed.
+   */
+  const redeemBootstrapToken = (submittedToken: string, nowMs: number): string | undefined => {
+    const renewal = renewalBootstrapToken;
+    if (renewal !== undefined && timingSafeStringEqual(submittedToken, renewal.token)) {
+      if (renewal.expiresAtMs <= nowMs) {
+        return "bootstrap_token_expired";
+      }
+      // Single-use: the candidate is consumed before the projection reads, exactly like the
+      // initial launch token; a failed root read never makes a spent renewal token redeemable.
+      renewalBootstrapToken = undefined;
+      consumedRenewalBootstrapToken = submittedToken;
+      return undefined;
+    }
+    if (
+      consumedRenewalBootstrapToken !== undefined &&
+      timingSafeStringEqual(submittedToken, consumedRenewalBootstrapToken)
+    ) {
+      return "bootstrap_token_consumed";
+    }
+    if (bootstrapConsumed) {
+      // The one-shot token was already redeemed. This is what a reload, a second tab or a stale entry looks like, and
+      // it is a different situation from a token this server never minted.
+      return "bootstrap_token_consumed";
+    }
+    if (!timingSafeStringEqual(submittedToken, options.bootstrapToken)) {
+      // The one refusal that is deliberately reported no further than this: the caller learns its token is not this
+      // server's, and nothing at all about the token that is.
+      return "bootstrap_token_mismatch";
+    }
+    bootstrapConsumed = true;
+    return undefined;
+  };
+
+  /**
    * The bootstrap route: the one refusal a launch cannot see any other way, and the one route that mints the session
    * every other route reads. Each branch names itself on the response, and every code and status is exactly what it
    * was.
@@ -1235,6 +1338,10 @@ export function createComposedReferenceGameBrowserRequestHandler(
     }
     if (!isExactOrigin(context.request, context.origin)) {
       refuseWithBootstrapCause(context, 401, "unauthorized", "bootstrap_origin_header_mismatch");
+      return;
+    }
+    if (!hasAdmissibleSecFetchSite(context.request)) {
+      refuseWithBootstrapCause(context, 401, "unauthorized", "bootstrap_fetch_site_rejected");
       return;
     }
     if (!isExactJsonContentType(context.request.headers["content-type"])) {
@@ -1259,40 +1366,39 @@ export function createComposedReferenceGameBrowserRequestHandler(
       refuseWithBootstrapCause(context, 401, "unauthorized", "bootstrap_token_shape_invalid");
       return;
     }
-    if (bootstrapConsumed) {
-      // The one-shot token was already redeemed. This is what a reload, a second tab or a stale entry looks like, and
-      // it is a different situation from a token this server never minted.
-      refuseWithBootstrapCause(context, 401, "unauthorized", "bootstrap_token_consumed");
-      return;
-    }
-    if (!timingSafeStringEqual(submittedToken, options.bootstrapToken)) {
-      // The one refusal that is deliberately reported no further than this: the caller learns its token is not this
-      // server's, and nothing at all about the token that is.
-      refuseWithBootstrapCause(context, 401, "unauthorized", "bootstrap_token_mismatch");
+    const nowMs = readNow();
+    const tokenRefusal = redeemBootstrapToken(submittedToken, nowMs);
+    if (tokenRefusal !== undefined) {
+      refuseWithBootstrapCause(context, 401, "unauthorized", tokenRefusal);
       return;
     }
 
-    bootstrapConsumed = true;
-    const activeSession: BrowserSession = {
+    const candidateSession: BrowserSession = {
       bearerToken: randomBytes(32).toString("base64url"),
       csrfToken: randomBytes(32).toString("base64url"),
       lifecycleSessionId: randomBytes(32).toString("base64url"),
-      expiresAtMs: Date.now() + SESSION_DURATION_MS,
+      // Each session carries its own two-hour TTL; active renewal slides the expiry forward from now.
+      expiresAtMs: nowMs + SESSION_DURATION_MS,
     };
-    session = activeSession;
 
     try {
-      const composed = await readComposedRoot(createContext(activeSession));
+      const composed = await readComposedRoot(createContext(candidateSession));
+      const rotatedOut = currentSession();
+      const commitNowMs = readNow();
+      session = candidateSession;
+      if (rotatedOut !== undefined) {
+        previousSession = rotatedOut;
+        previousSessionGraceExpiresAtMs = commitNowMs + DEFAULT_PREVIOUS_SESSION_GRACE_MS;
+      }
       sendJson(context.response, 200, composed, {
-        "set-cookie": `${SESSION_COOKIE_NAME}=${activeSession.bearerToken}; HttpOnly; SameSite=Strict; Path=/`,
+        "set-cookie": `${SESSION_COOKIE_NAME}=${candidateSession.bearerToken}; HttpOnly; SameSite=Strict; Path=/`,
       });
     } catch (error) {
-      // A session becomes usable only after its first authoritative root projection validates; a broken producer
-      // cannot leave an authenticated browser context behind for a later retry. The refusal names the projection
-      // that broke (or the producer's own bounded code) in the body - the page classifies it - and the branch on
-      // the header, because a bootstrap that consumed its one-shot token and then answered a bare
-      // `state_unavailable` is exactly the launch that could not be diagnosed.
-      if (session === activeSession) session = undefined;
+      // The candidate never became a session: the authoritative root projection is what mints one, so a
+      // broken producer cannot corrupt an already-active session. The refusal names the projection that
+      // broke (or the producer's own bounded code) in the body and the branch on the header, because a
+      // bootstrap that consumed its token and then answered a bare `state_unavailable` is exactly the
+      // launch that could not be diagnosed.
       const problem = composedRootProblem(error);
       sendJson(context.response, 409, problem, { [BOOTSTRAP_CAUSE_HEADER]: problem.cause });
     }
@@ -1310,7 +1416,7 @@ export function createComposedReferenceGameBrowserRequestHandler(
       sendProblem(context.response, 409, "malformed_request");
       return undefined;
     }
-    if (!isSameOriginSafeGet(context.request, context.origin)) {
+    if (!isSameOriginRead(context.request, context.origin)) {
       sendProblem(context.response, 401, "unauthorized");
       return undefined;
     }
@@ -1327,22 +1433,27 @@ export function createComposedReferenceGameBrowserRequestHandler(
       return undefined;
     }
 
-    const activeSession = session;
     const bearerToken = parseSingleCookie(context.request.headers.cookie, SESSION_COOKIE_NAME);
-    if (
-      activeSession === undefined ||
-      activeSession.expiresAtMs <= Date.now() ||
-      bearerToken === undefined ||
-      !timingSafeStringEqual(bearerToken, activeSession.bearerToken)
-    ) {
-      if (activeSession !== undefined && activeSession.expiresAtMs <= Date.now()) {
-        session = undefined;
+    if (bearerToken === undefined) {
+      sendProblem(context.response, 401, "unauthorized");
+      return undefined;
+    }
+    const activeSession = currentSession();
+    let matchedSession: BrowserSession | undefined;
+    if (activeSession !== undefined && timingSafeStringEqual(bearerToken, activeSession.bearerToken)) {
+      matchedSession = activeSession;
+    } else if (context.request.method === "GET") {
+      const previous = currentPreviousSession();
+      if (previous !== undefined && timingSafeStringEqual(bearerToken, previous.bearerToken)) {
+        matchedSession = previous;
       }
+    }
+    if (matchedSession === undefined) {
       sendProblem(context.response, 401, "unauthorized");
       return undefined;
     }
 
-    return createContext(activeSession);
+    return createContext(matchedSession);
   };
 
   const readStateRoute = async (context: RouteRequest): Promise<void> => {
@@ -1354,6 +1465,48 @@ export function createComposedReferenceGameBrowserRequestHandler(
       sendJson(context.response, 200, await readComposedRoot(readContext));
     } catch (error) {
       sendJson(context.response, 409, composedRootProblem(error));
+    }
+  };
+
+  /**
+   * A discovered extension's safe, read-only projection. Only manifest fields
+   * the player may read cross the wire: no entrypoint, homepage, description or
+   * other free-form manifest text, and nothing is ever loaded or executed.
+   */
+  const projectDiscoveredExtension = (extension: DiscoveredExtension) =>
+    Object.freeze({
+      adapterId: extension.adapterId,
+      displayName: extension.displayName,
+      version: extension.version,
+      capabilities: extension.capabilities,
+      permissionSummary: extension.permissionSummary,
+      enabled: false as const,
+    });
+
+  const readExtensionsRoute = async (context: RouteRequest): Promise<void> => {
+    const readContext = await openSessionContext(context);
+    if (readContext === undefined) {
+      return;
+    }
+    if (options.extensionsRoot === undefined) {
+      sendJson(context.response, 200, {
+        apiVersion: 1,
+        configured: false,
+        extensions: [],
+        rejected: [],
+      });
+      return;
+    }
+    try {
+      const result = await discoverInstalledExtensions(options.extensionsRoot);
+      sendJson(context.response, 200, {
+        apiVersion: 1,
+        configured: true,
+        extensions: result.discovered.map(projectDiscoveredExtension),
+        rejected: result.rejected,
+      });
+    } catch {
+      sendProblem(context.response, 409, "state_unavailable");
     }
   };
 
@@ -1396,27 +1549,23 @@ export function createComposedReferenceGameBrowserRequestHandler(
       return false;
     }
     if (
-      !isExactOrigin(context.request, context.origin) ||
+      !isSameOriginMutation(context.request, context.origin) ||
       !isExactJsonContentType(context.request.headers["content-type"])
     ) {
       sendProblem(context.response, 401, "unauthorized");
       return false;
     }
 
-    const activeSession = session;
+    const activeSession = currentSession();
     const bearerToken = parseSingleCookie(context.request.headers.cookie, SESSION_COOKIE_NAME);
     const submitted = singleHeaderValue(context.request.headers["x-csrf-token"]);
     if (
       activeSession === undefined ||
-      activeSession.expiresAtMs <= Date.now() ||
       bearerToken === undefined ||
       !timingSafeStringEqual(bearerToken, activeSession.bearerToken) ||
       submitted === undefined ||
       !timingSafeStringEqual(submitted, activeSession.csrfToken)
     ) {
-      if (activeSession !== undefined && activeSession.expiresAtMs <= Date.now()) {
-        session = undefined;
-      }
       sendProblem(context.response, 401, "unauthorized");
       return false;
     }
@@ -1579,30 +1728,82 @@ export function createComposedReferenceGameBrowserRequestHandler(
     }),
     settings_read: lifecycleRoute({
       method: "GET",
-      path: STARDEW_SETTINGS_PATH,
-      mounted: options.stardewSettings !== undefined,
+      path: settingsRoutePath,
+      mounted: options.gameSettings !== undefined,
       body: { kind: "absent" },
-      run: (admission) => options.stardewSettings!.read(admission),
-      reply: { kind: "result", check: boundCheck(GameBrowserValidatorsV1.StardewPlayerSettingsV1Schema) },
-      failure: { statusCode: 409, code: stardewSettingsProblemCode },
+      run: (admission) => options.gameSettings!.read(admission),
+      reply: { kind: "result", check: () => true },
+      failure: { statusCode: 409, code: (error) => options.gameSettings!.problemCode(error) },
     }),
     settings_update: lifecycleRoute({
       method: "POST",
-      path: STARDEW_SETTINGS_PATH,
-      mounted: options.stardewSettings !== undefined,
-      body: { kind: "command", check: boundCheck(GameBrowserValidatorsV1.StardewPlayerSettingsCommandV1Schema) },
-      run: (admission, command: StardewPlayerSettingsCommandV1) => options.stardewSettings!.update(admission, command),
-      reply: { kind: "result", check: boundCheck(GameBrowserValidatorsV1.StardewPlayerSettingsV1Schema) },
-      failure: { statusCode: 409, code: stardewSettingsProblemCode },
+      path: settingsRoutePath,
+      mounted: options.gameSettings !== undefined,
+      body: { kind: "json" },
+      run: (admission, command: unknown) => options.gameSettings!.update(admission, command),
+      reply: { kind: "result", check: () => true },
+      failure: { statusCode: 409, code: (error) => options.gameSettings!.problemCode(error) },
     }),
   } satisfies Record<LifecycleAdmissionOperation, ComposedBrowserRoute>;
 
-  /** The three kinds that carry no lifecycle admission, held to their own union the same way. */
+  const handleSessionRenew = async (context: RouteRequest): Promise<void> => {
+    if (!(await openPlatformWrite(context))) {
+      return;
+    }
+    try {
+      const body = await readBody(context.request, MAX_BOOTSTRAP_BODY_BYTES);
+      const parsed: unknown = body.length === 0 ? { apiVersion: 1 } : JSON.parse(body.toString("utf8"));
+      if (
+        typeof parsed !== "object" ||
+        parsed === null ||
+        Array.isArray(parsed) ||
+        Object.keys(parsed).length !== 1 ||
+        (parsed as Record<string, unknown>).apiVersion !== 1
+      ) {
+        sendProblem(context.response, 409, "malformed_request");
+        return;
+      }
+    } catch {
+      sendProblem(context.response, 409, "malformed_request");
+      return;
+    }
+    const rotatedOut = currentSession();
+    if (rotatedOut === undefined) {
+      sendProblem(context.response, 401, "unauthorized");
+      return;
+    }
+    const commitNowMs = readNow();
+    const candidateSession: BrowserSession = {
+      bearerToken: randomBytes(32).toString("base64url"),
+      csrfToken: randomBytes(32).toString("base64url"),
+      lifecycleSessionId: randomBytes(32).toString("base64url"),
+      expiresAtMs: commitNowMs + SESSION_DURATION_MS,
+    };
+    session = candidateSession;
+    previousSession = rotatedOut;
+    previousSessionGraceExpiresAtMs = commitNowMs + DEFAULT_PREVIOUS_SESSION_GRACE_MS;
+    sendJson(
+      context.response,
+      200,
+      {
+        apiVersion: 1,
+        csrfToken: candidateSession.csrfToken,
+        browserSession: { expiresAtMs: candidateSession.expiresAtMs },
+      },
+      {
+        "set-cookie": `${SESSION_COOKIE_NAME}=${candidateSession.bearerToken}; HttpOnly; SameSite=Strict; Path=/`,
+      },
+    );
+  };
+
+  /** The kinds that carry no lifecycle admission, held to their own union the same way. */
   const sessionRoutes = {
     bootstrap: { method: "POST", path: BOOTSTRAP_PATH, handle: handleBootstrap },
+    session_renew: { method: "POST", path: SESSION_RENEW_PATH, handle: handleSessionRenew },
     state_read: { method: "GET", path: STATE_PATH, handle: readStateRoute },
     game_read: { method: "GET", path: GAME_PATH, handle: readGameRoute },
     game_events: { method: "GET", path: GAME_EVENTS_PATH, handle: readGameEventsRoute },
+    extensions_read: { method: "GET", path: EXTENSIONS_PATH, handle: readExtensionsRoute },
   } satisfies Record<SessionRouteKind, ComposedBrowserRoute>;
 
   // One lookup per request, and one admission operation per admitted shape: both are read from the declarations
@@ -1669,7 +1870,11 @@ export function createComposedReferenceGameBrowserRequestHandler(
     const route = platformRoute(row, spec);
     routes.set(routeKey(route.method, route.path), route);
   }
-  lifecycleActivationIssuers.set(lifecycleActivationIssuer, { currentSession, admissionOperations });
+  lifecycleActivationIssuers.set(lifecycleActivationIssuer, {
+    currentSession,
+    previousSession: currentPreviousSession,
+    admissionOperations,
+  });
 
   /** The whole of the routing: the closed gate, the origin guard, and the row the inbound kind resolves to. */
   const dispatch = async (request: IncomingMessage, response: ServerResponse, origin: string): Promise<void> => {
@@ -1700,8 +1905,33 @@ export function createComposedReferenceGameBrowserRequestHandler(
       return;
     }
 
+    // A rotated-out session cookie may never authenticate a mutation on any path, including a
+    // method or path the route table does not publish; read routes are where its grace applies.
+    if (request.method !== "GET" && requestUrl.pathname !== BOOTSTRAP_PATH) {
+      const bearerToken = parseSingleCookie(request.headers.cookie, SESSION_COOKIE_NAME);
+      const previous = currentPreviousSession();
+      if (
+        bearerToken !== undefined &&
+        previous !== undefined &&
+        timingSafeStringEqual(bearerToken, previous.bearerToken)
+      ) {
+        sendProblem(response, 401, "unauthorized");
+        return;
+      }
+    }
+
     const route = routes.get(routeKey(request.method, requestUrl.pathname));
     if (route === undefined) {
+      if (
+        options.shellControlPort !== undefined &&
+        (await handleShellControlRequest(request, response, {
+          origin,
+          port: options.shellControlPort,
+          authenticate: authenticateShellControl,
+          csrfOf: (activeSession) => activeSession.csrfToken,
+        }))
+      )
+        return;
       sendProblem(response, 404, "not_found");
       return;
     }
@@ -1728,14 +1958,18 @@ export function createComposedReferenceGameBrowserRequestHandler(
     },
     delegatedAuthCapability,
     lifecycleActivationIssuer,
+    issueRenewalBootstrapToken,
     async close(): Promise<void> {
       closed = true;
-      session = undefined;
       // The push connections hold no session themselves, so they end here rather than when the socket dies: a
       // closed handler stops answering on every stream it opened.
       for (const closeConnection of [...gameEventConnections]) closeConnection();
       await Promise.allSettled([...dispatches]);
       session = undefined;
+      previousSession = undefined;
+      previousSessionGraceExpiresAtMs = 0;
+      renewalBootstrapToken = undefined;
+      consumedRenewalBootstrapToken = undefined;
     },
   });
 }

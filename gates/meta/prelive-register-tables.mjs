@@ -1254,4 +1254,12 @@ export const EXEMPTIONS = Object.freeze([
       "elsewhere: static scan of protocol/bridge-v1.schema.json against the declared entity groups, runs via test:observation-entity-fragmentation on every push; the four fragments it was filed for (crop, crab pot, hoe-dirt, tree) are one family each, and a family that asks WHERE a pot may go is declared as a placement site rather than grouped with the object",
     runsIn: "suite:test:observation-entity-fragmentation",
   },
+  {
+    path: "tools/check-rust-crates-hygiene.mjs",
+    reason:
+      "elsewhere: scans the two Wave 2a Rust crate manifests, lockfiles and pinned toolchains without an install, and " +
+      "runs on every push in the rust-native CI job through `node tools/check-rust-crates-hygiene.mjs`, so a prelive " +
+      "rung would be a second copy of a gate that already has a home",
+    runsIn: "pnpm check:rust-hygiene",
+  },
 ]);

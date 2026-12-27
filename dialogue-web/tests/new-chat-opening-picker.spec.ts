@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "./frontend-coverage";
 import { composedRootFixture } from "./composed-reference-game-fixtures";
+import { LAYOUT_PAIR } from "./viewport-policy";
 
 /**
  * Choosing the opening when a Chat is created, mounted.
@@ -257,7 +258,7 @@ async function mountHost(page: Page, options: Readonly<{ openings?: readonly { l
 }
 
 async function openChats(page: Page): Promise<void> {
-  await page.getByRole("button", { name: "Chats", exact: true }).click();
+  await page.getByRole("button", { name: "Sessions", exact: true }).click();
   await expect(page.getByTestId("chats-surface")).toBeVisible();
 }
 
@@ -433,10 +434,7 @@ test("the chooser's geometry at 1440x900 and 400x800", async ({ page }) => {
   await boot(page);
   await openChats(page);
 
-  for (const viewport of [
-    { width: 1440, height: 900 },
-    { width: 400, height: 800 },
-  ]) {
+  for (const viewport of LAYOUT_PAIR) {
     await page.setViewportSize(viewport);
     await page.getByTestId("new-chat").click();
     const picker = page.getByTestId("opening-picker");
@@ -496,7 +494,7 @@ test("the player can read a whole opening before choosing it", async ({ page }) 
   const card = picker.getByTestId("opening-option").nth(2);
   await expect(card).not.toContainText("You are not alone in the house.");
 
-  const reveal = picker.getByTestId("opening-option-expand").nth(2);
+  const reveal = picker.getByTestId("opening-option-card").nth(2).getByTestId("opening-option-expand");
   await expect(reveal).toHaveAttribute("aria-expanded", "false");
   await reveal.click();
 
@@ -508,20 +506,20 @@ test("the player can read a whole opening before choosing it", async ({ page }) 
   // choose it with the same control, and picking it uses the whole opening.
   await expect(picker.getByTestId("opening-option")).toHaveCount(3);
 
-  // One at a time: opening another collapses this one, so the list stays scannable.
-  await picker.getByTestId("opening-option-expand").nth(0).click();
+  // Short single-line openings fit without truncation and omit the redundant expand button.
+  await expect(picker.getByTestId("opening-option-card").nth(0).getByTestId("opening-option-expand")).toHaveCount(0);
+
+  // One at a time: opening another expandable card collapses this one, so the list stays scannable.
+  await picker.getByTestId("opening-option-card").nth(1).getByTestId("opening-option-expand").click();
   await expect(picker.getByTestId("opening-option-full")).toHaveCount(1);
-  await expect(picker.getByTestId("opening-option-expand").nth(2)).toHaveAttribute("aria-expanded", "false");
+  await expect(picker.getByTestId("opening-option-card").nth(2).getByTestId("opening-option-expand")).toHaveAttribute("aria-expanded", "false");
 
   // The expanded drawer still sits inside the region it opens over, at the narrow width too.
   // The reveal toggles, so the state is forced from the attribute rather than assumed: clicking
   // it again would collapse what this loop is about to measure.
-  for (const viewport of [
-    { width: 1440, height: 900 },
-    { width: 400, height: 800 },
-  ]) {
+  for (const viewport of LAYOUT_PAIR) {
     await page.setViewportSize(viewport);
-    const third = picker.getByTestId("opening-option-expand").nth(2);
+    const third = picker.getByTestId("opening-option-card").nth(2).getByTestId("opening-option-expand");
     if ((await third.getAttribute("aria-expanded")) !== "true") await third.click();
     await expect(picker.getByTestId("opening-option-full")).toHaveCount(1);
     const box = await picker.boundingBox();
@@ -563,16 +561,12 @@ test("the reveal is drawn inside its own card, at 1440x900 and 400x800", async (
   const picker = page.getByTestId("opening-picker");
   await expect(picker).toBeVisible();
 
-  for (const viewport of [
-    { width: 1440, height: 900 },
-    { width: 400, height: 800 },
-  ]) {
+  for (const viewport of LAYOUT_PAIR) {
     await page.setViewportSize(viewport);
 
     for (let index = 0; index < OPENINGS.length; index += 1) {
-      // One card expands at a time, so this both opens the card being measured and collapses the
-      // one before it.
-      const reveal = picker.getByTestId("opening-option-expand").nth(index);
+      const reveal = picker.getByTestId("opening-option-card").nth(index).getByTestId("opening-option-expand");
+      if ((await reveal.count()) === 0) continue;
       if ((await reveal.getAttribute("aria-expanded")) !== "true") await reveal.click();
       // Expanding inserts the full text, and the card's box only grows once the browser has laid it out. Reading the
       // geometry straight after the click measured the pre-layout box whenever the machine was busy - the card said

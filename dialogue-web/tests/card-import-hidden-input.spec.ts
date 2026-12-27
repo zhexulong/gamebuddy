@@ -104,6 +104,7 @@ test("the card-import file input has no box, and the touch-floor rule still excl
   await page.goto(`/#profile=composed-reference-game&boot=${token}&panel=characters`);
   const surface = page.getByTestId("characters-surface");
   await expect(surface).toBeVisible();
+  await surface.locator("#characters-tab-card").click();
 
   const measured = await surface.evaluate((node) => {
     const input = node.querySelector<HTMLElement>("[data-card-import-file]");

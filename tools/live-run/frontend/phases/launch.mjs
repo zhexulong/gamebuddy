@@ -508,22 +508,43 @@ async function main() {
 
   await writeFile(paths.portFile, port, "ascii");
 
+  const useTauri = typeof run.tauriExe === "string" && run.tauriExe.length > 0;
   const browser = trackChild(
-    spawn(
-      run.edgeExe,
-      [
-        `--remote-debugging-port=${cdpPort}`,
-        `--user-data-dir=${paths.browserProfile}`,
-        "--no-first-run",
-        "--no-default-browser-check",
-        "--disable-features=msEdgeFirstRun,CalculateNativeWinOcclusion",
-        "--window-size=1460,940",
-        launchUrl,
-      ],
-      { detached: false, stdio: "ignore", windowsHide: false },
-    ),
+    useTauri
+      ? spawn(run.tauriExe, ["--launch-url", launchUrl], {
+          detached: false,
+          stdio: "ignore",
+          windowsHide: false,
+          env: {
+            ...process.env,
+            WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${cdpPort}`,
+            WEBVIEW2_USER_DATA_FOLDER: paths.browserProfile,
+          },
+        })
+      : spawn(
+          run.edgeExe,
+          [
+            `--remote-debugging-port=${cdpPort}`,
+            `--user-data-dir=${paths.browserProfile}`,
+            "--no-first-run",
+            "--no-default-browser-check",
+            "--disable-features=msEdgeFirstRun,CalculateNativeWinOcclusion",
+            "--window-size=1460,940",
+            launchUrl,
+          ],
+          { detached: false, stdio: "ignore", windowsHide: false },
+        ),
   );
-  say("browser pid:", browser.pid, "exe:", run.edgeExe, "cdpPort:", cdpPort);
+  say(
+    "browser pid:",
+    browser.pid,
+    "shell:",
+    useTauri ? "tauri" : "edge",
+    "exe:",
+    useTauri ? run.tauriExe : run.edgeExe,
+    "cdpPort:",
+    cdpPort,
+  );
 
   let version = null;
   for (let i = 0; i < 60; i += 1) {
@@ -651,6 +672,7 @@ async function main() {
         childPid,
         childStartTime,
         browserPid: browser.pid ?? null,
+        shell: useTauri ? "tauri" : "edge",
         runRoot: paths.runRoot,
         /*
          * The stage root the run was started with, as the launch phase itself resolved it. A capture driver

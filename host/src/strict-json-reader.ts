@@ -1,4 +1,5 @@
-import { lstat, readFile } from "node:fs/promises";
+import { constants } from "node:fs";
+import { lstat, open } from "node:fs/promises";
 
 /**
  * Conservative default ceiling for small configuration files. Every persisted
@@ -51,15 +52,24 @@ export function parseStrictJson(source: string): unknown {
 }
 
 async function readBoundedUtf8File(path: string, maxBytes: number): Promise<string> {
-  const stats = await lstat(path);
-  if (!stats.isFile() || stats.isSymbolicLink() || stats.size > maxBytes) throw invalid();
+  const noFollow = constants.O_NOFOLLOW ?? 0;
+  const handle = await open(path, constants.O_RDONLY | noFollow);
+  try {
+    const stats = await handle.stat();
+    if (!stats.isFile() || stats.size > maxBytes) throw invalid();
+    if (noFollow === 0) {
+      const pathStats = await lstat(path);
+      if (pathStats.isSymbolicLink() || pathStats.dev !== stats.dev || pathStats.ino !== stats.ino) throw invalid();
+    }
+    const bytes = await handle.readFile();
+    if (bytes.length > maxBytes) throw invalid();
 
-  const bytes = await readFile(path);
-  if (bytes.length > maxBytes) throw invalid();
-
-  // A BOM is not JSON whitespace. `ignoreBOM: true` keeps it visible to the
-  // strict grammar below, rather than silently accepting a BOM-prefixed file.
-  return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
+    // A BOM is not JSON whitespace. `ignoreBOM: true` keeps it visible to the
+    // strict grammar below, rather than silently accepting a BOM-prefixed file.
+    return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
+  } finally {
+    await handle.close();
+  }
 }
 
 function invalid(): Error {

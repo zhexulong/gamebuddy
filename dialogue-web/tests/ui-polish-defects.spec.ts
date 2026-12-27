@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "./frontend-coverage";
 import { composedRootFixture } from "./composed-reference-game-fixtures";
+import { LAYOUT_PAIR } from "./viewport-policy";
 
 /**
  * The polish defects a three-reviewer audit of the shipped UI listed, each
@@ -83,6 +84,7 @@ type FixtureOptions = Readonly<{
   title?: string | null;
   recommendedModels?: readonly unknown[];
   companionName?: string;
+  connectionStatus?: string;
 }>;
 
 function composedRoot(options: FixtureOptions = {}) {
@@ -133,7 +135,7 @@ function composedRoot(options: FixtureOptions = {}) {
         instance: { status: "none", gameTitle: null, generation: 0 },
         compatibility: { status: "unchecked", message: null },
         attachment: { status: "none", generation: 0 },
-        connectionStatus: "none",
+        connectionStatus: options.connectionStatus ?? "none",
         actionAuthority: "unavailable",
         role: null,
         companionName: null,
@@ -157,6 +159,9 @@ async function mountShell(
   await page.addInitScript((value) => localStorage.setItem("gamebuddy.tavern.ui-locale", value), locale);
   await page.route("**/api/composed-reference-game/v1/bootstrap", (route) => route.fulfill(jsonOk(root)));
   await page.route("**/api/composed-reference-game/v1/state", (route) => route.fulfill(jsonOk(root)));
+  await page.route("**/api/composed-reference-game/v1/session/renew", (route) =>
+    route.fulfill(jsonOk({ apiVersion: 1, csrfToken, browserSession: { expiresAtMs: Date.now() + 7_200_000 } })),
+  );
   await page.route("**/api/tavern/v1/draft", (route) => route.fulfill(jsonOk({ apiVersion: 1, revision: 0, text: null })));
   await page.route("**/api/composed-reference-game/v1/game/stardew/cabins", (route) =>
     route.fulfill(jsonOk({ apiVersion: 1, choices: [] })),
@@ -424,28 +429,16 @@ test("defect 1: the CJK beat drops the faux italic without gaining weight", asyn
 // --- an incidental: three live texts read the disabled token -----------------
 
 /**
- * Three texts the player *reads* were painted in `--text-disabled`, the token the
- * product names for text the player cannot use.
+ * The author line and a section heading read the live tone, not the disabled one.
  *
- * Measured in the mounted shell before the change, each resolved against the
- * effective background the runtime contrast gate uses: `.message-author` (the
- * name over a companion's bubble), `.section-subtitle` (a surface's own section
- * heading) and `.surface-model-recommended > p` (the caption over the
- * suggestion chips) all computed `--text-disabled` at 12 px - the product's
- * lowest body-text pair, on the canvas and on the card tone the author line can
- * also sit on. After: all three read `--text-secondary`, whose pairs are
- * `text-secondary on surface-canvas` and `... on surface-card` in
- * `tools/check-contrast-tokens.mjs`.
- *
- * The assertion is the identity the change is: the two captions' own computed
- * colour is the product's secondary tone, and never the disabled one. The section
- * heading is the same guarantee but a layer up - defect 8 gives a section heading
- * the product's heading tone (`--text-primary`) so it outranks the body under it,
- * and what this test holds for it is unchanged: the live token, read through the
- * same `sampleContrast` the contrast gate uses, so a later re-tune of either token
- * moves both readings together.
+ * `.message-author` (the name over a companion's bubble) and `.section-subtitle` (a
+ * surface's own section heading) both computed `--text-disabled` at 12 px - the
+ * product's lowest body-text pair, on the canvas and on the card tone the author
+ * line can also sit on. After: they read `--text-secondary` / the section heading
+ * tone, read from the live token through the same `sampleContrast` the contrast gate
+ * uses. The recommendation caption lived in the removed duplicate model panel.
  */
-test("the author line, a section heading and the suggestion caption read the live tone, not the disabled one", async ({ page }) => {
+test("the author line and a section heading read the live tone, not the disabled one", async ({ page }) => {
   await mountShell(page, {
     transcript: [{ role: "companion", text: "Good morning, farmer." }],
     recommendedModels: SAME_ID_TWO_PROVIDERS,
@@ -456,17 +449,11 @@ test("the author line, a section heading and the suggestion caption read the liv
   await expect(page.locator(".message-author")).toBeVisible();
 
   const [author] = await sampleContrast(page, [".message-author"]);
-  // The chat surface's model popout carries the suggestion caption; the Game
-  // surface carries the two section headings below it.
+  // The right context drawer is a read-only summary now: no duplicate model panel
+  // and no recommendation caption.
   await page.getByTestId("chat-model-trigger").click();
   await expect(page.getByTestId("chat-model-drawer")).toBeVisible();
-  const [caption] = await (async () => {
-    // The popout's own profile read must settle before the caption exists.
-    await expect(page.locator(".surface-model-recommended > p")).toBeVisible();
-    return sampleContrast(page, [".surface-model-recommended > p"]);
-  })();
-  // The popout is a drawer over the conversation, so it has to be closed before
-  // the app bar behind its backdrop is reachable.
+  await expect(page.locator(".surface-model-recommended > p")).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("chat-model-drawer")).toHaveCount(0);
 
@@ -486,21 +473,19 @@ test("the author line, a section heading and the suggestion caption read the liv
     };
     return { primary: read("--text-primary"), secondary: read("--text-secondary"), disabled: read("--text-disabled") };
   });
-  console.log(
-    `[live-text-tone] ${JSON.stringify({ author, caption, headings, tokens })}`,
-  );
+  console.log(`[live-text-tone] ${JSON.stringify({ author, headings, tokens })}`);
 
   expect(tokens.secondary, "the two tones the captions sat between are not the same").not.toBe(tokens.disabled);
   expect(tokens.primary, "and the heading's tone is a third, brighter one").not.toBe(tokens.secondary);
-  for (const reading of [author, caption, ...headings]) {
-    expect(reading, "every one of the three is on screen").toMatchObject({ found: true });
+  for (const reading of [author, ...headings]) {
+    expect(reading, "every one of the sampled texts is on screen").toMatchObject({ found: true });
     expect(
       reading.color,
       `${reading.selector} reads ${reading.color} on ${reading.background}, ${reading.ratio}:1`,
     ).not.toBe(tokens.disabled);
     expect(reading.ratio, `${reading.selector} clears the 4.5:1 body-text floor`).toBeGreaterThanOrEqual(4.5);
   }
-  for (const reading of [author, caption]) {
+  for (const reading of [author]) {
     expect(reading.color, `${reading.selector} reads the live secondary tone`).toBe(tokens.secondary);
   }
   for (const reading of headings) {
@@ -594,12 +579,12 @@ test("defect 4 (refuted): the first screen names the surface and the conversatio
       rendered: node.getClientRects().length > 0,
       height: Math.round(node.getBoundingClientRect().height),
     }));
-    const brandName = document.querySelector<HTMLElement>(".app-bar-brand-name");
+    const appBar = document.querySelector<HTMLElement>(".app-bar");
     const composer = document.querySelector<HTMLElement>(".composer-section")!;
     const timeline = document.querySelector<HTMLElement>(".timeline")!;
     return {
       headings,
-      brandWord: brandName === null ? null : { text: (brandName.textContent ?? "").trim(), height: brandName.offsetHeight },
+      appBarText: (appBar?.textContent ?? "").trim(),
       placeholderBand: document.querySelector(".timeline-heading") !== null,
       chromeHeight: Math.round(timeline.getBoundingClientRect().top),
       firstScreenContent: Math.round(composer.getBoundingClientRect().top - timeline.getBoundingClientRect().top),
@@ -611,16 +596,15 @@ test("defect 4 (refuted): the first screen names the surface and the conversatio
   const texts = rendered.map((heading) => heading.text);
   expect(
     rendered.length,
-    `the surface's word and the conversation's own name, found ${JSON.stringify(rendered)}`,
-  ).toBe(2);
+    `the surface keeps its own heading without a default untitled band, found ${JSON.stringify(rendered)}`,
+  ).toBe(1);
   expect(texts, "the surface keeps its own word").toContain("聊天");
-  expect(texts, "the untitled conversation carries the catalogue's own name").toContain("新对话");
-  expect(new Set(texts).size, "no two headings print the same word").toBe(texts.length);
-  expect(measured.placeholderBand, "the conversation's name is a real band, not suppressed").toBe(true);
+  expect(texts, "no generic 新对话 heading is printed when untitled").not.toContain("新对话");
+  expect(measured.placeholderBand, "no default timeline heading is rendered when title is null").toBe(false);
   expect(
-    measured.brandWord!.height,
-    "the app bar's brand *word* is retired at the compact width, so it is not a stacked title",
-  ).toBe(0);
+    measured.appBarText,
+    "the app bar omits the product wordmark inside the shell",
+  ).not.toContain("GameBuddy");
   // The two bands that do stay are one owner each - the product's app bar and the
   // surface's header - and they are bounded: 119px of 800 measured here, which is
   // the number the review's ">13%" names.
@@ -662,31 +646,34 @@ test("defect 4 (refuted): a published title is the panel's own heading, not a se
 
 // --- defect 5 ----------------------------------------------------------------
 
-test("defect 5: two recommended models with one id read as two different chips", async ({ page }) => {
-  await mountShell(page, { transcript: [{ role: "companion", text: "Hello." }], recommendedModels: SAME_ID_TWO_PROVIDERS });
+test("defect 5: surface model editors stay distinct with no duplicate recommendation chips", async ({ page }) => {
+  await mountShell(page, { transcript: [{ role: "companion", text: "Hello." }], recommendedModels: SAME_ID_TWO_PROVIDERS, locale: "en" });
+  // The right drawer is a read-only summary: the duplicate model panel that used to
+  // print ambiguous recommendation chips is gone from it.
   await page.getByTestId("chat-model-trigger").click();
   await expect(page.getByTestId("chat-model-drawer")).toBeVisible();
-  // Wait for the suggestions before reading them: the drawer opens before its chips
-  // render, so a snapshot here reads however many had painted - usually none under
-  // load, and the empty list then failed as "both suggestions are offered" (the
-  // test passes alone and failed in roughly half the multi-file runs).
-  await expect(page.locator(".surface-model-chip")).toHaveCount(SAME_ID_TWO_PROVIDERS.length);
+  await expect(page.locator(".surface-model-settings"), "the chat drawer mounts no duplicate model editor").toHaveCount(0);
+  await expect(page.locator(".surface-model-chip"), "no recommendation chip renders in the chat drawer").toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("chat-model-drawer")).toHaveCount(0);
 
-  const chips = await page.locator(".surface-model-chip").evaluateAll((nodes) =>
-    nodes.map((node) => (node.textContent ?? "").trim()),
-  );
-  console.log(`[defect-5] ${JSON.stringify(chips)}`);
+  // The single Settings authority keeps the two surfaces' editors distinct and independently named.
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  const settings = page.getByTestId("settings-surface");
+  await expect(settings).toBeVisible();
+  const editors = settings.locator(".model-profile-editor");
+  await expect(editors).toHaveCount(2);
+  await expect(editors.locator("h3")).toHaveText(["Chat", "Game companion"]);
+  await expect(editors.nth(0)).toHaveAttribute("data-model-profile-surface", "chat");
+  await expect(editors.nth(1)).toHaveAttribute("data-model-profile-surface", "game");
+  await expect(editors.nth(0).locator(".model-profile-presets")).toBeVisible();
+  await expect(editors.nth(1).locator(".model-profile-presets")).toBeVisible();
+  await expect(page.locator(".surface-model-chip"), "no recommendation chip renders anywhere on Settings").toHaveCount(0);
 
-  // Neither suggestion is dropped: they are two different models the endpoint
-  // resolves differently, which is why the review asked for disambiguation rather
-  // than deletion.
-  expect(chips.length, "both providers' suggestions are offered").toBe(SAME_ID_TWO_PROVIDERS.length);
-  expect(new Set(chips).size, `two chips must not read one identical word: ${JSON.stringify(chips)}`).toBe(chips.length);
-  for (const entry of SAME_ID_TWO_PROVIDERS) {
-    const mine = chips.filter((chip) => chip.includes(entry.providerLabel));
-    expect(mine.length, `one chip names the provider ${entry.providerLabel} (${entry.providerId})`).toBe(1);
-    expect(mine[0], "and it still names the model id the chip applies").toContain(entry.modelId);
-  }
+  // The Game surface no longer carries its own duplicate editor either.
+  await page.getByRole("button", { name: "Game", exact: true }).click();
+  await expect(page.getByTestId("game-surface")).toBeVisible();
+  await expect(page.locator('.surface-model-settings[data-surface="game"]')).toHaveCount(0);
 });
 
 // --- the disabled pager's double attenuation ---------------------------------
@@ -830,10 +817,7 @@ async function lastLineClearance(page: Page) {
   });
 }
 
-for (const viewport of [
-  { width: 400, height: 800 },
-  { width: 1440, height: 900 },
-] as const) {
+for (const viewport of LAYOUT_PAIR) {
   test(`defect 6 (refuted): the last line stays above the composer at ${viewport.width}x${viewport.height}`, async ({ page }) => {
     await page.setViewportSize(viewport);
     // The short transcript first: the case where the clearance is not a scroll
@@ -917,9 +901,22 @@ test("defect 7: a held control answers with the product's own press beat, and re
   const nav = await press(".app-bar .nav-button");
   await page.getByRole("button", { name: "会话", exact: true }).click();
   await expect(page.getByTestId("chats-surface")).toBeVisible();
+  await page.evaluate(() => {
+    for (const animation of document.getAnimations()) {
+      try {
+        animation.finish();
+      } catch {
+        // Continuous animations keep running.
+      }
+    }
+  });
   const sheet = await press("[data-testid='chats-surface'] .small-button");
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("chats-surface")).toHaveCount(0);
   await page.getByRole("button", { name: "角色", exact: true }).click();
   await expect(page.getByTestId("characters-surface")).toBeVisible();
+  await page.locator("#characters-tab-card").click();
+  await expect(page.locator("#characters-tab-card")).toHaveAttribute("aria-selected", "true");
   const disclosure = await press("[data-card-import] details.custom-disclosure > summary");
   console.log(`[press] shift=${shift} nav=${JSON.stringify(nav)} sheet=${JSON.stringify(sheet)} disclosure=${JSON.stringify(disclosure)}`);
 
@@ -962,7 +959,8 @@ test("defect 7: a held control answers with the product's own press beat, and re
  * and the region's width is what gives it its columns.
  */
 const PANEL_COLUMNS = [
-  { id: "chats-surface", nav: "会话" },
+  // Chats moved into the left Sessions drawer, so the wide management surfaces
+  // are Settings and Memory.
   { id: "settings-surface", nav: "设置" },
   { id: "memory-surface", nav: "记忆" },
 ] as const;
@@ -995,6 +993,8 @@ async function measurePanelColumn(page: Page, testId: string) {
       const content = surface.querySelector<HTMLElement>(".surface-content");
       if (content === null) return null;
       const region = surface.getBoundingClientRect();
+      const contentLeft = content.getBoundingClientRect().left;
+      const contentWidth = content.clientWidth;
       const columns = [...content.querySelectorAll<HTMLElement>(blocks.join(","))]
         .filter((node) => node.getBoundingClientRect().width > 0)
         .map((node) => {
@@ -1002,8 +1002,8 @@ async function measurePanelColumn(page: Page, testId: string) {
           return {
             className: node.className.toString().split(" ")[0] ?? "",
             width: Math.round(box.width),
-            leftDead: Math.round(box.left - region.left),
-            rightDead: Math.round(region.right - box.right),
+            leftDead: Math.round(box.left - contentLeft),
+            rightDead: Math.round(contentLeft + contentWidth - box.right),
           };
         });
       return {
@@ -1145,7 +1145,7 @@ test("creating a Chat lands in it, with its own opening already read", async ({ 
   await page.route("**/api/composed-reference-game/v1/state", (route) => route.fulfill(jsonOk(createdRoot())));
   await page.route("**/api/tavern/v1/state", (route) => route.fulfill(jsonOk(createdRoot().chat)));
 
-  await page.goto(`/#profile=composed-reference-game&boot=${token}&panel=chats`);
+  await page.getByTestId("sessions-drawer-trigger").click();
   await expect(page.getByTestId("chats-surface")).toBeVisible();
   await page.getByRole("button", { name: "New Chat", exact: true }).click();
 
@@ -1213,7 +1213,7 @@ async function measureGameSectionHeadings(page: Page) {
       ...surface.querySelectorAll<HTMLElement>(
         ".game-capability-board, .game-installation-panel, .game-group",
       ),
-    ];
+    ].filter((section) => section.getClientRects().length > 0);
     return sections.flatMap((section) => {
       const heading = section.querySelector<HTMLElement>(
         ":scope > .game-group-title, :scope > .section-subtitle",
@@ -1263,8 +1263,8 @@ function inversions(sections: readonly SectionReading[]): string[] {
   );
 }
 
-test("defect 8: a Game section heading outranks the body it introduces, at 1440 and 400", async ({ page }) => {
-  await mountShell(page, { locale: "zh-CN" });
+test("defect 8: a Game section heading outranks the body it introduces, at 1440 and the minimum desktop window", async ({ page }) => {
+  await mountShell(page, { locale: "zh-CN", connectionStatus: "failed" });
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.getByRole("button", { name: "游戏", exact: true }).click();
   await expect(page.getByTestId("game-surface")).toBeVisible();
@@ -1274,18 +1274,18 @@ test("defect 8: a Game section heading outranks the body it introduces, at 1440 
   const measured: Record<string, Awaited<ReturnType<typeof measureGameSectionHeadings>>> = {};
   for (const viewport of [
     { width: 1440, height: 900, label: "1440x900" },
-    { width: 400, height: 800, label: "400x800" },
+    { width: 720, height: 520, label: "720x520" },
   ] as const) {
     await page.setViewportSize({ width: viewport.width, height: viewport.height });
-    await expect(page.locator(".game-group-title").first()).toBeVisible();
+    await expect(page.locator(".game-capability-board .game-group-title")).toBeVisible();
     const sections = await measureGameSectionHeadings(page);
     console.log(`[defect-8 sections @${viewport.label}] ${JSON.stringify(sections)}`);
     measured[viewport.label] = sections;
     expect(sections, `the Game surface renders its sections at ${viewport.label}`).not.toBeNull();
     expect(
       sections!.length,
-      `every section heading on the surface is measured at ${viewport.label}`,
-    ).toBeGreaterThanOrEqual(4);
+      `every visible section heading on the surface is measured at ${viewport.label}`,
+    ).toBeGreaterThanOrEqual(2);
 
     // One treatment: every section heading on the surface is the same size, the
     // same weight and the same tone - a surface does not have two kinds of section.
@@ -1335,7 +1335,7 @@ test("defect 8: a Game section heading outranks the body it introduces, at 1440 
  * renders one card per published fact.
  */
 test("defect 10: the empty capability state is a single element with a single name", async ({ page }) => {
-  await mountShell(page, { locale: "en" });
+  await mountShell(page, { locale: "en", connectionStatus: "failed" });
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.getByRole("button", { name: "Game", exact: true }).click();
 
@@ -1346,7 +1346,7 @@ test("defect 10: the empty capability state is a single element with a single na
   await expect(board.locator(".game-capability-cards")).toHaveCount(0);
   // The whole absence is stated in the board's own words, and says which silence it is
   // rather than only that there is nothing; the explanation is one press away.
-  await expect(board).toContainText("No game is running, so nothing is published yet.");
+  await expect(board).toContainText("Start a game to see what your companion can do here.");
   await expect(board).toContainText("come from the game itself");
   console.log(`[defect-10 empty board] ${JSON.stringify((await board.innerText()).replace(/\s+/gu, " "))}`);
 

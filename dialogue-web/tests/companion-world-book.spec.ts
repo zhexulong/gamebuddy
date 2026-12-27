@@ -140,6 +140,7 @@ async function openCharacters(
   await page.getByRole("button", { name: navLabel, exact: true }).click();
   const surface = page.getByTestId("characters-surface");
   await expect(surface).toBeVisible();
+  await surface.locator("#characters-tab-worldbook").click();
   return surface;
 }
 
@@ -184,7 +185,7 @@ test("a companion who has a world book shows its count and its trigger words", a
 
   const block = surface.locator("[data-companion-world-book]");
   await expect(block).toBeVisible();
-  await expect(block.locator("h3")).toHaveText("伙伴自己的世界书");
+  await expect(block.locator("h3")).toHaveText("专属世界书");
   // The count is text a player reads, not only an attribute or a list header.
   await expect(block.locator("[data-companion-world-book-count]")).toHaveText(
     "她自己的世界书里有 2 条词条",
@@ -275,6 +276,7 @@ test("the companion's trigger list folds into a disclosure at 400x800", async ({
   await page.goto(`/#profile=composed-reference-game&boot=${token}&panel=characters`);
   const surface = page.getByTestId("characters-surface");
   await expect(surface).toBeVisible();
+  await surface.locator("#characters-tab-worldbook").click();
 
   const block = surface.locator("[data-companion-world-book]");
   await expect(block).toBeVisible();
@@ -492,7 +494,7 @@ test("editing an entry's text and trigger words sends the revision it read, and 
   await block.locator("[data-companion-world-book-edit]").click();
   const editor = block.locator("[data-companion-world-book-draft]");
   await expect(editor).toBeVisible();
-  await expect(editor.locator("h3")).toHaveText("正在编辑她自己的世界书");
+  await expect(editor.locator("h3")).toHaveText("编辑专属世界书");
   await openEntry(editor);
 
   const firstBody = editor.locator("textarea").first();
@@ -731,7 +733,7 @@ test("a save refused because the book changed says the book changed, not that it
  * and the text - so its own geometry is measured at both widths, and after a save the list
  * is asserted to be the book the Host returned.
  */
-test("the editor fits its column at 1440x900 and at 400x800, and removing a row needs a confirmation", async ({ page }) => {
+test("the editor fits its column at 1440x900 and at 720x520, and removing a row needs a confirmation", async ({ page }) => {
   const entries = Array.from({ length: 3 }, (_, index) => ({
     title: `词条 ${index}`,
     keys: ["料理", "做饭"],
@@ -759,6 +761,7 @@ test("the editor fits its column at 1440x900 and at 400x800, and removing a row 
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(`/#profile=composed-reference-game&boot=${token}&panel=characters`);
   await expect(surface).toBeVisible();
+  await surface.locator("#characters-tab-worldbook").click();
   const block = surface.locator("[data-companion-world-book]");
   await block.locator("[data-companion-world-book-edit]").click();
   const editor = block.locator("[data-companion-world-book-draft]");
@@ -782,11 +785,11 @@ test("the editor fits its column at 1440x900 and at 400x800, and removing a row 
   };
 
   const wide = await measure(1440, 900);
-  const narrow = await measure(400, 800);
+  const narrow = await measure(720, 520);
   console.log(`[world-book-editor] wide=${JSON.stringify(wide)} narrow=${JSON.stringify(narrow)}`);
   for (const [label, measured, viewport] of [
     ["1440x900", wide, 1440],
-    ["400x800", narrow, 400],
+    ["720x520", narrow, 720],
   ] as const) {
     expect(measured.width, `${label}: the editor has a width`).toBeGreaterThan(0);
     expect(measured.right, `${label}: the editor stays inside its viewport`).toBeLessThanOrEqual(viewport);

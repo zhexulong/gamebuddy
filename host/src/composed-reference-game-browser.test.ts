@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, request as httpRequest, type IncomingMessage, type Server } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
 import { composeReferenceGameBrowserProfile } from "./composed-browser-contract/index.js";
 import {
@@ -9,9 +12,12 @@ import {
   issueComposedReferenceGameBrowserLifecycleActivationAdmission,
 } from "./composed-reference-game-browser.js";
 import { composeGameProfile, GameBrowserFixtureV1 } from "./game-browser-contract/index.js";
+import { createShellControlPort } from "./shell-control-port.js";
 import { createGameEventStream } from "./game-browser/game-event-stream.js";
 import { composeTavernProfile, TavernBrowserFixtureV1 } from "./tavern/browser-contract/index.js";
 import { SettingsRevisionConflict } from "./settings/settings-revision-conflict.js";
+import { createStardewBrowserSettings } from "./composition/stardew/browser/settings.js";
+import { GAME_ADAPTER_CAPABILITIES } from "./game-adapter-contract/contract.js";
 
 const bootstrapToken = "QWxhZGRpbjpvcGVuIHNlc2FtZQ";
 const tavernProfile = composeTavernProfile({
@@ -1081,8 +1087,8 @@ test("the settings route reads and writes only the player-owned fields, and refu
     async readGame(context) {
       return stateForGame(context);
     },
-    stardewSettings: {
-      async read(admission) {
+    gameSettings: createStardewBrowserSettings({
+      async readPlayerSettings(admission) {
         return consumeComposedReferenceGameBrowserLifecycleActivationAdmission(
           handler.lifecycleActivationIssuer,
           admission,
@@ -1090,7 +1096,7 @@ test("the settings route reads and writes only the player-owned fields, and refu
           () => current,
         )!;
       },
-      async update(admission, command) {
+      async updatePlayerSettings(admission, command) {
         return consumeComposedReferenceGameBrowserLifecycleActivationAdmission(
           handler.lifecycleActivationIssuer,
           admission,
@@ -1108,7 +1114,7 @@ test("the settings route reads and writes only the player-owned fields, and refu
           },
         )!;
       },
-    },
+    }),
   });
   const server = await start(handler);
   try {
@@ -1439,5 +1445,843 @@ test("the game event route is not mounted on a handler that holds no stream", as
     assert.deepEqual(await response.json(), { code: "not_found" });
   } finally {
     await server.close();
+  }
+});
+
+test("the settings capability owns its route path, operation ids and refusal mapping", async () => {
+  const operationIds = ["game.stardew.settings.read", "game.stardew.settings.update"] as const;
+  const routePath = "/api/composed-reference-game/v1/game/example/settings";
+  class CapabilityRefusal extends Error {}
+  const handler = createComposedReferenceGameBrowserRequestHandler({
+    profile: composeReferenceGameBrowserProfile({ tavernProfile, gameProfile: gameProfileWithSettings }),
+    bootstrapToken,
+    async readChat(context) {
+      return stateForChat(context);
+    },
+    async readGame(context) {
+      return stateForGame(context);
+    },
+    gameSettings: {
+      operationIds,
+      routePath,
+      async read(admission) {
+        return consumeComposedReferenceGameBrowserLifecycleActivationAdmission(
+          handler.lifecycleActivationIssuer,
+          admission,
+          "settings_read",
+          () => ({ ok: true }),
+        )!;
+      },
+      async update(admission, command) {
+        return consumeComposedReferenceGameBrowserLifecycleActivationAdmission(
+          handler.lifecycleActivationIssuer,
+          admission,
+          "settings_update",
+          () => {
+            if ((command as { fail?: boolean }).fail === true) throw new CapabilityRefusal();
+            return { ok: true };
+          },
+        )!;
+      },
+      problemCode(error) {
+        return error instanceof CapabilityRefusal ? "stardew_settings_revision_conflict" : "state_unavailable";
+      },
+    },
+  });
+  const server = await start(handler);
+  try {
+    const initial = await bootstrap(server.origin);
+    const root = (await initial.json()) as { chat: { csrfToken: string } };
+    const cookie = initial.headers.get("set-cookie")!.split(";", 1)[0]!;
+    const read = await fetch(`${server.origin}${routePath}`, { headers: { origin: server.origin, cookie } });
+    assert.equal(read.status, 200);
+    assert.deepEqual(await read.json(), { ok: true });
+    const refused = await fetch(`${server.origin}${routePath}`, {
+      method: "POST",
+      headers: {
+        origin: server.origin,
+        cookie,
+        "content-type": "application/json",
+        "x-csrf-token": root.chat.csrfToken,
+      },
+      body: JSON.stringify({ fail: true }),
+    });
+    assert.equal(refused.status, 409);
+    assert.deepEqual(await refused.json(), { code: "stardew_settings_revision_conflict" });
+    const fixedPath = await fetch(`${server.origin}${SETTINGS_PATH}`, { headers: { origin: server.origin, cookie } });
+    assert.equal(fixedPath.status, 404);
+    assert.deepEqual(await fixedPath.json(), { code: "not_found" });
+  } finally {
+    await server.close();
+  }
+});
+
+test("composed broker rotates with a short-lived single-use renewal token, slides active renewal, and bounds the previous-session grace window", async () => {
+  let nowMs = 1_000_000;
+  const handler = createComposedReferenceGameBrowserRequestHandler({
+    profile: composeReferenceGameBrowserProfile({ tavernProfile, gameProfile: gameProfileWithDiscovery }),
+    bootstrapToken,
+    now: () => nowMs,
+    readChat: async (context) => stateForChat(context),
+    readGame: async (context) => stateForGame(context),
+    gameDiscovery: {
+      read: async () => ({ apiVersion: 1, candidates: [], diagnostics: [] }),
+      confirm: async () => ({ apiVersion: 1, status: "registered" }),
+      retry: async () => ({ apiVersion: 1, candidates: [], diagnostics: [] }),
+      cancel: async () => ({ apiVersion: 1, status: "cancelled" }),
+      manualPicker: async () => ({ apiVersion: 1, status: "accepted" }),
+    },
+  });
+  const server = await start(handler);
+  const renewalBootstrap = async (updatedToken: string) =>
+    await fetch(`${server.origin}/api/composed-reference-game/v1/bootstrap`, {
+      method: "POST",
+      headers: { origin: server.origin, "content-type": "application/json" },
+      body: JSON.stringify({ apiVersion: 1, bootstrapToken: updatedToken }),
+    });
+  try {
+    const initial = await bootstrap(server.origin);
+    assert.equal(initial.status, 200);
+    const initialRoot = (await initial.json()) as {
+      chat: { csrfToken: string; browserSession: { expiresAtMs: number } };
+    };
+    const oldCookie = initial.headers.get("set-cookie")!.split(";", 1)[0]!;
+    assert.equal(initialRoot.chat.browserSession.expiresAtMs, nowMs + 7_200_000);
+
+    const firstRenewal = handler.issueRenewalBootstrapToken({ ttlMs: 2_000 });
+    assert.notEqual(firstRenewal, bootstrapToken);
+    nowMs += 1_000;
+    const rotated = await renewalBootstrap(firstRenewal);
+    assert.equal(rotated.status, 200);
+    const rotatedRoot = (await rotated.json()) as {
+      chat: { csrfToken: string; browserSession: { expiresAtMs: number } };
+    };
+    const newCookie = rotated.headers.get("set-cookie")!.split(";", 1)[0]!;
+    assert.notEqual(newCookie, oldCookie);
+    assert.notEqual(rotatedRoot.chat.csrfToken, initialRoot.chat.csrfToken);
+    assert.equal(rotatedRoot.chat.browserSession.expiresAtMs, nowMs + 7_200_000);
+    assert.ok(rotatedRoot.chat.browserSession.expiresAtMs > initialRoot.chat.browserSession.expiresAtMs);
+
+    // Single-use renewal replay and initial-token replay both answer the consumed branch.
+    const replayRenewal = await rawPost(
+      server.origin,
+      "/api/composed-reference-game/v1/bootstrap",
+      { origin: server.origin, "content-type": "application/json" },
+      JSON.stringify({ apiVersion: 1, bootstrapToken: firstRenewal }),
+    );
+    assert.equal(replayRenewal.status, 401);
+    assert.equal(replayRenewal.cause, "bootstrap_token_consumed");
+    const replayInitial = await bootstrap(server.origin);
+    assert.equal(replayInitial.status, 401);
+    assert.equal(replayInitial.headers.get(BOOTSTRAP_CAUSE_HEADER), "bootstrap_token_consumed");
+
+    // GET and established read routes accept the rotated-out cookie during the grace window.
+    const oldRead = await fetch(`${server.origin}/api/composed-reference-game/v1/state`, {
+      headers: { origin: server.origin, cookie: oldCookie },
+    });
+    assert.equal(oldRead.status, 200);
+    const newRead = await fetch(`${server.origin}/api/composed-reference-game/v1/state`, {
+      headers: { origin: server.origin, cookie: newCookie },
+    });
+    assert.equal(newRead.status, 200);
+
+    // A mutation presenting the previous-session cookie is refused even with its matching CSRF token.
+    const oldMutation = await rawPost(
+      server.origin,
+      "/api/composed-reference-game/v1/game/installation/discovery/confirm",
+      {
+        origin: server.origin,
+        cookie: oldCookie,
+        "x-csrf-token": initialRoot.chat.csrfToken,
+        "content-type": "application/json",
+        "sec-fetch-site": "same-origin",
+      },
+      JSON.stringify({ apiVersion: 1 }),
+    );
+    assert.equal(oldMutation.status, 401);
+    assert.deepEqual(JSON.parse(oldMutation.body), { code: "unauthorized" });
+
+    // The grace window expires on its exact boundary (30_000 ms default), not by wall-clock sleep.
+    nowMs += 30_000;
+    const expiredOldRead = await fetch(`${server.origin}/api/composed-reference-game/v1/state`, {
+      headers: { origin: server.origin, cookie: oldCookie },
+    });
+    assert.equal(expiredOldRead.status, 401);
+    const stillNewRead = await fetch(`${server.origin}/api/composed-reference-game/v1/state`, {
+      headers: { origin: server.origin, cookie: newCookie },
+    });
+    assert.equal(stillNewRead.status, 200);
+
+    // A renewal token past its TTL is refused; the default is 60 s and the ceiling clamps to 120 s.
+    const shortLived = handler.issueRenewalBootstrapToken({ ttlMs: 1_000 });
+    nowMs += 1_001;
+    const expiredShort = await rawPost(
+      server.origin,
+      "/api/composed-reference-game/v1/bootstrap",
+      { origin: server.origin, "content-type": "application/json" },
+      JSON.stringify({ apiVersion: 1, bootstrapToken: shortLived }),
+    );
+    assert.equal(expiredShort.status, 401);
+    assert.equal(expiredShort.cause, "bootstrap_token_expired");
+
+    const defaultTtl = handler.issueRenewalBootstrapToken();
+    nowMs += 60_001;
+    const expiredDefault = await rawPost(
+      server.origin,
+      "/api/composed-reference-game/v1/bootstrap",
+      { origin: server.origin, "content-type": "application/json" },
+      JSON.stringify({ apiVersion: 1, bootstrapToken: defaultTtl }),
+    );
+    assert.equal(expiredDefault.status, 401);
+    assert.equal(expiredDefault.cause, "bootstrap_token_expired");
+
+    const clampedTtl = handler.issueRenewalBootstrapToken({ ttlMs: 999_999_999 });
+    nowMs += 120_001;
+    const expiredClamped = await rawPost(
+      server.origin,
+      "/api/composed-reference-game/v1/bootstrap",
+      { origin: server.origin, "content-type": "application/json" },
+      JSON.stringify({ apiVersion: 1, bootstrapToken: clampedTtl }),
+    );
+    assert.equal(expiredClamped.status, 401);
+    assert.equal(expiredClamped.cause, "bootstrap_token_expired");
+  } finally {
+    await server.close();
+  }
+});
+
+test("composed broker slides active renewal at 1h55m and 3h50m past hour 4 and rejects expired sessions", async () => {
+  let nowMs = 1_000_000;
+  const handler = createComposedReferenceGameBrowserRequestHandler({
+    profile: composeReferenceGameBrowserProfile({ tavernProfile, gameProfile: gameProfileWithDiscovery }),
+    bootstrapToken,
+    now: () => nowMs,
+    readChat: async (context) => stateForChat(context),
+    readGame: async (context) => stateForGame(context),
+    gameDiscovery: {
+      read: async () => ({ apiVersion: 1, candidates: [], diagnostics: [] }),
+      confirm: async () => ({ apiVersion: 1, status: "registered" }),
+      retry: async () => ({ apiVersion: 1, candidates: [], diagnostics: [] }),
+      cancel: async () => ({ apiVersion: 1, status: "cancelled" }),
+      manualPicker: async () => ({ apiVersion: 1, status: "accepted" }),
+    },
+  });
+  const server = await start(handler);
+  const renewalBootstrap = async (updatedToken: string) =>
+    await fetch(`${server.origin}/api/composed-reference-game/v1/bootstrap`, {
+      method: "POST",
+      headers: { origin: server.origin, "content-type": "application/json" },
+      body: JSON.stringify({ apiVersion: 1, bootstrapToken: updatedToken }),
+    });
+  const readState = async (cookie: string) =>
+    await fetch(`${server.origin}/api/composed-reference-game/v1/state`, {
+      headers: { origin: server.origin, cookie },
+    });
+  try {
+    const startMs = nowMs;
+    const initial = await bootstrap(server.origin);
+    assert.equal(initial.status, 200);
+    const initialRoot = (await initial.json()) as {
+      chat: { browserSession: { expiresAtMs: number } };
+    };
+    assert.equal(initialRoot.chat.browserSession.expiresAtMs, startMs + 7_200_000);
+    const initialCookie = initial.headers.get("set-cookie")!.split(";", 1)[0]!;
+
+    nowMs = startMs + 6_900_000;
+    const firstRotated = await renewalBootstrap(handler.issueRenewalBootstrapToken({ ttlMs: 2_000 }));
+    assert.equal(firstRotated.status, 200);
+    const firstRoot = (await firstRotated.json()) as {
+      chat: { browserSession: { expiresAtMs: number } };
+    };
+    assert.equal(firstRoot.chat.browserSession.expiresAtMs, nowMs + 7_200_000);
+    assert.ok(firstRoot.chat.browserSession.expiresAtMs > startMs + 7_200_000);
+    const firstCookie = firstRotated.headers.get("set-cookie")!.split(";", 1)[0]!;
+    assert.equal((await readState(firstCookie)).status, 200);
+    assert.equal((await readState(initialCookie)).status, 200);
+
+    nowMs += 30_001;
+    assert.equal((await readState(initialCookie)).status, 401);
+    assert.equal((await readState(firstCookie)).status, 200);
+
+    nowMs = startMs + 13_800_000;
+    const secondRotated = await renewalBootstrap(handler.issueRenewalBootstrapToken({ ttlMs: 2_000 }));
+    assert.equal(secondRotated.status, 200);
+    const secondRoot = (await secondRotated.json()) as {
+      chat: { browserSession: { expiresAtMs: number } };
+    };
+    assert.equal(secondRoot.chat.browserSession.expiresAtMs, nowMs + 7_200_000);
+    assert.ok(secondRoot.chat.browserSession.expiresAtMs > startMs + 14_400_000);
+    const secondCookie = secondRotated.headers.get("set-cookie")!.split(";", 1)[0]!;
+    assert.equal((await readState(secondCookie)).status, 200);
+
+    nowMs = startMs + 14_400_000;
+    assert.equal((await readState(secondCookie)).status, 200);
+    assert.equal((await readState(firstCookie)).status, 401);
+
+    nowMs = secondRoot.chat.browserSession.expiresAtMs;
+    assert.equal((await readState(secondCookie)).status, 401);
+  } finally {
+    await server.close();
+  }
+});
+
+test("composed broker rejects the cross-port same-site vector on reads, mutations, and bootstrap", async () => {
+  const calls: string[] = [];
+  const handler = createComposedReferenceGameBrowserRequestHandler({
+    profile: composeReferenceGameBrowserProfile({ tavernProfile, gameProfile: gameProfileWithDiscovery }),
+    bootstrapToken,
+    readChat: async (context) => stateForChat(context),
+    readGame: async (context) => stateForGame(context),
+    gameDiscovery: {
+      read: async () => ({ apiVersion: 1, candidates: [], diagnostics: [] }),
+      confirm: async () => {
+        calls.push("confirm");
+        return { apiVersion: 1, status: "registered" };
+      },
+      retry: async () => ({ apiVersion: 1, candidates: [], diagnostics: [] }),
+      cancel: async () => ({ apiVersion: 1, status: "cancelled" }),
+      manualPicker: async () => ({ apiVersion: 1, status: "accepted" }),
+    },
+  });
+  const server = await start(handler);
+  try {
+    const initial = await bootstrap(server.origin);
+    const root = (await initial.json()) as { chat: { csrfToken: string } };
+    const cookie = initial.headers.get("set-cookie")!.split(";", 1)[0]!;
+    const otherPortOrigin = "http://127.0.0.1:1";
+
+    for (const headers of [
+      { origin: otherPortOrigin, "sec-fetch-site": "same-site", cookie },
+      { origin: server.origin, "sec-fetch-site": "same-site", cookie },
+      { origin: server.origin, "sec-fetch-site": "cross-site", cookie },
+      { origin: server.origin, "sec-fetch-site": "none", cookie },
+    ]) {
+      const read = await fetch(`${server.origin}/api/composed-reference-game/v1/state`, { headers });
+      assert.equal(read.status, 401);
+      assert.deepEqual(await read.json(), { code: "unauthorized" });
+    }
+
+    for (const headers of [
+      { origin: otherPortOrigin, "sec-fetch-site": "same-site" },
+      { origin: server.origin, "sec-fetch-site": "same-site" },
+      { origin: server.origin, "sec-fetch-site": "cross-site" },
+    ]) {
+      const mutation = await rawPost(
+        server.origin,
+        "/api/composed-reference-game/v1/game/installation/discovery/confirm",
+        {
+          cookie,
+          "x-csrf-token": root.chat.csrfToken,
+          "content-type": "application/json",
+          ...headers,
+        },
+        JSON.stringify({ apiVersion: 1 }),
+      );
+      assert.equal(mutation.status, 401);
+      assert.deepEqual(JSON.parse(mutation.body), { code: "unauthorized" });
+    }
+    assert.deepEqual(calls, []);
+
+    const bootstrapAttack = await rawPost(
+      server.origin,
+      "/api/composed-reference-game/v1/bootstrap",
+      {
+        origin: otherPortOrigin,
+        "sec-fetch-site": "same-site",
+        "content-type": "application/json",
+      },
+      JSON.stringify({ apiVersion: 1, bootstrapToken }),
+    );
+    assert.equal(bootstrapAttack.status, 401);
+    assert.equal(bootstrapAttack.cause, "bootstrap_origin_header_mismatch");
+
+    const sameOriginHeaderAttack = await rawPost(
+      server.origin,
+      "/api/composed-reference-game/v1/bootstrap",
+      {
+        origin: server.origin,
+        "sec-fetch-site": "same-site",
+        "content-type": "application/json",
+      },
+      JSON.stringify({ apiVersion: 1, bootstrapToken }),
+    );
+    assert.equal(sameOriginHeaderAttack.status, 401);
+    assert.equal(sameOriginHeaderAttack.cause, "bootstrap_fetch_site_rejected");
+  } finally {
+    await server.close();
+  }
+});
+
+test("composed broker keeps 409 and the bootstrap cause on a renewal root failure without corrupting the active session", async () => {
+  let nowMs = 2_000_000;
+  let failChat = false;
+  const handler = createComposedReferenceGameBrowserRequestHandler({
+    profile: composeReferenceGameBrowserProfile({ tavernProfile, gameProfile }),
+    bootstrapToken,
+    now: () => nowMs,
+    readChat: async (context) => {
+      const snapshot = stateForChat(context);
+      if (!failChat) {
+        return snapshot;
+      }
+      let profileIdReads = 0;
+      return {
+        ...snapshot,
+        build: new Proxy(snapshot.build, {
+          get(target, property, receiver) {
+            if (property === "profileId") {
+              profileIdReads += 1;
+              if (profileIdReads > 3) throw new Error("injected_chat_projection_failure");
+            }
+            return Reflect.get(target, property, receiver);
+          },
+        }),
+      };
+    },
+    readGame: async (context) => stateForGame(context),
+  });
+  const server = await start(handler);
+  try {
+    const initial = await bootstrap(server.origin);
+    assert.equal(initial.status, 200);
+    const oldCookie = initial.headers.get("set-cookie")!.split(";", 1)[0]!;
+    await initial.json();
+
+    const renewal = handler.issueRenewalBootstrapToken({ ttlMs: 5_000 });
+    failChat = true;
+    const failed = await rawPost(
+      server.origin,
+      "/api/composed-reference-game/v1/bootstrap",
+      { origin: server.origin, "content-type": "application/json" },
+      JSON.stringify({ apiVersion: 1, bootstrapToken: renewal }),
+    );
+    assert.equal(failed.status, 409);
+    assert.deepEqual(JSON.parse(failed.body), {
+      code: "state_unavailable",
+      cause: "composed_root_projection_failed",
+    });
+    assert.equal(failed.cause, "composed_root_projection_failed");
+
+    failChat = false;
+    const oldStillActive = await fetch(`${server.origin}/api/composed-reference-game/v1/state`, {
+      headers: { origin: server.origin, cookie: oldCookie },
+    });
+    assert.equal(oldStillActive.status, 200);
+
+    const replayFailedRenewal = await rawPost(
+      server.origin,
+      "/api/composed-reference-game/v1/bootstrap",
+      { origin: server.origin, "content-type": "application/json" },
+      JSON.stringify({ apiVersion: 1, bootstrapToken: renewal }),
+    );
+    assert.equal(replayFailedRenewal.status, 401);
+    assert.equal(replayFailedRenewal.cause, "bootstrap_token_consumed");
+  } finally {
+    await server.close();
+  }
+});
+
+test("POST /session/renew slides active session expiry past 2h and preserves 30s read-only grace", async () => {
+  let nowMs = Date.UTC(2026, 11, 26, 10, 0, 0);
+  const handler = createComposedReferenceGameBrowserRequestHandler({
+    profile: composeReferenceGameBrowserProfile({ tavernProfile, gameProfile }),
+    bootstrapToken,
+    now: () => nowMs,
+    readChat: async (context) => stateForChat(context),
+    readGame: async (context) => stateForGame(context),
+  });
+  const server = await start(handler);
+  try {
+    const initial = await bootstrap(server.origin);
+    assert.equal(initial.status, 200);
+    const oldCookie = initial.headers.get("set-cookie")!.split(";", 1)[0]!;
+    const initialBody = (await initial.json()) as {
+      chat: { csrfToken: string; browserSession: { expiresAtMs: number } };
+    };
+    const oldCsrf = initialBody.chat.csrfToken;
+
+    // 1h55m into play: session is still live and renews cleanly for another full 2h.
+    nowMs += 115 * 60 * 1_000;
+    const wrongCsrf = await fetch(`${server.origin}/api/composed-reference-game/v1/session/renew`, {
+      method: "POST",
+      headers: {
+        origin: server.origin,
+        cookie: oldCookie,
+        "content-type": "application/json",
+        "x-csrf-token": "wrong-csrf-token",
+      },
+      body: JSON.stringify({ apiVersion: 1 }),
+    });
+    assert.equal(wrongCsrf.status, 401);
+
+    const renewed = await fetch(`${server.origin}/api/composed-reference-game/v1/session/renew`, {
+      method: "POST",
+      headers: {
+        origin: server.origin,
+        cookie: oldCookie,
+        "content-type": "application/json",
+        "x-csrf-token": oldCsrf,
+      },
+      body: JSON.stringify({ apiVersion: 1 }),
+    });
+    assert.equal(renewed.status, 200);
+    const newCookie = renewed.headers.get("set-cookie")!.split(";", 1)[0]!;
+    assert.notEqual(newCookie, oldCookie);
+    const renewedBody = (await renewed.json()) as {
+      apiVersion: number;
+      csrfToken: string;
+      browserSession: { expiresAtMs: number };
+    };
+    assert.equal(renewedBody.apiVersion, 1);
+    assert.notEqual(renewedBody.csrfToken, oldCsrf);
+    assert.equal(renewedBody.browserSession.expiresAtMs, nowMs + 7_200_000);
+
+    // Rotated-out cookie keeps read grace for 30s, but cannot mutate.
+    const oldRead = await fetch(`${server.origin}/api/composed-reference-game/v1/state`, {
+      headers: { origin: server.origin, cookie: oldCookie },
+    });
+    assert.equal(oldRead.status, 200);
+    const oldMutate = await fetch(`${server.origin}/api/composed-reference-game/v1/session/renew`, {
+      method: "POST",
+      headers: {
+        origin: server.origin,
+        cookie: oldCookie,
+        "content-type": "application/json",
+        "x-csrf-token": oldCsrf,
+      },
+      body: JSON.stringify({ apiVersion: 1 }),
+    });
+    assert.equal(oldMutate.status, 401);
+
+    // Past the 30s grace window, old cookie is rejected; new cookie survives past original 2h mark.
+    nowMs += 31_000;
+    const oldExpiredRead = await fetch(`${server.origin}/api/composed-reference-game/v1/state`, {
+      headers: { origin: server.origin, cookie: oldCookie },
+    });
+    assert.equal(oldExpiredRead.status, 401);
+
+    nowMs += 10 * 60 * 1_000;
+    const newAliveRead = await fetch(`${server.origin}/api/composed-reference-game/v1/state`, {
+      headers: { origin: server.origin, cookie: newCookie },
+    });
+    assert.equal(newAliveRead.status, 200);
+  } finally {
+    await server.close();
+  }
+});
+
+const EXTENSIONS_PATH = "/api/composed-reference-game/v1/extensions";
+
+function extensionManifest(directoryName: string, overrides: Record<string, unknown> = {}) {
+  return {
+    schema: "gamebuddy-extension-manifest/v1",
+    adapterId: directoryName,
+    displayName: "Dialogue Only",
+    version: "1.2.3",
+    adapterProtocolVersion: 1,
+    entrypoint: "index.js",
+    capabilities: ["session", "observation", "speech"],
+    minHostVersion: "0.1.0",
+    ...overrides,
+  };
+}
+
+function writeExtension(
+  root: string,
+  directoryName: string,
+  document: unknown,
+  entrypointSource = "export const loaded = false;\n",
+): void {
+  const extensionDir = join(root, directoryName);
+  mkdirSync(extensionDir, { recursive: true });
+  writeFileSync(
+    join(extensionDir, "manifest.json"),
+    typeof document === "string" ? document : JSON.stringify(document),
+  );
+  writeFileSync(join(extensionDir, "index.js"), entrypointSource);
+}
+
+async function withTempExtensionsRoot(run: (base: string, root: string) => Promise<void>): Promise<void> {
+  const base = mkdtempSync(join(tmpdir(), "gamebuddy-composed-extensions-"));
+  try {
+    await run(base, join(base, "extensions"));
+  } finally {
+    rmSync(base, { recursive: true, force: true });
+  }
+}
+
+async function readExtensions(origin: string, cookie: string) {
+  return await fetch(`${origin}${EXTENSIONS_PATH}`, { headers: { origin, cookie } });
+}
+
+test("extensions route refuses an unauthenticated caller with 401", async () => {
+  await withTempExtensionsRoot(async (_base, root) => {
+    mkdirSync(root, { recursive: true });
+    writeExtension(root, "dialogue-only", extensionManifest("dialogue-only"));
+    const handler = createComposedReferenceGameBrowserRequestHandler({
+      profile: composeReferenceGameBrowserProfile({ tavernProfile, gameProfile }),
+      bootstrapToken,
+      readChat: async (context) => stateForChat(context),
+      readGame: async (context) => stateForGame(context),
+      extensionsRoot: root,
+    });
+    const server = await start(handler);
+    try {
+      const response = await fetch(`${server.origin}${EXTENSIONS_PATH}`, {
+        headers: { origin: server.origin },
+      });
+      assert.equal(response.status, 401);
+      assert.deepEqual(await response.json(), { code: "unauthorized" });
+    } finally {
+      await server.close();
+    }
+  });
+});
+
+test("extensions route answers configured false when no extensions root is mounted", async () => {
+  const handler = createComposedReferenceGameBrowserRequestHandler({
+    profile: composeReferenceGameBrowserProfile({ tavernProfile, gameProfile }),
+    bootstrapToken,
+    readChat: async (context) => stateForChat(context),
+    readGame: async (context) => stateForGame(context),
+  });
+  const server = await start(handler);
+  try {
+    const initial = await bootstrap(server.origin);
+    assert.equal(initial.status, 200);
+    await initial.json();
+    const cookie = initial.headers.get("set-cookie")!.split(";", 1)[0]!;
+    const response = await readExtensions(server.origin, cookie);
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), {
+      apiVersion: 1,
+      configured: false,
+      extensions: [],
+      rejected: [],
+    });
+  } finally {
+    await server.close();
+  }
+});
+
+test("extensions route treats a missing extensions directory as an empty configured root", async () => {
+  await withTempExtensionsRoot(async (_base, root) => {
+    const handler = createComposedReferenceGameBrowserRequestHandler({
+      profile: composeReferenceGameBrowserProfile({ tavernProfile, gameProfile }),
+      bootstrapToken,
+      readChat: async (context) => stateForChat(context),
+      readGame: async (context) => stateForGame(context),
+      extensionsRoot: root,
+    });
+    const server = await start(handler);
+    try {
+      const initial = await bootstrap(server.origin);
+      assert.equal(initial.status, 200);
+      await initial.json();
+      const cookie = initial.headers.get("set-cookie")!.split(";", 1)[0]!;
+      const response = await readExtensions(server.origin, cookie);
+      assert.equal(response.status, 200);
+      assert.deepEqual(await response.json(), {
+        apiVersion: 1,
+        configured: true,
+        extensions: [],
+        rejected: [],
+      });
+    } finally {
+      await server.close();
+    }
+  });
+});
+
+test("extensions route projects a discovered extension safely as disabled without executing it", async () => {
+  await withTempExtensionsRoot(async (base, root) => {
+    const marker = join(base, "extension-code-executed.marker");
+    mkdirSync(root, { recursive: true });
+    writeExtension(
+      root,
+      "dialogue-only",
+      extensionManifest("dialogue-only", {
+        description: "Read-only manifest description",
+        homepage: "https://example.com/extension",
+        author: "Ada Lovelace",
+      }),
+      `require("node:fs").writeFileSync(${JSON.stringify(marker)}, "executed");\n`,
+    );
+    const handler = createComposedReferenceGameBrowserRequestHandler({
+      profile: composeReferenceGameBrowserProfile({ tavernProfile, gameProfile }),
+      bootstrapToken,
+      readChat: async (context) => stateForChat(context),
+      readGame: async (context) => stateForGame(context),
+      extensionsRoot: root,
+    });
+    const server = await start(handler);
+    try {
+      const initial = await bootstrap(server.origin);
+      assert.equal(initial.status, 200);
+      await initial.json();
+      const cookie = initial.headers.get("set-cookie")!.split(";", 1)[0]!;
+      const response = await readExtensions(server.origin, cookie);
+      assert.equal(response.status, 200);
+      const capabilities = ["session", "observation", "speech"] as const;
+      const body = (await response.json()) as Record<string, unknown>;
+      assert.deepEqual(body, {
+        apiVersion: 1,
+        configured: true,
+        extensions: [
+          {
+            adapterId: "dialogue-only",
+            displayName: "Dialogue Only",
+            version: "1.2.3",
+            capabilities,
+            permissionSummary: Object.fromEntries(
+              GAME_ADAPTER_CAPABILITIES.map((capability) => [
+                capability,
+                (capabilities as readonly string[]).includes(capability),
+              ]),
+            ),
+            enabled: false,
+          },
+        ],
+        rejected: [],
+      });
+      const [extension] = body.extensions as Record<string, unknown>[];
+      assert.ok(extension);
+      assert.deepEqual(Object.keys(extension).sort(), [
+        "adapterId",
+        "capabilities",
+        "displayName",
+        "enabled",
+        "permissionSummary",
+        "version",
+      ]);
+      assert.equal(existsSync(marker), false, "extension entrypoint code must never execute during discovery");
+    } finally {
+      await server.close();
+    }
+  });
+});
+
+test("extensions route reports malformed and unsafe manifests while discovering sibling extensions", async () => {
+  await withTempExtensionsRoot(async (_base, root) => {
+    mkdirSync(root, { recursive: true });
+    writeExtension(root, "sibling", extensionManifest("sibling"));
+    writeExtension(root, "malformed", "{ not valid json");
+    writeExtension(root, "unsafe", extensionManifest("unsafe", { entrypoint: "../outside.js" }));
+    writeExtension(root, "wrong-directory", extensionManifest("wrong-directory", { adapterId: "another-extension" }));
+    const handler = createComposedReferenceGameBrowserRequestHandler({
+      profile: composeReferenceGameBrowserProfile({ tavernProfile, gameProfile }),
+      bootstrapToken,
+      readChat: async (context) => stateForChat(context),
+      readGame: async (context) => stateForGame(context),
+      extensionsRoot: root,
+    });
+    const server = await start(handler);
+    try {
+      const initial = await bootstrap(server.origin);
+      assert.equal(initial.status, 200);
+      await initial.json();
+      const cookie = initial.headers.get("set-cookie")!.split(";", 1)[0]!;
+      const response = await readExtensions(server.origin, cookie);
+      assert.equal(response.status, 200);
+      const body = (await response.json()) as {
+        extensions: { adapterId: string; enabled: boolean }[];
+        rejected: unknown[];
+      };
+      assert.deepEqual(
+        body.extensions.map((extension) => [extension.adapterId, extension.enabled]),
+        [["sibling", false]],
+      );
+      assert.deepEqual(body.rejected, [
+        { directoryName: "malformed", code: "extension_manifest_invalid" },
+        { directoryName: "unsafe", code: "extension_path_unsafe", field: "entrypoint" },
+        { directoryName: "wrong-directory", code: "extension_id_mismatch", field: "adapterId" },
+      ]);
+    } finally {
+      await server.close();
+    }
+  });
+});
+
+test("composed broker serves shell update and diagnostics actions with session auth and CSRF", async () => {
+  const diagnosticsDir = mkdtempSync(join(tmpdir(), "gamebuddy-shell-broker-"));
+  const opened: string[] = [];
+  const shellControlPort = createShellControlPort({
+    currentVersion: "1.2.0",
+    diagnosticsDir,
+    openDirectory: (directory) => {
+      opened.push(directory);
+    },
+    fetchImpl: async () =>
+      new Response(
+        JSON.stringify({
+          tag_name: "v1.2.0",
+          html_url: "https://github.com/zhexulong/gamebuddy/releases/tag/v1.2.0",
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      ),
+  });
+  const handler = createComposedReferenceGameBrowserRequestHandler({
+    profile: composeReferenceGameBrowserProfile({ tavernProfile }),
+    bootstrapToken,
+    readChat: async (context) => stateForChat(context),
+    shellControlPort,
+  });
+  const server = await start(handler);
+  try {
+    const initial = await bootstrap(server.origin);
+    assert.equal(initial.status, 200);
+    const cookie = initial.headers.get("set-cookie")!.split(";", 1)[0]!;
+    const root = (await initial.json()) as { chat: { csrfToken: string } };
+    const shellRequest = (
+      action: "check-update" | "open-diagnostics",
+      headers: Readonly<Record<string, string>>,
+    ): Promise<Response> =>
+      fetch(`${server.origin}/api/shell/v1/${action}`, {
+        method: "POST",
+        headers: { origin: server.origin, ...headers },
+      });
+
+    const unauthenticated = await shellRequest("check-update", {});
+    assert.equal(unauthenticated.status, 401);
+    assert.deepEqual(await unauthenticated.json(), { ok: false, code: "unauthorized" });
+
+    const missingCsrf = await shellRequest("check-update", { cookie });
+    assert.equal(missingCsrf.status, 400);
+    assert.deepEqual(await missingCsrf.json(), { ok: false, code: "invalid_request" });
+
+    const wrongCsrf = await shellRequest("check-update", {
+      cookie,
+      "x-csrf-token": "wrong-csrf",
+    });
+    assert.equal(wrongCsrf.status, 403);
+    assert.deepEqual(await wrongCsrf.json(), { ok: false, code: "csrf_failed" });
+
+    const update = await shellRequest("check-update", {
+      cookie,
+      "x-csrf-token": root.chat.csrfToken,
+    });
+    assert.equal(update.status, 200);
+    assert.deepEqual(await update.json(), {
+      ok: true,
+      action: "check-update",
+      status: "completed",
+      message: "当前已是最新版本 (v1.2.0)",
+    });
+
+    const diagnostics = await shellRequest("open-diagnostics", {
+      cookie,
+      "x-csrf-token": root.chat.csrfToken,
+    });
+    assert.equal(diagnostics.status, 200);
+    assert.deepEqual(await diagnostics.json(), {
+      ok: true,
+      action: "open-diagnostics",
+      status: "completed",
+      message: "已打开诊断目录",
+    });
+    assert.deepEqual(opened, [diagnosticsDir]);
+  } finally {
+    await server.close();
+    rmSync(diagnosticsDir, { recursive: true, force: true });
   }
 });

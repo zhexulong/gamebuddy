@@ -3328,3 +3328,246 @@ test("a stale persona, scenario or greeting save names the record that moved, no
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test("management broker rotates with a bounded single-use renewal token, slides active renewal, and grants only GET grace to the previous session", async () => {
+  let nowMs = 1_000_000;
+  const recorder = { lists: 0, renames: 0, draftReads: 0, draftSaves: 0, draftDiscards: 0, closes: 0 };
+  const handler = createTavernManagementDialogueWebRequestHandler({
+    managementStateFacade: facade,
+    managementService: service(recorder),
+    worldInfoService: worldInfoService(),
+    profile,
+    playerPreferenceStore: voicePreferenceStore,
+    bootstrapToken: token,
+    now: () => nowMs,
+  });
+  const bootstrapWith = async (submitted: string, headers: Record<string, string> = {}) => {
+    const output = new ControlledResponse("finish");
+    await dispatch(
+      handler,
+      request(
+        "POST",
+        "/api/tavern/v1/bootstrap",
+        { origin: "http://127.0.0.1:7331", ...headers },
+        { apiVersion: 1, bootstrapToken: submitted },
+      ),
+      output,
+    );
+    return output;
+  };
+  try {
+    const initial = await bootstrapWith(token);
+    assert.equal(initial.status, 200);
+    const initialRoot = JSON.parse(initial.body) as {
+      csrfToken: string;
+      browserSession: { expiresAtMs: number };
+    };
+    const oldCookie = initial.headers.get("Set-Cookie")!.split(";", 1)[0]!;
+    assert.equal(initialRoot.browserSession.expiresAtMs, nowMs + 7_200_000);
+
+    const renewal = handler.issueRenewalBootstrapToken({ ttlMs: 2_000 });
+    nowMs += 1_000;
+    const rotated = await bootstrapWith(renewal);
+    assert.equal(rotated.status, 200);
+    const rotatedRoot = JSON.parse(rotated.body) as {
+      csrfToken: string;
+      browserSession: { expiresAtMs: number };
+    };
+    const newCookie = rotated.headers.get("Set-Cookie")!.split(";", 1)[0]!;
+    assert.notEqual(newCookie, oldCookie);
+    assert.notEqual(rotatedRoot.csrfToken, initialRoot.csrfToken);
+    assert.equal(rotatedRoot.browserSession.expiresAtMs, nowMs + 7_200_000);
+    assert.ok(rotatedRoot.browserSession.expiresAtMs > initialRoot.browserSession.expiresAtMs);
+
+    const replayRenewal = await bootstrapWith(renewal);
+    assert.equal(replayRenewal.status, 401);
+    const replayInitial = await bootstrapWith(token);
+    assert.equal(replayInitial.status, 401);
+
+    const readState = async (cookie: string, extra: Record<string, string> = {}) => {
+      const output = new ControlledResponse("finish");
+      await dispatch(handler, request("GET", "/api/tavern/v1/state", { cookie, ...extra }), output);
+      return output;
+    };
+    assert.equal((await readState(oldCookie, { "sec-fetch-site": "same-origin" })).status, 200);
+    assert.equal((await readState(newCookie, { "sec-fetch-site": "same-origin" })).status, 200);
+
+    const oldMutation = new ControlledResponse("finish");
+    await dispatch(
+      handler,
+      request(
+        "PUT",
+        "/api/tavern/v1/draft",
+        {
+          origin: "http://127.0.0.1:7331",
+          cookie: oldCookie,
+          "x-csrf-token": initialRoot.csrfToken,
+        },
+        { apiVersion: 1, selectionGeneration: 1, expectedRevision: 0, text: "blocked" },
+      ),
+      oldMutation,
+    );
+    assert.equal(oldMutation.status, 401);
+    assert.equal((JSON.parse(oldMutation.body) as { code: string }).code, "unauthorized");
+    assert.equal(recorder.draftSaves, 0);
+
+    nowMs += 30_000;
+    assert.equal((await readState(oldCookie, { "sec-fetch-site": "same-origin" })).status, 401);
+    assert.equal((await readState(newCookie, { "sec-fetch-site": "same-origin" })).status, 200);
+
+    const shortLived = handler.issueRenewalBootstrapToken({ ttlMs: 1_000 });
+    nowMs += 1_001;
+    assert.equal((await bootstrapWith(shortLived)).status, 401);
+
+    for (const headers of [
+      { origin: "http://127.0.0.1:1", "sec-fetch-site": "same-site" },
+      { origin: "http://127.0.0.1:7331", "sec-fetch-site": "same-site" },
+      { origin: "http://127.0.0.1:7331", "sec-fetch-site": "cross-site" },
+    ]) {
+      assert.equal((await readState(newCookie, headers)).status, 401);
+    }
+    for (const headers of [
+      { origin: "http://127.0.0.1:1", "sec-fetch-site": "same-site" },
+      { origin: "http://127.0.0.1:7331", "sec-fetch-site": "same-site" },
+    ]) {
+      const mutation = new ControlledResponse("finish");
+      await dispatch(
+        handler,
+        request(
+          "PUT",
+          "/api/tavern/v1/draft",
+          {
+            cookie: newCookie,
+            "x-csrf-token": rotatedRoot.csrfToken,
+            ...headers,
+          },
+          { apiVersion: 1, selectionGeneration: 1, expectedRevision: 0, text: "blocked" },
+        ),
+        mutation,
+      );
+      assert.equal(mutation.status, 401);
+    }
+    assert.equal(recorder.draftSaves, 0);
+
+    const crossPortBootstrap = await bootstrapWith(token, { "sec-fetch-site": "same-site" });
+    assert.equal(crossPortBootstrap.status, 401);
+  } finally {
+    await handler.close();
+  }
+});
+
+test("management broker slides active renewal at 1h55m and 3h50m past hour 4 and rejects expired sessions", async () => {
+  let nowMs = 1_000_000;
+  const recorder = { lists: 0, renames: 0, draftReads: 0, draftSaves: 0, draftDiscards: 0, closes: 0 };
+  const handler = createTavernManagementDialogueWebRequestHandler({
+    managementStateFacade: facade,
+    managementService: service(recorder),
+    worldInfoService: worldInfoService(),
+    profile,
+    playerPreferenceStore: voicePreferenceStore,
+    bootstrapToken: token,
+    now: () => nowMs,
+  });
+  const bootstrapWith = async (submitted: string) => {
+    const output = new ControlledResponse("finish");
+    await dispatch(
+      handler,
+      request(
+        "POST",
+        "/api/tavern/v1/bootstrap",
+        { origin: "http://127.0.0.1:7331" },
+        { apiVersion: 1, bootstrapToken: submitted },
+      ),
+      output,
+    );
+    return output;
+  };
+  const readState = async (cookie: string) => {
+    const output = new ControlledResponse("finish");
+    await dispatch(
+      handler,
+      request("GET", "/api/tavern/v1/state", { cookie, "sec-fetch-site": "same-origin" }),
+      output,
+    );
+    return output;
+  };
+  try {
+    const startMs = nowMs;
+    const initial = await bootstrapWith(token);
+    assert.equal(initial.status, 200);
+    const initialRoot = JSON.parse(initial.body) as { browserSession: { expiresAtMs: number } };
+    assert.equal(initialRoot.browserSession.expiresAtMs, startMs + 7_200_000);
+    const initialCookie = initial.headers.get("Set-Cookie")!.split(";", 1)[0]!;
+
+    nowMs = startMs + 6_900_000;
+    const firstRotated = await bootstrapWith(handler.issueRenewalBootstrapToken({ ttlMs: 2_000 }));
+    assert.equal(firstRotated.status, 200);
+    const firstRoot = JSON.parse(firstRotated.body) as { browserSession: { expiresAtMs: number } };
+    assert.equal(firstRoot.browserSession.expiresAtMs, nowMs + 7_200_000);
+    assert.ok(firstRoot.browserSession.expiresAtMs > startMs + 7_200_000);
+    const firstCookie = firstRotated.headers.get("Set-Cookie")!.split(";", 1)[0]!;
+    assert.equal((await readState(firstCookie)).status, 200);
+    assert.equal((await readState(initialCookie)).status, 200);
+
+    nowMs += 30_001;
+    assert.equal((await readState(initialCookie)).status, 401);
+    assert.equal((await readState(firstCookie)).status, 200);
+
+    nowMs = startMs + 13_800_000;
+    const secondRotated = await bootstrapWith(handler.issueRenewalBootstrapToken({ ttlMs: 2_000 }));
+    assert.equal(secondRotated.status, 200);
+    const secondRoot = JSON.parse(secondRotated.body) as { browserSession: { expiresAtMs: number } };
+    assert.equal(secondRoot.browserSession.expiresAtMs, nowMs + 7_200_000);
+    assert.ok(secondRoot.browserSession.expiresAtMs > startMs + 14_400_000);
+    const secondCookie = secondRotated.headers.get("Set-Cookie")!.split(";", 1)[0]!;
+    assert.equal((await readState(secondCookie)).status, 200);
+
+    nowMs = startMs + 14_400_000;
+    assert.equal((await readState(secondCookie)).status, 200);
+    assert.equal((await readState(firstCookie)).status, 401);
+
+    nowMs = secondRoot.browserSession.expiresAtMs;
+    assert.equal((await readState(secondCookie)).status, 401);
+  } finally {
+    await handler.close();
+  }
+});
+
+test("standalone management bootstrap consumes its token and publishes a session only after the projected read succeeds", async () => {
+  let failRead = true;
+  const failingFacade: TavernManagementStateFacade = Object.freeze({
+    read: async () => {
+      if (failRead) {
+        failRead = false;
+        throw new Error("state_reconciliation_required");
+      }
+      return state;
+    },
+    close: async () => undefined,
+  });
+  const recorder = { lists: 0, renames: 0, draftReads: 0, draftSaves: 0, draftDiscards: 0, closes: 0 };
+  const server = await startTavernManagementDialogueWebServer({
+    managementStateFacade: failingFacade,
+    managementService: service(recorder),
+    worldInfoService: worldInfoService(),
+    profile,
+    playerPreferenceStore: voicePreferenceStore,
+    bootstrapToken: token,
+  });
+  try {
+    const bootstrap = () =>
+      fetch(`${server.origin}/api/tavern/v1/bootstrap`, {
+        method: "POST",
+        headers: { Origin: server.origin, "Content-Type": "application/json" },
+        body: JSON.stringify({ apiVersion: 1, bootstrapToken: token }),
+      });
+    const failed = await bootstrap();
+    assert.notEqual(failed.status, 200);
+    assert.equal(failed.headers.get("set-cookie"), null);
+    const retried = await bootstrap();
+    assert.equal(retried.status, 200);
+    assert.ok(retried.headers.get("set-cookie"));
+  } finally {
+    await server.close();
+  }
+});

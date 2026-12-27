@@ -5,11 +5,26 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 
+import { access } from "node:fs/promises";
+import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
 import {
   playerLaunchedDiscoveryPath,
   startPlayerLaunchedCompanionPipeServer,
 } from "./player-launched-companion-pipe-server.js";
 import { PlayerLaunchedCompanionSessionService } from "./player-launched-companion-session.js";
+
+const hostRoot = resolve(fileURLToPath(new URL("..", import.meta.url)));
+const rustHelperPath = resolve(
+  hostRoot,
+  "native-rs",
+  "gamebuddy-win-helper",
+  "target",
+  "x86_64-pc-windows-msvc",
+  "release",
+  "gamebuddy-win-helper.exe",
+);
 
 test("player-launched discovery uses the canonical data-root record and replaces stale residue", async () => {
   const root = await mkdtemp(join(tmpdir(), "gb-player-launched-pipe-"));
@@ -78,6 +93,42 @@ test("a malformed helper frame fails the helper closed instead of being silently
     await server.close();
   } finally {
     if (child.exitCode === null && child.signalCode === null) child.kill();
+    await service.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("player-launched pipe server spawns the native Rust control-pipe helper when configured", async (t) => {
+  if (process.platform !== "win32") return t.skip("win32 only");
+  try {
+    await access(rustHelperPath);
+  } catch {
+    return t.skip("gamebuddy-win-helper.exe release build absent");
+  }
+  const root = await mkdtemp(join(tmpdir(), "gb-player-launched-pipe-rs-"));
+  const service = new PlayerLaunchedCompanionSessionService({
+    sessionRoot: join(root, "sessions"),
+    target: {
+      readSetupStatus: async () => ({ ready: true, missing: [], companion: null }),
+      startAiClient: async () => ({ ok: true }),
+      stopAiClient: async () => undefined,
+    },
+  });
+  try {
+    const server = await startPlayerLaunchedCompanionPipeServer(
+      service,
+      {
+        discoveryPath: playerLaunchedDiscoveryPath(root),
+        pipeNameFactory: () => `gb-pl-rs-${process.pid}-${Date.now()}`,
+      },
+      { platform: "win32", nativeHelperPath: rustHelperPath },
+    );
+    const record = JSON.parse(await readFile(server.discoveryPath, "utf8"));
+    assert.equal(record.schemaVersion, 1);
+    assert.equal(record.pipeName, server.pipeName);
+    await server.close();
+    await assert.rejects(readFile(server.discoveryPath, "utf8"), { code: "ENOENT" });
+  } finally {
     await service.close();
     await rm(root, { recursive: true, force: true });
   }

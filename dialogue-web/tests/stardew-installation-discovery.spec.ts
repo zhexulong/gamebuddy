@@ -1,6 +1,7 @@
 import { expect, test } from "./frontend-coverage";
 import { messages } from "../src/i18n";
 import { composedRootFixture } from "./composed-reference-game-fixtures";
+import { LAYOUT_PAIR } from "./viewport-policy";
 
 const token = "A".repeat(43);
 const csrfToken = "C".repeat(42) + "A";
@@ -614,10 +615,7 @@ test.describe("B2 installation discovery: route-mocked UI behavior", () => {
         )) as { modLoader: string | null; link: LinkReading | null }[];
 
     let mounted = false;
-    for (const viewport of [
-      { width: 400, height: 800 },
-      { width: 1440, height: 900 },
-    ]) {
+    for (const viewport of LAYOUT_PAIR) {
       const at = `${viewport.width}x${viewport.height}`;
       await page.setViewportSize(viewport);
       if (mounted) await page.reload();
@@ -809,7 +807,7 @@ test.describe("B2 installation discovery: route-mocked UI behavior", () => {
       "Found in a common install folder",
       "Found on this computer",
     ]);
-    expect(english.hints, "the redacted path is stated, not quoted").toEqual(["Its folder path is hidden."]);
+    expect(english.hints, "the redundant redacted-path note is hidden").toEqual([]);
     expect(english.rawHits, "no wire member reaches the player in English").toEqual([]);
 
     // The same reply on the product's Chinese surface: the locale is the shell's
@@ -833,7 +831,7 @@ test.describe("B2 installation discovery: route-mocked UI behavior", () => {
       "在常见的安装位置找到",
       "已在这台电脑上找到",
     ]);
-    expect(chinese.hints, "the note is Chinese too").toEqual(["安装路径不显示。"]);
+    expect(chinese.hints, "the redundant redacted-path note is hidden in Chinese too").toEqual([]);
     expect(chinese.rawHits, "no wire member reaches the player in Chinese").toEqual([]);
   });
 
@@ -934,7 +932,7 @@ test.describe("B2 installation discovery: route-mocked UI behavior", () => {
       {
         source: "known-location",
         spoken: "Found in a common install folder",
-        hint: "Its folder path is hidden.",
+        hint: null,
         confirmDisabled: false,
       },
       { source: "steam-vdf", spoken: "Found in a Steam library folder", hint: null, confirmDisabled: true },
@@ -1012,11 +1010,7 @@ test.describe("B2 installation discovery: route-mocked UI behavior", () => {
     await page.route(DISCOVERY_ROUTE, (route) => route.fulfill(jsonOk(foundInstallation)));
 
     const measurements: string[] = [];
-    const viewports = [
-      { width: 1440, height: 900 },
-      { width: 400, height: 800 },
-    ];
-    for (const viewport of viewports) {
+    for (const viewport of LAYOUT_PAIR) {
       await page.setViewportSize(viewport);
       if (measurements.length === 0) await page.goto(`/#profile=composed-reference-game&boot=${token}`);
       else await page.reload();

@@ -1,40 +1,72 @@
-.memory-shared-premises {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  margin-top: var(--space-3);
-  padding-top: var(--space-3);
-  border-top: 1px solid var(--border-subtle);
-}
+@layer theme.polish {
+  .memory-shared-premises {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    margin-top: var(--space-3);
+    padding-top: var(--space-3);
+    border-top: 1px solid var(--border-subtle);
+  }
 
-.memory-shared-premise {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  padding: var(--space-3);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-sm);
-  background-color: var(--surface-card);
-}
+  .memory-shared-premise {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    padding: var(--space-3);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-sm);
+    background-color: var(--surface-card);
+  }
 
-.memory-shared-premise-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-}
+  .memory-shared-premise-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
 
-.field-label {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  font-size: 12px;
-  color: var(--text-secondary);
-}
+  .msp-field-label {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    font-size: 12px;
+    color: var(--text-secondary);
+  }
 
-.field-error {
-  margin: 0;
-  font-size: 12px;
-  color: var(--danger);
+  .msp-field-error {
+    margin: 0;
+    font-size: 12px;
+    color: var(--danger);
+  }
+
+  .memory-shared-premise .memory-chapter-head {
+    align-items: center;
+  }
+
+  .memory-shared-premise .memory-chapter-head > span[data-shared-premises-origin],
+  .memory-shared-premise .memory-chapter-head > span[data-shared-premises-locked],
+  .memory-shared-premise .memory-chapter-head > span[data-shared-premises-paused] {
+    display: inline-flex;
+    align-items: center;
+    padding: 1px var(--space-2);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-sm);
+    background-color: var(--surface-elevated);
+    color: var(--text-secondary);
+    font-size: 11px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  .memory-shared-premise .memory-chapter-head > span[data-shared-premises-origin="player"],
+  .memory-shared-premise .memory-chapter-head > span[data-shared-premises-locked="true"] {
+    color: var(--text-primary);
+  }
+
+  .msp-unavailable-note {
+    margin: 0;
+    font-size: 12px;
+    color: var(--text-secondary);
+  }
 }
 
 .tavern-memory-header-actions {

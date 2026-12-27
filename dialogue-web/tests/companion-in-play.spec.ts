@@ -197,6 +197,7 @@ async function openCharacters(
  */
 async function importCard(page: import("@playwright/test").Page): Promise<void> {
   const surface = page.getByTestId("characters-surface");
+  await surface.locator("#characters-tab-card").click();
   await surface.locator("[data-card-import-file]").setInputFiles({
     name: "nova.json",
     mimeType: "application/json",

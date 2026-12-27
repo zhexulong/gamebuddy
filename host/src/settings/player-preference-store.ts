@@ -4,6 +4,7 @@ import {
   type PlayerPreferenceConsentState,
 } from "../player-preference-consent-states.generated.js";
 import { APPEARANCE_CHOICES, type AppearanceChoice } from "../tavern-appearance-choices.generated.js";
+import { BRAND_ICON_VARIANTS, type BrandIconVariant } from "./brand-icon-variants.generated.js";
 import { atomicWriteFile, withPathLock } from "../path-lock.js";
 import { readStrictJsonFile } from "../strict-json-reader.js";
 import { MAX_GAME_PROMPT_ADDITION_CHARS } from "../tavern/browser-contract/index.js";
@@ -116,6 +117,10 @@ export type GamePromptAddition = string;
  * resolves to, belong to the browser's stylesheet and the code that applies it.
  */
 export { APPEARANCE_CHOICES, type AppearanceChoice };
+export { BRAND_ICON_VARIANTS, type BrandIconVariant };
+
+/** The GameBuddy brand icon variant painted when the player has never chosen one. */
+export const DEFAULT_BRAND_ICON_VARIANT: BrandIconVariant = "core";
 
 /**
  * The interface's own display language: one of the two catalogues this product ships.
@@ -176,6 +181,8 @@ export type PlayerPreference = Readonly<{
   gamePromptAddition: GamePromptAddition;
   /** The appearance the player chose; never chosen is `system`. */
   appearance: AppearanceChoice;
+  /** The GameBuddy brand icon variant the player chose; absent or never chosen is `core`. */
+  brandIconVariant?: BrandIconVariant;
   /**
    * The interface language the player chose; null (or absent) means never chosen.
    *
@@ -221,6 +228,7 @@ export type PlayerPreferenceUpdate =
   | Readonly<{ action: "setPaced"; paced: PacedDelivery }>
   | Readonly<{ action: "setGamePromptAddition"; addition: GamePromptAddition }>
   | Readonly<{ action: "setAppearance"; appearance: AppearanceChoice }>
+  | Readonly<{ action: "setBrandIconVariant"; brandIconVariant: BrandIconVariant }>
   | Readonly<{ action: "setUiLocale"; uiLocale: UiLocale }>
   | Readonly<{ action: "setLocalEmbedding"; enabled: boolean }>
   | Readonly<{ action: "setMemoryCollectionConsent"; consent: "accepted" | "revoked" }>
@@ -239,6 +247,7 @@ type StoredPlayerPreference = Readonly<{
   paced: PacedDelivery;
   gamePromptAddition: GamePromptAddition;
   appearance: AppearanceChoice;
+  brandIconVariant: BrandIconVariant;
   uiLocale: UiLocale | null;
   localEmbeddingEnabled: boolean;
   memoryCollectionConsent: "accepted" | "revoked";
@@ -389,6 +398,7 @@ const DEFAULT_PLAYER_PREFERENCE: StoredPlayerPreference = Object.freeze({
   paced: false,
   gamePromptAddition: "",
   appearance: "system",
+  brandIconVariant: DEFAULT_BRAND_ICON_VARIANT,
   uiLocale: null,
   localEmbeddingEnabled: true,
   memoryCollectionConsent: "accepted",
@@ -425,6 +435,8 @@ function applyPreferenceUpdate(
       return Object.freeze({ ...current, revision, gamePromptAddition: update.addition });
     case "setAppearance":
       return Object.freeze({ ...current, revision, appearance: update.appearance });
+    case "setBrandIconVariant":
+      return Object.freeze({ ...current, revision, brandIconVariant: update.brandIconVariant });
     case "setUiLocale":
       return Object.freeze({ ...current, revision, uiLocale: update.uiLocale });
     case "setLocalEmbedding":
@@ -457,6 +469,7 @@ function project(value: StoredPlayerPreference): PlayerPreference {
     paced: value.paced,
     gamePromptAddition: value.gamePromptAddition,
     appearance: value.appearance,
+    brandIconVariant: value.brandIconVariant,
     uiLocale: value.uiLocale,
     localEmbeddingEnabled: value.localEmbeddingEnabled,
     memoryCollectionConsent: value.memoryCollectionConsent,
@@ -484,12 +497,14 @@ const STORED_PLAYER_PREFERENCE_KEYS = [
 
 function validateStored(value: unknown): StoredPlayerPreference {
   const hasLocalEmbeddingEnabled = record(value) && Object.hasOwn(value, "localEmbeddingEnabled");
+  const hasBrandIconVariant = record(value) && Object.hasOwn(value, "brandIconVariant");
   const hasMemoryCollectionConsent = record(value) && Object.hasOwn(value, "memoryCollectionConsent");
   const hasMemoryCollectionDecidedAtMs = record(value) && Object.hasOwn(value, "memoryCollectionDecidedAtMs");
   const hasAutoCurateMemories = record(value) && Object.hasOwn(value, "autoCurateMemories");
   const expectedKeys = [
     ...STORED_PLAYER_PREFERENCE_KEYS,
     ...(hasLocalEmbeddingEnabled ? ["localEmbeddingEnabled"] : []),
+    ...(hasBrandIconVariant ? ["brandIconVariant"] : []),
     ...(hasMemoryCollectionConsent ? ["memoryCollectionConsent"] : []),
     ...(hasMemoryCollectionDecidedAtMs ? ["memoryCollectionDecidedAtMs"] : []),
     ...(hasAutoCurateMemories ? ["autoCurateMemories"] : []),
@@ -507,6 +522,7 @@ function validateStored(value: unknown): StoredPlayerPreference {
     !isPaced(value.paced) ||
     !isGamePromptAddition(value.gamePromptAddition) ||
     !isAppearanceChoice(value.appearance) ||
+    (hasBrandIconVariant && !isBrandIconVariant(value.brandIconVariant)) ||
     !isUiLocaleOrNull(value.uiLocale) ||
     (hasLocalEmbeddingEnabled && typeof value.localEmbeddingEnabled !== "boolean") ||
     (hasMemoryCollectionConsent &&
@@ -542,6 +558,7 @@ function validateStored(value: unknown): StoredPlayerPreference {
     paced: value.paced as PacedDelivery,
     gamePromptAddition: value.gamePromptAddition as GamePromptAddition,
     appearance: value.appearance as AppearanceChoice,
+    brandIconVariant: hasBrandIconVariant ? (value.brandIconVariant as BrandIconVariant) : DEFAULT_BRAND_ICON_VARIANT,
     uiLocale: value.uiLocale as UiLocale | null,
     localEmbeddingEnabled: hasLocalEmbeddingEnabled ? (value.localEmbeddingEnabled as boolean) : true,
     memoryCollectionConsent: hasMemoryCollectionConsent
@@ -580,6 +597,9 @@ function isUpdate(value: unknown): value is PlayerPreferenceUpdate {
   }
   if (value.action === "setAppearance") {
     return hasExactKeys(value, ["action", "appearance"]) && isAppearanceChoice(value.appearance);
+  }
+  if (value.action === "setBrandIconVariant") {
+    return hasExactKeys(value, ["action", "brandIconVariant"]) && isBrandIconVariant(value.brandIconVariant);
   }
   if (value.action === "setUiLocale") {
     return hasExactKeys(value, ["action", "uiLocale"]) && isUiLocale(value.uiLocale);
@@ -637,6 +657,11 @@ function isPaced(value: unknown): value is PacedDelivery {
 /** One of the three appearances, exactly - never a free string from the wire. */
 function isAppearanceChoice(value: unknown): value is AppearanceChoice {
   return typeof value === "string" && (APPEARANCE_CHOICES as readonly string[]).includes(value);
+}
+
+/** One of the three brand icon variants, exactly - never a free string from the wire. */
+function isBrandIconVariant(value: unknown): value is BrandIconVariant {
+  return typeof value === "string" && (BRAND_ICON_VARIANTS as readonly string[]).includes(value);
 }
 
 /** One of the two catalogues this product ships, exactly - never a free string from the wire. */

@@ -19,7 +19,7 @@
     }
   },
   "gameSettingsChain": {
-    "schema": "host/src/game-browser-contract/index.ts",
+    "schema": "host/src/composition/stardew/browser/settings.ts",
     "store": "host/src/games/stardew/stardew-player-settings.ts",
     "panel": "dialogue-web/src/components/GamePlayerSettings.tsx",
     "runtimeConsumer": "host/src/composition/stardew/player-launched-companion-target.ts",
@@ -237,6 +237,12 @@
     },
     {
       "source": "playerPreference",
+      "name": "brandIconVariant",
+      "class": "player_setting",
+      "domain": "appearance"
+    },
+    {
+      "source": "playerPreference",
       "name": "uiLocale",
       "class": "player_setting",
       "domain": "language"
@@ -246,6 +252,12 @@
       "name": "samplingTemperature",
       "class": "player_setting",
       "domain": "chat"
+    },
+    {
+      "source": "playerPreference",
+      "name": "localEmbeddingEnabled",
+      "class": "player_setting",
+      "domain": "memory"
     }
   ]
 }

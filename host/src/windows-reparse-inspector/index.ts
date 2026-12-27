@@ -5,6 +5,12 @@ import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import {
+  matchesWindowsNativeHelperManifest,
+  WINDOWS_NATIVE_HELPER_EXECUTABLE_FILE_NAME,
+  WINDOWS_NATIVE_HELPER_MANIFEST_FILE_NAME,
+  WINDOWS_NATIVE_HELPER_PAIR_DESTINATION,
+} from "../windows-native-helper-manifest.js";
+import {
   createInspectorCapability,
   inspectorState,
   LEGACY_INSPECT_VERDICTS,
@@ -15,9 +21,10 @@ import {
 
 const modulePath = fileURLToPath(import.meta.url);
 const hostRoot = resolve(dirname(modulePath), "..", "..");
-const repositoryRoot = resolve(hostRoot, "..");
-const helperFileName = "GameBuddy.WindowsReparseInspector.exe";
-const manifestFileName = "windows-reparse-inspector.manifest.json";
+const helperFileName = WINDOWS_NATIVE_HELPER_EXECUTABLE_FILE_NAME;
+const manifestFileName = WINDOWS_NATIVE_HELPER_MANIFEST_FILE_NAME;
+const pairDestination = WINDOWS_NATIVE_HELPER_PAIR_DESTINATION;
+const spawnArguments = ["reparse-inspector"] as const;
 const legacyProtocolVersion = 1;
 const strictIdentityProtocolVersion = 2;
 const strictSecurityProtocolVersion = 3;
@@ -47,9 +54,7 @@ export type WindowsPathSecurity = Readonly<
 
 /** Mints the build-only capability from the sole repository-relative helper pair. */
 async function createBuildWindowsReparseInspector(): Promise<WindowsReparseInspectorCapability> {
-  return await createFixedInspector(
-    resolve(repositoryRoot, "host", "native", "windows-reparse-inspector", ".dist", rid),
-  );
+  return await createFixedInspector(resolve(hostRoot, "native-rs", "gamebuddy-win-helper", ".dist", rid));
 }
 
 /**
@@ -68,7 +73,7 @@ export async function createPublishedWindowsReparseInspector(
 ): Promise<WindowsReparseInspectorCapability> {
   if (!isAbsolute(hostArtifactRoot)) throw unavailable();
   if (process.platform !== "win32") return createInspectorCapability({ executable: "", spawnHelper: unavailableSpawn });
-  return await createFixedInspector(resolve(hostArtifactRoot, "native", "windows-reparse-inspector", rid));
+  return await createFixedInspector(resolve(hostArtifactRoot, pairDestination));
 }
 
 /**
@@ -232,8 +237,14 @@ async function createFixedInspector(pairRoot: string): Promise<WindowsReparseIns
     throw unavailable();
   }
   const digest = createHash("sha256").update(binary).digest("hex");
-  const canonical = `{"schemaVersion":1,"protocolVersion":${legacyProtocolVersion},"rid":"${rid}","helperFileName":"${helperFileName}","sha256":"${digest}"}\n`;
-  if (!rawManifest.equals(Buffer.from(canonical, "utf8"))) throw unavailable();
+  if (
+    !matchesWindowsNativeHelperManifest(rawManifest, {
+      sha256: digest,
+      sizeBytes: binary.length,
+      requiredCommand: spawnArguments[0],
+    })
+  )
+    throw unavailable();
   return createInspectorCapability({ executable, spawnHelper: productionSpawn });
 }
 
@@ -249,7 +260,7 @@ async function invokeHelper(state: InspectorState, requestValue: object): Promis
   return await new Promise<Buffer>((resolveInspection, rejectInspection) => {
     let child: ChildProcess;
     try {
-      child = state.spawnHelper(state.executable, []);
+      child = state.spawnHelper(state.executable, [...spawnArguments]);
     } catch {
       rejectInspection(unavailable());
       return;

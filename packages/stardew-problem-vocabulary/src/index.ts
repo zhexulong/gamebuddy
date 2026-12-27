@@ -14,6 +14,7 @@
 
 /** The problem codes the Stardew arm of the browser contract can return, in the order the contract lists them. */
 export const STARDEW_PROBLEM_CODES = [
+  // source-expiry: wave3-problem-vocabulary-split
   "stardew_settings_revision_conflict",
 ] as const;
 

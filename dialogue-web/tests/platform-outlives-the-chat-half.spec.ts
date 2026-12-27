@@ -74,8 +74,9 @@ const profilesFor = (thinkingLevel: string) => ({
 /**
  * Every route the shell reads on the way to a settled page, and the one write this file measures.
  *
- * The Game surface's editor is its own component (`SurfaceModelSettings surface="game"`), so it reads the two
- * model-profile records and writes one of them - and the write is the management call this file is about.
+ * The Game surface's companion-preferences disclosure writes the game prompt addition through the
+ * management pipeline with the shell's session token - and that write is the management call this
+ * file is about.
  */
 async function stubRoutes(
   page: Page,
@@ -141,6 +142,15 @@ async function stubRoutes(
     writes.push(route.request().headers());
     await route.fulfill(jsonOk(profilesFor("high")));
   });
+  await page.route("**/api/tavern/v1/settings/game-prompt", async (route: Route) => {
+    if (route.request().method() === "GET") {
+      await route.fulfill(jsonOk({ revision: 1, addition: "" }));
+      return;
+    }
+    const body = route.request().postDataJSON() as { expectedRevision: number; addition: string };
+    writes.push(route.request().headers());
+    await route.fulfill(jsonOk({ revision: body.expectedRevision + 1, addition: body.addition }));
+  });
   return { writes };
 }
 
@@ -201,15 +211,20 @@ test("a Chat-absent mount's management peers authenticate on the platform's toke
   expect(painted.lang, "and still speaks the interface language the platform carried").toBe("en");
 
   await page.getByRole("button", { name: messages("en").gamePanel, exact: true }).click();
-  const editor = page.getByTestId("game-surface").locator('.surface-model-settings[data-surface="game"]');
-  await expect(editor, "the Game surface is not the Chat half's subject").toBeVisible();
-  await editor.getByLabel("Thinking level").selectOption("high");
-  await editor.getByRole("button", { name: "Save", exact: true }).click();
+  const gameSurface = page.getByTestId("game-surface");
+  await expect(gameSurface, "the Game surface is not the Chat half's subject").toBeVisible();
+  await expect(gameSurface.locator('.surface-model-settings[data-surface="game"]'), "the Game surface mounts no duplicate model editor").toHaveCount(0);
+  const preferences = gameSurface.getByTestId("game-companion-preferences");
+  await preferences.locator("summary").click();
+  const addition = preferences.locator("#game-surface-prompt-addition");
+  await expect(addition).toBeVisible();
+  await addition.fill("Keep the farm tidy.");
+  await preferences.locator("[data-game-preferences-save]").click();
   await expect.poll(() => wire.writes.length, { message: "the management write reached the Host" }).toBe(1);
   // The write is admitted under the PLATFORM member's token. On this root there is no `chat` member, so a shell
   // that took its token from the Chat half's snapshot had none to send.
   expect(wire.writes[0]?.["x-csrf-token"], "the platform's session token").toBe(chosenPlatform.csrfToken);
-  await expect(editor.locator("[data-model-notice]")).toHaveText(messages("en").modelProfilesApplied);
+  await expect(preferences.locator('[data-game-preferences-notice="saved"]')).toBeVisible();
   console.log(
     `MEASURE chatless-management-write: chat-member=${String("chat" in chatlessRoot)} ` +
       `writes=${wire.writes.length} token=${wire.writes[0]?.["x-csrf-token"] === chosenPlatform.csrfToken ? "platform" : "other"}`,

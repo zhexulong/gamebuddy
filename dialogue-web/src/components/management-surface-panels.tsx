@@ -30,7 +30,7 @@
  * `role="status"` banner); when it is absent the panel renders the outcome
  * itself, so the composed shell's surface reports it in place.
  */
-import { Archive, ChevronRight, Download, Pencil, ScrollText, Sparkles, Trash2 } from "lucide-react";
+import { Archive, ArrowLeft, ChevronRight, Download, Pencil, ScrollText, Sparkles, Trash2 } from "lucide-react";
 import {
   type ReactElement,
   type KeyboardEvent as ReactKeyboardEvent,
@@ -43,6 +43,7 @@ import {
 import type { AppearanceChoice } from "../appearance";
 import type { ChatLifecycleStatus } from "../chat-lifecycle-statuses.generated";
 import { type ChatModelRoute, readChatModelRoute } from "../chat-model-route";
+import { type OpeningOption, OpeningOptionCard } from "./OpeningOptionCard";
 import { problemTextWithCode } from "../composed-problem-view";
 import type { Locale, Messages } from "../i18n";
 import { memoryViewOf, useMemoryCurate } from "./memory-curate-controller";
@@ -73,6 +74,9 @@ import { useArmedConfirmation } from "./armed-confirmation";
 import { ContextDrawer } from "./ContextDrawer";
 import { isImeProcessingKey } from "./ime-composition";
 import { MarkdownMessage } from "./MarkdownMessage";
+import { ChatImportButton } from "./ChatImportButton";
+import { ShellMaintenanceSection } from "./ShellMaintenanceSection";
+import type { SessionRotationCoordinator } from "./session-rotation-coordinator";
 import {
   AppearanceSettingsPanel,
   type AppearanceView,
@@ -157,7 +161,6 @@ type ChatListEntry = Readonly<{
 type ChatListView = readonly ChatListEntry[] | "loading" | "error";
 
 /** One choice in the opening picker: her authored opening, and the id this read minted for it. */
-type OpeningOption = Readonly<{ label: string | null; text: string; optionId: string }>;
 
 function chatListRows(view: ChatListView): readonly ChatListEntry[] {
   return view === "loading" || view === "error" ? [] : view;
@@ -183,33 +186,6 @@ function transcriptFileName(name: string): string {
  */
 function exportDroppedFacts(exported: ChatExportV1): number {
   return exported.dispositions.filter((disposition) => disposition.classification !== "accepted_typed").length;
-}
-
-/**
- * What the chooser shows for one opening: the line the player chooses on, and the
- * stage direction that precedes it when the opening opens on a beat.
- *
- * A real card's opening opens on `*…*` - a rainy roof, a hand on the kettle -
- * before the companion says anything, and a chooser between openings reads the
- * line SHE says: showing the leading beat shows the player the scenery instead of
- * the character, and printing it raw showed her the asterisks. So the first
- * non-beat line is the option's text, and a leading beat is kept beside it as the
- * option's own action line. Both are rendered through `MarkdownMessage`, the same
- * renderer the transcript uses, so `*…*` is the transcript's own
- * `<em class="message-action">` and never literal stars.
- */
-function openingPreview(text: string): Readonly<{ action: string | null; spoken: string }> {
-  const lines = text
-    .split("\n")
-    .map((line) => line.trim())
-    .filter((line) => line !== "");
-  const isBeat = (line: string): boolean => {
-    const normalized = line.replace(/＊/gu, "*");
-    return normalized.length > 2 && normalized.startsWith("*") && normalized.endsWith("*");
-  };
-  const first = lines[0] ?? "";
-  if (!isBeat(first)) return { action: null, spoken: first };
-  return { action: first, spoken: lines.find((line) => !isBeat(line)) ?? first };
 }
 
 /**
@@ -268,6 +244,7 @@ export function ChatsSurfacePanel({
   onMountedChatChosen,
   onCurrentChatRemoved,
   onNotice,
+  inlineOpeningPicker,
 }: Readonly<{
   api: ManagementPipelineApi;
   csrfToken: string;
@@ -316,9 +293,12 @@ export function ChatsSurfacePanel({
    */
   onCurrentChatRemoved?: (handle: string) => void;
   onNotice?: (notice: ManagementSurfaceNotice) => void;
+  /** Render the opening picker inline as step 2 (used inside a modal left drawer to avoid nested showModal). */
+  inlineOpeningPicker?: boolean;
 }>): ReactElement {
   const [list, setList] = useState<ChatListView>("loading");
   const [chatFilter, setChatFilter] = useState<ChatLifecycleStatus>("active");
+  const [searchQuery, setSearchQuery] = useState("");
   const [busy, setBusy] = useState(false);
   /**
    * The rename editor's two facts, in the shelf's own store rather than in this panel.
@@ -355,8 +335,11 @@ export function ChatsSurfacePanel({
   // is deciding about that one - collapsing the previous keeps the list scannable and the
   // state trivial (a single id rather than a set that grows as the player explores).
   const [expandedOpening, setExpandedOpening] = useState<string | null>(null);
+  const pickerPair = useArmedConfirmation(inlineOpeningPicker === true && pickerOpen && openings !== null, () =>
+    setPickerOpen(false),
+  );
   /** The control that opens the picker; focus returns here when it closes. */
-  const newChatRef = useRef<HTMLButtonElement>(null);
+  const newChatRef = pickerPair.triggerRef;
   // The Chat whose switch is in flight. Switching another Chat is a focus transfer, so this is
   // never a refusal: the row stays selectable and this only marks the request that is out, so a
   // click during a generating turn does not look ignored while the Host aborts and switches.
@@ -874,30 +857,111 @@ export function ChatsSurfacePanel({
     unnamedRows += 1;
     return { chat, name: labels.untitledChat.replace("{{index}}", String(unnamedRows)) };
   });
+  const needle = searchQuery.trim().toLowerCase();
+  const visibleRows =
+    needle.length === 0
+      ? rows
+      : rows.filter(
+          ({ chat }) =>
+            (chat.title ?? "").toLowerCase().includes(needle) || (chat.preview ?? "").toLowerCase().includes(needle),
+        );
+  const openingList =
+    openings === null ? null : (
+      <div className="opening-options" role="list" data-testid="opening-picker-list">
+        {openings.map((variant, index) => {
+          const name = openingVariantName({ label: variant.label, index, count: openings.length }, labels);
+          const expanded = expandedOpening === variant.optionId;
+          return (
+            <OpeningOptionCard
+              key={variant.optionId}
+              variant={variant}
+              name={name}
+              expanded={expanded}
+              labels={labels}
+              onUse={() => {
+                setPickerOpen(false);
+                void createChat(index);
+              }}
+              onToggleExpand={() => setExpandedOpening(expanded ? null : variant.optionId)}
+            />
+          );
+        })}
+      </div>
+    );
+
+  if (inlineOpeningPicker === true && pickerOpen && openingList !== null) {
+    return (
+      <>
+        <SurfaceNotice notice={inline} />
+        <section
+          className="inline-opening-picker"
+          data-testid="opening-picker"
+          aria-label={labels.openingPickerTitle}
+          onKeyDown={pickerPair.onConfirmKeyDown}
+        >
+          <div className="inline-opening-picker-header">
+            <button
+              ref={pickerPair.cancelRef}
+              type="button"
+              className="small-button"
+              data-testid="opening-picker-back"
+              aria-label={labels.back}
+              onClick={pickerPair.cancel}
+            >
+              <ArrowLeft size={16} aria-hidden="true" />
+              {labels.back}
+            </button>
+            <h3 className="inline-opening-picker-title">{labels.openingPickerTitle}</h3>
+          </div>
+          {openingList}
+        </section>
+      </>
+    );
+  }
 
   return (
     <>
       <SurfaceNotice notice={inline} />
       <div className="chats-toolbar">
         {filterBar}
-        {createAvailable !== false && (
-          <div className="button-group">
-            {/* One control, two jobs, decided by the catalogue: a companion with openings to choose
-                from gets the picker, and one without gets the same immediate New Chat as before. */}
+        <div className="button-group">
+          {/* One control, two jobs, decided by the catalogue: a companion with openings to choose
+              from gets the picker, and one without gets the same immediate New Chat as before. */}
+          {createAvailable !== false && (
             <button
               ref={newChatRef}
               type="button"
-              className="small-button"
+              className="small-button primary"
               data-testid="new-chat"
               onClick={pressNewChat}
               disabled={creating}
             >
               {labels.newChat}
             </button>
-          </div>
-        )}
+          )}
+          <ChatImportButton
+            csrfToken={csrfToken}
+            labels={labels}
+            onImported={async () => {
+              const remaining = await reread();
+              if (remaining === null) throw new Error("chat_list_refresh_failed");
+            }}
+            onNotice={report}
+          />
+        </div>
       </div>
-      {pickerOpen && openings !== null && (
+      <div className="chats-search-row">
+        <input
+          type="search"
+          className="form-input chats-search-input"
+          data-testid="chats-search-input"
+          placeholder={labels.chatsSearchPlaceholder}
+          aria-label={labels.chatsSearchPlaceholder}
+          value={searchQuery}
+          onChange={(event) => setSearchQuery(event.target.value)}
+        />
+      </div>
+      {pickerOpen && openingList !== null && (
         <ContextDrawer
           title={labels.openingPickerTitle}
           closeLabel={labels.close}
@@ -906,92 +970,7 @@ export function ChatsSurfacePanel({
           icon={Sparkles}
           restoreFocusTo={newChatRef}
         >
-          <p className="management-settings-hint">{labels.openingPickerHint}</p>
-          <div className="opening-options" role="list" data-testid="opening-picker-list">
-            {openings.map((variant, index) => {
-              // An opening pins to its position in the set: it has no durable id on this wire, the
-              // Host commits it by that very position, and two openings can share a label. The id is
-              // minted once, when the set is read (`openingOptions`), so React keys by that identity
-              // rather than by a loop index - the same discipline the editor rows follow.
-              const preview = openingPreview(variant.text);
-              // The option names the opening it commits and nothing more: the position in the set
-              // belongs to the strip under the opening bubble, and composing the two here put the
-              // index into the name twice (`备用 1 2/3`).
-              const name = openingVariantName({ label: variant.label, index, count: openings.length }, labels);
-              const expanded = expandedOpening === variant.optionId;
-              const revealName = (expanded ? labels.openingCollapseName : labels.openingExpandName).replace(
-                "{{name}}",
-                name,
-              );
-              return (
-                <div key={variant.optionId} role="listitem">
-                  {/* One card per opening, and the card itself is a container rather than a control: it
-                      reads, and the two things a player can do with it sit in its own footer row. Clicking
-                      the prose used to commit the opening, which meant a reader who only wanted to see the
-                      rest of it started a conversation instead - and on a phone, selecting text did the same.
-                      The prose is now inert text, and both verbs are buttons. */}
-                  <div className="opening-option-card" data-testid="opening-option-card">
-                    <div className="opening-option" data-testid="opening-option">
-                      <span className="opening-option-name" data-testid="opening-option-name">
-                        {name}
-                      </span>
-                      {/* Her first spoken line, with the beat that precedes it kept as the
-                          option's own action line: the two are read in the order the
-                          transcript reads them. */}
-                      {preview.action !== null && (
-                        <MarkdownMessage className="opening-option-action" text={preview.action} />
-                      )}
-                      <MarkdownMessage
-                        className="opening-option-line"
-                        testId="opening-option-line"
-                        text={preview.spoken}
-                      />
-                    </div>
-                    {/* The card's text is exactly what the choice turns on:
-                        one line of beat and two of speech. A real opening runs past that - the
-                        companion's own third opening is a paragraph - and a player choosing a
-                        scene they will live in should be able to read it first. */}
-                    {expanded && (
-                      <div
-                        className="opening-option-full"
-                        id={`${variant.optionId}-full`}
-                        data-testid="opening-option-full"
-                      >
-                        <MarkdownMessage text={variant.text} />
-                      </div>
-                    )}
-                    {/* The reveal names the opening it belongs to: three cards in one drawer mean
-                        three controls whose visible word alone cannot say which one they open. */}
-                    <div className="opening-option-footer">
-                      <button
-                        type="button"
-                        className="opening-option-commit small-button"
-                        data-testid="opening-option-commit"
-                        onClick={() => {
-                          setPickerOpen(false);
-                          void createChat(index);
-                        }}
-                      >
-                        {labels.openingUse}
-                      </button>
-                      <button
-                        type="button"
-                        className="opening-option-expand small-button"
-                        data-testid="opening-option-expand"
-                        aria-expanded={expanded}
-                        {...(expanded ? { "aria-controls": `${variant.optionId}-full` } : {})}
-                        aria-label={revealName}
-                        title={revealName}
-                        onClick={() => setExpandedOpening(expanded ? null : variant.optionId)}
-                      >
-                        {expanded ? labels.openingCollapse : labels.openingExpand}
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
+          {openingList}
         </ContextDrawer>
       )}
       {created !== null && (
@@ -1005,10 +984,12 @@ export function ChatsSurfacePanel({
         </div>
       )}
       <div className="chat-list" role="list">
-        {list.length === 0 ? (
-          <p className="empty-subtle">{chatFilter === "active" ? labels.noChats : labels.chatsEmptyFiltered}</p>
+        {visibleRows.length === 0 ? (
+          <p className="empty-subtle">
+            {list.length === 0 && chatFilter === "active" ? labels.noChats : labels.chatsEmptyFiltered}
+          </p>
         ) : (
-          rows.map(({ chat, name }) => {
+          visibleRows.map(({ chat, name }) => {
             const isActiveRow = chat.status === "active";
             const isSelected = isActiveRow && chat.handle === currentChatHandle;
             const isSelecting = isActiveRow && chat.handle === selecting;
@@ -1079,6 +1060,9 @@ export function ChatsSurfacePanel({
                           {labels.chatSelectSwitching}
                         </span>
                       )}
+                      <span className="chat-item-when" data-testid="chat-item-when">
+                        {chatRowStamp(chat.updatedAtMs, labels, Date.now())}
+                      </span>
                       {armedHere ? null : (
                         <div className="chat-item-actions">
                           {renameHere && (
@@ -1175,13 +1159,11 @@ export function ChatsSurfacePanel({
                         </div>
                       )}
                     </div>
-                    {/* The row's own last-activity facts, below its title line: the durable time
-                        the Host recorded and the plain-text opening of the last message. */}
-                    <div className="chat-item-meta" data-testid="chat-item-meta">
-                      <span data-testid="chat-item-when">{chatRowStamp(chat.updatedAtMs, labels, Date.now())}</span>
-                      {" · "}
-                      {chat.preview === null ? null : <span data-testid="chat-item-preview">{chat.preview}</span>}
-                    </div>
+                    {chat.preview !== null && (
+                      <div className="chat-item-meta" data-testid="chat-item-meta">
+                        <span data-testid="chat-item-preview">{chat.preview}</span>
+                      </div>
+                    )}
                     {/* The confirmation is its own row of the card, below the title row: it never
                         shares a line with the title or with the row's controls. */}
                     {armedHere && (
@@ -1866,7 +1848,9 @@ export function SettingsSurfacePanel({
   uiLocale,
   onSelectUiLocale,
   onSelectAppearance,
+  brandIconSection,
   presets,
+  sessionCoordinator,
   onNotice,
 }: Readonly<{
   api: ManagementPipelineApi;
@@ -1877,8 +1861,10 @@ export function SettingsSurfacePanel({
   uiLocale: Locale;
   onSelectUiLocale: (locale: Locale) => void;
   onSelectAppearance: (appearance: AppearanceChoice) => void;
+  brandIconSection?: ReactNode;
   /** Opens the preset readout, and the button focus returns to when it is left. */
   presets: Readonly<{ open: () => void; ref: RefObject<HTMLButtonElement | null> }>;
+  sessionCoordinator: SessionRotationCoordinator;
   onNotice?: (notice: ManagementSurfaceNotice) => void;
 }>): ReactElement {
   const [languageView, setLanguageView] = useState<LanguageView>({ kind: "loading" });
@@ -2801,6 +2787,7 @@ export function SettingsSurfacePanel({
               labels={labels}
               onSelectAppearance={mutateAppearance}
             />
+            {brandIconSection}
           </div>
           <div data-settings-track="embedding">
             <EmbeddingSettingsPanel
@@ -2861,6 +2848,7 @@ export function SettingsSurfacePanel({
               onSelectPersona={(persona) => mutateVoice("setPersona", persona)}
             />
             <ProfileBackupPanel api={api} labels={labels} csrfToken={csrfToken} />
+            <ShellMaintenanceSection coordinator={sessionCoordinator} labels={labels} />
             {/* The one disclosure this surface already had, and the last block of its column: a `<details>`
                 grows its own column and cannot move the other one (`[data-settings-tracks]` aligns its
                 tracks at their start). */}

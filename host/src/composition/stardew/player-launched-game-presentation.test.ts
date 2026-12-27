@@ -29,6 +29,7 @@ import type { HostDeploymentManifest } from "../../deployment-manifest.js";
 import { bindWindowsStaleLockReclaimer } from "../../path-lock.js";
 import { createBuildWindowsStaleLockReclaimer } from "../../windows-stale-lock-reclaimer/index.js";
 import { createPlayerLaunchedGamePresentation } from "./player-launched-game-presentation.js";
+import { createStardewBrowserSettings } from "./browser/settings.js";
 
 bindWindowsStaleLockReclaimer(await createBuildWindowsStaleLockReclaimer());
 
@@ -160,11 +161,11 @@ test("player-launched game presentation exposes durable Stardew settings read an
       navigationItemIds: ["chat"],
     });
     const sink = presentation.lifecycleActivationBindingSink;
-    const stardewSettings =
+    const gameSettings =
       sink.readPlayerSettings !== undefined && sink.updatePlayerSettings !== undefined
-        ? Object.freeze({
-            read: sink.readPlayerSettings.bind(sink),
-            update: sink.updatePlayerSettings.bind(sink),
+        ? createStardewBrowserSettings({
+            readPlayerSettings: sink.readPlayerSettings.bind(sink),
+            updatePlayerSettings: sink.updatePlayerSettings.bind(sink),
           })
         : undefined;
     const gameDiscovery = sink.gameDiscovery;
@@ -185,7 +186,7 @@ test("player-launched game presentation exposes durable Stardew settings read an
         return await presentation.readGame(context);
       },
       gameDiscovery,
-      ...(stardewSettings === undefined ? {} : { stardewSettings }),
+      ...(gameSettings === undefined ? {} : { gameSettings }),
     });
     sink.bindBrowserAdmissionIssuer(handler.lifecycleActivationIssuer);
     server = createServer((request, response) =>
@@ -388,14 +389,14 @@ test("player-launched game presentation confirms a discovered installation, regi
     const sink = presentation.lifecycleActivationBindingSink;
     const gameDiscovery = sink.gameDiscovery;
     assert.ok(gameDiscovery !== undefined, "the player-launched presentation must expose its discovery owner");
-    const stardewSettings =
+    const gameSettings =
       sink.readPlayerSettings !== undefined && sink.updatePlayerSettings !== undefined
-        ? Object.freeze({
-            read: sink.readPlayerSettings.bind(sink),
-            update: sink.updatePlayerSettings.bind(sink),
+        ? createStardewBrowserSettings({
+            readPlayerSettings: sink.readPlayerSettings.bind(sink),
+            updatePlayerSettings: sink.updatePlayerSettings.bind(sink),
           })
         : undefined;
-    assert.ok(stardewSettings !== undefined, "the player-launched presentation must expose its settings owner");
+    assert.ok(gameSettings !== undefined, "the player-launched presentation must expose its settings owner");
     handler = createComposedReferenceGameBrowserRequestHandler({
       profile: composeReferenceGameBrowserProfile({ tavernProfile, gameProfile: presentation.gameProfile }),
       bootstrapToken,
@@ -412,7 +413,7 @@ test("player-launched game presentation confirms a discovered installation, regi
         return await presentation.readGame(context);
       },
       gameDiscovery,
-      stardewSettings,
+      gameSettings,
     });
     sink.bindBrowserAdmissionIssuer(handler.lifecycleActivationIssuer);
     server = createServer((request, response) =>

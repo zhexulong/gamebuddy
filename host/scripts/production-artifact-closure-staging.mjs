@@ -349,12 +349,19 @@ export async function writeClosureCache({ cacheDir, key, deployedModules }) {
   return digest;
 }
 
+const ONNX_RUNTIME_NODE_NATIVE_BINARY = /(?:^|\/)onnxruntime-node\/bin\/[^/]+\/([^/]+)\/([^/]+)\/.+$/;
+export function pruneTargetOnnxRuntimeNative({ item, targetPlatform, targetArch }) {
+  if (targetPlatform !== "win32" || targetArch !== "x64") return false;
+  const match = ONNX_RUNTIME_NODE_NATIVE_BINARY.exec(item);
+  return match !== null && (match[1] !== targetPlatform || match[2] !== targetArch);
+}
+
 /**
  * Copy the deployed closure into the generation, prune the artifact's own test
  * artifacts, and adopt every staged path as one claim. The claim is per-tree,
  * never per path prefix: each file's digest is bound by the artifact inventory.
  */
-async function adoptDeployedClosure({ deployedModules, stagingRoot, declaredPackages, testArtifact, origin }) {
+async function adoptDeployedClosure({ deployedModules, stagingRoot, declaredPackages, testArtifact, origin, targetPlatform, targetArch }) {
   const targetModules = resolve(stagingRoot, CLOSURE_MODULES_DIRECTORY);
   const origins = new Map();
   const visit = async (sourceDirectory, relativeDirectory) => {
@@ -367,6 +374,7 @@ async function adoptDeployedClosure({ deployedModules, stagingRoot, declaredPack
       if (state.isDirectory()) { await visit(source, item); continue; }
       if (!state.isFile()) throw new Error(`closure_staging_nonregular_entry:${item}`);
       if (testArtifact.test(item)) continue;
+      if (pruneTargetOnnxRuntimeNative({ item, targetPlatform, targetArch })) continue;
       const destination = join(targetModules, ...item.split("/"));
       await mkdir(dirname(destination), { recursive: true });
       await cp(source, destination);
@@ -442,7 +450,7 @@ async function deployClosure({ scratchRoot, inputs, deployFilter, cacheDir, key 
  * registers the claim through the same origin channel as every other artifact
  * input.
  */
-export async function stageDeclaredRuntimeClosure({ hostRoot, stagingRoot, externalRuntimeClosure, scratchRoot, testArtifact, deployFilter = "@gamebuddy/companion-host", cacheRoot = defaultCacheRoot() }) {
+export async function stageDeclaredRuntimeClosure({ hostRoot, stagingRoot, externalRuntimeClosure, scratchRoot, testArtifact, deployFilter = "@gamebuddy/companion-host", cacheRoot = defaultCacheRoot(), targetPlatform, targetArch }) {
   const declaredPackages = externalRuntimeClosure?.packages;
   if (!Array.isArray(declaredPackages) || declaredPackages.length === 0)
     throw new Error("closure_staging_declaration_required");
@@ -468,7 +476,7 @@ export async function stageDeclaredRuntimeClosure({ hostRoot, stagingRoot, exter
     const staged = resolve(deployedModules, ...name.split("/"));
     if (!existsSync(staged)) throw new Error(`closure_staging_declared_package_missing:${name}`);
   }
-  const origins = await adoptDeployedClosure({ deployedModules, stagingRoot, declaredPackages, testArtifact, origin: closureOrigin() });
+  const origins = await adoptDeployedClosure({ deployedModules, stagingRoot, declaredPackages, testArtifact, origin: closureOrigin(), targetPlatform, targetArch });
   if (origins.size === 0) throw new Error("closure_staging_produced_no_files");
   return origins;
 }

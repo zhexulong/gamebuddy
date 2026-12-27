@@ -54,6 +54,7 @@ test("player preference defaults to unconfigured and projects one record with ex
       paced: false,
       gamePromptAddition: "",
       appearance: "system" as const,
+      brandIconVariant: "core" as const,
       uiLocale: null,
       localEmbeddingEnabled: true,
       memoryCollectionConsent: "accepted",
@@ -67,6 +68,7 @@ test("player preference defaults to unconfigured and projects one record with ex
     assert.equal(updated.locale, "zh-CN");
     assert.deepEqual(Object.keys(updated).sort(), [
       "appearance",
+      "brandIconVariant",
       "consent",
       "decidedAtMs",
       "disclosureVersion",
@@ -818,5 +820,67 @@ test("memoryCollectionConsent defaults accepted, persists revoke/accept with tim
       store.update(accepted.revision, { action: "setMemoryCollectionConsent", consent: "maybe" } as never),
       /invalid_player_preference_update/,
     );
+  });
+});
+
+/**
+ * The brand icon variant is the same kind of closed choice as the appearance:
+ * three names, and the record is where that closedness has to hold durably.
+ */
+test("the brand icon variant round-trips as one of the three choices and refuses a fourth", async () => {
+  await withStore(async (path, store) => {
+    assert.equal((await store.read()).brandIconVariant, "core");
+
+    const written = await store.update(0, { action: "setBrandIconVariant", brandIconVariant: "dots" });
+    assert.equal(written.brandIconVariant, "dots");
+    assert.equal(written.revision, 1);
+    assert.equal(written.locale, null);
+    assert.equal(written.appearance, "system");
+    assert.equal((await new PlayerPreferenceStore(path).read()).brandIconVariant, "dots");
+
+    const bars = await store.update(written.revision, { action: "setBrandIconVariant", brandIconVariant: "bars" });
+    assert.equal(bars.brandIconVariant, "bars");
+    const back = await store.update(bars.revision, { action: "setBrandIconVariant", brandIconVariant: "core" });
+    assert.equal(back.brandIconVariant, "core");
+
+    for (const update of [
+      { action: "setBrandIconVariant" },
+      { action: "setBrandIconVariant", brandIconVariant: null },
+      { action: "setBrandIconVariant", brandIconVariant: "ring" },
+      { action: "setBrandIconVariant", brandIconVariant: "DOTS" },
+      { action: "setBrandIconVariant", brandIconVariant: "core", extra: true },
+    ]) {
+      await assert.rejects(
+        store.update(back.revision, update as never),
+        /invalid_player_preference_update/u,
+        `expected ${JSON.stringify(update)} to be refused`,
+      );
+    }
+    assert.equal((await store.read()).brandIconVariant, "core", "a refused write leaves the record untouched");
+  });
+});
+
+test("a brand icon write cannot clobber the other groups and a stale revision is refused", async () => {
+  await withStore(async (_path, store) => {
+    const language = await store.update(0, { action: "setLocale", locale: "en-US" });
+    await assert.rejects(
+      store.update(0, { action: "setBrandIconVariant", brandIconVariant: "bars" }),
+      PlayerPreferenceRevisionConflict,
+    );
+    const icon = await store.update(language.revision, { action: "setBrandIconVariant", brandIconVariant: "bars" });
+    assert.equal(icon.locale, "en-US");
+    assert.equal(icon.brandIconVariant, "bars");
+  });
+});
+
+test("an existing preference file without brandIconVariant defaults it to core and rejects an unknown variant", async () => {
+  await withStore(async (path, store) => {
+    await store.update(0, { action: "setLocale", locale: "en-US" });
+    const stored = JSON.parse(await readFile(path, "utf8")) as Record<string, unknown>;
+    delete stored.brandIconVariant;
+    await writeFile(path, JSON.stringify(stored));
+    assert.equal((await store.read()).brandIconVariant, "core");
+    await writeFile(path, JSON.stringify({ ...stored, brandIconVariant: "ring" }));
+    await assert.rejects(store.read(), /invalid_player_preference_store/u);
   });
 });

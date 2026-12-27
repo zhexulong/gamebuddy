@@ -51,7 +51,7 @@ export const FIXTURE_PRESET_SAMPLING = Object.freeze({ key: "temperature", value
  */
 export function fixturePresetDocument() {
   return {
-    name: "R1 preset claim fixture",
+    name: "默认对话预设",
     temperature: FIXTURE_PRESET_SAMPLING.value,
     prompts: [
       { identifier: "main", name: "Main", role: "system", content: `${FIXTURE_PRESET_MARKERS.before}` },

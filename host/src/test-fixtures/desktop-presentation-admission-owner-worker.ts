@@ -9,6 +9,11 @@ import { mock } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { composeGameProfile, GameBrowserFixtureV1 } from "../game-browser-contract/index.js";
+import { DEFAULT_IDENTITY_PROFILE, identityProfileHash, validateIdentityProfile } from "../identity-profile.js";
+import { resolveRuntimePaths } from "../runtime-identity.js";
+import type { BrowserMessageV1 } from "../tavern/browser-contract/index.js";
+import { sliceBrowserMessagesPage, type ChatMessagesPageQuery } from "../tavern/chat-messages-page.js";
+import { searchBrowserMessages, type ChatMessagesSearchQuery } from "../tavern/chat-messages-search.js";
 import type { GamePresentationProjection } from "../integration-catalog.js";
 import { TavernBrowserFixtureV1 } from "../tavern/browser-contract/index.js";
 import * as realChatManagementService from "../tavern/chat-management/chat-management-service.js";
@@ -121,6 +126,45 @@ function structuralLane(chatThreadId: string, chatSurfaceSessionId: string): nev
 }
 
 const handle = `${"B".repeat(42)}A`;
+const routeTranscript: readonly BrowserMessageV1[] = Object.freeze([
+  Object.freeze({
+    handle: Buffer.alloc(32, 1).toString("base64url"),
+    role: "companion" as const,
+    text: "İstanbul",
+    locale: "und" as const,
+    order: 0,
+    revision: 1,
+  }),
+  Object.freeze({
+    handle: Buffer.alloc(32, 2).toString("base64url"),
+    role: "player" as const,
+    text: "Meet me in İstanbul tomorrow",
+    locale: "und" as const,
+    order: 1,
+    revision: 1,
+  }),
+]);
+
+function routeReachabilityLane(): never {
+  return Object.freeze({
+    chatThreadId: `chat-${"4".repeat(16)}`,
+    chatSurfaceSessionId: `surface-${"4".repeat(16)}`,
+    browserProjection: Object.freeze({
+      chatHandle: handle,
+      selectionGeneration: 1,
+      selectionStateRevision: handle,
+      projectChatHandle: (chatThreadId: string, chatSurfaceSessionId: string) =>
+        createHash("sha256").update(`chat:${chatThreadId}\u001f${chatSurfaceSessionId}`, "utf8").digest("base64url"),
+      projectCompanionHandle: (companionId: string) =>
+        createHash("sha256").update(`companion:${companionId}`, "utf8").digest("base64url"),
+      projectMessageHandle: () => handle,
+      projectTurnHandle: () => "turn-lane",
+    }),
+    attachPresentation: () => () => undefined,
+    close: async () => undefined,
+  }) as never;
+}
+
 const base = TavernBrowserFixtureV1.snapshot();
 const fakeFacade = Object.freeze({
   read: async () =>
@@ -136,6 +180,10 @@ const fakeFacade = Object.freeze({
       eventStream: null,
     }),
   readDraft: async () => Object.freeze({ apiVersion: 1, revision: 1, text: "Saved draft" }),
+  readMessagesPage: async (chatHandle: string, query: ChatMessagesPageQuery) =>
+    sliceBrowserMessagesPage(chatHandle, routeTranscript, query),
+  searchMessages: async (chatHandle: string, query: ChatMessagesSearchQuery) =>
+    searchBrowserMessages(chatHandle, routeTranscript, query),
   // The real facade owns its store and releases it on close; the composition
   // owner's close chain calls this, so the fixture must model it.
   close: async () => undefined,
@@ -492,8 +540,24 @@ async function main(): Promise<void> {
   const observations: Record<string, unknown> = {
     scenario,
     runtimeRoot:
-      scenario === "switch-during-read" ? join(fixture.hostArtifactRoot, "runtime-root") : "E:/fixture/runtime-root",
+      scenario === "switch-during-read" || scenario === "route-reachability"
+        ? join(fixture.hostArtifactRoot, "runtime-root")
+        : "E:/fixture/runtime-root",
   };
+  if (scenario === "route-reachability") {
+    const routePaths = resolveRuntimePaths(fixturePrincipal, observations.runtimeRoot as string);
+    await mkdir(dirname(routePaths.identityProfilePath), { recursive: true });
+    const routeProfile = validateIdentityProfile({
+      ...DEFAULT_IDENTITY_PROFILE,
+      profileId: "gamebuddy.fixture_companion_route",
+      identity: { ...DEFAULT_IDENTITY_PROFILE.identity, name: "Mira" },
+    });
+    await writeFile(
+      routePaths.identityProfilePath,
+      JSON.stringify({ ...routeProfile, canonicalHash: identityProfileHash(routeProfile) }),
+      "utf8",
+    );
+  }
   if (scenario === "switch-during-read") {
     // One durable Chat exists in this root before the admission mounts: the select route resolves the
     // handle the browser named against the store's own rows, so a switch needs a row to select.
@@ -531,7 +595,9 @@ async function main(): Promise<void> {
         lease:
           scenario === "switch-during-read"
             ? structuralLane(laneMounted.chatThreadId, laneMounted.chatSurfaceSessionId)
-            : (Object.freeze({}) as never),
+            : scenario === "route-reachability"
+              ? routeReachabilityLane()
+              : (Object.freeze({}) as never),
         chatSelection: chatSelectionStub,
         chatCatalog: chatCatalogStub,
         presentation,
@@ -566,6 +632,57 @@ async function main(): Promise<void> {
         observations.chatProfileId = root.chat.build.profileId;
         observations.gameProfileId = root.game?.build.profileId ?? null;
         const cookie = bootstrap.headers.get("set-cookie")!.split(";", 1)[0]!;
+        if (scenario === "route-reachability") {
+          const jsonl = [
+            JSON.stringify({ user_name: "Kai", character_name: "Mira" }),
+            JSON.stringify({
+              name: "Kai",
+              is_user: true,
+              is_system: false,
+              send_date: 1_700_000_000_000,
+              mes: "Hello there",
+            }),
+            JSON.stringify({
+              name: "Mira",
+              is_user: false,
+              is_system: false,
+              send_date: 1_700_000_001_000,
+              mes: "Welcome.",
+            }),
+          ].join("\n");
+          const importBody = JSON.stringify({ apiVersion: 1, jsonl, title: "Imported" });
+          const importKey = "D".repeat(22);
+          const unauth = await fetch(`${origin}/api/tavern/v1/chat/import`, {
+            method: "POST",
+            headers: { Origin: origin, "Content-Type": "application/json", "idempotency-key": importKey },
+            body: importBody,
+          });
+          observations.unauthImportStatus = unauth.status;
+          observations.unauthImportCode = ((await unauth.json()) as { code?: string }).code ?? null;
+          const imported = await fetch(`${origin}/api/tavern/v1/chat/import`, {
+            method: "POST",
+            headers: {
+              Origin: origin,
+              Cookie: cookie,
+              "Content-Type": "application/json",
+              "x-csrf-token": root.chat.csrfToken ?? "",
+              "idempotency-key": importKey,
+            },
+            body: importBody,
+          });
+          observations.importStatus = imported.status;
+          observations.importBody = await imported.text();
+          const page = await fetch(`${origin}/api/tavern/v1/chats/${handle}/messages?apiVersion=1`, {
+            headers: { Origin: origin, Cookie: cookie },
+          });
+          observations.messagesStatus = page.status;
+          observations.messagesBody = await page.text();
+          const search = await fetch(`${origin}/api/tavern/v1/chats/${handle}/messages/search?apiVersion=1&q=l`, {
+            headers: { Origin: origin, Cookie: cookie },
+          });
+          observations.searchStatus = search.status;
+          observations.searchBody = await search.text();
+        }
         if (scenario === "switch-during-read") {
           // A management read is admitted on the mounted lane and held inside it; the switch then runs
           // the real `switchChatLane()` through the real select route. Whichever order the composition

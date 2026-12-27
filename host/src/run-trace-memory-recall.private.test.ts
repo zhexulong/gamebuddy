@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 
 import {
@@ -22,6 +21,7 @@ import {
 } from "./runtime-core.internal.js";
 import { canonicalTestRoot } from "./test-support/canonical-test-root.test-support.js";
 import { recallDiagnostics } from "./test-support/memory-recall-diagnostics.test-support.js";
+import { openRunTraceMemoryDatabase } from "./run-trace-memory-recall.test-support.js";
 import { createBuildWindowsStaleLockReclaimer } from "./windows-stale-lock-reclaimer/index.js";
 
 bindWindowsStaleLockReclaimer(await createBuildWindowsStaleLockReclaimer());
@@ -101,7 +101,7 @@ test("memory.recall spans record injected <memory-recall> entries into RunTrace"
     });
     const dbPath = await resolveContextDb(runtime.paths.runtimeCwd);
     const projectPath = resolveGameBuddyMemoryProjectPath(runtime.paths.runtimeCwd, continuityId);
-    const db = new DatabaseSync(dbPath);
+    const db = openRunTraceMemoryDatabase(dbPath);
     try {
       db.prepare("UPDATE memories SET importance = 1, verification_status = 'unverified' WHERE content = ?").run(
         anecdote.content,
@@ -187,7 +187,7 @@ test("companion_arrival batch triggers reunion_greeting memory recall once via r
   try {
     const dbPath = await resolveContextDb(runtime.paths.runtimeCwd);
     const projectPath = resolveGameBuddyMemoryProjectPath(runtime.paths.runtimeCwd, continuityId);
-    const db = new DatabaseSync(dbPath);
+    const db = openRunTraceMemoryDatabase(dbPath);
     const anchorCore = "你给我起的小名叫阿星，雨夜咱俩还在屋里分吃热乎土豆饼。";
     const anchor = `${anchorCore}${"记得那晚灶火暖融融的，咱俩约好不管多忙都要留一份热乎吃食。".repeat(6)}`;
     try {
@@ -322,7 +322,7 @@ test("Host Pump -> CompanionLoop -> Pi pushes structured partner/villager/post-o
   try {
     const dbPath = await resolveContextDb(runtime.paths.runtimeCwd);
     const projectPath = resolveGameBuddyMemoryProjectPath(runtime.paths.runtimeCwd, continuityId);
-    const db = new DatabaseSync(dbPath);
+    const db = openRunTraceMemoryDatabase(dbPath);
     const removedHat = "晴雨帽";
     const removedHatNote = `${"那顶旧晴雨帽早就收进箱底了。".repeat(16)}`;
     const episodeCore = "上周戴着草帽在鹈鹕镇碰见潘妮，你端着热咖啡笑了一路。";

@@ -56,7 +56,7 @@
  */
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync, statSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, relative } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
@@ -64,6 +64,19 @@ import ts from "typescript";
 const DIALOGUE_WEB = join(dirname(fileURLToPath(import.meta.url)), "..");
 const SRC = join(DIALOGUE_WEB, "src");
 const STYLESHEET = join(SRC, "style.css");
+
+function cssFiles(directory = SRC) {
+  const out = [];
+  for (const name of readdirSync(directory).sort()) {
+    const path = join(directory, name);
+    if (statSync(path).isDirectory()) {
+      out.push(...cssFiles(path));
+      continue;
+    }
+    if (name.endsWith(".css")) out.push(path);
+  }
+  return out;
+}
 
 /**
  * Real findings this lane cannot fix (style.css belongs to another lane).
@@ -335,21 +348,36 @@ export function interactiveOutlineSites(css, files = tsxFiles()) {
   };
 }
 
-test("focus.1: every outline:none on a CONTROL is replaced by a ring on focus", (t) => {
-  const css = readFileSync(STYLESHEET, "utf8");
-  const { interactive, scopedOut } = interactiveOutlineSites(css);
+test("focus.1: every outline:none on a CONTROL across src/**/*.css is replaced by a ring on focus", (t) => {
+  const files = cssFiles();
+  assert.ok(files.length > 0, "examined 0 stylesheet(s) under src");
+  const jsxFiles = tsxFiles();
   const failures = [];
-  for (const failure of unringedOutlineSites(css, undefined, interactive)) {
-    if (REPORTED_FOCUS_SITES.some((entry) => entry.selector === failure.selector)) continue;
-    failures.push(`src/style.css:${failure.line} ${failure.selector} removes the outline with no focus ring`);
+  let totalSites = 0;
+  let totalInteractive = 0;
+  let totalRings = 0;
+  let reported = 0;
+  const scopedOutSelectors = [];
+  for (const file of files) {
+    const rel = relative(DIALOGUE_WEB, file).replace(/\\/gu, "/");
+    const css = readFileSync(file, "utf8");
+    const { interactive, scopedOut } = interactiveOutlineSites(css, jsxFiles);
+    totalSites += outlineSites(css).length;
+    totalInteractive += interactive.length;
+    totalRings += ringRules(css).length;
+    for (const site of scopedOut) scopedOutSelectors.push(`${rel}:${site.selector}`);
+    for (const failure of unringedOutlineSites(css, jsxFiles, interactive)) {
+      if (REPORTED_FOCUS_SITES.some((entry) => entry.selector === failure.selector)) {
+        reported += 1;
+        continue;
+      }
+      failures.push(`${rel}:${failure.line} ${failure.selector} removes the outline with no focus ring`);
+    }
   }
-  const reported = unringedOutlineSites(css, undefined, interactive).filter((failure) =>
-    REPORTED_FOCUS_SITES.some((entry) => entry.selector === failure.selector),
-  ).length;
   t.diagnostic(
-    `focus.1: ${outlineSites(css).length} outline:none site(s), ${interactive.length} on controls, ` +
-      `${scopedOut.length} outside the subject (${scopedOut.map((site) => site.selector).join(", ") || "none"}), ` +
-      `${ringRules(css).length} ring rule(s), ${reported} reported finding(s), ${failures.length} unreported`,
+    `focus.1: ${files.length} stylesheet(s), ${totalSites} outline:none site(s), ${totalInteractive} on controls, ` +
+      `${scopedOutSelectors.length} outside the subject (${scopedOutSelectors.join(", ") || "none"}), ` +
+      `${totalRings} ring rule(s), ${reported} reported finding(s), ${failures.length} unreported`,
   );
   assert.deepEqual(failures, [], "a control whose outline is removed must draw a ring when it is focused");
 });
@@ -491,21 +519,27 @@ export function shadowOnlyRingRules(css) {
     .filter((rule) => rule.shadow !== undefined);
 }
 
-test("focus.7: a ring drawn with a box-shadow also declares the outline the platform keeps", (t) => {
-  const css = readFileSync(STYLESHEET, "utf8");
-  const shadowRings = shadowOnlyRingRules(css);
+test("focus.7: a ring drawn with a box-shadow across src/**/*.css also declares the outline the platform keeps", (t) => {
+  const files = cssFiles();
+  assert.ok(files.length > 0, "examined 0 stylesheet(s) under src");
+  const shadowRings = [];
+  for (const file of files) {
+    const rel = relative(DIALOGUE_WEB, file).replace(/\\/gu, "/");
+    const css = readFileSync(file, "utf8");
+    for (const rule of shadowOnlyRingRules(css)) shadowRings.push({ ...rule, rel });
+  }
   const failures = shadowRings
     .filter((rule) => rule.outline === undefined)
     .map(
       (rule) =>
-        `${rule.selector} draws its focus ring with \`box-shadow: ${rule.shadow[1]}\` and declares no outline - ` +
+        `${rule.rel}:${rule.line} ${rule.selector} draws its focus ring with \`box-shadow: ${rule.shadow[1]}\` and declares no outline - ` +
         "`forced-colors: active` drops the shadow and forces every colour, so add `outline: 2px solid transparent` " +
         "(with an offset) beside it",
     );
   t.diagnostic(
-    `focus.7: ${shadowRings.length} box-shadow focus ring(s) examined, ` +
+    `focus.7: ${files.length} stylesheet(s), ${shadowRings.length} box-shadow focus ring(s) examined, ` +
       `${shadowRings.length - failures.length} keeping an outline, ${failures.length} shadow-only: ` +
-      shadowRings.map((rule) => rule.selector).join(", "),
+      shadowRings.map((rule) => `${rule.rel}:${rule.selector}`).join(", "),
   );
   assert.ok(
     shadowRings.length > 0,

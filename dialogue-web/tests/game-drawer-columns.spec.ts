@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "./frontend-coverage";
 import { composedRootFixture } from "./composed-reference-game-fixtures";
+import { LAYOUT_PAIR } from "./viewport-policy";
 
 /**
  * The Game drawer's columns, measured rather than assumed.
@@ -35,7 +36,7 @@ const TRANSCRIPT: readonly Entry[] = [
   { role: "companion", text: "Still on the pier." },
 ];
 
-function composedRoot(published: boolean) {
+function composedRoot(published: boolean, active = false) {
   return {
     ...composedRootFixture(),
     chat: {
@@ -86,11 +87,13 @@ function composedRoot(published: boolean) {
       csrfToken,
       browserSession: { expiresAtMs },
       game: {
-        prerequisites: { status: "unknown", detectedGame: null },
+        prerequisites: active
+          ? { status: "met", detectedGame: "Stardew Valley" }
+          : { status: "unknown", detectedGame: null },
         instance: { status: "none", gameTitle: null, generation: 0 },
         compatibility: { status: "unchecked", message: null },
         attachment: { status: "none", generation: 0 },
-        connectionStatus: "none",
+        connectionStatus: active ? "failed" : "none",
         actionAuthority: "unavailable",
         role: null,
         companionName: null,
@@ -105,8 +108,11 @@ function composedRoot(published: boolean) {
 
 const jsonOk = (body: unknown) => ({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
 
-async function mountGame(page: Page, options: Readonly<{ locale?: string; published?: boolean }> = {}): Promise<void> {
-  const body = JSON.stringify(composedRoot(options.published === true));
+async function mountGame(
+  page: Page,
+  options: Readonly<{ locale?: string; published?: boolean; active?: boolean }> = {},
+): Promise<void> {
+  const body = JSON.stringify(composedRoot(options.published === true, options.active === true));
   const locale = options.locale ?? "en";
   await page.addInitScript((value) => localStorage.setItem("gamebuddy.tavern.ui-locale", value), locale);
   // Both reads carry the same projection: the shell re-reads `game.state.read` on a mount, so a
@@ -132,7 +138,9 @@ async function mountGame(page: Page, options: Readonly<{ locale?: string; publis
   await expect(page.getByTestId("chat-surface")).toBeVisible();
   await page.getByRole("button", { name: "Game", exact: true }).click();
   await expect(page.getByTestId("game-surface")).toBeVisible();
-  await expect(page.locator(".game-capability-board")).toBeVisible();
+  if (options.published === true || options.active === true) {
+    await expect(page.locator(".game-capability-board")).toBeVisible();
+  }
 }
 
 type DrawerReading = Readonly<{
@@ -200,7 +208,7 @@ async function readDrawer(page: Page): Promise<DrawerReading> {
 }
 
 test("the empty capability board does not occupy half the drawer alone", async ({ page }) => {
-  await mountGame(page);
+  await mountGame(page, { active: true });
   await page.setViewportSize({ width: 1440, height: 900 });
 
   const wide = await readDrawer(page);
@@ -270,7 +278,7 @@ test("the empty capability board does not occupy half the drawer alone", async (
 });
 
 test("a published capability board keeps its own cell and its own cards", async ({ page }) => {
-  await mountGame(page, { published: true });
+  await mountGame(page, { published: true, active: true });
   await page.setViewportSize({ width: 1440, height: 900 });
   await expect(page.locator("[data-capability-card]")).toHaveCount(3);
 
@@ -308,11 +316,8 @@ test("a published capability board keeps its own cell and its own cards", async 
  */
 test("the capability board is one line at both viewports, with its facts closed", async ({ page }) => {
   for (const published of [false, true]) {
-    await mountGame(page, { published });
-    for (const viewport of [
-      { width: 1440, height: 900 },
-      { width: 400, height: 800 },
-    ]) {
+    await mountGame(page, { published, active: !published });
+    for (const viewport of LAYOUT_PAIR) {
       await page.setViewportSize(viewport);
       const reading = await page.evaluate(() => {
         const round = (value: number) => Math.round(value);
@@ -353,4 +358,14 @@ test("the capability board is one line at both viewports, with its facts closed"
       await page.getByTestId("game-capability-board").locator("summary").click();
     }
   }
+});
+
+test("unregistered and unconnected game hides duplicate next-step and empty placeholder groups", async ({ page }) => {
+  await mountGame(page, { published: false, active: false });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(page.locator("#game-group-next-step")).toBeHidden();
+  await expect(page.locator("#game-group-session")).toBeHidden();
+  await expect(page.locator("#game-group-connection")).toBeHidden();
+  await expect(page.locator(".game-installation-panel")).toBeVisible();
+  await expect(page.locator(".game-capability-board")).toHaveCount(0);
 });

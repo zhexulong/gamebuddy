@@ -1,0 +1,63 @@
+/* Local OpenAI-compatible preset chips and narrow-viewport connection stacking. */
+
+@layer theme.polish {
+  .connection-create-disclosure {
+    margin-top: var(--space-2);
+    border-top: 1px solid var(--border-subtle);
+  }
+
+  .connection-controls-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    align-items: flex-end;
+  }
+
+  .connection-control-field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    flex: 1 1 140px;
+    min-width: 0;
+  }
+
+  .connection-control-label {
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--text-secondary);
+  }
+
+  .connection-local-presets {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+  }
+
+  .connection-local-presets-label {
+    font-size: 12px;
+    color: var(--text-secondary);
+  }
+
+  .connection-local-presets-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+
+  .connection-local-presets-chips .small-button {
+    font-size: 12px;
+    padding-inline: var(--space-2);
+  }
+
+  @media (max-width: 480px) {
+    .connection-controls-row {
+      flex-direction: column;
+      align-items: stretch;
+    }
+
+    .connection-control-field {
+      flex: 1 1 auto;
+      width: 100%;
+    }
+  }
+}

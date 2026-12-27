@@ -194,16 +194,17 @@ async function mountCharacters(page: Page): Promise<void> {
  * The failure it catches: without `appearance: none` every select in the product
  * renders as the platform's own white box with a black system arrow in the
  * middle of the dark surface, and without the 44 px floor the fields around it
- * compute to 36 px. Both are asserted on the drawer's own controls, and the
- * floor on an input as well as on the select, because the audit found the floor
- * missing on the whole `.form-input` family.
+ * compute to 36 px. Both are asserted on the Settings surface's controls (the
+ * single model settings authority), and the floor on an input as well as on the
+ * select, because the audit found the floor missing on the whole `.form-input`
+ * family.
  */
-test("the model drawer's select is themed and the fields keep the 44px floor", async ({ page }) => {
+test("the settings select is themed and the fields keep the 44px floor", async ({ page }) => {
   await page.route("**/api/tavern/v1/settings/profiles", (route) =>
     route.fulfill(
       jsonOk({
         apiVersion: 1,
-        chat: { revision: 1, thinkingLevel: "medium" },
+        chat: { revision: 1, thinkingLevel: "custom-level" },
         game: { revision: 1, thinkingLevel: "medium" },
         recommendedModels: [
           {
@@ -218,13 +219,46 @@ test("the model drawer's select is themed and the fields keep the 44px floor", a
       }),
     ),
   );
+  await page.route("**/api/tavern/v1/settings/connection", (route) =>
+    route.fulfill(
+      jsonOk({
+        apiVersion: 1,
+        revision: 1,
+        active: null,
+        connections: [],
+        providers: [
+          {
+            providerId: "openai-compatible",
+            label: "OpenAI-compatible",
+            setupFields: ["apiKey", "baseUrl", "apiShape", "modelId"],
+            allowedPlayerModels: [],
+            escapeHatch: true,
+            environmentManaged: false,
+          },
+        ],
+      }),
+    ),
+  );
+  await page.route("**/api/tavern/v1/settings/language", (route) =>
+    route.fulfill(jsonOk({ revision: 1, locale: "en-US" })),
+  );
+  await page.route("**/api/tavern/v1/settings/voice-preference", (route) =>
+    route.fulfill(
+      jsonOk({ revision: 1, disclosureVersion: null, consent: "undecided", decidedAtMs: null, outputDevice: null, persona: null }),
+    ),
+  );
+  await page.route("**/api/tavern/v1/settings/voice-devices", (route) =>
+    route.fulfill(jsonOk({ devices: [], defaultSelectable: true })),
+  );
 
   await mountChat(page);
-  await page.getByTestId("chat-model-trigger").click();
-  const drawer = page.getByTestId("chat-model-drawer");
-  await expect(drawer).toBeVisible();
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  const surface = page.getByTestId("settings-surface");
+  await expect(surface).toBeVisible();
+  await expect(surface.locator("#connection-provider")).toBeVisible();
+  await expect(surface.locator(".model-profile-editor").first()).toBeVisible();
 
-  const measured = await drawer.evaluate((node) => {
+  const measured = await surface.evaluate((node) => {
     const read = (element: Element) => {
       const style = getComputedStyle(element);
       const rect = element.getBoundingClientRect();
@@ -235,8 +269,8 @@ test("the model drawer's select is themed and the fields keep the 44px floor", a
         colorScheme: style.colorScheme,
       };
     };
-    const select = node.querySelector("select");
-    const input = node.querySelector("input");
+    const select = node.querySelector("#connection-provider");
+    const input = node.querySelector("#model-profile-level-chat");
     return {
       // `color-scheme` is what tells the platform which way round to draw the chrome no rule of
       // ours reaches (a `<select>`'s popup, a scrollbar): the page's own answer is the root's.
@@ -316,8 +350,9 @@ test("every field on the Characters surface clears the 44px floor", async ({ pag
  */
 test("the paste disclosure retires the native marker and carries its open state", async ({ page }) => {
   await mountCharacters(page);
+  await page.getByTestId("characters-surface").locator("#characters-tab-card").click();
 
-  const details = page.locator("details.custom-disclosure").first();
+  const details = page.locator("[data-card-import] details.custom-disclosure").first();
   const summary = details.locator("> summary");
   await expect(summary).toBeVisible();
 
@@ -383,39 +418,55 @@ test("the Game diagnostics disclosure keeps its treatment on the shared rule", a
  */
 test("the world book and import history read as card rows, not native bullets", async ({ page }) => {
   await mountCharacters(page);
+  const surface = page.getByTestId("characters-surface");
 
-  const measured = await page.getByTestId("characters-surface").evaluate((node) => {
-    const token = (name: string) => {
-      const probe = document.createElement("span");
-      probe.style.color = `var(${name})`;
-      document.body.appendChild(probe);
-      const value = getComputedStyle(probe).color;
-      probe.remove();
-      return value;
-    };
-    const read = (selector: string) => {
-      const element = node.querySelector(selector);
-      if (element === null) return null;
-      const style = getComputedStyle(element);
-      return {
-        listStyleType: style.listStyleType,
-        paddingLeft: style.paddingLeft,
-        minHeight: style.minHeight,
-        height: Math.round(element.getBoundingClientRect().height),
-        background: style.backgroundColor,
-        borderTopColor: style.borderTopColor,
+  const readMetrics = async (node: import("@playwright/test").Locator) =>
+    node.evaluate((root) => {
+      const token = (name: string) => {
+        const probe = document.createElement("span");
+        probe.style.color = `var(${name})`;
+        document.body.appendChild(probe);
+        const value = getComputedStyle(probe).color;
+        probe.remove();
+        return value;
       };
-    };
-    return {
-      card: token("--surface-card"),
-      glass: token("--border-glass"),
-      worldBook: read("[data-world-book-list]"),
-      worldBookRow: read("[data-world-book-list] > [role=listitem]"),
-      history: read("[data-import-history-entries]"),
-      historyRow: read("[data-import-history-entries] > li"),
-      counts: read("[data-import-history-counts]"),
-    };
-  });
+      const read = (selector: string) => {
+        const element = root.querySelector(selector);
+        if (element === null) return null;
+        const style = getComputedStyle(element);
+        return {
+          listStyleType: style.listStyleType,
+          paddingLeft: style.paddingLeft,
+          minHeight: style.minHeight,
+          height: Math.round(element.getBoundingClientRect().height),
+          background: style.backgroundColor,
+          borderTopColor: style.borderTopColor,
+        };
+      };
+      return {
+        card: token("--surface-card"),
+        glass: token("--border-glass"),
+        worldBook: read("[data-world-book-list]"),
+        worldBookRow: read("[data-world-book-list] > [role=listitem]"),
+        history: read("[data-import-history-entries]"),
+        historyRow: read("[data-import-history-entries] > li"),
+        counts: read("[data-import-history-counts]"),
+      };
+    });
+
+  await surface.locator("#characters-tab-worldbook").click();
+  const worldBookMeasured = await readMetrics(surface);
+  await surface.locator("#characters-tab-card").click();
+  const cardMeasured = await readMetrics(surface);
+  const measured = {
+    card: cardMeasured.card,
+    glass: cardMeasured.glass,
+    worldBook: worldBookMeasured.worldBook,
+    worldBookRow: worldBookMeasured.worldBookRow,
+    history: cardMeasured.history,
+    historyRow: cardMeasured.historyRow,
+    counts: cardMeasured.counts,
+  };
 
   for (const [what, list] of [
     ["the import history", measured.history],

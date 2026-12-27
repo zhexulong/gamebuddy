@@ -84,6 +84,22 @@ function scriptedPage({ drawer = null } = {}) {
             return false;
           },
         };
+      if (selector === '[data-testid="sessions-drawer-trigger"]') {
+        const click = async () => {
+          events.push({ kind: "click", selector, throughOpenDrawer: openDrawer !== null });
+          if (openDrawer !== null) throw new Error("intercepts pointer events");
+          openDrawer = { testId: "chats-surface", closesOnEscape: true };
+        };
+        return {
+          first: () => ({ click }),
+          async count() {
+            return 1;
+          },
+          async isVisible() {
+            return true;
+          },
+        };
+      }
       if (selector.startsWith(".app-bar-actions .nav-button")) {
         const click = async () => {
           events.push({ kind: "click", selector, throughOpenDrawer: openDrawer !== null });
@@ -118,7 +134,7 @@ function scriptedPage({ drawer = null } = {}) {
 
 test("a modal drawer is dismissed before the bar entry is clicked", async () => {
   const page = scriptedPage({ drawer: { testId: "opening-picker", closesOnEscape: true } });
-  const route = await activateSurface(page, "会话");
+  const route = await activateSurface(page, "角色");
   assert.equal(route, "app-bar");
   assert.equal(page.pressCount, 1, "the drawer's own close gesture is Escape");
   assert.equal(page.clicksThroughOpenDrawer, false, "the bar was reached after the drawer was gone");
@@ -131,7 +147,7 @@ test("a modal drawer is dismissed before the bar entry is clicked", async () => 
 
 test("a bar with no drawer open costs no keypress", async () => {
   const page = scriptedPage();
-  const route = await activateSurface(page, "会话");
+  const route = await activateSurface(page, "角色");
   assert.equal(route, "app-bar");
   assert.equal(page.pressCount, 0);
   assert.deepEqual(
@@ -143,7 +159,7 @@ test("a bar with no drawer open costs no keypress", async () => {
 test("a drawer that outlives the Escape fails by name, and the entry is not clicked", async () => {
   const page = scriptedPage({ drawer: { testId: "opening-picker", closesOnEscape: false } });
   await assert.rejects(
-    () => activateSurface(page, "会话"),
+    () => activateSurface(page, "角色"),
     (error) => {
       assert.match(error.message, /^surface_switch_blocked_by_open_drawer: opening-picker$/u);
       return true;
@@ -155,4 +171,23 @@ test("a drawer that outlives the Escape fails by name, and the entry is not clic
     [],
     "a blocked switch clicks nothing",
   );
+});
+
+test("会话 clicks the left sessions drawer trigger and dismisses any other open drawer first", async () => {
+  const page = scriptedPage({ drawer: { testId: "chat-model-drawer", closesOnEscape: true } });
+  const route = await activateSurface(page, "会话");
+  assert.equal(route, "sessions-drawer");
+  assert.equal(page.clicksThroughOpenDrawer, false);
+  assert.deepEqual(
+    page.events.map((event) => event.kind),
+    ["press", "click"],
+  );
+});
+
+test("会话 leaves an already-open chats-surface drawer open without pressing Escape", async () => {
+  const page = scriptedPage({ drawer: { testId: "chats-surface", closesOnEscape: true } });
+  const route = await activateSurface(page, "会话");
+  assert.equal(route, "sessions-drawer");
+  assert.equal(page.pressCount, 0);
+  assert.deepEqual(page.events, []);
 });

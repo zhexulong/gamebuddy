@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
-import type { ChildProcess } from "node:child_process";
+import { type ChildProcess, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { EventEmitter } from "node:events";
-import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import { lstat, mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { PassThrough } from "node:stream";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 
 import { createPublishedWindowsStardewFolderPicker, selectStardewFolder } from "./index.js";
 import { createTestWindowsStardewFolderPicker } from "./index.test-support.js";
@@ -37,24 +38,32 @@ function child(
   });
   queueMicrotask(() => {
     if (outcome === "timeout") return;
-    if (outcome === "selected")
-      process.stdout.end('{"schemaVersion":1,"status":"selected","path":"C:\\\\Games\\\\Stardew Valley"}\n');
-    else if (outcome === "cancelled") process.stdout.end('{"schemaVersion":1,"status":"cancelled"}\n');
+    if (outcome === "selected") process.stdout.end('{ "ok": true, "selectedPath": "C:\\\\Games\\\\Stardew Valley" }\n');
+    else if (outcome === "cancelled") process.stdout.end('{ "ok": true, "selectedPath": null, "cancelled": true }\n');
     else if (outcome === "overflow") process.stdout.end(Buffer.alloc(16 * 1024 + 1));
     else if (outcome === "extra-key")
-      process.stdout.end('{"schemaVersion":1,"status":"cancelled","path":"C:\\\\secret"}\n');
-    else if (outcome === "extra-line") process.stdout.end('{"schemaVersion":1,"status":"cancelled"}\n{}\n');
-    else if (outcome === "bom") process.stdout.end('\ufeff{"schemaVersion":1,"status":"cancelled"}\n');
-    else if (outcome === "unc")
-      process.stdout.end('{"schemaVersion":1,"status":"selected","path":"\\\\\\\\server\\\\share"}\n');
-    else if (outcome === "relative")
-      process.stdout.end('{"schemaVersion":1,"status":"selected","path":"Games\\\\Stardew Valley"}\n');
-    else process.stdout.end('{"schemaVersion":1,"status":"selected","path":"candidate"}\n');
+      process.stdout.end('{ "ok": true, "selectedPath": null, "cancelled": true, "path": "C:\\\\secret" }\n');
+    else if (outcome === "extra-line")
+      process.stdout.end('{ "ok": true, "selectedPath": null, "cancelled": true }\n{}\n');
+    else if (outcome === "bom") process.stdout.end('\ufeff{ "ok": true, "selectedPath": null, "cancelled": true }\n');
+    else if (outcome === "unc") process.stdout.end('{ "ok": true, "selectedPath": "\\\\\\\\server\\\\share" }\n');
+    else if (outcome === "relative") process.stdout.end('{ "ok": true, "selectedPath": "Games\\\\Stardew Valley" }\n');
+    else process.stdout.end('{ "ok": true, "selectedPath": "candidate" }\n');
     process.stderr.end(outcome === "stderr" ? "secret path" : "");
     queueMicrotask(() => process.emit("close", outcome === "nonzero" ? 1 : 0, null));
   });
   return process as unknown as ChildProcess;
 }
+
+test("folder picker invokes the unified helper with the fixed pick-folder command argument", async () => {
+  const observed: Array<{ command: string; args: readonly string[] }> = [];
+  const capability = createTestWindowsStardewFolderPicker((command, args) => {
+    observed.push({ command, args: [...args] });
+    return child("selected");
+  });
+  await selectStardewFolder(capability);
+  assert.deepEqual(observed, [{ command: "test-only-helper", args: ["pick-folder"] }]);
+});
 
 test("folder picker returns one untrusted selected candidate or cancellation", async () => {
   assert.deepEqual(await selectStardewFolder(createTestWindowsStardewFolderPicker(() => child("selected"))), {
@@ -169,13 +178,13 @@ test("folder picker fails closed on spawn failure and forged capability without 
   await assert.rejects(selectStardewFolder({} as never), /windows_stardew_folder_picker_unavailable/);
 });
 
-const publishedDestination = "native/windows-stardew-folder-picker/win-x64";
-const publishedHelper = "GameBuddy.WindowsStardewFolderPicker.exe";
-const publishedManifest = "windows-stardew-folder-picker.manifest.json";
+const publishedDestination = "native/windows-native-helper/win-x64";
+const publishedHelper = "gamebuddy-win-helper.exe";
+const publishedManifest = "windows-native-helper.manifest.json";
 
 function inventory(helperHash: string, manifestHash: string) {
   const origin = {
-    kind: "verified_windows_stardew_folder_picker",
+    kind: "verified_windows_native_helper",
     destination: publishedDestination,
     helper: publishedHelper,
     manifest: publishedManifest,
@@ -200,7 +209,17 @@ async function publishedFixture() {
   const helperBytes = Buffer.from("fixture folder picker bytes");
   const helperHash = createHash("sha256").update(helperBytes).digest("hex");
   const manifestBytes = Buffer.from(
-    `{"schemaVersion":1,"protocolVersion":1,"rid":"win-x64","helperFileName":"${publishedHelper}","sha256":"${helperHash}"}\n`,
+    `${JSON.stringify({
+      schemaVersion: "gamebuddy-win-helper-manifest/v1",
+      schema: "gamebuddy-win-helper/v1",
+      helperFileName: publishedHelper,
+      version: "0.4.0",
+      target: "x86_64-pc-windows-msvc",
+      crtStatic: true,
+      sizeBytes: helperBytes.length,
+      sha256: helperHash,
+      commands: ["version", "pick-folder"],
+    })}\n`,
   );
   await writeFile(helperPath, helperBytes);
   await writeFile(manifestPath, manifestBytes);
@@ -254,6 +273,60 @@ test("published folder picker rejects duplicate and mismatched inventory origins
     );
   } finally {
     await rm(fixture.root, { recursive: true, force: true });
+  }
+});
+
+test("published folder picker binds the real gamebuddy-win-helper.exe pair", async (t) => {
+  if (process.platform !== "win32") {
+    t.skip("not measured on a POSIX host: the published picker binds the real Windows x64 unified helper pair");
+    return;
+  }
+  const hostRoot = resolve(fileURLToPath(new URL("../../", import.meta.url)));
+  const sourcePairRoot = resolve(hostRoot, "native-rs", "gamebuddy-win-helper", ".dist", "win-x64");
+  const realHelper = resolve(sourcePairRoot, publishedHelper);
+  const realManifest = resolve(sourcePairRoot, publishedManifest);
+  const [helperState, manifestState] = await Promise.all([
+    lstat(realHelper).catch(() => undefined),
+    lstat(realManifest).catch(() => undefined),
+  ]);
+  if (
+    helperState === undefined ||
+    !helperState.isFile() ||
+    helperState.isSymbolicLink() ||
+    manifestState === undefined ||
+    !manifestState.isFile() ||
+    manifestState.isSymbolicLink()
+  ) {
+    t.skip("BLOCKED: exact helper publication is unavailable; real published-pair control cannot be claimed");
+    return;
+  }
+  const root = await realpath(await mkdtemp(resolve(tmpdir(), "gamebuddy-folder-picker-real-published-")));
+  try {
+    const pairRoot = resolve(root, ...publishedDestination.split("/"));
+    await mkdir(pairRoot, { recursive: true });
+    const helperBytes = await readFile(realHelper);
+    const manifestBytes = await readFile(realManifest);
+    const helperHash = createHash("sha256").update(helperBytes).digest("hex");
+    await writeFile(resolve(pairRoot, publishedHelper), helperBytes);
+    await writeFile(resolve(pairRoot, publishedManifest), manifestBytes);
+    await writeFile(
+      resolve(root, "production-inventory.json"),
+      JSON.stringify(inventory(helperHash, createHash("sha256").update(manifestBytes).digest("hex"))),
+    );
+    const capability = await createPublishedWindowsStardewFolderPicker(root);
+    assert.equal(typeof capability, "object");
+    const dryRun = spawnSync(realHelper, ["pick-folder", "--dry-run-init"], {
+      encoding: "utf8",
+      shell: false,
+      windowsHide: true,
+    });
+    assert.equal(dryRun.status, 0);
+    assert.equal(dryRun.stderr, "");
+    const observed = JSON.parse(dryRun.stdout) as Record<string, unknown>;
+    assert.equal(observed.ok, true);
+    assert.equal(observed.dryRunInit, true);
+  } finally {
+    await rm(root, { recursive: true, force: true });
   }
 });
 

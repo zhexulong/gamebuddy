@@ -44,6 +44,7 @@ import {
 } from "../player-launched-companion-pipe-server.js";
 import { createPlayerLaunchedCompanionTarget } from "./stardew/player-launched-companion-target.js";
 import { createPlayerLaunchedGamePresentation } from "./stardew/player-launched-game-presentation.js";
+import { createStardewBrowserSettings } from "./stardew/browser/settings.js";
 import { readPlayerLaunchedInstallationLocator } from "./stardew/player-launched-installation-registration.js";
 
 declare const desktopRootLayoutCapabilityBrand: unique symbol;
@@ -97,6 +98,12 @@ export type DesktopHostAssemblyInput = Readonly<{
    */
   publishLaunchUrl?: (launchUrl: string) => void;
   /**
+   * Host-owned publication of the presentation admission's renewal bootstrap token issuer.
+   * The Desktop launcher consumes it through the private renewal control pipe; the
+   * issuer itself never enters the composition facade.
+   */
+  publishRenewalBootstrapTokenIssuer?: (issue: (options?: Readonly<{ ttlMs?: number }>) => string) => void;
+  /**
    * Optional Voice surface reader (from a healthy local Voice client). When
    * supplied, the reference Chat facade projects the additive v1 snapshot
    * `voice` field so the browser mic icon lights up; absent => no mic icon.
@@ -114,6 +121,8 @@ export type DesktopHostAssemblyInput = Readonly<{
    * endpoints; absent => the Windows default selection only.
    */
   listVoiceOutputDevices?: () => Promise<readonly Readonly<{ id: string; name: string }>[]>;
+  /** The real operational diagnostics directory supplied by the Host bootstrap. */
+  diagnosticsDir?: string;
 }>;
 
 /**
@@ -177,6 +186,30 @@ export async function prepareDesktopHostLaunch(
  * pauses, or closes the other, and the presentation admission owner serves the
  * composed browser surface over both without becoming a third authority.
  */
+function diagnosticsDirOption(dir: string | undefined): Readonly<{ diagnosticsDir?: string }> {
+  return dir === undefined ? {} : { diagnosticsDir: dir };
+}
+
+function publishPresentationAdmissionRenewal(
+  input: DesktopHostAssemblyInput,
+  presentation: Readonly<{ issueRenewalBootstrapToken(options?: Readonly<{ ttlMs?: number }>): string }>,
+): void {
+  input.publishRenewalBootstrapTokenIssuer?.(presentation.issueRenewalBootstrapToken);
+}
+
+function bindStardewGameSettings(
+  presentation: ReturnType<typeof createPlayerLaunchedGamePresentation>,
+): ReturnType<typeof createStardewBrowserSettings> {
+  const settingsSink = presentation.lifecycleActivationBindingSink;
+  if (settingsSink.readPlayerSettings === undefined || settingsSink.updatePlayerSettings === undefined) {
+    throw new Error("stardew_browser_settings_seam_missing");
+  }
+  return createStardewBrowserSettings({
+    readPlayerSettings: settingsSink.readPlayerSettings.bind(settingsSink),
+    updatePlayerSettings: settingsSink.updatePlayerSettings.bind(settingsSink),
+  });
+}
+
 export async function createDesktopProductComposition(
   rootLayoutCapability: DesktopRootLayoutCapability,
   input: DesktopHostAssemblyInput,
@@ -236,6 +269,7 @@ export async function createDesktopProductComposition(
     // launch ended in windows_stardew_folder_picker_unavailable.
     const hostArtifactRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
     const surface = input.surface ?? "composed-reference-game";
+    const diagnosticsOption = diagnosticsDirOption(input.diagnosticsDir);
     if (surface === "chat-only" || surface === "management") {
       const variantInput = Object.freeze({
         manifest: input.manifest,
@@ -249,6 +283,7 @@ export async function createDesktopProductComposition(
         // The retention route refuses a removal that would leave the next start with no Chat it
         // could mount, and that answer is the catalog's alone.
         chatCatalog: shared.catalog,
+        ...diagnosticsOption,
       });
       presentationAdmission =
         surface === "chat-only"
@@ -269,6 +304,7 @@ export async function createDesktopProductComposition(
       // The composed surface is ready at the Host-owned seam: the launch URL is
       // published exactly once and never projects through the composition facade.
       input.publishLaunchUrl?.(presentationAdmission.launchUrl);
+      publishPresentationAdmissionRenewal(input, presentationAdmission);
       // The shell is serving: the reflection an earlier exit deferred runs beside it, where its
       // output can still be read. Unawaited by construction - a launch never waits on a model
       // call - and every failure is answered as a bounded outcome of its own.
@@ -313,6 +349,7 @@ export async function createDesktopProductComposition(
       readState: target.readPresentationState,
       pushActionPolicy: target.pushPlayerActionPolicy,
     });
+    const stardewGameSettings = bindStardewGameSettings(presentation);
     // The presentation admission child is the last sibling: it serves the
     // composed reference-game surface over the mounted Chat lane and the Game
     // projection, so it must drain before both of them close.
@@ -326,13 +363,16 @@ export async function createDesktopProductComposition(
       eventStream: createChatEventStream(),
       lease: mountedLease,
       presentation,
+      gameSettings: stardewGameSettings,
       chatSelection: shared.chat,
       chatCatalog: shared.catalog,
+      ...diagnosticsOption,
     });
     // The composed reference-game surface is ready at the Host-owned seam; the
     // launch URL is published exactly once and never projects through the
     // composition facade.
     input.publishLaunchUrl?.(presentationAdmission.launchUrl);
+    publishPresentationAdmissionRenewal(input, presentationAdmission);
     // The shell is serving: the reflection an earlier exit deferred runs beside it, where its output
     // can still be read. Unawaited by construction, and every failure is a bounded outcome of its own.
     runPendingCompanionReflectionBesideShell(input.manifest, mountedLease.chatSurfaceSessionId);

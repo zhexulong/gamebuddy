@@ -20,6 +20,7 @@ import {
   renderCompanionExamples,
   updateMountedCompanionExamples,
 } from "./companion-examples-service.js";
+import { TavernBrowserValidatorsV1 } from "./browser-contract/index.js";
 import { createChatThreadStore } from "./chat-thread-store.js";
 import { macroTable } from "./macro-engine.js";
 import type { CompanionProfileBindingRefresh } from "./mounted-identity-profile-write.js";
@@ -253,4 +254,26 @@ test("a stale save is refused by name and writes nothing", async () => {
   } finally {
     await release(root);
   }
+});
+
+test("example rows the durable identity profile accepts are accepted by the examples wire schema", () => {
+  const user = "用".repeat(10_000);
+  const companion = "答".repeat(10_000);
+  const profile = validateIdentityProfile({
+    ...DEFAULT_IDENTITY_PROFILE,
+    profileId: "gamebuddy.examples_long",
+    revision: 1,
+    identity: { ...DEFAULT_IDENTITY_PROFILE.identity, name: "Nova" },
+    examples: [{ user, companion }],
+  });
+  const result = Object.freeze({
+    apiVersion: 1 as const,
+    profileRevision: profile.revision,
+    examples: renderCompanionExamples(profile, IDENTITY_MACROS),
+  });
+  assert.equal(
+    TavernBrowserValidatorsV1.CompanionExamplesV1Schema.Check(result),
+    true,
+    "example rows the durable identity profile accepts were refused by CompanionExamplesV1Schema, so character.examples.read would throw character_examples_service_unavailable",
+  );
 });

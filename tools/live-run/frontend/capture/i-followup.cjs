@@ -1,11 +1,11 @@
 // Driver I: follow-ups the earlier drivers can only flag.
-//   (1) the Chats list's own width and the region beside it at both widths
+//   (1) the Chats list's own width and the region beside it at the desktop tiers
 //   (2) is the 2-line clamp a bare clip or does Chrome reserve a truncation ellipsis? measured as
 //       the gap between the last visible glyph and the box's content edge (an ellipsis leaves
 //       roughly one glyph of room; a bare clip none)
 //   (3) the Game surface's 「游戏数据与诊断」 disclosure: open or closed, and are its large boxes
 //       actually rendered?
-const { connect, reporter, PAGE_HELPERS, activateSurface, shot , observe, observationStart } = require("./common.cjs");
+const { connect, reporter, PAGE_HELPERS, activateSurface, shot , observe, observationStart, setWindowSize, forEachWindowTier, WINDOW_TIERS } = require("./common.cjs");
 
 const layoutProbe = () => {
   const surface = document.querySelector('[data-testid="chats-surface"]');
@@ -117,8 +117,7 @@ const diagnosticsProbe = () => {
   const observationFrom = await observationStart(page);
   await page.evaluate(`${PAGE_HELPERS};undefined`);
 
-  for (const size of [{ w: 1440, h: 900, tag: "1440x900" }, { w: 400, h: 800, tag: "400x800" }]) {
-    await page.setViewportSize({ width: size.w, height: size.h });
+  await forEachWindowTier(page, async (size) => {
     await activateSurface(page, "会话");
     await page.waitForTimeout(1500);
     say(`=== (1) 会话 layout @${size.tag} ===`);
@@ -128,16 +127,16 @@ const diagnosticsProbe = () => {
     say(`=== (2) the clamp's cut @${size.tag}, forced 160-char preview ===`);
     say(JSON.stringify(await page.evaluate(ellipsisProbe, 160), null, 1));
     await shot(page, `53-chats-rows-${size.tag}.png`);
-  }
+  });
 
-  await page.setViewportSize({ width: 1440, height: 900 });
+  await setWindowSize(page, WINDOW_TIERS.wide.width, WINDOW_TIERS.wide.height);
   await activateSurface(page, "游戏");
   await page.waitForTimeout(1500);
   say("=== (3) 游戏 游戏数据与诊断: open or closed, and is it rendered? @1440x900 ===");
   say(JSON.stringify(await page.evaluate(diagnosticsProbe), null, 1));
-  await page.setViewportSize({ width: 400, height: 800 });
+  await setWindowSize(page, WINDOW_TIERS.min.width, WINDOW_TIERS.min.height);
   await page.waitForTimeout(1200);
-  say("=== (3) the same @400x800 ===");
+  say(`=== (3) the same @${WINDOW_TIERS.min.tag} ===`);
   say(JSON.stringify(await page.evaluate(diagnosticsProbe), null, 1));
 
   await observe(page, say, "i", { sinceMs: observationFrom });

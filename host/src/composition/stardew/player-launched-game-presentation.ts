@@ -3,12 +3,8 @@ import {
   type ComposedReferenceGameBrowserLifecycleActivationAdmission,
   type ComposedReferenceGameBrowserLifecycleActivationIssuer,
 } from "../../composed-reference-game-browser.js";
-import {
-  composeGameProfile,
-  GAME_BROWSER_OPERATION_IDS_V1,
-  type StardewPlayerSettingsCommandV1,
-  type StardewPlayerSettingsV1,
-} from "../../game-browser-contract/index.js";
+import { composeGameProfile, GAME_BROWSER_OPERATION_IDS_V1 } from "../../game-browser-contract/index.js";
+import type { StardewPlayerSettingsCommandV1, StardewPlayerSettingsV1 } from "./browser/settings.js";
 import { createGameBrowserStateProvider } from "../../game-browser/game-browser-state-provider.js";
 import { createGameEventStream } from "../../game-browser/game-event-stream.js";
 import type { GamePresentationProjection } from "../../integration-catalog.js";

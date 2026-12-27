@@ -448,7 +448,7 @@ test.describe("4: an unserved id saves, and the probe is what tells the truth", 
       // What the endpoint DOES serve, from the probe's own listing: the fact that lets the player fix
       // the id instead of doubting their key.
       await expect(connectionRow(page).locator("[data-connection-model-count]")).toHaveText(
-        "1 models offered, but not the one you picked.",
+        "1 offered — selected model not listed.",
       );
       await expect(connectionRow(page).getByRole("button", { name: "Save and activate" })).toBeDisabled();
       console.log(`[first-run-unserved-id] ${JSON.stringify(await connection.read())}`);

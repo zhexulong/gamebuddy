@@ -3,6 +3,13 @@ import { createHash } from "node:crypto";
 import { lstatSync, readFileSync, realpathSync } from "node:fs";
 import { isAbsolute, relative, resolve, sep } from "node:path";
 import {
+  matchesWindowsNativeHelperManifest,
+  WINDOWS_NATIVE_HELPER_EXECUTABLE_FILE_NAME,
+  WINDOWS_NATIVE_HELPER_MANIFEST_FILE_NAME,
+  WINDOWS_NATIVE_HELPER_ORIGIN_KIND,
+  WINDOWS_NATIVE_HELPER_PAIR_DESTINATION,
+} from "../windows-native-helper-manifest.js";
+import {
   createPickerCapability,
   pickerState,
   type PickerState,
@@ -10,11 +17,12 @@ import {
   type WindowsStardewFolderPickerCapability,
 } from "./internal.js";
 
-const helperFileName = "GameBuddy.WindowsStardewFolderPicker.exe";
-const manifestFileName = "windows-stardew-folder-picker.manifest.json";
-const pairDestination = "native/windows-stardew-folder-picker/win-x64";
+const helperFileName = WINDOWS_NATIVE_HELPER_EXECUTABLE_FILE_NAME;
+const manifestFileName = WINDOWS_NATIVE_HELPER_MANIFEST_FILE_NAME;
+const pairDestination = WINDOWS_NATIVE_HELPER_PAIR_DESTINATION;
 const inventorySchema = "gamebuddy-host-production-inventory/v4";
-const originKind = "verified_windows_stardew_folder_picker";
+const originKind = WINDOWS_NATIVE_HELPER_ORIGIN_KIND;
+const spawnArgument = "pick-folder";
 const outputLimitBytes = 16 * 1024;
 /**
  * How long the player has to choose a folder before the helper is killed.
@@ -69,9 +77,9 @@ function createFixed(pairRoot: string, root: string, inventoryPath: string | und
 }
 function verifiedSpawn(facts: PairFacts): SpawnPicker {
   return (command, args) => {
-    if (command !== facts.executable || args.length !== 0) throw unavailable();
+    if (command !== facts.executable || args.length !== 1 || args[0] !== spawnArgument) throw unavailable();
     verifyPair(facts);
-    return spawn(command, [], { shell: false, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
+    return spawn(command, [spawnArgument], { shell: false, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
   };
 }
 function verifyPair(input: Omit<PairFacts, "sha256"> & { sha256?: string }): PairFacts {
@@ -82,15 +90,19 @@ function verifyPair(input: Omit<PairFacts, "sha256"> & { sha256?: string }): Pai
   const manifest = bytes(input.manifest);
   const sha256 = createHash("sha256").update(binary).digest("hex");
   if (input.sha256 !== undefined && input.sha256 !== sha256) throw unavailable();
-  if (!manifest.equals(Buffer.from(canonicalManifest(sha256)))) throw unavailable();
+  if (
+    !matchesWindowsNativeHelperManifest(manifest, {
+      sha256,
+      sizeBytes: binary.length,
+      requiredCommand: spawnArgument,
+    })
+  )
+    throw unavailable();
   if (input.inventoryPath !== undefined) {
     regular(input.inventoryPath);
     verifyInventory(bytes(input.inventoryPath), sha256, manifest);
   }
   return Object.freeze({ ...input, sha256 });
-}
-function canonicalManifest(sha256: string) {
-  return `{"schemaVersion":1,"protocolVersion":1,"rid":"win-x64","helperFileName":"${helperFileName}","sha256":"${sha256}"}\n`;
 }
 function verifyChain(root: string, target: string) {
   directory(root);
@@ -190,7 +202,7 @@ function run(state: PickerState): Promise<StardewFolderPickerResult> {
       }
     };
     try {
-      child = state.spawnPicker(state.executable, []);
+      child = state.spawnPicker(state.executable, [spawnArgument]);
     } catch {
       reject(unavailable());
       return;
@@ -227,16 +239,22 @@ function parse(raw: Buffer): StardewFolderPickerResult | undefined {
   } catch {
     return undefined;
   }
-  if (!text.endsWith("\n") || text.slice(0, -1).includes("\n") || !record(value) || value.schemaVersion !== 1)
-    return undefined;
-  if (value.status === "cancelled" && Object.keys(value).length === 2) return Object.freeze({ status: "cancelled" });
+  if (!text.endsWith("\n") || text.slice(0, -1).includes("\n") || !record(value) || value.ok !== true) return undefined;
+  const keys = Object.keys(value);
   if (
-    value.status === "selected" &&
-    Object.keys(value).length === 3 &&
-    typeof value.path === "string" &&
-    validPath(value.path)
+    keys.length === 3 &&
+    keys.every((key) => key === "ok" || key === "selectedPath" || key === "cancelled") &&
+    value.selectedPath === null &&
+    value.cancelled === true
   )
-    return Object.freeze({ status: "selected", path: value.path });
+    return Object.freeze({ status: "cancelled" });
+  if (
+    keys.length === 2 &&
+    keys.every((key) => key === "ok" || key === "selectedPath") &&
+    typeof value.selectedPath === "string" &&
+    validPath(value.selectedPath)
+  )
+    return Object.freeze({ status: "selected", path: value.selectedPath });
   return undefined;
 }
 function validPath(path: string) {

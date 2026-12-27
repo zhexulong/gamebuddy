@@ -206,16 +206,12 @@ test.describe("the app bar's status is a fact about this conversation", () => {
     expect((await dotPaint(page)).dot, "a route read that did not answer draws no dot at all").toBeNull();
   });
 
-  test("an active connection is online", async ({ page }) => {
+  test("an active connection hides the idle online badge", async ({ page }) => {
     await stubShell(page, { active: true });
     await page.goto(`/#profile=composed-reference-game&boot=${token}`);
     await expect(page.getByTestId("chat-surface")).toBeVisible();
-
-    await expect.poll(() => statusWord(page)).toBe(catalogue.online);
-    // The control for the two readings above: this is the one state whose dot is the success paint,
-    // so an assertion that the other two differ from it cannot pass by the paint being unreadable.
-    const paint = await dotPaint(page);
-    expect(paint.dot, "an active connection paints the dot as the reachable one").toBe(paint.success);
+    await expect(page.getByTestId("chat-surface")).not.toContainText(catalogue.chatNoModelTitle);
+    await expect(page.locator(".app-bar-status")).toHaveCount(0);
   });
 
   test("a turn in flight is still the generating word", async ({ page }) => {

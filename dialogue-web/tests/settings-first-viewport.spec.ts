@@ -273,10 +273,10 @@ test.describe("the primary save control of every settings surface is inside the 
     }
   });
 
-  test("at 400x800 the widest form's control is below the fold, and that is stated rather than asserted away", async ({ page }) => {
-    await mountSettings(page, { width: 400, height: 800 }, "widest");
+  test("at 720x520 the widest form's control is below the fold, and that is stated rather than asserted away", async ({ page }) => {
+    await mountSettings(page, { width: 720, height: 520 }, "widest");
     const reading = (await readPrimaryControls(page))[0]!;
-    console.log(`[settings-first-viewport-400-widest] ${JSON.stringify(reading)}`);
+    console.log(`[settings-first-viewport-720-widest] ${JSON.stringify(reading)}`);
 
     // A 400 px column cannot hold a six-row form and its save control at 800 px,
     // and pretending otherwise would mean shrinking controls or hiding fields.
@@ -284,7 +284,7 @@ test.describe("the primary save control of every settings surface is inside the 
     // scrolls, and the control is inside the scrollable content rather than
     // clipped or overlaid. The landing view - the state a fresh player actually
     // meets - is asserted inside the window by the test below.
-    expect(reading.bottom, "the widest form's save control sits below the 400x800 fold, as measured").toBeGreaterThan(
+    expect(reading.bottom, "the widest form's save control sits below the 720x520 fold, as measured").toBeGreaterThan(
       reading.viewportHeight,
     );
     expect(reading.scrollsIn, "the region scrolls, so the control below the fold is reachable").toBe(true);
@@ -299,10 +299,10 @@ test.describe("the primary save control of every settings surface is inside the 
    * player is actually handed on a first open - where the same control must be inside the window
    * with the region at its top, because that is where they are being asked to bring a connection.
    */
-  test("at 400x800, a fresh open hands the player its save control inside the window", async ({ page }) => {
-    await mountSettings(page, { width: 400, height: 800 }, "landing");
+  test("at 720x520, a fresh open hands the player its save control inside the window", async ({ page }) => {
+    await mountSettings(page, { width: 720, height: 520 }, "landing");
     const readings = await readPrimaryControls(page);
-    console.log(`[settings-first-viewport-400-landing] ${JSON.stringify(readings)}`);
+    console.log(`[settings-first-viewport-720-landing] ${JSON.stringify(readings)}`);
 
     for (const reading of readings) {
       expect(reading.label, `${reading.surface}: the landing form's save control is the one measured`).toBe(
@@ -311,7 +311,7 @@ test.describe("the primary save control of every settings surface is inside the 
       expect(reading.scrollerScrollTop, "the region is at its top when this is measured").toBe(0);
       expect(
         reading.fullyInside,
-        `${reading.surface}: "${reading.control}" must be fully inside the 400x800 window on a fresh open - ` +
+        `${reading.surface}: "${reading.control}" must be fully inside the 720x520 window on a fresh open - ` +
           `it reads top ${reading.top}, bottom ${reading.bottom}, viewport height ${reading.viewportHeight}`,
       ).toBe(true);
       expect(reading.height, `${reading.surface}: "${reading.control}" keeps the 44 px touch floor`).toBeGreaterThanOrEqual(

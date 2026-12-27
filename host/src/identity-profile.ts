@@ -246,7 +246,7 @@ export function createIdentityProfileBinding(
 /** Product policy: limits only prevent physical blowup, never the player's choices.
  *  User-authored description text loads losslessly up to an anti-blowup ceiling
  *  (64 KiB chars); the ST ecosystem's 99.999% of cards stay far below it. */
-const MAX_PROFILE_TEXT_CHARS = 65_536;
+export const MAX_PROFILE_TEXT_CHARS = 262_144;
 /** Few-shot teaching rows are bounded only against unreasonable blowup. */
 const MAX_EXAMPLES = 64;
 /** Identifier semantics (profile name), not a user-text limit. */
