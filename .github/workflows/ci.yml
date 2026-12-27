@@ -803,6 +803,7 @@ jobs:
         with:
           toolchain: 1.99.0
           target: x86_64-pc-windows-msvc
+          components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: |
@@ -810,24 +811,54 @@ jobs:
             desktop/setup-rs -> target
             desktop-tauri -> target
       - run: node tools/check-rust-crates-hygiene.mjs
+      - name: Check gamebuddy-win-helper (fmt + clippy)
+        run: |
+          cargo fmt --check
+          cargo clippy --all-targets --target x86_64-pc-windows-msvc -- -D warnings
+        working-directory: host/native-rs/gamebuddy-win-helper
       - name: Test gamebuddy-win-helper
         run: cargo test --target x86_64-pc-windows-msvc
         working-directory: host/native-rs/gamebuddy-win-helper
       - name: Build gamebuddy-win-helper (release)
         run: cargo build --release --target x86_64-pc-windows-msvc
         working-directory: host/native-rs/gamebuddy-win-helper
+      - name: Check desktop/setup-rs (fmt + clippy)
+        run: |
+          cargo fmt --check
+          cargo clippy --all-targets --target x86_64-pc-windows-msvc -- -D warnings
+        working-directory: desktop/setup-rs
       - name: Test desktop/setup-rs
         run: cargo test --target x86_64-pc-windows-msvc
         working-directory: desktop/setup-rs
       - name: Build desktop/setup-rs (release)
         run: cargo build --release --target x86_64-pc-windows-msvc
         working-directory: desktop/setup-rs
+      - name: Check desktop-tauri (fmt + clippy)
+        run: |
+          cargo fmt --check
+          cargo clippy --all-targets --target x86_64-pc-windows-msvc -- -D warnings
+        working-directory: desktop-tauri
       - name: Test desktop-tauri
         run: cargo test --target x86_64-pc-windows-msvc
         working-directory: desktop-tauri
       - name: Build desktop-tauri (release)
         run: cargo build --release --target x86_64-pc-windows-msvc
         working-directory: desktop-tauri
+      - name: Supply-chain and license check (cargo-deny)
+        uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          arguments: --config deny.toml --all-features check
+          manifest-path: desktop-tauri/Cargo.toml
+      - name: Supply-chain and license check (desktop/setup-rs)
+        uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          arguments: --config deny.toml --all-features check
+          manifest-path: desktop/setup-rs/Cargo.toml
+      - name: Supply-chain and license check (gamebuddy-win-helper)
+        uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          arguments: --config deny.toml --all-features check
+          manifest-path: host/native-rs/gamebuddy-win-helper/Cargo.toml
       - name: Check release executables for VC++ runtime dependencies
         shell: pwsh
         run: |
@@ -861,6 +892,12 @@ jobs:
             Write-Output $output
             if ($output -match $forbidden) {
               Write-Output "::error::forbidden_vc_runtime_dependency:$exe"
+              $failed = $true
+            }
+            $headers = & $dumpbinPath /headers $exe 2>&1 | Out-String
+            if ($LASTEXITCODE -ne 0) { throw "dumpbin_headers_failed:$exe" }
+            if ($headers -notmatch 'extended DLL characteristics') {
+              Write-Output "::error::missing_cetcompat_header:$exe"
               $failed = $true
             }
           }
