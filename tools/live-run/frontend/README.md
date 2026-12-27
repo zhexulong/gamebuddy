@@ -252,9 +252,9 @@ Twenty-one drivers under `capture/`, run over CDP against the mounted product ta
 per-item fact file (`<out>/<driver>.txt`) with **measured numbers and quoted strings — never a class
 name, never a pixel**: the driver is the only observer of the PNGs and reports computed layout facts
 through the browser's own engine (`getBoundingClientRect`, `getComputedStyle`, `elementFromPoint`,
-`Range`, offsetParent/getClientRects) at the two frozen viewports 1440x900 and 400x800.
+`Range`, offsetParent/getClientRects) at the configured desktop tiers 1440x900, 960x640 and 720x520.
 
-Everything the last good lane learned is in these drivers: six surfaces × both sizes with
+Everything the last good lane learned is in these drivers: six surfaces × all three desktop sizes with
 `overlays: 0` and horizontal overflow 0; a real conversation (send `你好`, quote the reply verbatim
 with chars/sentences/`em.message-action` count); the variant flow (regenerate keeps the player-row
 count at 1, the bubble handle identical, swipe back byte-identical, pager VISIBLE labels); Chinese

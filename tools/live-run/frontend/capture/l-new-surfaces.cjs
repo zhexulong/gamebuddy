@@ -9,7 +9,7 @@
 // is whether the image decoded (`naturalWidth > 0`) instead of falling back, which is the fact that
 // matters - the byte identity is proven separately by `scratch/probe-avatar-e2e.mjs`.
 const zlib = require("node:zlib");
-const { connect, reporter, SHOTS, PAGE_HELPERS, activateSurface, activateCharactersTab, shot, observe, observationStart } = require("./common.cjs");
+const { connect, reporter, SHOTS, PAGE_HELPERS, activateSurface, activateCharactersTab, shot, observe, observationStart, setWindowSize, WINDOW_TIERS } = require("./common.cjs");
 
 /**
  * A real PNG character card: signature + IHDR + tEXt(`chara`) + IEND, CRC32s correct.
@@ -103,7 +103,7 @@ function pngCardFile(cardJson) {
   const { browser, page } = await connect();
   const { say, flush } = reporter("l-new-surfaces.txt");
   const observationFrom = await observationStart(page);
-  await page.setViewportSize({ width: 1440, height: 900 });
+  await setWindowSize(page, WINDOW_TIERS.wide.width, WINDOW_TIERS.wide.height);
   await page.evaluate(`${PAGE_HELPERS};undefined`);
   await activateSurface(page, "角色");
   await page.waitForTimeout(1500);
@@ -325,9 +325,11 @@ function pngCardFile(cardJson) {
   say(JSON.stringify(transcript, null, 1));
   say(`player rows carry no image: ${transcript.filter((row) => row.role === "player").every((row) => row.hasImage === false)}`);
   await shot(page, "75-chat-avatars-1440x900.png");
-  await page.setViewportSize({ width: 400, height: 800 });
+  await setWindowSize(page, WINDOW_TIERS.min.width, WINDOW_TIERS.min.height);
   await page.waitForTimeout(1200);
-  await shot(page, "75-chat-avatars-400x800.png");
+  await shot(page, `75-chat-avatars-${WINDOW_TIERS.min.tag}.png`);
+  await setWindowSize(page, WINDOW_TIERS.wide.width, WINDOW_TIERS.wide.height);
+  await page.waitForTimeout(900);
 
   // A PNG card, imported through the surface's own picker: this is what makes a real
   // picture appear, and the only way to measure that the browser decodes it.

@@ -13,7 +13,7 @@
 // stays on screen. That is the half most likely to regress, so it is asserted, not observed.
 const { createHash } = require("node:crypto");
 const zlib = require("node:zlib");
-const { connect, reporter, PAGE_HELPERS, activateSurface, shot, observe, observationStart } = require("./common.cjs");
+const { connect, reporter, PAGE_HELPERS, activateSurface, shot, observe, observationStart, setWindowSize, WINDOW_TIERS } = require("./common.cjs");
 
 // A valid, self-contained 64x64 RGBA PNG (signature + IHDR + IDAT + IEND, CRCs correct) painted on
 // a warm-paper palette with a soft geometric medallion. Distinct palettes and inner motifs produce
@@ -177,7 +177,7 @@ const faceOf = async (url) => {
   const { browser, page } = await connect();
   const { say, flush } = reporter("s-avatar-upload.txt");
   const observationFrom = await observationStart(page);
-  await page.setViewportSize({ width: 1440, height: 900 });
+  await setWindowSize(page, WINDOW_TIERS.wide.width, WINDOW_TIERS.wide.height);
   await page.evaluate(`${PAGE_HELPERS};${CONTROL_HELPER};undefined`);
   await activateSurface(page, "角色");
   await page.waitForTimeout(1800);
@@ -321,9 +321,9 @@ const faceOf = async (url) => {
     `roster now: withPicture=${rosterAfter.filter((row) => row.hasPicture).length} monograms=${JSON.stringify(rosterAfter.filter((row) => !row.hasPicture).map((row) => row.name))}`,
   );
 
-  await page.setViewportSize({ width: 400, height: 800 });
+  await setWindowSize(page, WINDOW_TIERS.min.width, WINDOW_TIERS.min.height);
   await page.waitForTimeout(1200);
-  await shot(page, "90-avatar-upload-400x800.png");
+  await shot(page, `90-avatar-upload-${WINDOW_TIERS.min.tag}.png`);
 
   await observe(page, say, "s", { sinceMs: observationFrom });
   flush();

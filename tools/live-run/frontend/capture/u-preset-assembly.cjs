@@ -67,13 +67,12 @@ const {
   observe,
   observationStart,
   REPO_ROOT,
+  setWindowSize,
+  WINDOW_TIERS,
 } = require("./common.cjs");
 const { reconciliationVerdict } = require("./reconciliation-verdict.mjs");
 
-const WIDTHS = [
-  { w: 1440, h: 900, tag: "1440x900" },
-  { w: 400, h: 800, tag: "400x800" },
-];
+const WIDTHS = [WINDOW_TIERS.wide, WINDOW_TIERS.default, WINDOW_TIERS.min];
 
 /** The Settings surface's bar entry (`labels.settingsPanel`): the surface that carries the disclosure. */
 const SETTINGS_LABEL = "设置";
@@ -588,10 +587,10 @@ function documentSide(document, relativePath, tracked) {
     }
   };
 
-  // ── The surface at both widths: what the panel painted, and the document beside it ──
+  // ── The surface at the desktop tiers: what the panel painted, and the document beside it ──
   let readout = null;
   for (const size of WIDTHS) {
-    await page.setViewportSize({ width: size.w, height: size.h });
+    await setWindowSize(page, size.width, size.height);
     await page.waitForTimeout(800);
     say(`===== PRESET SURFACE @${size.tag} =====`);
     const walked = await openReadout(page);

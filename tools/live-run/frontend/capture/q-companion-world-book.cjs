@@ -19,7 +19,7 @@
 // resolved to the right input, holding the right value, and was simply inside a shut fold. The fold is
 // opened BY NAME before anything is typed or pressed in it, and `openDraftRow` reads the row back and
 // refuses to continue unless it is open — a summary press that silently misses leaves the same bug.
-const { connect, reporter, PAGE_HELPERS, activateSurface, activateCharactersTab, shot , observe, observationStart } = require("./common.cjs");
+const { connect, reporter, PAGE_HELPERS, activateSurface, activateCharactersTab, shot , observe, observationStart, setWindowSize, WINDOW_TIERS } = require("./common.cjs");
 const { editRow, entryReading } = require("./world-book-entry.cjs");
 
 const bookFacts = () => {
@@ -207,7 +207,7 @@ const stimulusWrite = async ({ handle, token, expectedRevision, entries }) => {
     }
   });
 
-  await page.setViewportSize({ width: 1440, height: 900 });
+  await setWindowSize(page, WINDOW_TIERS.wide.width, WINDOW_TIERS.wide.height);
   await page.evaluate(`${PAGE_HELPERS};undefined`);
   await activateSurface(page, "角色");
   await activateCharactersTab(page, "worldbook");
@@ -329,10 +329,10 @@ const stimulusWrite = async ({ handle, token, expectedRevision, entries }) => {
   say(`durable titles: ${JSON.stringify(durableAfterRemove.entries.map((entry) => entry.title))}`);
   say(`the removed entry's title is gone from the Host's own rows: ${durableAfterRemove.entries.every((entry) => entry.title !== "演示条目")}`);
   await shot(page, "88-world-book-entry-removed-1440x900.png");
-  await page.setViewportSize({ width: 400, height: 800 });
+  await setWindowSize(page, WINDOW_TIERS.min.width, WINDOW_TIERS.min.height);
   await page.waitForTimeout(1200);
-  await shot(page, "88-world-book-400x800.png");
-  await page.setViewportSize({ width: 1440, height: 900 });
+  await shot(page, `88-world-book-${WINDOW_TIERS.min.tag}.png`);
+  await setWindowSize(page, WINDOW_TIERS.wide.width, WINDOW_TIERS.wide.height);
   await page.waitForTimeout(900);
 
   // ---- the refusal: a revision that moved while the editor was open ----

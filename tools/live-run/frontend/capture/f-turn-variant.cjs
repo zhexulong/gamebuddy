@@ -11,7 +11,7 @@
 // process. When 0, every stage that requires a live turn records a NAMED SKIP and the geometry
 // probes that survive without a turn still run.
 const path = require("node:path");
-const { connect, reporter, SHOTS, PAGE_HELPERS, activateSurface, shot, canStartTurn, observe, readDurableTranscript, observationStart } = require("./common.cjs");
+const { connect, reporter, SHOTS, PAGE_HELPERS, activateSurface, shot, canStartTurn, observe, readDurableTranscript, observationStart, setWindowSize, WINDOW_TIERS } = require("./common.cjs");
 
 const CREDENTIAL_PRESENT = process.env.GB_SHOTS_CREDENTIAL_PRESENT === "1";
 const SKIP = (reason) => `SKIPPED:${reason}`;
@@ -191,7 +191,7 @@ async function waitForSettle(page, label, predicate, attempts = 120) {
   const { browser, page } = await connect();
   const { say, flush } = reporter("f-turn-variant.txt");
   const observationFrom = await observationStart(page);
-  await page.setViewportSize({ width: 1440, height: 900 });
+  await setWindowSize(page, WINDOW_TIERS.wide.width, WINDOW_TIERS.wide.height);
   await page.evaluate(`${PAGE_HELPERS};undefined`);
   await activateSurface(page, "聊天");
   await page.waitForTimeout(1500);

@@ -15,7 +15,7 @@
 // took a named skip and the run lost 55-chat-select-switched.png and the 41b/41c shots. A create that
 // does not land is reported as a driver failure rather than a skip: the scenario is runnable, and a
 // control that answers a click without making a Chat is the defect to say out loud.
-const { connect, reporter, PAGE_HELPERS, activateSurface, shot, createChat, conversationShown, observe, observationStart } = require("./common.cjs");
+const { connect, reporter, PAGE_HELPERS, activateSurface, shot, createChat, conversationShown, observe, observationStart, setWindowSize, WINDOW_TIERS } = require("./common.cjs");
 
 const rowsFact = () => {
   const surface = document.querySelector('[data-testid="chats-surface"]');
@@ -61,7 +61,7 @@ const bandExpectedFromRow = (titleText) => titleText.replace(/\s*\d+$/u, "").tri
   const { browser, page } = await connect();
   const { say, flush } = reporter("k-chat-select.txt");
   const observationFrom = await observationStart(page);
-  await page.setViewportSize({ width: 1440, height: 900 });
+  await setWindowSize(page, WINDOW_TIERS.wide.width, WINDOW_TIERS.wide.height);
   await page.evaluate(`${PAGE_HELPERS};undefined`);
   await activateSurface(page, "会话");
   await page.waitForTimeout(1500);

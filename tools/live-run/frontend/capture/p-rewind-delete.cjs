@@ -24,7 +24,7 @@
 // and exited 0 - a green that measured nothing, which is the shape this driver exists to prevent. So the
 // census below OPENS each row's overflow, asserts it opened, reads the three entries out of the panel and
 // closes it again, and each press opens the overflow of the row it is about to press.
-const { connect, reporter, PAGE_HELPERS, activateSurface, shot, readDurableTranscript, canStartTurn, observe, observationStart, conversationShown } = require("./common.cjs");
+const { connect, reporter, PAGE_HELPERS, activateSurface, shot, readDurableTranscript, canStartTurn, observe, observationStart, conversationShown, setWindowSize, WINDOW_TIERS } = require("./common.cjs");
 const { continuityLine } = require("./capability.cjs");
 
 const CREDENTIAL_PRESENT = process.env.GB_SHOTS_CREDENTIAL_PRESENT === "1";
@@ -294,7 +294,7 @@ const durableRows = async (page) => {
       body,
     });
   });
-  await page.setViewportSize({ width: 1440, height: 900 });
+  await setWindowSize(page, WINDOW_TIERS.wide.width, WINDOW_TIERS.wide.height);
   await page.evaluate(`${PAGE_HELPERS};undefined`);
   await activateSurface(page, "聊天");
   await page.waitForTimeout(1800);
@@ -427,10 +427,10 @@ const durableRows = async (page) => {
       removedHandles: [targetRow.handle],
     });
     await shot(page, "87-after-delete-1440x900.png");
-    await page.setViewportSize({ width: 400, height: 800 });
+    await setWindowSize(page, WINDOW_TIERS.min.width, WINDOW_TIERS.min.height);
     await page.waitForTimeout(1200);
-    await shot(page, "87-after-delete-400x800.png");
-    await page.setViewportSize({ width: 1440, height: 900 });
+    await shot(page, `87-after-delete-${WINDOW_TIERS.min.tag}.png`);
+    await setWindowSize(page, WINDOW_TIERS.wide.width, WINDOW_TIERS.wide.height);
     await page.waitForTimeout(900);
     deleteOutcome = `removed=${targetRow.handle !== null}; rows ${rows.length}->${afterDelete.length}`;
     rows = afterDelete;
@@ -493,9 +493,9 @@ const durableRows = async (page) => {
       removedHandles: rewindTargetIndex < 0 ? [] : beforeTheRewind.slice(rewindTargetIndex + 1).map((row) => row.handle),
     });
     await shot(page, "87-after-rewind-1440x900.png");
-    await page.setViewportSize({ width: 400, height: 800 });
+    await setWindowSize(page, WINDOW_TIERS.min.width, WINDOW_TIERS.min.height);
     await page.waitForTimeout(1200);
-    await shot(page, "87-after-rewind-400x800.png");
+    await shot(page, `87-after-rewind-${WINDOW_TIERS.min.tag}.png`);
     rewindOutcome = `rows ${rows.length}->${afterRewind.length}`;
   }
   say(`rewind: ${rewindOutcome}`);

@@ -4,6 +4,7 @@
 // being hard-coded. Geometry/measurement patterns are carried over unchanged where a lane earned them.
 const path = require("node:path");
 const { existsSync, mkdirSync, writeFileSync } = require("node:fs");
+const { readWindowConfig, createWindowAndSeamHelpers } = require("./window-and-seams.cjs");
 
 const REPO = process.env.GB_SHOTS_REPO ?? __dirname;
 const SHOTS = process.env.GB_SHOTS_OUT ?? path.join(__dirname, ".shots-out");
@@ -27,6 +28,10 @@ const REPO_ROOT = (() => {
     directory = parent;
   }
 })();
+
+const WINDOW_HELPERS = createWindowAndSeamHelpers({ repoRoot: REPO_ROOT, recordFact: (line) => recordFact(line) });
+const { WINDOW_CONFIG, WINDOW_TIERS, setWindowSize, forEachWindowTier, auditVisualSeams, verifyShotSize } =
+  WINDOW_HELPERS;
 
 function loadChromium() {
   for (const candidate of [
@@ -60,6 +65,12 @@ async function connect() {
   return { browser, page };
 }
 
+let activeSay = null;
+function recordFact(line) {
+  if (typeof activeSay === "function") activeSay(line);
+  else console.log(line);
+}
+
 function reporter(name) {
   const lines = [];
   const say = (...parts) => {
@@ -68,6 +79,7 @@ function reporter(name) {
     console.log(line);
   };
   const flush = () => writeFileSync(path.join(SHOTS, name), `${lines.join("\n")}\n`, "utf8");
+  activeSay = say;
   return { say, flush };
 }
 
@@ -234,22 +246,27 @@ async function readDurableTranscript(page) {
  * frames, which is what `Page.captureScreenshot` waits for). The failure is transport, not the
  * product: every screenshot therefore brings the page forward, disables animations, allows a
  * long settle, retries, and finally REPORTS the failure as data instead of aborting the driver.
+ * The live DOM visual-seam sweep and the filename dimension check run before the capture, so
+ * every `shot()` records `SEAM:` facts and refuses a screenshot named for a size it did not take.
  */
 async function shot(page, file, options = {}) {
   const target = path.join(SHOTS, file);
+  await page.bringToFront().catch(() => undefined);
+  await auditVisualSeams(page, file);
+  const sizeCheck = await verifyShotSize(page, file);
   const attempts = [];
   for (let attempt = 0; attempt < 4; attempt += 1) {
     try {
       await page.bringToFront().catch(() => undefined);
       if (attempt > 0) await page.waitForTimeout(1500);
       await page.screenshot({ path: target, animations: "disabled", caret: "initial", timeout: 45000, ...options });
-      return { file, ok: true, attempts };
+      return { file, ok: true, attempts, sizeCheck };
     } catch (error) {
       attempts.push(String(error).split("\n")[0].slice(0, 120));
     }
   }
   console.log(`SCREENSHOT FAILED (transport, not product): ${file} :: ${JSON.stringify(attempts)}`);
-  return { file, ok: false, attempts };
+  return { file, ok: false, attempts, sizeCheck };
 }
 
 /**
@@ -537,6 +554,12 @@ module.exports = {
   REPO_ROOT,
   SHOTS,
   PAGE_HELPERS,
+  WINDOW_CONFIG,
+  WINDOW_TIERS,
+  readWindowConfig,
+  setWindowSize,
+  forEachWindowTier,
+  auditVisualSeams,
   activateSurface,
   activateCharactersTab,
   waitForPanel,

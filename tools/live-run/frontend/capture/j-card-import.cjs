@@ -4,7 +4,7 @@
 //
 // A synthetic chara_card_v3 card is staged through the paste lane (in-page textarea + native input
 // event; nothing leaves the browser). The review is then cancelled, so no companion is provisioned.
-const { connect, reporter, PAGE_HELPERS, activateSurface, activateCharactersTab, shot, observe, observationStart, waitForPanel } = require("./common.cjs");
+const { connect, reporter, PAGE_HELPERS, activateSurface, activateCharactersTab, shot, observe, observationStart, waitForPanel, setWindowSize, WINDOW_TIERS } = require("./common.cjs");
 const { companionNames, sameCompanions } = require("./companion-names.cjs");
 
 const CARD = JSON.stringify({
@@ -107,7 +107,7 @@ const CARD_REVIEW = { name: "card-import-review", panel: "[data-card-import-revi
   const { browser, page } = await connect();
   const { say, flush } = reporter("j-card-import.txt");
   const observationFrom = await observationStart(page);
-  await page.setViewportSize({ width: 1440, height: 900 });
+  await setWindowSize(page, WINDOW_TIERS.wide.width, WINDOW_TIERS.wide.height);
   await page.evaluate(`${PAGE_HELPERS};undefined`);
   await activateSurface(page, "角色");
   await activateCharactersTab(page, "card");
