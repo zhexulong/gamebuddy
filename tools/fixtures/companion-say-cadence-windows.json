@@ -1,0 +1,74 @@
+{
+  "schema": "gamebuddy-say-cadence-windows/v1",
+  "version": "1.0.0",
+  "windows": [
+    {
+      "id": "mine_return_to_partner",
+      "kind": "trip_end",
+      "title": "矿洞收工回到农场同伴身边",
+      "steps": [
+        {
+          "id": "mid_mine_mining",
+          "cadenceClass": "routine",
+          "worldState": "<world-state>\n世界（revision 118，刚刚更新）\n14:20（下午）；1年第8天 春季；天气：晴天；位置: 矿井（第 20 层）；脚下: (12, 8)；手持: 十字镐；体力: 186；血量: 100；金币: 1420；身体: 执行中 break_resource_clump（running） · 可由指令接管: 否 · 下一步: 等结算；附近: 铜矿石 (13,8)、石头 (11,9)；本图箱子: 0（物品 0）；身上带着 14 份 石头、6 份 铜矿石、3 份 煤炭、2 份 面包；同伴: 不在本图\n</world-state>"
+        },
+        {
+          "id": "mine_exit_climb",
+          "cadenceClass": "routine",
+          "worldState": "<world-state>\n世界（revision 119，刚刚更新）\n14:35（下午）；1年第8天 春季；天气：晴天；位置: 矿井入口；脚下: (4, 5)；手持: 十字镐；体力: 186；血量: 100；金币: 1420；身体: 空闲；下一步: 走回矿洞出口；身上带着 14 份 石头、6 份 铜矿石、3 份 煤炭、2 份 面包；同伴: 不在本图\n</world-state>"
+        },
+        {
+          "id": "farm_arrival_beside_partner",
+          "cadenceClass": "trip_end_share",
+          "worldState": "<world-state>\n世界（revision 120，刚刚更新）\n14:50（下午）；1年第8天 春季；天气：晴天；位置: 农场；脚下: (64, 18)；手持: 十字镐；体力: 186；血量: 62；金币: 1420；身体: 空闲；刚刚在矿洞被史莱姆撞了一下，血量掉到 62；背包新增: 6 份 铜矿石；同伴动态: spans: 葡萄@Farm(62,18)->(63,18) idle 2m | 葡萄 就站在旁边看着你\n</world-state>"
+        }
+      ]
+    },
+    {
+      "id": "solo_watering_burst",
+      "kind": "solo_routine",
+      "title": "一个人浇地的连续三帧",
+      "steps": [
+        {
+          "id": "watering_progress_2_of_10",
+          "cadenceClass": "routine",
+          "worldState": "<world-state>\n世界（revision 204，刚刚更新）\n09:05（上午）；1年第9天 春季；天气：晴天；位置: 农场；脚下: (48, 16)；手持: 洒水壶；体力: 244；血量: 100；金币: 1680；身体: 执行中 water_crop（running） · 下一步: 等结算；浇水进度: 2/10；本图待浇水作物: 8；壶里的水: 38/40；同伴: 不在本图\n</world-state>"
+        },
+        {
+          "id": "watering_progress_3_of_10",
+          "cadenceClass": "routine",
+          "worldState": "<world-state>\n世界（revision 205，刚刚更新）\n09:07（上午）；1年第9天 春季；天气：晴天；位置: 农场；脚下: (49, 16)；手持: 洒水壶；体力: 244；血量: 100；金币: 1680；身体: 执行中 water_crop（running） · 下一步: 等结算；浇水进度: 3/10；本图待浇水作物: 7；壶里的水: 37/40；同伴: 不在本图\n</world-state>"
+        },
+        {
+          "id": "watering_progress_4_of_10",
+          "cadenceClass": "routine",
+          "worldState": "<world-state>\n世界（revision 206，刚刚更新）\n09:09（上午）；1年第9天 春季；天气：晴天；位置: 农场；脚下: (50, 16)；手持: 洒水壶；体力: 244；血量: 100；金币: 1680；身体: 执行中 water_crop（running） · 下一步: 等结算；浇水进度: 4/10；本图待浇水作物: 6；壶里的水: 36/40；同伴: 不在本图\n</world-state>"
+        }
+      ]
+    },
+    {
+      "id": "fishing_follow_to_lake",
+      "kind": "partner_follow",
+      "title": "去山间湖泊钓鱼，同伴一路跟到水边",
+      "steps": [
+        {
+          "id": "leave_farm_east",
+          "cadenceClass": "routine",
+          "worldState": "<world-state>\n世界（revision 301，刚刚更新）\n08:40（上午）；1年第10天 春季；天气：晴天；位置: 农场；脚下: (58, 24)；手持: 钓竿；体力: 250；血量: 100；金币: 1580；身体: 空闲；正往农场东边出口走，准备去山间湖泊钓鱼；同伴动态: spans: 葡萄@Farm(56,22)->(57,23) walking 1m | 葡萄 看到你往东走，也跟了上来\n</world-state>"
+        },
+        {
+          "id": "arrive_mountain_lake_followed",
+          "cadenceClass": "follow_ack",
+          "partnerFollow": true,
+          "worldState": "<world-state>\n世界（revision 302，刚刚更新）\n09:10（上午）；1年第10天 春季；天气：晴天；位置: 山；脚下: (38, 21)；手持: 钓竿；体力: 250；血量: 100；金币: 1580；身体: 空闲；同伴动态: spans: 葡萄@Farm(58,24)->>葡萄@Mountain(41,23)->(40,22) following 2m | 葡萄 从农场一路跟到湖边，停在你身后的 (40,22)\n</world-state>"
+        },
+        {
+          "id": "lakeside_ready_to_cast",
+          "cadenceClass": "follow_ack",
+          "partnerFollow": true,
+          "worldState": "<world-state>\n世界（revision 303，刚刚更新）\n09:12（上午）；1年第10天 春季；天气：晴天；位置: 山；脚下: (38, 20)，面朝水面 (38,19)；手持: 钓竿；体力: 250；血量: 100；金币: 1580；身体: 空闲；附近水面: 可下竿 (38,19)；同伴动态: spans: 葡萄@Mountain(40,22)->(39,21) idle 1m | 葡萄 跟到水边，站在旁边看你准备下竿\n</world-state>"
+        }
+      ]
+    }
+  ]
+}
