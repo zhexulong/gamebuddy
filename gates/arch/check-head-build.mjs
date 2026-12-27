@@ -258,6 +258,7 @@ export const HOST_TEST_PROJECT = "host/tsconfig.test.json";
 export const HOST_TEST_BOOTSTRAP = "host/scripts/compiled-test-bootstrap.mjs";
 export const NATIVE_HELPER_ROOTS = ["host/native", "host/native-rs"];
 export const RECLAIMER_HELPER_PAIR = "host/native-rs/gamebuddy-win-helper/.dist/win-x64";
+export const TEST_ARTIFACT_NATIVE_HELPER_DESTINATION = "native/windows-native-helper/win-x64";
 const RECLAIMER_HELPER_FILES = ["gamebuddy-win-helper.exe", "windows-native-helper.manifest.json"];
 
 /** One test file gets five minutes; a file still running then is named as failed, never counted as a pass. */
@@ -566,6 +567,19 @@ export function linkNativeHelperPairs({ worktree, root = REPOSITORY_ROOT }) {
     !reading.failed.some((entry) => entry.startsWith(`${RECLAIMER_HELPER_PAIR}/`)) &&
     RECLAIMER_HELPER_FILES.every((file) => existsSync(join(reclaimerDir, file)));
   return reading;
+}
+
+/**
+ * Mirrors `build-test-artifact-locked.mjs`: stages the linked Rust helper pair
+ * under `host/dist-test/native/windows-native-helper/win-x64` so compiled
+ * Host tests invoking `WindowsNamedMutexBroker` resolve it without overrides.
+ */
+export function stageNativeHelperInDistTest({ worktree }) {
+  const sourceDir = join(worktree, RECLAIMER_HELPER_PAIR);
+  const targetDir = join(worktree, "host", "dist-test", TEST_ARTIFACT_NATIVE_HELPER_DESTINATION);
+  mkdirSync(targetDir, { recursive: true });
+  for (const file of RECLAIMER_HELPER_FILES) copyFileSync(join(sourceDir, file), join(targetDir, file));
+  return RECLAIMER_HELPER_FILES.length;
 }
 
 /**
@@ -917,6 +931,7 @@ export function measureHeadTests({
         ms: base.compile.ms,
       };
     base.native = linkNativeHelperPairs({ worktree, root });
+    if (base.native.reclaimerBound) stageNativeHelperInDistTest({ worktree });
   }
   const preloadBound = base.native?.reclaimerBound === true;
   let deadline = null;

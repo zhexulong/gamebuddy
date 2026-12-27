@@ -52,6 +52,7 @@ import {
   renderReport,
   runHeadBuild,
   runTestFile,
+  stageNativeHelperInDistTest,
   worktreeBlockedReason,
 } from "./check-head-build.mjs";
 import {
@@ -558,6 +559,27 @@ test("native helper linking covers both host/native and host/native-rs and gates
         "native-rs",
         "gamebuddy-win-helper",
         ".dist",
+        "win-x64",
+        "windows-native-helper.manifest.json",
+      ),
+    ),
+    true,
+  );
+  assert.equal(stageNativeHelperInDistTest({ worktree: worktreeBoth }), 2);
+  assert.equal(
+    existsSync(
+      join(worktreeBoth, "host", "dist-test", "native", "windows-native-helper", "win-x64", "gamebuddy-win-helper.exe"),
+    ),
+    true,
+  );
+  assert.equal(
+    existsSync(
+      join(
+        worktreeBoth,
+        "host",
+        "dist-test",
+        "native",
+        "windows-native-helper",
         "win-x64",
         "windows-native-helper.manifest.json",
       ),
