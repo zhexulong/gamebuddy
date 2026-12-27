@@ -7,7 +7,6 @@ import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import { loadHostTestModule } from "../lib/host-test-module.mjs";
-import { openHostModelJudge, runBlindJudgePairs } from "./companion-voice-rubric-judge.mjs";
 import { bindChatPresetOverride } from "./companion-voice-rubric-preset.mjs";
 import {
   compareAbDistributions,
@@ -15,11 +14,6 @@ import {
   scoreSliceOutcome,
 } from "./companion-voice-rubric-scoring.mjs";
 
-export {
-  aggregateSwappedJudgeVerdicts,
-  buildBlindJudgePrompt,
-  parseBlindJudgeVerdict,
-} from "./companion-voice-rubric-judge.mjs";
 export { bindChatPresetOverride };
 export {
   compareAbDistributions,
@@ -37,7 +31,6 @@ const USAGE = `Usage: node tools/eval/companion-voice-rubric.mjs [options]
   --fixture <path>           --order canonical|alternate (default canonical)
   --preset-a <spec>          Arm A preset path or git:<rev>:<path>
   --preset-b <spec>          Arm B preset path or git:<rev>:<path>
-  --judge                    paired blind LLM judge with position swap (requires both arms)
   --dry-run (resolve fixture+arms, verify SHAs, print plan, no LLM)  --help`;
 
 /** Loads one arm preset from a file path or `git:<rev>:<path>` and returns its exact SHA256. */
@@ -173,7 +166,6 @@ function parseArgs(argv) {
     fixture: DEFAULT_FIXTURE_PATH,
     presetA: null,
     presetB: null,
-    judge: false,
     dryRun: false,
     help: false,
   };
@@ -192,7 +184,6 @@ function parseArgs(argv) {
     else if (arg === "--fixture") opts.fixture = next();
     else if (arg === "--preset-a") opts.presetA = next();
     else if (arg === "--preset-b") opts.presetB = next();
-    else if (arg === "--judge") opts.judge = true;
     else if (arg === "--dry-run") opts.dryRun = true;
     else if (arg === "--help" || arg === "-h") opts.help = true;
     else throw new Error(`unknown_arg:${arg}`);
@@ -200,7 +191,6 @@ function parseArgs(argv) {
   if (!["game", "chat", "all"].includes(opts.surface)) throw new Error(`invalid_surface:${opts.surface}`);
   if (!["canonical", "alternate"].includes(opts.order)) throw new Error(`invalid_order:${opts.order}`);
   if (!Number.isFinite(opts.samples)) throw new Error("invalid_samples");
-  if (opts.judge && (!opts.presetA || !opts.presetB)) throw new Error("judge_requires_preset_a_and_preset_b");
   return opts;
 }
 
@@ -241,8 +231,6 @@ async function main() {
       presetOverride: abMode
         ? { game: "write_preset_json", chat: surfaces.includes("chat") ? "bind_preset_store" : "unused" }
         : { game: "shipped_amber_game", chat: "default_seed_only" },
-      judge: opts.judge,
-      ...(opts.judge ? { judgeSwapsPerPair: 2 } : {}),
       surfaces: surfaces.map((surface) => ({
         surface,
         slices: fixture.slices.filter((s) => s.surface === surface).map((s) => s.id),
@@ -259,7 +247,7 @@ async function main() {
   const [
     { bindWindowsStaleLockReclaimer },
     { createBuildWindowsStaleLockReclaimer },
-    { createCompanionRuntime, DEFAULT_COMPANION_MODEL_CONFIG },
+    { DEFAULT_COMPANION_MODEL_CONFIG },
   ] = await Promise.all([
     loadHostTestModule("path-lock.js"),
     loadHostTestModule("windows-stale-lock-reclaimer/index.js"),
@@ -282,21 +270,6 @@ async function main() {
         }
       }
     }
-    let judge = null;
-    if (opts.judge) {
-      const judgeClient = await openHostModelJudge({
-        createCompanionRuntime,
-        modelConfig: DEFAULT_COMPANION_MODEL_CONFIG,
-      });
-      try {
-        judge = {
-          model: judgeClient.model,
-          ...(await runBlindJudgePairs({ fixture, recordsByArm, completeJudge: judgeClient.complete })),
-        };
-      } finally {
-        await judgeClient.dispose();
-      }
-    }
     const distA = evaluateRubricDistribution(recordsByArm.A);
     const distB = evaluateRubricDistribution(recordsByArm.B);
     const compare = compareAbDistributions(distA, distB, recordsByArm.A, recordsByArm.B, fixtureSha256);
@@ -311,7 +284,6 @@ async function main() {
           order: opts.order,
           surface: opts.surface,
           thinkingLevel,
-          ...(judge === null ? {} : { judge }),
           summary: { A: distA, B: distB, compare },
           records: [...recordsByArm.A, ...recordsByArm.B],
         },

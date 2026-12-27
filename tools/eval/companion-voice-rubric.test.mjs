@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -8,15 +8,11 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { loadHostTestModule } from "../lib/host-test-module.mjs";
-import { runBlindJudgePairs } from "./companion-voice-rubric-judge.mjs";
 import {
-  aggregateSwappedJudgeVerdicts,
   bindChatPresetOverride,
-  buildBlindJudgePrompt,
   compareAbDistributions,
   evaluateRubricDistribution,
   loadPresetSpec,
-  parseBlindJudgeVerdict,
   scoreSliceOutcome,
   scoreStepNarration,
 } from "./companion-voice-rubric.mjs";
@@ -258,67 +254,7 @@ test("rubric fixture keeps 11 legacy slices and adds 5 validated nonQuestion sli
   assert.equal(slices.find((s) => s.id === "game_blocked_error_no_path").salience, "blocked");
 });
 
-test("parseBlindJudgeVerdict strictly parses raw/fenced JSON and marks invalid prose unparsed", () => {
-  assert.deepEqual(parseBlindJudgeVerdict('{"winner":"1","reason":"更自然"}'), {
-    winner: "1",
-    reason: "更自然",
-  });
-  assert.deepEqual(parseBlindJudgeVerdict('```json\n{"winner":"2","reason":"更像真人"}\n```'), {
-    winner: "2",
-    reason: "更像真人",
-  });
-  assert.equal(parseBlindJudgeVerdict('```\n{"winner":"tie","reason":"各有得失"}\n```').winner, "tie");
-  for (const invalid of [
-    "我觉得回复 1 更好",
-    '{"winner":"A","reason":"x"}',
-    '{"winner":"1"}',
-    '{"winner":"1","reason":""}',
-    '{"winner":"tie","reason":"ok","extra":true}',
-    "null",
-    "[1,2]",
-    "",
-  ]) {
-    assert.equal(parseBlindJudgeVerdict(invalid).winner, "unparsed", `expected unparsed: ${invalid}`);
-  }
-});
-
-test("aggregateSwappedJudgeVerdicts removes position bias and preserves unparsed verdicts", () => {
-  const verdict = (winner, reason = "理由") => ({ winner, reason });
-  assert.equal(aggregateSwappedJudgeVerdicts(verdict("1"), verdict("2")).winner, "A");
-  assert.equal(aggregateSwappedJudgeVerdicts(verdict("2"), verdict("1")).winner, "B");
-  assert.equal(aggregateSwappedJudgeVerdicts(verdict("1"), verdict("1")).winner, "tie");
-  assert.equal(aggregateSwappedJudgeVerdicts(verdict("2"), verdict("2")).winner, "tie");
-  assert.equal(aggregateSwappedJudgeVerdicts(verdict("tie"), verdict("tie")).winner, "tie");
-  assert.equal(aggregateSwappedJudgeVerdicts(verdict("tie"), verdict("1")).winner, "tie");
-  const unparsed = Object.freeze({ winner: "unparsed", reason: "unparsed" });
-  assert.equal(aggregateSwappedJudgeVerdicts(unparsed, verdict("2")).winner, "unparsed");
-  assert.equal(aggregateSwappedJudgeVerdicts(verdict("1"), unparsed).winner, "unparsed");
-});
-
-test("buildBlindJudgePrompt presents anonymous Reply 1/2 with zero preset or arm leakage", () => {
-  const slice = {
-    id: "game_morning_breeze",
-    surface: "game",
-    prompt: "<world-state>\nfarm | Spring Day 4 Morning 07:30 Sunny\n</world-state>\n早呀琥珀，昨晚睡得好吗？",
-  };
-  const prompt = buildBlindJudgePrompt({
-    slice,
-    candidateOne: "昨晚睡得还行，今天风大记得添件外套。",
-    candidateTwo: "",
-  });
-  assert.match(prompt, /早呀琥珀/u);
-  assert.match(prompt, /回复 1/u);
-  assert.match(prompt, /回复 2/u);
-  assert.match(prompt, /保持沉默/u);
-  assert.match(prompt, /\{"winner":"1"\|"2"\|"tie","reason":"<简短中文理由>"\}/u);
-  assert.ok(!/Arm\s*[AB]|amber-game|amber-default|preset/iu.test(prompt), "prompt leaked arm or preset wording");
-  assert.ok(!/\b(?:A|B)\b/u.test(prompt), "prompt leaked A/B labels");
-  assert.throws(() => buildBlindJudgePrompt({ slice: { id: "x" }, candidateOne: "a", candidateTwo: "b" }), {
-    message: "blind_judge_slice_prompt_missing",
-  });
-});
-
-test("--dry-run with --judge reports bind_preset_store for chat and judge plan fields", () => {
+test("--dry-run reports bind_preset_store for chat and alternate arm schedule", () => {
   const plan = JSON.parse(
     execFileSync(
       process.execPath,
@@ -333,7 +269,6 @@ test("--dry-run with --judge reports bind_preset_store for chat and judge plan f
         CURRENT_PRESET_SPEC,
         "--order",
         "alternate",
-        "--judge",
         "--samples",
         "2",
       ],
@@ -344,8 +279,7 @@ test("--dry-run with --judge reports bind_preset_store for chat and judge plan f
   assert.equal(plan.surface, "all");
   assert.equal(plan.presetOverride.game, "write_preset_json");
   assert.equal(plan.presetOverride.chat, "bind_preset_store");
-  assert.equal(plan.judge, true);
-  assert.equal(plan.judgeSwapsPerPair, 2);
+  assert.equal("judge" in plan, false);
   assert.notEqual(plan.armASha256, plan.armBSha256);
   assert.deepEqual(
     plan.schedule.map((row) => row.arms),
@@ -354,57 +288,6 @@ test("--dry-run with --judge reports bind_preset_store for chat and judge plan f
       ["B", "A"],
     ],
   );
-
-  const noJudge = JSON.parse(
-    execFileSync(
-      process.execPath,
-      [
-        RUBRIC_SCRIPT,
-        "--dry-run",
-        "--surface",
-        "all",
-        "--preset-a",
-        CURRENT_PRESET_SPEC,
-        "--preset-b",
-        OLD_PRESET_SPEC,
-        "--samples",
-        "1",
-      ],
-      { cwd: REPO_ROOT, encoding: "utf8" },
-    ),
-  );
-  assert.equal(noJudge.judge, false);
-  assert.equal("judgeSwapsPerPair" in noJudge, false);
-  assert.equal(noJudge.presetOverride.chat, "bind_preset_store");
-
-  const refused = spawnSync(process.execPath, [RUBRIC_SCRIPT, "--dry-run", "--judge"], {
-    cwd: REPO_ROOT,
-    encoding: "utf8",
-  });
-  assert.notEqual(refused.status, 0);
-  assert.match(`${refused.stdout}\n${refused.stderr}`, /judge_requires_preset_a_and_preset_b/u);
-});
-
-test("runBlindJudgePairs swaps candidate order per pair and aggregates verdicts without any LLM call", async () => {
-  const fixture = { slices: [{ id: "s1", surface: "game", prompt: "早呀琥珀" }] };
-  const recordsByArm = {
-    A: [{ sample: 1, id: "s1", surface: "game", text: "A回复" }],
-    B: [{ sample: 1, id: "s1", surface: "game", text: "B回复" }],
-  };
-  const prompts = [];
-  const completeJudge = async (prompt) => {
-    prompts.push(prompt);
-    return JSON.stringify({ winner: prompts.length % 2 === 1 ? "1" : "2", reason: "更自然" });
-  };
-  const report = await runBlindJudgePairs({ fixture, recordsByArm, completeJudge });
-  assert.equal(report.swapsPerPair, 2);
-  assert.equal(prompts.length, 2);
-  assert.match(prompts[0], /回复 1：\nA回复/u);
-  assert.match(prompts[0], /回复 2：\nB回复/u);
-  assert.match(prompts[1], /回复 1：\nB回复/u);
-  assert.match(prompts[1], /回复 2：\nA回复/u);
-  assert.equal(report.verdicts[0].aggregate.winner, "A");
-  assert.deepEqual(report.summary, { pairs: 1, A: 1, B: 0, tie: 0, unparsed: 0 });
 });
 
 test("bindChatPresetOverride wires the exact preset store seam and fails loudly without fallback", async () => {
