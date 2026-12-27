@@ -187,8 +187,8 @@ fn json_escape(value: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::{
-        parse_pointer_document, parse_release_version, InstalledGenerationRetention,
-        InstalledReleaseRecord,
+        InstalledGenerationRetention, InstalledReleaseRecord, parse_pointer_document,
+        parse_release_version,
     };
     use crate::failure::SetupFailure;
     use crate::layout::{POINTER_SCHEMA, RELEASE_RECORD_SCHEMA};

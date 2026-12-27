@@ -1,11 +1,13 @@
+#![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
+
 use gamebuddy_setup::failure::{
-    success_dialog_text, SetupError, SetupFailure, SetupResult, PRODUCT_RUNNING_RETRY_MESSAGE,
-    SUCCESS_DIALOG_TITLE,
+    PRODUCT_RUNNING_RETRY_MESSAGE, SUCCESS_DIALOG_TITLE, SetupError, SetupFailure, SetupResult,
+    success_dialog_text,
 };
 use gamebuddy_setup::flow;
 use gamebuddy_setup::layout::{
-    current_user_desktop_directory, current_user_start_menu_programs_directory, SetupLayout,
-    LAUNCHER_ENTRY_RELATIVE_PATH,
+    LAUNCHER_ENTRY_RELATIVE_PATH, SetupLayout, current_user_desktop_directory,
+    current_user_start_menu_programs_directory,
 };
 use gamebuddy_setup::payload;
 use gamebuddy_setup::registry::HkcuRegistrationStore;
@@ -156,26 +158,23 @@ fn execute_with_emit(args: Vec<OsString>, emit: &mut dyn FnMut(&str)) -> SetupRe
     let start_menu_directory = current_user_start_menu_programs_directory();
     let current_exe =
         std::env::current_exe().map_err(|_| SetupError::new(SetupFailure::Unhandled))?;
+    let environment = flow::SetupEnvironment {
+        desktop_directory: desktop_directory.as_deref(),
+        start_menu_directory: start_menu_directory.as_deref(),
+        current_exe: &current_exe,
+    };
     match request.operation {
         SetupOperation::Install => flow::install(
             &layout,
             &request,
             &store,
-            desktop_directory.as_deref(),
-            start_menu_directory.as_deref(),
-            &current_exe,
+            &environment,
             || payload::load_payload(request.payload.as_deref(), &current_exe),
             emit,
         )?,
-        SetupOperation::Uninstall => flow::uninstall(
-            &layout,
-            &request,
-            &store,
-            desktop_directory.as_deref(),
-            start_menu_directory.as_deref(),
-            &current_exe,
-            emit,
-        )?,
+        SetupOperation::Uninstall => {
+            flow::uninstall(&layout, &request, &store, &environment, emit)?
+        }
     }
     Ok(layout)
 }
@@ -256,6 +255,7 @@ impl ProgressWindow {
             .encode_utf16()
             .chain(std::iter::once(0))
             .collect();
+        // SAFETY: Passing a null module name asks for a handle to the current process image.
         let instance = unsafe { GetModuleHandleW(std::ptr::null()) };
         let class = WndClassW {
             style: 0,
@@ -269,12 +269,16 @@ impl ProgressWindow {
             menu_name: std::ptr::null(),
             class_name: class_name.as_ptr(),
         };
+        // SAFETY: `class` is a fully initialized WNDCLASSW with a static window procedure and
+        // a class name that stays alive until `ProgressWindow` is dropped and unregisters it.
         unsafe {
             RegisterClassW(&class);
         }
         let title_wide: Vec<u16> = title.encode_utf16().chain(std::iter::once(0)).collect();
         let status_wide: Vec<u16> = status.encode_utf16().chain(std::iter::once(0)).collect();
         let static_class: Vec<u16> = "STATIC".encode_utf16().chain(std::iter::once(0)).collect();
+        // SAFETY: The window class is registered, all wide strings are null-terminated and live
+        // through the call, and the owner/menu parameters are intentionally null.
         let hwnd = unsafe {
             CreateWindowExW(
                 0,
@@ -292,6 +296,8 @@ impl ProgressWindow {
             )
         };
         if !hwnd.is_null() {
+            // SAFETY: `hwnd` is a live window handle, the static class and status strings are
+            // null-terminated and live, and the child coordinates are valid.
             unsafe {
                 CreateWindowExW(
                     0,
@@ -319,6 +325,8 @@ impl ProgressWindow {
     }
 
     fn pump(&self) {
+        // SAFETY: `msg` is an initialized MSG buffer and `hwnd` is the null filter for all
+        // thread messages; the loop dispatches each retrieved message before reusing `msg`.
         unsafe {
             let mut msg = Msg {
                 hwnd: std::ptr::null_mut(),
@@ -338,12 +346,15 @@ impl ProgressWindow {
 
     fn close(&mut self) {
         if !self.hwnd.is_null() {
+            // SAFETY: `self.hwnd` is non-null and was created by this window instance.
             unsafe {
                 DestroyWindow(self.hwnd);
             }
             self.hwnd = std::ptr::null_mut();
         }
         if !self.instance.is_null() && !self.class_name.is_empty() {
+            // SAFETY: The class name and module instance match the registered window class
+            // and are unregistered once when the window closes.
             unsafe {
                 UnregisterClassW(self.class_name.as_ptr(), self.instance);
             }
@@ -358,6 +369,8 @@ impl Drop for ProgressWindow {
     }
 }
 
+// SAFETY: Windows invokes this WNDPROC with a valid window handle and message parameters from
+// the registered class; forwarding to DefWindowProcW preserves default handling.
 #[cfg(windows)]
 unsafe extern "system" fn progress_window_proc(
     hwnd: Hwnd,
@@ -365,7 +378,8 @@ unsafe extern "system" fn progress_window_proc(
     wparam: usize,
     lparam: isize,
 ) -> isize {
-    DefWindowProcW(hwnd, msg, wparam, lparam)
+    // SAFETY: `hwnd`, `msg`, `wparam`, and `lparam` are supplied by Windows for this window.
+    unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) }
 }
 
 #[cfg(windows)]
@@ -383,11 +397,11 @@ const SW_SHOWNORMAL: i32 = 1;
 #[cfg(windows)]
 const PM_REMOVE: u32 = 0x0001;
 #[cfg(windows)]
-const CW_USEDEFAULT: i32 = 0x8000_0000u32 as i32;
+const CW_USEDEFAULT: i32 = i32::MIN;
 
 #[cfg(windows)]
 #[link(name = "user32")]
-extern "system" {
+unsafe extern "system" {
     fn RegisterClassW(lpwndclass: *const WndClassW) -> u16;
     fn UnregisterClassW(lpclassname: *const u16, hinstance: *mut core::ffi::c_void) -> i32;
     fn CreateWindowExW(
@@ -421,14 +435,14 @@ extern "system" {
 
 #[cfg(windows)]
 #[link(name = "kernel32")]
-extern "system" {
+unsafe extern "system" {
     fn GetModuleHandleW(lpmodulename: *const u16) -> *mut core::ffi::c_void;
 }
 
 #[cfg(windows)]
 fn message_box(title: &str, message: &str, box_type: u32) -> i32 {
     #[link(name = "user32")]
-    extern "system" {
+    unsafe extern "system" {
         fn MessageBoxW(
             hwnd: *mut core::ffi::c_void,
             text: *const u16,
@@ -438,6 +452,8 @@ fn message_box(title: &str, message: &str, box_type: u32) -> i32 {
     }
     let title: Vec<u16> = title.encode_utf16().chain(std::iter::once(0)).collect();
     let message: Vec<u16> = message.encode_utf16().chain(std::iter::once(0)).collect();
+    // SAFETY: `message` and `title` are null-terminated UTF-16 buffers that outlive the call;
+    // a null owner window is allowed for a standalone message box.
     unsafe {
         MessageBoxW(
             std::ptr::null_mut(),
@@ -456,12 +472,12 @@ fn message_box(_title: &str, _message: &str, _box_type: u32) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::{
-        dialog_icon, launch_installed, success_dialog_text, IDRETRY, IDYES, MB_ICONERROR,
-        MB_ICONINFORMATION, MB_ICONWARNING, MB_RETRYCANCEL, MB_YESNO, PRODUCT_RUNNING_RETRY_LIMIT,
-        PROGRESS_STATUS_TEXT, PROGRESS_WINDOW_TITLE,
+        IDRETRY, IDYES, MB_ICONERROR, MB_ICONINFORMATION, MB_ICONWARNING, MB_RETRYCANCEL, MB_YESNO,
+        PRODUCT_RUNNING_RETRY_LIMIT, PROGRESS_STATUS_TEXT, PROGRESS_WINDOW_TITLE, dialog_icon,
+        launch_installed, success_dialog_text,
     };
     use gamebuddy_setup::failure::{
-        SetupFailure, LAUNCH_AFTER_INSTALL_QUESTION, PRODUCT_RUNNING_RETRY_MESSAGE,
+        LAUNCH_AFTER_INSTALL_QUESTION, PRODUCT_RUNNING_RETRY_MESSAGE, SetupFailure,
     };
     use gamebuddy_setup::shortcut::{
         SHORTCUT_CREATION_FAILED_DIAGNOSTIC, START_MENU_SHORTCUT_CREATION_FAILED_DIAGNOSTIC,
@@ -474,9 +490,7 @@ mod tests {
         assert!(PROGRESS_STATUS_TEXT.contains("正在安装 GameBuddy"));
         assert!(PROGRESS_STATUS_TEXT.contains('…'));
         assert!(PROGRESS_WINDOW_TITLE.contains("GameBuddy"));
-        assert!(PROGRESS_WINDOW_TITLE
-            .chars()
-            .any(|character| !character.is_ascii()));
+        assert!(!PROGRESS_WINDOW_TITLE.is_ascii());
     }
 
     #[test]

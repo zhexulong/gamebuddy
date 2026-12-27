@@ -37,22 +37,20 @@ struct ComInit;
 
 impl ComInit {
     fn new() -> Option<Self> {
+        // SAFETY: CoInitializeEx initializes COM on this thread; a null reserved pointer is required.
         let result = unsafe {
             win::co_initialize_ex(
                 ptr::null_mut(),
                 win::COINIT_APARTMENTTHREADED | win::COINIT_DISABLE_OLE1DDE,
             )
         };
-        if result < 0 {
-            None
-        } else {
-            Some(Self)
-        }
+        if result < 0 { None } else { Some(Self) }
     }
 }
 
 impl Drop for ComInit {
     fn drop(&mut self) {
+        // SAFETY: `ComInit` only exists after a successful CoInitializeEx on this thread.
         unsafe {
             win::co_uninitialize();
         }
@@ -76,6 +74,7 @@ impl ComPtr {
 impl Drop for ComPtr {
     fn drop(&mut self) {
         if !self.raw.is_null() {
+            // SAFETY: `raw` is a non-null COM interface pointer owned solely by this `ComPtr`.
             unsafe {
                 com_release(self.raw);
             }
@@ -83,30 +82,42 @@ impl Drop for ComPtr {
     }
 }
 
+// SAFETY: Caller guarantees `pointer` is a live COM interface pointer and `index` selects a valid
+// vtable entry for the interface's lifetime.
 unsafe fn vtable_entry(pointer: *mut c_void, index: usize) -> *const c_void {
-    let table = *(pointer as *const *const *const c_void);
-    *table.add(index)
+    // SAFETY: COM objects begin with a pointer to their vtable, and the caller guarantees
+    // `pointer` is a live interface pointer.
+    let table = unsafe { *(pointer as *const *const *const c_void) };
+    // SAFETY: Caller guarantees `index` is within the vtable bounds.
+    unsafe { *table.add(index) }
 }
 
+// SAFETY: Caller guarantees `pointer` is a live COM interface pointer implementing IUnknown.
 unsafe fn com_release(pointer: *mut c_void) -> u32 {
+    // SAFETY: IUnknown::Release is vtable slot 2 for any COM interface.
     let function: unsafe extern "system" fn(*mut c_void) -> u32 =
-        std::mem::transmute(vtable_entry(pointer, 2));
-    function(pointer)
+        unsafe { std::mem::transmute(vtable_entry(pointer, 2)) };
+    // SAFETY: `function` has the IUnknown::Release signature and `pointer` is a live object.
+    unsafe { function(pointer) }
 }
 
+// SAFETY: Caller guarantees `pointer` is a live COM interface pointer and `result` is writable.
 unsafe fn com_query_interface(
     pointer: *mut c_void,
     interface_id: *const win::Guid,
     result: *mut *mut c_void,
 ) -> win::HkResult {
+    // SAFETY: IUnknown::QueryInterface is vtable slot 0 for any COM interface.
     let function: unsafe extern "system" fn(
         *mut c_void,
         *const win::Guid,
         *mut *mut c_void,
-    ) -> win::HkResult = std::mem::transmute(vtable_entry(pointer, 0));
-    function(pointer, interface_id, result)
+    ) -> win::HkResult = unsafe { std::mem::transmute(vtable_entry(pointer, 0)) };
+    // SAFETY: `function` matches QueryInterface and the caller supplies valid arguments.
+    unsafe { function(pointer, interface_id, result) }
 }
 
+// SAFETY: Caller guarantees `pointer` is a live IShellLinkW and `path` is a writable buffer.
 unsafe fn shell_link_get_path(
     pointer: *mut c_void,
     path: *mut u16,
@@ -114,72 +125,94 @@ unsafe fn shell_link_get_path(
     find_data: *mut c_void,
     flags: u32,
 ) -> win::HkResult {
+    // SAFETY: IShellLinkW::GetPath is vtable slot 3 for IShellLinkW.
     let function: unsafe extern "system" fn(
         *mut c_void,
         *mut u16,
         i32,
         *mut c_void,
         u32,
-    ) -> win::HkResult = std::mem::transmute(vtable_entry(pointer, 3));
-    function(pointer, path, capacity, find_data, flags)
+    ) -> win::HkResult = unsafe { std::mem::transmute(vtable_entry(pointer, 3)) };
+    // SAFETY: `function` matches GetPath and the caller supplies a valid buffer and capacity.
+    unsafe { function(pointer, path, capacity, find_data, flags) }
 }
 
+// SAFETY: Caller guarantees `pointer` is a live IShellLinkW and `description` is a wide C string.
 unsafe fn shell_link_set_description(
     pointer: *mut c_void,
     description: *const u16,
 ) -> win::HkResult {
+    // SAFETY: IShellLinkW::SetDescription is vtable slot 7 for IShellLinkW.
     let function: unsafe extern "system" fn(*mut c_void, *const u16) -> win::HkResult =
-        std::mem::transmute(vtable_entry(pointer, 7));
-    function(pointer, description)
+        unsafe { std::mem::transmute(vtable_entry(pointer, 7)) };
+    // SAFETY: `function` matches SetDescription and the caller supplies a live wide string.
+    unsafe { function(pointer, description) }
 }
 
+// SAFETY: Caller guarantees `pointer` is a live IShellLinkW and `directory` is a wide C string.
 unsafe fn shell_link_set_working_directory(
     pointer: *mut c_void,
     directory: *const u16,
 ) -> win::HkResult {
+    // SAFETY: IShellLinkW::SetWorkingDirectory is vtable slot 9 for IShellLinkW.
     let function: unsafe extern "system" fn(*mut c_void, *const u16) -> win::HkResult =
-        std::mem::transmute(vtable_entry(pointer, 9));
-    function(pointer, directory)
+        unsafe { std::mem::transmute(vtable_entry(pointer, 9)) };
+    // SAFETY: `function` matches SetWorkingDirectory and the caller supplies a live wide string.
+    unsafe { function(pointer, directory) }
 }
 
+// SAFETY: Caller guarantees `pointer` is a live IShellLinkW and `icon_path` is a wide C string.
 unsafe fn shell_link_set_icon_location(
     pointer: *mut c_void,
     icon_path: *const u16,
     icon_index: i32,
 ) -> win::HkResult {
+    // SAFETY: IShellLinkW::SetIconLocation is vtable slot 17 for IShellLinkW.
     let function: unsafe extern "system" fn(*mut c_void, *const u16, i32) -> win::HkResult =
-        std::mem::transmute(vtable_entry(pointer, 17));
-    function(pointer, icon_path, icon_index)
+        unsafe { std::mem::transmute(vtable_entry(pointer, 17)) };
+    // SAFETY: `function` matches SetIconLocation and the caller supplies a live wide string.
+    unsafe { function(pointer, icon_path, icon_index) }
 }
 
+// SAFETY: Caller guarantees `pointer` is a live IShellLinkW and `path` is a wide C string.
 unsafe fn shell_link_set_path(pointer: *mut c_void, path: *const u16) -> win::HkResult {
+    // SAFETY: IShellLinkW::SetPath is vtable slot 20 for IShellLinkW.
     let function: unsafe extern "system" fn(*mut c_void, *const u16) -> win::HkResult =
-        std::mem::transmute(vtable_entry(pointer, 20));
-    function(pointer, path)
+        unsafe { std::mem::transmute(vtable_entry(pointer, 20)) };
+    // SAFETY: `function` matches SetPath and the caller supplies a live wide string.
+    unsafe { function(pointer, path) }
 }
 
+// SAFETY: Caller guarantees `pointer` is a live IPersistFile and `file_name` is a wide C string.
 unsafe fn persist_file_load(
     pointer: *mut c_void,
     file_name: *const u16,
     mode: u32,
 ) -> win::HkResult {
+    // SAFETY: IPersistFile::Load is vtable slot 5 for IPersistFile.
     let function: unsafe extern "system" fn(*mut c_void, *const u16, u32) -> win::HkResult =
-        std::mem::transmute(vtable_entry(pointer, 5));
-    function(pointer, file_name, mode)
+        unsafe { std::mem::transmute(vtable_entry(pointer, 5)) };
+    // SAFETY: `function` matches Load and the caller supplies a live wide string.
+    unsafe { function(pointer, file_name, mode) }
 }
 
+// SAFETY: Caller guarantees `pointer` is a live IPersistFile and `file_name` is a wide C string.
 unsafe fn persist_file_save(
     pointer: *mut c_void,
     file_name: *const u16,
     remember: i32,
 ) -> win::HkResult {
+    // SAFETY: IPersistFile::Save is vtable slot 6 for IPersistFile.
     let function: unsafe extern "system" fn(*mut c_void, *const u16, i32) -> win::HkResult =
-        std::mem::transmute(vtable_entry(pointer, 6));
-    function(pointer, file_name, remember)
+        unsafe { std::mem::transmute(vtable_entry(pointer, 6)) };
+    // SAFETY: `function` matches Save and the caller supplies a live wide string.
+    unsafe { function(pointer, file_name, remember) }
 }
 
 fn create_shell_link() -> Option<ComPtr> {
     let mut raw: *mut c_void = ptr::null_mut();
+    // SAFETY: The CLSID and IID are valid static COM identifiers and `raw` is a writable output
+    // slot initialized to null.
     let result = unsafe {
         win::co_create_instance(
             &CLSID_SHELL_LINK,
@@ -191,6 +224,7 @@ fn create_shell_link() -> Option<ComPtr> {
     };
     if result < 0 {
         if !raw.is_null() {
+            // SAFETY: CoCreateInstance may have produced a non-null interface pointer on failure.
             unsafe {
                 com_release(raw);
             }
@@ -202,9 +236,12 @@ fn create_shell_link() -> Option<ComPtr> {
 
 fn query_persist_file(link: &ComPtr) -> Option<ComPtr> {
     let mut raw: *mut c_void = ptr::null_mut();
+    // SAFETY: `link.raw` is a live COM pointer and `raw` is a writable output slot initialized
+    // to null.
     let result = unsafe { com_query_interface(link.raw, &IID_IPERSIST_FILE, &mut raw) };
     if result < 0 {
         if !raw.is_null() {
+            // SAFETY: QueryInterface may have produced a non-null interface pointer on failure.
             unsafe {
                 com_release(raw);
             }
@@ -240,6 +277,8 @@ pub fn try_create(
     let description_wide = win::wide_str(SHORTCUT_DESCRIPTION);
     let shortcut_path = desktop_directory.join(SHORTCUT_FILE_NAME);
     let shortcut_wide = win::wide(shortcut_path.as_os_str());
+    // SAFETY: `link` and `persist` are live COM pointers, and all wide strings are null-terminated
+    // and kept alive for the duration of these calls.
     unsafe {
         if shell_link_set_path(link.raw, target_wide.as_ptr()) < 0 {
             return false;
@@ -268,19 +307,15 @@ pub fn read_target_for_testing(shortcut_path: &Path) -> Option<String> {
     let link = create_shell_link()?;
     let persist = query_persist_file(&link)?;
     let shortcut_wide = win::wide(shortcut_path.as_os_str());
+    // SAFETY: `link` and `persist` are live COM pointers, the shortcut path is a live wide string,
+    // and the buffer is sized for the shell link path API.
     unsafe {
         if persist_file_load(persist.raw, shortcut_wide.as_ptr(), 0) < 0 {
             return None;
         }
         let mut buffer = vec![0u16; 32_768];
-        if shell_link_get_path(
-            link.raw,
-            buffer.as_mut_ptr(),
-            buffer.len() as i32,
-            ptr::null_mut(),
-            0,
-        ) < 0
-        {
+        let capacity = i32::try_from(buffer.len()).ok()?;
+        if shell_link_get_path(link.raw, buffer.as_mut_ptr(), capacity, ptr::null_mut(), 0) < 0 {
             return None;
         }
         let end = buffer
@@ -313,8 +348,8 @@ pub fn remove(desktop_directory: &Path) {
 #[cfg(test)]
 mod tests {
     use super::{
-        read_target_for_testing, remove, remove_legacy, try_create, LEGACY_SHORTCUT_FILE_NAME,
-        SHORTCUT_FILE_NAME,
+        LEGACY_SHORTCUT_FILE_NAME, SHORTCUT_FILE_NAME, read_target_for_testing, remove,
+        remove_legacy, try_create,
     };
     use crate::win::test_support::TempDir;
     use std::fs;
@@ -393,12 +428,16 @@ mod tests {
             SHORTCUT_CREATION_FAILED_DIAGNOSTIC,
             START_MENU_SHORTCUT_CREATION_FAILED_DIAGNOSTIC
         );
-        assert!(SetupFailure::None
-            .dialog_title()
-            .contains(PRODUCT_DISPLAY_NAME));
-        assert!(SetupFailure::ProductRunning
-            .dialog_title()
-            .contains(PRODUCT_DISPLAY_NAME));
+        assert!(
+            SetupFailure::None
+                .dialog_title()
+                .contains(PRODUCT_DISPLAY_NAME)
+        );
+        assert!(
+            SetupFailure::ProductRunning
+                .dialog_title()
+                .contains(PRODUCT_DISPLAY_NAME)
+        );
     }
 
     #[test]

@@ -1,7 +1,7 @@
 use crate::failure::{SetupError, SetupFailure, SetupResult};
 use crate::layout::{
-    is_directory_like, is_reparse_metadata, path_key_components, SetupLayout,
-    LAUNCHER_ENTRY_RELATIVE_PATH,
+    LAUNCHER_ENTRY_RELATIVE_PATH, SetupLayout, is_directory_like, is_reparse_metadata,
+    path_key_components,
 };
 use crate::payload;
 use crate::registry::RegistrationStore;
@@ -38,6 +38,13 @@ pub struct ScheduledRemoval {
     pub plan_path: PathBuf,
     pub marker_path: PathBuf,
     pub roots: Vec<PathBuf>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SetupEnvironment<'a> {
+    pub desktop_directory: Option<&'a Path>,
+    pub start_menu_directory: Option<&'a Path>,
+    pub current_exe: &'a Path,
 }
 
 pub fn removal_token(outcome: RemovalOutcome) -> Option<&'static str> {
@@ -115,9 +122,7 @@ pub fn install<R, F>(
     layout: &SetupLayout,
     request: &SetupRequest,
     store: &R,
-    desktop_directory: Option<&Path>,
-    start_menu_directory: Option<&Path>,
-    current_exe: &Path,
+    environment: &SetupEnvironment<'_>,
     load_payload: F,
     emit: &mut dyn FnMut(&str),
 ) -> SetupResult<()>
@@ -140,7 +145,7 @@ where
     }
 
     payload::lay_payload_into_program_root(&payload, layout)?;
-    install_uninstaller(layout, current_exe)?;
+    install_uninstaller(layout, environment.current_exe)?;
     let display_version = match &request.display_version {
         Some(version) => version.clone(),
         None => InstalledReleaseRecord::version()?,
@@ -149,13 +154,13 @@ where
         .write(layout, &display_version)
         .map_err(|_| SetupError::new(SetupFailure::RegistrationUnavailable))?;
     let launcher = layout.program_root.join(LAUNCHER_ENTRY_RELATIVE_PATH);
-    if let Some(desktop) = desktop_directory {
+    if let Some(desktop) = environment.desktop_directory {
         shortcut::remove_legacy(desktop);
         if !shortcut::try_create(desktop, &launcher, &layout.program_root) {
             emit(shortcut::SHORTCUT_CREATION_FAILED_DIAGNOSTIC);
         }
     }
-    if let Some(start_menu) = start_menu_directory {
+    if let Some(start_menu) = environment.start_menu_directory {
         shortcut::remove_legacy(start_menu);
         if !shortcut::try_create(start_menu, &launcher, &layout.program_root) {
             emit(shortcut::START_MENU_SHORTCUT_CREATION_FAILED_DIAGNOSTIC);
@@ -169,10 +174,9 @@ pub fn install_uninstaller(layout: &SetupLayout, current_exe: &Path) -> SetupRes
     if let (Some(source_key), Some(target_key)) = (
         path_key_components(current_exe),
         path_key_components(&target),
-    ) {
-        if source_key == target_key {
-            return Ok(());
-        }
+    ) && source_key == target_key
+    {
+        return Ok(());
     }
     if !current_exe.is_file() {
         return Err(SetupError::new(SetupFailure::UninstallUnavailable));
@@ -196,18 +200,14 @@ pub fn uninstall<R: RegistrationStore>(
     layout: &SetupLayout,
     request: &SetupRequest,
     store: &R,
-    desktop_directory: Option<&Path>,
-    start_menu_directory: Option<&Path>,
-    current_exe: &Path,
+    environment: &SetupEnvironment<'_>,
     emit: &mut dyn FnMut(&str),
 ) -> SetupResult<()> {
     uninstall_with(
         layout,
         request,
         store,
-        desktop_directory,
-        start_menu_directory,
-        current_exe,
+        environment,
         emit,
         spawn_scheduled_removal,
     )
@@ -217,9 +217,7 @@ fn uninstall_with<R, S>(
     layout: &SetupLayout,
     request: &SetupRequest,
     store: &R,
-    desktop_directory: Option<&Path>,
-    start_menu_directory: Option<&Path>,
-    current_exe: &Path,
+    environment: &SetupEnvironment<'_>,
     emit: &mut dyn FnMut(&str),
     schedule: S,
 ) -> SetupResult<()>
@@ -228,14 +226,14 @@ where
     S: FnOnce(&ScheduledRemoval) -> SetupResult<()>,
 {
     refuse_when_product_running(layout)?;
-    if let Some(desktop) = desktop_directory {
+    if let Some(desktop) = environment.desktop_directory {
         shortcut::remove(desktop);
     }
-    if let Some(start_menu) = start_menu_directory {
+    if let Some(start_menu) = environment.start_menu_directory {
         shortcut::remove(start_menu);
     }
     let running_from_program_root =
-        crate::layout::is_running_from_image(&layout.program_root, current_exe);
+        crate::layout::is_running_from_image(&layout.program_root, environment.current_exe);
     emit(if running_from_program_root {
         "uninstall_strategy:scheduled"
     } else {
@@ -248,8 +246,12 @@ where
             .filter(|root| root_exists(root))
             .collect();
         if !roots.is_empty() {
-            let scheduled =
-                prepare_scheduled_removal(layout, &roots, std::process::id(), current_exe)?;
+            let scheduled = prepare_scheduled_removal(
+                layout,
+                &roots,
+                std::process::id(),
+                environment.current_exe,
+            )?;
             schedule(&scheduled)?;
         }
     } else {
@@ -380,13 +382,12 @@ pub fn parse_cleanup_plan(text: &str) -> Option<CleanupPlan> {
                 return None;
             }
             marker = Some(PathBuf::from(value));
-        } else if let Some(value) = line.strip_prefix("root=") {
+        } else {
+            let value = line.strip_prefix("root=")?;
             if value.is_empty() {
                 return None;
             }
             roots.push(PathBuf::from(value));
-        } else {
-            return None;
         }
     }
     if roots.is_empty() {
@@ -492,8 +493,11 @@ pub fn execute_cleanup_plan(plan: &CleanupPlan) -> SetupResult<()> {
 }
 
 fn wait_for_process_exit(process_id: u32) {
+    // SAFETY: OpenProcess takes a process ID and returns a null handle on failure, which is checked.
     let handle = unsafe { win::open_process(win::SYNCHRONIZE, 0, process_id) };
     if handle != 0 {
+        // SAFETY: `handle` is a valid non-zero process handle owned here; it is waited on and
+        // closed exactly once before returning.
         unsafe {
             win::wait_for_single_object(handle, 30_000);
             win::close_handle(handle);
@@ -521,14 +525,14 @@ fn remove_root_with_retries(root: &Path) -> bool {
 #[cfg(test)]
 mod tests {
     use super::{
-        build_cleanup_plan, clear_removal_marker, disposable_root_arguments, execute_cleanup_plan,
-        install, install_uninstaller, parse_cleanup_plan, prepare_scheduled_removal,
-        previous_removal_incomplete, read_removal_marker, removal_token, uninstall, uninstall_with,
-        write_removal_marker, CleanupPlan, RemovalOutcome,
+        CleanupPlan, RemovalOutcome, SetupEnvironment, build_cleanup_plan, clear_removal_marker,
+        disposable_root_arguments, execute_cleanup_plan, install, install_uninstaller,
+        parse_cleanup_plan, prepare_scheduled_removal, previous_removal_incomplete,
+        read_removal_marker, removal_token, uninstall, uninstall_with, write_removal_marker,
     };
     use crate::failure::SetupFailure;
     use crate::layout::{
-        SetupLayout, LAUNCHER_ENTRY_RELATIVE_PATH, POINTER_FILE_NAME, RELEASE_RECORD_FILE_NAME,
+        LAUNCHER_ENTRY_RELATIVE_PATH, POINTER_FILE_NAME, RELEASE_RECORD_FILE_NAME, SetupLayout,
     };
     use crate::payload::tests::payload_for_flow;
     use crate::registry::{InMemoryRegistrationStore, RegistrationError, RegistrationStore};
@@ -538,7 +542,7 @@ mod tests {
         LEGACY_SHORTCUT_FILE_NAME, SHORTCUT_CREATION_FAILED_DIAGNOSTIC, SHORTCUT_FILE_NAME,
         START_MENU_SHORTCUT_CREATION_FAILED_DIAGNOSTIC,
     };
-    use crate::win::test_support::{create_junction, TempDir};
+    use crate::win::test_support::{TempDir, create_junction};
     use std::cell::Cell;
     use std::fs;
     use std::path::{Path, PathBuf};
@@ -556,6 +560,18 @@ mod tests {
             display_version: None,
             purge_data: purge,
             payload: None,
+        }
+    }
+
+    fn environment<'a>(
+        desktop_directory: Option<&'a Path>,
+        start_menu_directory: Option<&'a Path>,
+        current_exe: &'a Path,
+    ) -> SetupEnvironment<'a> {
+        SetupEnvironment {
+            desktop_directory,
+            start_menu_directory,
+            current_exe,
         }
     }
 
@@ -593,9 +609,7 @@ mod tests {
             &layout,
             &request(SetupOperation::Install, false),
             &store,
-            Some(&desktop),
-            Some(&start_menu),
-            &fake_exe,
+            &environment(Some(&desktop), Some(&start_menu), &fake_exe),
             || Ok(payload),
             &mut emit,
         )
@@ -614,10 +628,12 @@ mod tests {
             b"payload-content"
         );
         assert!(layout.program_root.join(POINTER_FILE_NAME).is_file());
-        assert!(layout
-            .program_root
-            .join(LAUNCHER_ENTRY_RELATIVE_PATH)
-            .is_file());
+        assert!(
+            layout
+                .program_root
+                .join(LAUNCHER_ENTRY_RELATIVE_PATH)
+                .is_file()
+        );
         assert_eq!(
             fs::read(layout.uninstaller_path()).expect("uninstaller copy"),
             b"setup-image"
@@ -667,9 +683,7 @@ mod tests {
                 &layout,
                 &request(SetupOperation::Install, false),
                 &store,
-                Some(&desktop),
-                Some(&start_menu),
-                &fake_exe,
+                &environment(Some(&desktop), Some(&start_menu), &fake_exe),
                 || Ok(payload),
                 &mut emit,
             )
@@ -687,9 +701,7 @@ mod tests {
                 &layout,
                 &request(SetupOperation::Install, false),
                 &store,
-                Some(&desktop),
-                Some(&start_menu),
-                &fake_exe,
+                &environment(Some(&desktop), Some(&start_menu), &fake_exe),
                 || Ok(payload_for_flow("g2", b"payload-content-2")),
                 &mut emit,
             )
@@ -728,9 +740,7 @@ mod tests {
             &layout,
             &request(SetupOperation::Uninstall, false),
             &store,
-            Some(&desktop),
-            Some(&start_menu),
-            &fake_exe,
+            &environment(Some(&desktop), Some(&start_menu), &fake_exe),
             &mut emit,
         )
         .expect("uninstall");
@@ -754,9 +764,11 @@ mod tests {
             &layout,
             &request(SetupOperation::Install, false),
             &store,
-            Some(&temp.path().join("MissingDesktop")),
-            Some(&temp.path().join("MissingStartMenu")),
-            &fake_exe,
+            &environment(
+                Some(&temp.path().join("MissingDesktop")),
+                Some(&temp.path().join("MissingStartMenu")),
+                &fake_exe,
+            ),
             || Ok(payload_for_flow("g1", b"data")),
             &mut emit,
         )
@@ -787,9 +799,7 @@ mod tests {
             &layout,
             &req,
             &store,
-            Some(&temp.path().join("MissingDesktop")),
-            None,
-            &fake_exe,
+            &environment(Some(&temp.path().join("MissingDesktop")), None, &fake_exe),
             || Ok(payload_for_flow("g1", b"data")),
             &mut emit,
         )
@@ -824,9 +834,7 @@ mod tests {
             &layout,
             &request(SetupOperation::Install, false),
             &store,
-            None,
-            None,
-            &fake_exe,
+            &environment(None, None, &fake_exe),
             || {
                 loader_called.set(true);
                 Ok(payload_for_flow("g1", b"data"))
@@ -837,7 +845,9 @@ mod tests {
         assert_eq!(error.failure(), SetupFailure::ProductRunning);
         assert_eq!(
             error.detail(),
-            Some("Close GameBuddy (an update is in progress) and run Setup again. Nothing was changed.")
+            Some(
+                "Close GameBuddy (an update is in progress) and run Setup again. Nothing was changed."
+            )
         );
         assert!(!loader_called.get());
         assert!(!store.has_key(crate::layout::MARKER_SUB_KEY));
@@ -865,9 +875,7 @@ mod tests {
             &layout,
             &request(SetupOperation::Install, false),
             &store,
-            None,
-            None,
-            &fake_exe,
+            &environment(None, None, &fake_exe),
             || Ok(payload_for_flow("g1", b"data")),
             &mut emit,
         )
@@ -889,9 +897,7 @@ mod tests {
             &layout,
             &request(SetupOperation::Install, false),
             &store,
-            None,
-            None,
-            &fake_exe,
+            &environment(None, None, &fake_exe),
             || {
                 Err(crate::failure::SetupError::new(
                     SetupFailure::PayloadUnavailable,
@@ -931,9 +937,7 @@ mod tests {
             &layout,
             &request(SetupOperation::Install, false),
             &FailingStore,
-            None,
-            None,
-            &fake_exe,
+            &environment(None, None, &fake_exe),
             || Ok(payload_for_flow("g1", b"data")),
             &mut emit,
         )
@@ -982,9 +986,7 @@ mod tests {
             &layout,
             &request(SetupOperation::Uninstall, false),
             &store,
-            Some(&desktop),
-            Some(&start_menu),
-            &fake_exe,
+            &environment(Some(&desktop), Some(&start_menu), &fake_exe),
             &mut emit,
         )
         .expect("uninstall");
@@ -992,11 +994,13 @@ mod tests {
         assert!(!layout.program_root.exists());
         assert!(!layout.operational_root.exists());
         assert!(!layout.presentation_root.exists());
-        assert!(layout
-            .data_root
-            .join("memory")
-            .join("durable.txt")
-            .is_file());
+        assert!(
+            layout
+                .data_root
+                .join("memory")
+                .join("durable.txt")
+                .is_file()
+        );
         assert!(!desktop.join(SHORTCUT_FILE_NAME).exists());
         assert!(!start_menu.join(SHORTCUT_FILE_NAME).exists());
         assert!(!store.has_key(crate::layout::MARKER_SUB_KEY));
@@ -1025,9 +1029,7 @@ mod tests {
             &layout,
             &request(SetupOperation::Uninstall, true),
             &store,
-            None,
-            None,
-            &fake_exe,
+            &environment(None, None, &fake_exe),
             &mut emit,
         )
         .expect("uninstall purge");
@@ -1068,21 +1070,21 @@ mod tests {
             &keep_layout,
             &request(SetupOperation::Uninstall, false),
             &keep_store,
-            None,
-            None,
-            &keep_exe,
+            &environment(None, None, &keep_exe),
             &mut keep_emit,
         )
         .expect("regular uninstall");
         assert!(!keep_layout.program_root.exists());
         assert!(keep_layout.data_root.join("EBWebView").is_dir());
-        assert!(keep_layout
-            .data_root
-            .join("EBWebView")
-            .join("Default")
-            .join("Cache")
-            .join("data.bin")
-            .is_file());
+        assert!(
+            keep_layout
+                .data_root
+                .join("EBWebView")
+                .join("Default")
+                .join("Cache")
+                .join("data.bin")
+                .is_file()
+        );
 
         let purge_temp = TempDir::new("flow-uninstall-ebwebview-purge");
         let (purge_layout, purge_exe) = seed(&purge_temp, "purge");
@@ -1093,9 +1095,7 @@ mod tests {
             &purge_layout,
             &request(SetupOperation::Uninstall, true),
             &purge_store,
-            None,
-            None,
-            &purge_exe,
+            &environment(None, None, &purge_exe),
             &mut purge_emit,
         )
         .expect("purge uninstall");
@@ -1122,9 +1122,7 @@ mod tests {
             &layout,
             &request(SetupOperation::Uninstall, false),
             &store,
-            None,
-            None,
-            &fake_exe,
+            &environment(None, None, &fake_exe),
             &mut emit,
         )
         .expect("uninstall reparse");
@@ -1145,9 +1143,7 @@ mod tests {
             &layout,
             &request(SetupOperation::Uninstall, true),
             &store,
-            None,
-            None,
-            &fake_exe,
+            &environment(None, None, &fake_exe),
             &mut emit,
         )
         .expect("uninstall");
@@ -1171,9 +1167,7 @@ mod tests {
             &layout,
             &request(SetupOperation::Uninstall, true),
             &store,
-            None,
-            None,
-            &fake_exe,
+            &environment(None, None, &fake_exe),
             &mut emit,
         )
         .expect_err("refuse");
@@ -1204,9 +1198,7 @@ mod tests {
             &layout,
             &request(SetupOperation::Uninstall, false),
             &store,
-            None,
-            None,
-            &running_exe,
+            &environment(None, None, &running_exe),
             &mut emit,
             |scheduled| {
                 captured = Some(scheduled.clone());
@@ -1267,11 +1259,13 @@ mod tests {
         assert!(!layout.program_root.exists());
         assert!(!layout.operational_root.exists());
         assert!(!layout.presentation_root.exists());
-        assert!(layout
-            .data_root
-            .join("memory")
-            .join("durable.txt")
-            .is_file());
+        assert!(
+            layout
+                .data_root
+                .join("memory")
+                .join("durable.txt")
+                .is_file()
+        );
         assert_eq!(read_removal_marker(&layout), RemovalOutcome::Completed);
         let marker_text = fs::read_to_string(&marker).expect("marker text");
         assert!(marker_text.starts_with("removed\n"));

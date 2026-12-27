@@ -1,6 +1,6 @@
 use crate::failure::{SetupError, SetupFailure, SetupResult};
 use crate::win;
-use std::ffi::{c_void, OsString};
+use std::ffi::{OsString, c_void};
 use std::fs;
 use std::os::windows::ffi::OsStringExt;
 use std::path::{Component, Path, PathBuf};
@@ -38,12 +38,10 @@ pub struct SetupLayout {
 
 impl SetupLayout {
     pub fn resolve(local_application_data_override: Option<&Path>) -> SetupResult<Self> {
-        let overridden = local_application_data_override
-            .map(|path| !path.as_os_str().to_string_lossy().trim().is_empty());
-        let local = match overridden {
-            Some(true) => local_application_data_override
-                .expect("checked")
-                .to_path_buf(),
+        let local = match local_application_data_override {
+            Some(path) if !path.as_os_str().to_string_lossy().trim().is_empty() => {
+                path.to_path_buf()
+            }
             _ => current_user_local_application_data().ok_or_else(program_root_unavailable)?,
         };
         let normalized = normalize_absolute(&local).ok_or_else(program_root_unavailable)?;
@@ -220,28 +218,37 @@ pub fn is_running_from_image(directory: &Path, image: &Path) -> bool {
 }
 
 pub fn known_folder_path(folder_id: &win::Guid) -> Option<PathBuf> {
-    let mut raw: *mut u16 = ptr::null_mut();
-    let result = unsafe { win::sh_get_known_folder_path(folder_id, 0, 0, &mut raw) };
-    if result < 0 || raw.is_null() {
-        if !raw.is_null() {
-            unsafe {
-                win::co_task_mem_free(raw as *mut c_void);
+    struct CoTaskMemGuard(*mut u16);
+    impl Drop for CoTaskMemGuard {
+        fn drop(&mut self) {
+            if !self.0.is_null() {
+                // SAFETY: `self.0` is an allocation returned by SHGetKnownFolderPath.
+                unsafe {
+                    win::co_task_mem_free(self.0 as *mut c_void);
+                }
             }
         }
+    }
+
+    let mut raw: *mut u16 = ptr::null_mut();
+    // SAFETY: `folder_id` is a valid static GUID and `raw` is a writable output pointer
+    // initialized to null; a null token selects the current user.
+    let result = unsafe { win::sh_get_known_folder_path(folder_id, 0, 0, &mut raw) };
+    let _guard = CoTaskMemGuard(raw);
+    if result < 0 || raw.is_null() {
         return None;
     }
     let mut length = 0usize;
+    // SAFETY: `raw` points to a null-terminated UTF-16 allocation returned by SHGetKnownFolderPath.
     unsafe {
         while *raw.add(length) != 0 {
             length += 1;
         }
     }
+    // SAFETY: `raw` points to the same allocation with `length` initialized UTF-16 units before
+    // the terminating null, and the slice is consumed before `_guard` frees the allocation.
     let units = unsafe { std::slice::from_raw_parts(raw, length) };
-    let path = PathBuf::from(OsString::from_wide(units));
-    unsafe {
-        win::co_task_mem_free(raw as *mut c_void);
-    }
-    Some(path)
+    Some(PathBuf::from(OsString::from_wide(units)))
 }
 
 pub fn current_user_local_application_data() -> Option<PathBuf> {
@@ -271,6 +278,7 @@ struct TokenHandle(win::Handle);
 impl Drop for TokenHandle {
     fn drop(&mut self) {
         if self.0 != 0 {
+            // SAFETY: `self.0` is a non-zero token handle owned solely by this `TokenHandle`.
             unsafe {
                 win::close_handle(self.0);
             }
@@ -283,6 +291,8 @@ pub fn ensure_current_user_owner(directory: &Path) -> bool {
         return false;
     }
     let mut token_raw: win::Handle = 0;
+    // SAFETY: GetCurrentProcess returns a valid pseudo handle and `token_raw` is a writable output
+    // slot initialized to zero; OpenProcessToken failure is checked below.
     if unsafe {
         win::open_process_token(win::get_current_process(), win::TOKEN_QUERY, &mut token_raw)
     } == 0
@@ -292,6 +302,8 @@ pub fn ensure_current_user_owner(directory: &Path) -> bool {
     }
     let _token = TokenHandle(token_raw);
     let mut required: u32 = 0;
+    // SAFETY: `token_raw` is a valid token handle opened with TOKEN_QUERY; passing a null buffer
+    // and zero length queries the required TOKEN_USER size into `required`.
     unsafe {
         win::get_token_information(
             token_raw,
@@ -304,15 +316,24 @@ pub fn ensure_current_user_owner(directory: &Path) -> bool {
     if required == 0 {
         return false;
     }
-    let words = (required as usize).div_ceil(std::mem::size_of::<usize>());
+    let Ok(required_size) = usize::try_from(required) else {
+        return false;
+    };
+    let words = required_size.div_ceil(std::mem::size_of::<usize>());
     let mut buffer = vec![0usize; words];
+    let buffer_bytes = words * std::mem::size_of::<usize>();
+    let Ok(buffer_bytes) = u32::try_from(buffer_bytes) else {
+        return false;
+    };
     let mut actual: u32 = 0;
+    // SAFETY: `token_raw` is a valid token handle, `buffer` is allocated with at least
+    // `required_size` bytes, and `buffer_bytes` is the exact allocated byte length.
     if unsafe {
         win::get_token_information(
             token_raw,
             win::TOKEN_USER_CLASS,
             buffer.as_mut_ptr() as *mut c_void,
-            words as u32 * std::mem::size_of::<usize>() as u32,
+            buffer_bytes,
             &mut actual,
         )
     } == 0
@@ -320,11 +341,15 @@ pub fn ensure_current_user_owner(directory: &Path) -> bool {
     {
         return false;
     }
+    // SAFETY: `buffer` starts with a properly aligned TOKEN_USER written by
+    // GetTokenInformation, and the borrow is used only within this function.
     let token_user = unsafe { &*(buffer.as_ptr() as *const win::TokenUser) };
     if token_user.user_sid.is_null() {
         return false;
     }
     let mut wide = win::wide(directory.as_os_str());
+    // SAFETY: `wide` is a mutable null-terminated path buffer, the SID points into the live
+    // `buffer`, and all optional security descriptors are intentionally null.
     let result = unsafe {
         win::set_named_security_info_w(
             wide.as_mut_ptr(),
@@ -342,17 +367,17 @@ pub fn ensure_current_user_owner(directory: &Path) -> bool {
 #[cfg(test)]
 mod tests {
     use super::{
-        current_user_desktop_directory, current_user_local_application_data,
-        current_user_start_menu_programs_directory, ensure_current_user_owner, is_path_inside,
-        is_reparse_path, is_running_from, is_running_from_image, normalize_absolute, SetupLayout,
         BRANCH_DIAGNOSTICS_RELATIVE_PATH, GENERATIONS_DIRECTORY_NAME, LAUNCHER_ENTRY_RELATIVE_PATH,
         MARKER_PROGRAM_ROOT_VALUE_NAME, MARKER_SCHEMA_VALUE_NAME, MARKER_SUB_KEY,
         POINTER_FILE_NAME, POINTER_SCHEMA, PRODUCT_DISPLAY_NAME, PRODUCT_PUBLISHER,
         REGISTRATION_SCHEMA_VERSION, REMOVAL_MARKER_RELATIVE_PATH, ROLLBACK_POINTER_FILE_NAME,
-        UNINSTALLER_RELATIVE_PATH, UNINSTALL_SUB_KEY,
+        SetupLayout, UNINSTALL_SUB_KEY, UNINSTALLER_RELATIVE_PATH, current_user_desktop_directory,
+        current_user_local_application_data, current_user_start_menu_programs_directory,
+        ensure_current_user_owner, is_path_inside, is_reparse_path, is_running_from,
+        is_running_from_image, normalize_absolute,
     };
     use crate::failure::{SetupError, SetupFailure};
-    use crate::win::test_support::{create_junction, TempDir};
+    use crate::win::test_support::{TempDir, create_junction};
     use std::fs;
 
     fn layout_for(root: &std::path::Path) -> SetupLayout {
@@ -586,7 +611,7 @@ mod tests {
         assert!(!is_running_from_image(&program_root, &unrelated));
         assert!(!is_running_from_image(
             &program_root,
-            &std::path::Path::new(r"relative\x.exe")
+            std::path::Path::new(r"relative\x.exe")
         ));
     }
 

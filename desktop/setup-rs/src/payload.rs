@@ -1,10 +1,10 @@
 use crate::failure::{SetupError, SetupFailure, SetupResult};
 use crate::layout::{
-    ensure_current_user_owner, is_directory_like, is_reparse_metadata, SetupLayout,
     GENERATIONS_DIRECTORY_NAME, LAUNCHER_ENTRY_RELATIVE_PATH, POINTER_FILE_NAME, POINTER_SCHEMA,
+    SetupLayout, ensure_current_user_owner, is_directory_like, is_reparse_metadata,
 };
 use crate::retention::{
-    parse_pointer_document, InstalledGenerationRetention, InstalledReleaseRecord,
+    InstalledGenerationRetention, InstalledReleaseRecord, parse_pointer_document,
 };
 use crate::util::unique_token;
 use flate2::read::DeflateDecoder;
@@ -14,7 +14,7 @@ use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Component, Path, PathBuf};
 
 pub const TRAILER_MAGIC: &[u8; 8] = b"GBPAYLD1";
-const TRAILER_LENGTH: u64 = 16;
+const TRAILER_LENGTH: usize = 16;
 const EOCD_SIGNATURE: u32 = 0x0605_4B50;
 const CENTRAL_DIRECTORY_SIGNATURE: u32 = 0x0201_4B50;
 const LOCAL_FILE_SIGNATURE: u32 = 0x0403_4B50;
@@ -108,12 +108,14 @@ pub fn read_trailer_payload(executable: &Path) -> SetupResult<Option<Vec<u8>>> {
         Ok(metadata) => metadata.len(),
         Err(_) => return Ok(None),
     };
-    if file_length < TRAILER_LENGTH {
+    let trailer_length = u64::try_from(TRAILER_LENGTH).map_err(|_| payload_unavailable())?;
+    if file_length < trailer_length {
         return Ok(None);
     }
-    file.seek(SeekFrom::End(-(TRAILER_LENGTH as i64)))
+    let trailer_offset = i64::try_from(TRAILER_LENGTH).map_err(|_| payload_unavailable())?;
+    file.seek(SeekFrom::End(-trailer_offset))
         .map_err(|_| payload_unavailable())?;
-    let mut footer = [0u8; TRAILER_LENGTH as usize];
+    let mut footer = [0u8; TRAILER_LENGTH];
     file.read_exact(&mut footer)
         .map_err(|_| payload_unavailable())?;
     if &footer[..8] != TRAILER_MAGIC {
@@ -123,13 +125,14 @@ pub fn read_trailer_payload(executable: &Path) -> SetupResult<Option<Vec<u8>>> {
         footer[8], footer[9], footer[10], footer[11], footer[12], footer[13], footer[14],
         footer[15],
     ]);
-    if length == 0 || length > MAX_PAYLOAD_BYTES || length > file_length - TRAILER_LENGTH {
+    if length == 0 || length > MAX_PAYLOAD_BYTES || length > file_length - trailer_length {
         return Err(payload_unavailable());
     }
-    let payload_offset = file_length - TRAILER_LENGTH - length;
+    let payload_offset = file_length - trailer_length - length;
     file.seek(SeekFrom::Start(payload_offset))
         .map_err(|_| payload_unavailable())?;
-    let mut payload = vec![0u8; length as usize];
+    let payload_length = usize::try_from(length).map_err(|_| payload_unavailable())?;
+    let mut payload = vec![0u8; payload_length];
     file.read_exact(&mut payload)
         .map_err(|_| payload_unavailable())?;
     Ok(Some(payload))
@@ -473,9 +476,9 @@ fn read_u32(bytes: &[u8], offset: usize) -> Option<u32> {
 
 const fn make_crc_table() -> [u32; 256] {
     let mut table = [0u32; 256];
-    let mut value = 0usize;
+    let mut value = 0u32;
     while value < 256 {
-        let mut crc = value as u32;
+        let mut crc = value;
         let mut bit = 0;
         while bit < 8 {
             if crc & 1 != 0 {
@@ -485,7 +488,7 @@ const fn make_crc_table() -> [u32; 256] {
             }
             bit += 1;
         }
-        table[value] = crc;
+        table[value as usize] = crc;
         value += 1;
     }
     table
@@ -556,30 +559,31 @@ pub fn lay_payload_into_program_root(payload: &[u8], layout: &SetupLayout) -> Se
         previous_generation.as_deref(),
         &summary.generations,
     );
-    if let Ok(metadata) = fs::symlink_metadata(&generations_root) {
-        if metadata.is_dir() && !is_reparse_metadata(&metadata) {
-            let read_dir = fs::read_dir(&generations_root)
+    if let Ok(metadata) = fs::symlink_metadata(&generations_root)
+        && metadata.is_dir()
+        && !is_reparse_metadata(&metadata)
+    {
+        let read_dir = fs::read_dir(&generations_root)
+            .map_err(|_| SetupError::new(SetupFailure::Unhandled))?;
+        for entry in read_dir {
+            let entry = entry.map_err(|_| SetupError::new(SetupFailure::Unhandled))?;
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if summary
+                .generations
+                .iter()
+                .any(|generation| generation == &name)
+            {
+                continue;
+            }
+            if keep.as_deref() == Some(name.as_str()) {
+                continue;
+            }
+            let path = entry.path();
+            let metadata = fs::symlink_metadata(&path)
                 .map_err(|_| SetupError::new(SetupFailure::Unhandled))?;
-            for entry in read_dir {
-                let entry = entry.map_err(|_| SetupError::new(SetupFailure::Unhandled))?;
-                let name = entry.file_name().to_string_lossy().into_owned();
-                if summary
-                    .generations
-                    .iter()
-                    .any(|generation| generation == &name)
-                {
-                    continue;
-                }
-                if keep.as_deref() == Some(name.as_str()) {
-                    continue;
-                }
-                let path = entry.path();
-                let metadata = fs::symlink_metadata(&path)
+            if is_directory_like(&metadata) {
+                delete_tree_no_follow(&path)
                     .map_err(|_| SetupError::new(SetupFailure::Unhandled))?;
-                if is_directory_like(&metadata) {
-                    delete_tree_no_follow(&path)
-                        .map_err(|_| SetupError::new(SetupFailure::Unhandled))?;
-                }
             }
         }
     }
@@ -628,10 +632,10 @@ fn commit_staged_tree(staging: &Path, program_root: &Path) -> SetupResult<()> {
             if let Some(parent) = target.parent() {
                 ensure_program_root_parent(program_root, parent)?;
             }
-            if let Ok(existing) = fs::symlink_metadata(&target) {
-                if existing.is_dir() || is_reparse_metadata(&existing) {
-                    return Err(SetupError::new(SetupFailure::ProgramRootUnavailable));
-                }
+            if let Ok(existing) = fs::symlink_metadata(&target)
+                && (existing.is_dir() || is_reparse_metadata(&existing))
+            {
+                return Err(SetupError::new(SetupFailure::ProgramRootUnavailable));
             }
             if fs::rename(&path, &target).is_err() {
                 if target.is_file() {

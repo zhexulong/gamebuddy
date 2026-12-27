@@ -248,11 +248,11 @@ mod tests {
             assert!(!title.is_empty());
             assert!(!message.is_empty());
             assert!(
-                title.chars().any(|character| !character.is_ascii()),
+                !title.is_ascii(),
                 "dialog title must be Chinese for {failure:?}"
             );
             assert!(
-                message.chars().any(|character| !character.is_ascii()),
+                !message.is_ascii(),
                 "dialog message must be Chinese for {failure:?}"
             );
         }
@@ -325,8 +325,10 @@ mod tests {
             SetupFailure::None.dialog_message_with_support_code(),
             SetupFailure::None.dialog_message()
         );
-        assert!(!SetupFailure::None
-            .dialog_message_with_support_code()
-            .contains("支持代码"));
+        assert!(
+            !SetupFailure::None
+                .dialog_message_with_support_code()
+                .contains("支持代码")
+        );
     }
 }

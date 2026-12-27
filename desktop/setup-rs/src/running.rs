@@ -1,5 +1,5 @@
 use crate::layout::{
-    is_path_inside, is_reparse_metadata, SetupLayout, UPDATE_ACTIVE_MARKER_FILE_NAME,
+    SetupLayout, UPDATE_ACTIVE_MARKER_FILE_NAME, is_path_inside, is_reparse_metadata,
 };
 use crate::win;
 use std::fs;
@@ -128,10 +128,8 @@ pub fn installed_executable_names(program_root: &Path) -> Vec<String> {
                     .extension()
                     .map(|extension| extension.eq_ignore_ascii_case("exe"))
                     .unwrap_or(false);
-                if is_exe {
-                    if let Some(stem) = path.file_stem() {
-                        names.push(stem.to_string_lossy().into_owned());
-                    }
+                if is_exe && let Some(stem) = path.file_stem() {
+                    names.push(stem.to_string_lossy().into_owned());
                 }
             }
         }
@@ -140,13 +138,24 @@ pub fn installed_executable_names(program_root: &Path) -> Vec<String> {
 }
 
 fn enumerate_processes() -> Vec<ProcessRow> {
+    // SAFETY: CreateToolhelp32Snapshot takes a snapshot of all processes when given
+    // TH32CS_SNAPPROCESS and process ID 0; an invalid handle is checked below.
     let snapshot = unsafe { win::create_toolhelp32_snapshot(win::TH32CS_SNAPPROCESS, 0) };
     if snapshot == win::INVALID_HANDLE_VALUE {
         return Vec::new();
     }
     let mut rows = Vec::new();
+    // SAFETY: ProcessEntry32W is a C POD struct that is valid when zero-initialized.
     let mut entry: win::ProcessEntry32W = unsafe { std::mem::zeroed() };
-    entry.dw_size = std::mem::size_of::<win::ProcessEntry32W>() as u32;
+    let Ok(dw_size) = u32::try_from(std::mem::size_of::<win::ProcessEntry32W>()) else {
+        // SAFETY: `snapshot` is a valid snapshot handle that has not been closed yet.
+        unsafe {
+            win::close_handle(snapshot);
+        }
+        return Vec::new();
+    };
+    entry.dw_size = dw_size;
+    // SAFETY: `snapshot` is a valid snapshot handle and `entry` is a writable ProcessEntry32W.
     let mut ok = unsafe { win::process32_first_w(snapshot, &mut entry) };
     while ok != 0 {
         let end = entry
@@ -165,8 +174,10 @@ fn enumerate_processes() -> Vec<ProcessRow> {
             name,
             image,
         });
+        // SAFETY: `snapshot` remains a valid snapshot handle and `entry` is writable.
         ok = unsafe { win::process32_next_w(snapshot, &mut entry) };
     }
+    // SAFETY: `snapshot` is a valid handle opened by CreateToolhelp32Snapshot and is closed once.
     unsafe {
         win::close_handle(snapshot);
     }
@@ -174,33 +185,44 @@ fn enumerate_processes() -> Vec<ProcessRow> {
 }
 
 fn process_image(process_id: u32) -> Option<String> {
+    // SAFETY: OpenProcess takes a process ID and returns a null handle on failure, checked below.
     let handle =
         unsafe { win::open_process(win::PROCESS_QUERY_LIMITED_INFORMATION, 0, process_id) };
     if handle == 0 {
         return None;
     }
     let mut buffer = vec![0u16; 32_768];
-    let mut length = buffer.len() as u32;
+    let Ok(mut length) = u32::try_from(buffer.len()) else {
+        // SAFETY: `handle` is a valid non-zero process handle closed exactly once here.
+        unsafe {
+            win::close_handle(handle);
+        }
+        return None;
+    };
+    // SAFETY: `handle` is a valid process handle opened with query access, `buffer` is writable
+    // with capacity `length`, and `length` is a writable in/out parameter.
     let success = unsafe {
         win::query_full_process_image_name_w(handle, 0, buffer.as_mut_ptr(), &mut length)
     };
+    // SAFETY: `handle` is a valid non-zero process handle owned here and is closed exactly once.
     unsafe {
         win::close_handle(handle);
     }
     if success == 0 || length == 0 {
         return None;
     }
-    Some(String::from_utf16_lossy(&buffer[..length as usize]))
+    let end = usize::try_from(length).ok()?;
+    Some(String::from_utf16_lossy(buffer.get(..end)?))
 }
 
 #[cfg(test)]
 mod tests {
     use super::{
-        installed_executable_names, normalize_process_name, update_marker_present, ProcessRow,
-        RunningProductInstances,
+        ProcessRow, RunningProductInstances, installed_executable_names, normalize_process_name,
+        update_marker_present,
     };
     use crate::layout::SetupLayout;
-    use crate::win::test_support::{create_junction, TempDir};
+    use crate::win::test_support::{TempDir, create_junction};
     use std::fs;
     use std::process::{Command, Stdio};
     use std::time::{Duration, Instant};
@@ -338,7 +360,9 @@ mod tests {
         assert!(report.is_blocked());
         assert_eq!(
             report.refusal_detail().as_deref(),
-            Some("Close GameBuddy (an update is in progress) and run Setup again. Nothing was changed.")
+            Some(
+                "Close GameBuddy (an update is in progress) and run Setup again. Nothing was changed."
+            )
         );
 
         let process_report = super::RunningReport {
@@ -351,7 +375,9 @@ mod tests {
         };
         assert_eq!(
             process_report.refusal_detail().as_deref(),
-            Some("Close GameBuddy (GameBuddy.Desktop, GameBuddy.Host) and run Setup again. Nothing was changed.")
+            Some(
+                "Close GameBuddy (GameBuddy.Desktop, GameBuddy.Host) and run Setup again. Nothing was changed."
+            )
         );
     }
 

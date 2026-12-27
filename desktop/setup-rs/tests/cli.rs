@@ -1,3 +1,5 @@
+#![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
+
 use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -114,10 +116,12 @@ fn relative_local_application_data_fails_program_root_unavailable_without_writin
         &relative,
     ]));
     assert_clean_failure(&output, "installer_program_root_unavailable", 0);
-    assert!(fs::read_dir(temp.path())
-        .expect("read temp")
-        .next()
-        .is_none());
+    assert!(
+        fs::read_dir(temp.path())
+            .expect("read temp")
+            .next()
+            .is_none()
+    );
 }
 
 #[test]

@@ -1,4 +1,4 @@
-use std::ffi::{c_void, OsStr};
+use std::ffi::{OsStr, c_void};
 use std::os::windows::ffi::OsStrExt;
 
 pub type Handle = isize;
@@ -18,7 +18,7 @@ pub const TOKEN_USER_CLASS: u32 = 1;
 pub const OWNER_SECURITY_INFORMATION: u32 = 0x0000_0001;
 pub const SE_FILE_OBJECT: i32 = 1;
 
-pub const HKEY_CURRENT_USER: Handle = 0x8000_0001u32 as i32 as Handle;
+pub const HKEY_CURRENT_USER: Handle = -0x7FFF_FFFF;
 pub const KEY_READ: u32 = 0x0002_0019;
 pub const KEY_WRITE: u32 = 0x0002_0006;
 pub const REG_SZ: u32 = 1;
@@ -85,7 +85,7 @@ pub struct TokenUser {
 }
 
 #[link(name = "kernel32")]
-extern "system" {
+unsafe extern "system" {
     #[link_name = "GetFileAttributesW"]
     pub fn get_file_attributes_w(path: *const u16) -> u32;
 
@@ -120,7 +120,7 @@ extern "system" {
 }
 
 #[link(name = "advapi32")]
-extern "system" {
+unsafe extern "system" {
     #[link_name = "OpenProcessToken"]
     pub fn open_process_token(process: Handle, access: u32, token: *mut Handle) -> i32;
 
@@ -200,7 +200,7 @@ extern "system" {
 }
 
 #[link(name = "shell32")]
-extern "system" {
+unsafe extern "system" {
     #[link_name = "SHGetKnownFolderPath"]
     pub fn sh_get_known_folder_path(
         folder_id: *const Guid,
@@ -211,7 +211,7 @@ extern "system" {
 }
 
 #[link(name = "ole32")]
-extern "system" {
+unsafe extern "system" {
     #[link_name = "CoTaskMemFree"]
     pub fn co_task_mem_free(memory: *mut c_void);
 
@@ -243,7 +243,7 @@ pub fn wide_str(value: &str) -> Vec<u16> {
 
 #[cfg(test)]
 pub mod test_support {
-    use std::ffi::{c_void, OsStr};
+    use std::ffi::{OsStr, c_void};
     use std::fs;
     use std::os::windows::ffi::OsStrExt;
     use std::path::{Path, PathBuf};
@@ -259,7 +259,7 @@ pub mod test_support {
     const INVALID_HANDLE_VALUE: isize = -1;
 
     #[link(name = "kernel32")]
-    extern "system" {
+    unsafe extern "system" {
         fn CreateFileW(
             path: *const u16,
             desired_access: u32,
@@ -327,18 +327,24 @@ pub mod test_support {
             .collect();
         let print: Vec<u16> = target.as_os_str().encode_wide().collect();
         let name_units = substitute.len() + 1 + print.len() + 1;
-        let data_length = 8 + name_units * 2;
-        let total_bytes = 8 + data_length;
+        let data_length_usize = 8 + name_units * 2;
+        let total_bytes = 8 + data_length_usize;
         let words = total_bytes.div_ceil(8);
         let mut buffer = vec![0u64; words];
+        // SAFETY: `buffer` owns `words * 8 >= total_bytes` bytes, and this mutable byte view is
+        // only used before the buffer is passed to `DeviceIoControl`.
         let bytes =
             unsafe { std::slice::from_raw_parts_mut(buffer.as_mut_ptr() as *mut u8, total_bytes) };
+        let data_length =
+            u16::try_from(data_length_usize).expect("reparse data length fits in u16");
         bytes[0..4].copy_from_slice(&IO_REPARSE_TAG_MOUNT_POINT.to_le_bytes());
-        bytes[4..6].copy_from_slice(&(data_length as u16).to_le_bytes());
+        bytes[4..6].copy_from_slice(&data_length.to_le_bytes());
         bytes[6..8].copy_from_slice(&0u16.to_le_bytes());
-        let substitute_bytes = (substitute.len() * 2) as u16;
-        let print_offset = ((substitute.len() + 1) * 2) as u16;
-        let print_bytes = (print.len() * 2) as u16;
+        let substitute_bytes =
+            u16::try_from(substitute.len() * 2).expect("substitute name length fits in u16");
+        let print_offset =
+            u16::try_from((substitute.len() + 1) * 2).expect("print offset fits in u16");
+        let print_bytes = u16::try_from(print.len() * 2).expect("print name length fits in u16");
         bytes[8..10].copy_from_slice(&0u16.to_le_bytes());
         bytes[10..12].copy_from_slice(&substitute_bytes.to_le_bytes());
         bytes[12..14].copy_from_slice(&print_offset.to_le_bytes());
@@ -357,6 +363,8 @@ pub mod test_support {
             fs::create_dir(link).map_err(|error| format!("create link dir failed: {error}"))?;
         }
         let link_wide = wide(link);
+        // SAFETY: `link_wide` is a null-terminated wide path, and CreateFileW takes an optional
+        // null security attributes pointer; the returned handle is validated below.
         let handle = unsafe {
             CreateFileW(
                 link_wide.as_ptr(),
@@ -369,17 +377,21 @@ pub mod test_support {
             )
         };
         if handle == INVALID_HANDLE_VALUE {
+            // SAFETY: GetLastError reads the thread-local last error after CreateFileW failed.
             return Err(format!("CreateFileW failed with win32 error {}", unsafe {
                 GetLastError()
             }));
         }
         let mut returned = 0u32;
+        let total_bytes_u32 = u32::try_from(total_bytes).expect("reparse buffer fits in u32");
+        // SAFETY: `handle` is a valid handle opened for GENERIC_WRITE, `buffer` is live for
+        // `total_bytes`, and `returned` is a writable output slot; null overlapped is allowed.
         let ok = unsafe {
             DeviceIoControl(
                 handle,
                 FSCTL_SET_REPARSE_POINT,
                 buffer.as_ptr() as *const c_void,
-                total_bytes as u32,
+                total_bytes_u32,
                 ptr::null_mut(),
                 0,
                 &mut returned,
@@ -387,10 +399,13 @@ pub mod test_support {
             )
         };
         let error = if ok == 0 {
-            Some(unsafe { GetLastError() })
+            // SAFETY: GetLastError reads the thread-local last error after DeviceIoControl failed.
+            let code = unsafe { GetLastError() };
+            Some(code)
         } else {
             None
         };
+        // SAFETY: `handle` is a valid non-invalid handle owned here and is closed exactly once.
         unsafe {
             CloseHandle(handle);
         }

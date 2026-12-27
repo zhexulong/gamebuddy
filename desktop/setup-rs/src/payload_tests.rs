@@ -1,16 +1,17 @@
 use super::{
-    extract_archive, lay_payload_into_program_root, load_payload, read_payload_file,
-    read_trailer_payload, validate_entry_name, ExtractionLimits, ExtractionSummary, TRAILER_MAGIC,
+    ExtractionLimits, ExtractionSummary, TRAILER_MAGIC, extract_archive,
+    lay_payload_into_program_root, load_payload, read_payload_file, read_trailer_payload,
+    validate_entry_name,
 };
 use crate::failure::SetupFailure;
 use crate::layout::{
-    SetupLayout, GENERATIONS_DIRECTORY_NAME, POINTER_FILE_NAME, POINTER_SCHEMA,
-    RELEASE_RECORD_FILE_NAME,
+    GENERATIONS_DIRECTORY_NAME, POINTER_FILE_NAME, POINTER_SCHEMA, RELEASE_RECORD_FILE_NAME,
+    SetupLayout,
 };
 use crate::retention::InstalledReleaseRecord;
-use crate::win::test_support::{create_junction, TempDir};
-use flate2::write::DeflateEncoder;
+use crate::win::test_support::{TempDir, create_junction};
 use flate2::Compression;
+use flate2::write::DeflateEncoder;
 use std::fs;
 use std::io::Write;
 use std::path::Path;
@@ -92,9 +93,11 @@ fn build_zip(entries: &[ZipFixtureEntry]) -> Vec<u8> {
         let compressed = entry.compressed_override.clone().unwrap_or(compressed);
         let uncompressed_size = entry
             .uncompressed_override
-            .unwrap_or(entry.data.len() as u32);
+            .unwrap_or(u32::try_from(entry.data.len()).expect("uncompressed size fits in u32"));
         let crc = entry.crc_override.unwrap_or_else(|| crc32(&entry.data));
-        let local_offset = output.len() as u32;
+        let compressed_len = u32::try_from(compressed.len()).expect("compressed size fits in u32");
+        let name_len = u16::try_from(name.len()).expect("entry name length fits in u16");
+        let local_offset = u32::try_from(output.len()).expect("local offset fits in u32");
         output.extend_from_slice(&0x0403_4B50u32.to_le_bytes());
         output.extend_from_slice(&20u16.to_le_bytes());
         output.extend_from_slice(&entry.flags.to_le_bytes());
@@ -102,9 +105,9 @@ fn build_zip(entries: &[ZipFixtureEntry]) -> Vec<u8> {
         output.extend_from_slice(&0u16.to_le_bytes());
         output.extend_from_slice(&0u16.to_le_bytes());
         output.extend_from_slice(&crc.to_le_bytes());
-        output.extend_from_slice(&(compressed.len() as u32).to_le_bytes());
+        output.extend_from_slice(&compressed_len.to_le_bytes());
         output.extend_from_slice(&uncompressed_size.to_le_bytes());
-        output.extend_from_slice(&(name.len() as u16).to_le_bytes());
+        output.extend_from_slice(&name_len.to_le_bytes());
         output.extend_from_slice(&0u16.to_le_bytes());
         output.extend_from_slice(name);
         output.extend_from_slice(&compressed);
@@ -117,9 +120,9 @@ fn build_zip(entries: &[ZipFixtureEntry]) -> Vec<u8> {
         central.extend_from_slice(&0u16.to_le_bytes());
         central.extend_from_slice(&0u16.to_le_bytes());
         central.extend_from_slice(&crc.to_le_bytes());
-        central.extend_from_slice(&(compressed.len() as u32).to_le_bytes());
+        central.extend_from_slice(&compressed_len.to_le_bytes());
         central.extend_from_slice(&uncompressed_size.to_le_bytes());
-        central.extend_from_slice(&(name.len() as u16).to_le_bytes());
+        central.extend_from_slice(&name_len.to_le_bytes());
         central.extend_from_slice(&0u16.to_le_bytes());
         central.extend_from_slice(&0u16.to_le_bytes());
         central.extend_from_slice(&0u16.to_le_bytes());
@@ -128,14 +131,15 @@ fn build_zip(entries: &[ZipFixtureEntry]) -> Vec<u8> {
         central.extend_from_slice(&local_offset.to_le_bytes());
         central.extend_from_slice(name);
     }
-    let central_offset = output.len() as u32;
-    let central_size = central.len() as u32;
+    let central_offset = u32::try_from(output.len()).expect("central offset fits in u32");
+    let central_size = u32::try_from(central.len()).expect("central size fits in u32");
+    let entry_count = u16::try_from(entries.len()).expect("entry count fits in u16");
     output.extend_from_slice(&central);
     output.extend_from_slice(&0x0605_4B50u32.to_le_bytes());
     output.extend_from_slice(&0u16.to_le_bytes());
     output.extend_from_slice(&0u16.to_le_bytes());
-    output.extend_from_slice(&(entries.len() as u16).to_le_bytes());
-    output.extend_from_slice(&(entries.len() as u16).to_le_bytes());
+    output.extend_from_slice(&entry_count.to_le_bytes());
+    output.extend_from_slice(&entry_count.to_le_bytes());
     output.extend_from_slice(&central_size.to_le_bytes());
     output.extend_from_slice(&central_offset.to_le_bytes());
     output.extend_from_slice(&0u16.to_le_bytes());
@@ -284,10 +288,12 @@ fn extract_archive_rejects_zip_slip_without_writing_outside_destination() {
         );
         assert!(!temp.path().join("outside.txt").exists());
         assert!(!temp.path().join("evil.txt").exists());
-        assert!(fs::read_dir(&destination)
-            .expect("dest read")
-            .next()
-            .is_none());
+        assert!(
+            fs::read_dir(&destination)
+                .expect("dest read")
+                .next()
+                .is_none()
+        );
     }
 }
 
@@ -341,10 +347,12 @@ fn extract_archive_enforces_entry_count_and_uncompressed_budget() {
             .failure(),
         SetupFailure::PayloadUnavailable
     );
-    assert!(fs::read_dir(&destination)
-        .expect("dest read")
-        .next()
-        .is_none());
+    assert!(
+        fs::read_dir(&destination)
+            .expect("dest read")
+            .next()
+            .is_none()
+    );
 
     let zeros = vec![0u8; 100_000];
     let deflated_bomb = build_zip(&[ZipFixtureEntry::deflated("bomb.bin", &zeros)]);
@@ -359,10 +367,12 @@ fn extract_archive_enforces_entry_count_and_uncompressed_budget() {
             .failure(),
         SetupFailure::PayloadUnavailable
     );
-    assert!(fs::read_dir(&destination)
-        .expect("dest read")
-        .next()
-        .is_none());
+    assert!(
+        fs::read_dir(&destination)
+            .expect("dest read")
+            .next()
+            .is_none()
+    );
 
     let small_limits = ExtractionLimits {
         max_entries: 100,
@@ -610,12 +620,14 @@ fn lay_payload_installs_generation_retains_previous_and_writes_rollback_and_rele
         .expect("new file"),
         b"new-generation-content"
     );
-    assert!(layout
-        .program_root
-        .join("generations")
-        .join("g1")
-        .join("old.bin")
-        .is_file());
+    assert!(
+        layout
+            .program_root
+            .join("generations")
+            .join("g1")
+            .join("old.bin")
+            .is_file()
+    );
     assert_eq!(
         fs::read(layout.program_root.join("rollback.json")).expect("rollback"),
         previous_pointer
@@ -638,16 +650,20 @@ fn repeated_install_prunes_with_keep_one_and_clears_stale_rollback() {
     let layout = layout_for(&temp.path().join("Local"));
     lay_payload_into_program_root(&payload_for("g1", "file.bin", b"one"), &layout).expect("g1");
     lay_payload_into_program_root(&payload_for("g2", "file.bin", b"two"), &layout).expect("g2");
-    assert!(layout
-        .program_root
-        .join(GENERATIONS_DIRECTORY_NAME)
-        .join("g1")
-        .is_dir());
-    assert!(layout
-        .program_root
-        .join(GENERATIONS_DIRECTORY_NAME)
-        .join("g2")
-        .is_dir());
+    assert!(
+        layout
+            .program_root
+            .join(GENERATIONS_DIRECTORY_NAME)
+            .join("g1")
+            .is_dir()
+    );
+    assert!(
+        layout
+            .program_root
+            .join(GENERATIONS_DIRECTORY_NAME)
+            .join("g2")
+            .is_dir()
+    );
     assert_eq!(
         fs::read(layout.program_root.join("rollback.json")).expect("rollback"),
         pointer_json("g1").into_bytes()
@@ -666,21 +682,27 @@ fn repeated_install_prunes_with_keep_one_and_clears_stale_rollback() {
             })
             .collect();
     assert_eq!(generations.len(), 2);
-    assert!(layout
-        .program_root
-        .join(GENERATIONS_DIRECTORY_NAME)
-        .join("g2")
-        .is_dir());
-    assert!(layout
-        .program_root
-        .join(GENERATIONS_DIRECTORY_NAME)
-        .join("g3")
-        .is_dir());
-    assert!(!layout
-        .program_root
-        .join(GENERATIONS_DIRECTORY_NAME)
-        .join("g1")
-        .exists());
+    assert!(
+        layout
+            .program_root
+            .join(GENERATIONS_DIRECTORY_NAME)
+            .join("g2")
+            .is_dir()
+    );
+    assert!(
+        layout
+            .program_root
+            .join(GENERATIONS_DIRECTORY_NAME)
+            .join("g3")
+            .is_dir()
+    );
+    assert!(
+        !layout
+            .program_root
+            .join(GENERATIONS_DIRECTORY_NAME)
+            .join("g1")
+            .exists()
+    );
     assert_eq!(
         fs::read(layout.program_root.join("rollback.json")).expect("rollback"),
         pointer_json("g2").into_bytes()
@@ -689,16 +711,20 @@ fn repeated_install_prunes_with_keep_one_and_clears_stale_rollback() {
     lay_payload_into_program_root(&payload_for("g3", "file.bin", b"three-again"), &layout)
         .expect("same generation");
     assert!(!layout.program_root.join("rollback.json").exists());
-    assert!(!layout
-        .program_root
-        .join(GENERATIONS_DIRECTORY_NAME)
-        .join("g2")
-        .exists());
-    assert!(layout
-        .program_root
-        .join(GENERATIONS_DIRECTORY_NAME)
-        .join("g3")
-        .is_dir());
+    assert!(
+        !layout
+            .program_root
+            .join(GENERATIONS_DIRECTORY_NAME)
+            .join("g2")
+            .exists()
+    );
+    assert!(
+        layout
+            .program_root
+            .join(GENERATIONS_DIRECTORY_NAME)
+            .join("g3")
+            .is_dir()
+    );
 }
 
 #[test]

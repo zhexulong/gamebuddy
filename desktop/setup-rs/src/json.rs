@@ -286,7 +286,7 @@ impl<'a> Parser<'a> {
 
 #[cfg(test)]
 mod tests {
-    use super::{parse, Json};
+    use super::{Json, parse};
 
     #[test]
     fn parses_object_with_escapes_unicode_numbers_and_arrays() {

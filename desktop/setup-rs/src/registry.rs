@@ -1,6 +1,6 @@
 use crate::layout::{
-    SetupLayout, MARKER_PROGRAM_ROOT_VALUE_NAME, MARKER_SCHEMA_VALUE_NAME, MARKER_SUB_KEY,
-    PRODUCT_DISPLAY_NAME, PRODUCT_PUBLISHER, REGISTRATION_SCHEMA_VERSION, UNINSTALL_SUB_KEY,
+    MARKER_PROGRAM_ROOT_VALUE_NAME, MARKER_SCHEMA_VALUE_NAME, MARKER_SUB_KEY, PRODUCT_DISPLAY_NAME,
+    PRODUCT_PUBLISHER, REGISTRATION_SCHEMA_VERSION, SetupLayout, UNINSTALL_SUB_KEY,
 };
 use crate::win;
 use std::collections::BTreeMap;
@@ -87,6 +87,7 @@ struct RegKey(win::Handle);
 impl Drop for RegKey {
     fn drop(&mut self) {
         if self.0 != 0 {
+            // SAFETY: `self.0` is a non-zero registry key handle owned solely by this `RegKey`.
             unsafe {
                 win::reg_close_key(self.0);
             }
@@ -118,6 +119,8 @@ impl HkcuBackend {
         let wide = win::wide_str(subkey);
         let mut handle: win::Handle = 0;
         let mut disposition: u32 = 0;
+        // SAFETY: `wide` is a null-terminated registry subkey path; HKEY_CURRENT_USER is a valid
+        // predefined key and `handle`/`disposition` are writable output slots.
         let result = unsafe {
             win::reg_create_key_ex_w(
                 win::HKEY_CURRENT_USER,
@@ -149,6 +152,10 @@ impl KeyBackend for HkcuBackend {
         let key = self.create_key(subkey)?;
         let name_wide = win::wide_str(name);
         let value_wide = win::wide_str(value);
+        let data_length = u32::try_from(value_wide.len() * std::mem::size_of::<u16>())
+            .map_err(|_| RegistrationError)?;
+        // SAFETY: `key.0` is a live registry key handle, both wide strings are null-terminated,
+        // and `data_length` is the byte length of the live `value_wide` buffer.
         let result = unsafe {
             win::reg_set_value_ex_w(
                 key.0,
@@ -156,7 +163,7 @@ impl KeyBackend for HkcuBackend {
                 0,
                 win::REG_SZ,
                 value_wide.as_ptr() as *const u8,
-                (value_wide.len() * std::mem::size_of::<u16>()) as u32,
+                data_length,
             )
         };
         registry_result(result)
@@ -164,6 +171,7 @@ impl KeyBackend for HkcuBackend {
 
     fn delete_tree(&self, subkey: &str) -> Result<(), RegistrationError> {
         let wide = win::wide_str(subkey);
+        // SAFETY: HKEY_CURRENT_USER is a valid predefined key and `wide` is null-terminated.
         let result = unsafe { win::reg_delete_tree_w(win::HKEY_CURRENT_USER, wide.as_ptr()) };
         delete_absent_ok(result)
     }
@@ -171,6 +179,8 @@ impl KeyBackend for HkcuBackend {
     fn key_is_empty(&self, subkey: &str) -> Result<Option<bool>, RegistrationError> {
         let wide = win::wide_str(subkey);
         let mut handle: win::Handle = 0;
+        // SAFETY: HKEY_CURRENT_USER is a valid predefined key, `wide` is null-terminated, and
+        // `handle` is a writable output slot initialized to zero.
         let open = unsafe {
             win::reg_open_key_ex_w(
                 win::HKEY_CURRENT_USER,
@@ -190,6 +200,8 @@ impl KeyBackend for HkcuBackend {
         let key = RegKey(handle);
         let mut subkeys: u32 = 0;
         let mut values: u32 = 0;
+        // SAFETY: `key.0` is a live registry handle, and all optional output pointers are
+        // intentionally null except the writable `subkeys` and `values` counters.
         let query = unsafe {
             win::reg_query_info_key_w(
                 key.0,
@@ -251,7 +263,10 @@ impl MemoryBackend {
         &self,
         action: impl FnOnce(&mut BTreeMap<String, BTreeMap<String, String>>) -> T,
     ) -> T {
-        let mut guard = self.keys.lock().expect("memory backend lock");
+        let mut guard = self
+            .keys
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         action(&mut guard)
     }
 
@@ -276,8 +291,8 @@ impl KeyBackend for MemoryBackend {
     fn set_string(&self, subkey: &str, name: &str, value: &str) -> Result<(), RegistrationError> {
         self.with_keys(|keys| {
             Self::ensure_path(keys, subkey);
-            keys.get_mut(subkey)
-                .expect("ensured key")
+            keys.entry(subkey.to_owned())
+                .or_default()
                 .insert(name.to_owned(), value.to_owned());
         });
         Ok(())
@@ -294,9 +309,7 @@ impl KeyBackend for MemoryBackend {
     fn key_is_empty(&self, subkey: &str) -> Result<Option<bool>, RegistrationError> {
         let prefix = format!("{}\\", subkey);
         Ok(self.with_keys(|keys| {
-            let Some(values) = keys.get(subkey) else {
-                return None;
-            };
+            let values = keys.get(subkey)?;
             let has_child = keys.keys().any(|key| key.starts_with(&prefix));
             Some(values.is_empty() && !has_child)
         }))
@@ -366,12 +379,12 @@ impl RegistrationStore for InMemoryRegistrationStore {
 #[cfg(test)]
 mod tests {
     use super::{
-        KeyBackend, RegistrationError, RegistrationStore, StoreCore, LEGACY_UNINSTALL_SUB_KEY,
-        MARKER_SUB_KEY, UNINSTALL_SUB_KEY,
+        KeyBackend, LEGACY_UNINSTALL_SUB_KEY, MARKER_SUB_KEY, RegistrationError, RegistrationStore,
+        StoreCore, UNINSTALL_SUB_KEY,
     };
     use crate::layout::{
-        SetupLayout, MARKER_PROGRAM_ROOT_VALUE_NAME, MARKER_SCHEMA_VALUE_NAME,
-        REGISTRATION_SCHEMA_VERSION,
+        MARKER_PROGRAM_ROOT_VALUE_NAME, MARKER_SCHEMA_VALUE_NAME, REGISTRATION_SCHEMA_VERSION,
+        SetupLayout,
     };
     use crate::registry::InMemoryRegistrationStore;
     use crate::win::test_support::TempDir;
@@ -512,9 +525,11 @@ mod tests {
         );
         let keys = store.keys_snapshot();
         assert!(!keys.contains(&String::from(r"Software\GameBuddy\Registration")));
-        assert!(!keys
-            .iter()
-            .any(|key| key.starts_with(r"Software\GameBuddy\Registration\")));
+        assert!(
+            !keys
+                .iter()
+                .any(|key| key.starts_with(r"Software\GameBuddy\Registration\"))
+        );
     }
 
     struct FailingBackend;
