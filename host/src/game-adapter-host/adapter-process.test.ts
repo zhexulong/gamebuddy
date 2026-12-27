@@ -23,8 +23,7 @@ import {
 import { GAME_ADAPTER_PROTOCOL } from "../game-adapter-contract/contract.js";
 import { CompanionHostService } from "../host-service.js";
 import { canonicalTestRoot } from "../test-support/canonical-test-root.test-support.js";
-import { resolveWindowsPowerShell } from "../windows-powershell-executable.js";
-import { prepareWindowsPlayerLaunchedAiClientJobAssembly } from "../windows-player-launched-ai-client-job-assembly.js";
+import { enableTestWindowsNativeHelperOverride } from "../test-support/windows-native-helper.test-support.js";
 import {
   type GameAdapterObservationSink,
   GameAdapterProcessHost,
@@ -32,6 +31,7 @@ import {
 } from "./adapter-process.js";
 import { ADAPTER_OBSERVATION_SEMANTIC_KIND, type GameAdapterObservationAdmission } from "./observation-admission.js";
 
+const nativeHelperPath = process.platform === "win32" ? enableTestWindowsNativeHelperOverride() : undefined;
 const FIXTURE = fileURLToPath(new URL("./observation-adapter.fixture-worker.test-support.js", import.meta.url));
 const FAKE_ADAPTER_FIXTURE = fileURLToPath(
   new URL("../game-adapter-contract/fake-adapter.fixture-worker.test-support.js", import.meta.url),
@@ -966,30 +966,19 @@ test("close waits the bounded grace period for an unresponsive adapter before fo
   }
 });
 
-test("Windows stdio helper waits on the process handle for a fast-exiting child", async () => {
-  const powershell = resolveWindowsPowerShell();
+test("Windows job-runner helper relays a fast-exiting stdio child", async () => {
   if (process.platform !== "win32") {
-    assert.equal(powershell, undefined);
+    assert.equal(nativeHelperPath, undefined);
     return;
   }
-  assert.ok(powershell !== undefined);
-  const helper = fileURLToPath(new URL("../../resources/windows-player-launched-ai-client-job.ps1", import.meta.url));
-  const jobAssembly = prepareWindowsPlayerLaunchedAiClientJobAssembly(helper);
-  const child = spawn(
-    powershell,
-    [
-      "-NoLogo",
-      "-NoProfile",
-      "-NonInteractive",
-      "-ExecutionPolicy",
-      "Bypass",
-      "-File",
-      helper,
-      "-JobAssemblyPath",
-      jobAssembly,
-    ],
-    { cwd: process.cwd(), env: { ...process.env }, shell: false, windowsHide: true, stdio: ["pipe", "pipe", "pipe"] },
-  );
+  assert.ok(nativeHelperPath !== undefined);
+  const child = spawn(nativeHelperPath, ["job-runner"], {
+    cwd: process.cwd(),
+    env: { ...process.env },
+    shell: false,
+    windowsHide: true,
+    stdio: ["pipe", "pipe", "pipe"],
+  });
   const spec = JSON.stringify({
     executable: process.execPath,
     args: ["-e", "process.exit(0)"],

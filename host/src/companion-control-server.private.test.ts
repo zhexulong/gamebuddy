@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
-import { dirname, resolve } from "node:path";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
 import { PassThrough } from "node:stream";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { readProductControlLaunch, startCompanionControlServer } from "./companion-control-server.js";
+import { WindowsNativeHelperError } from "./windows-native-helper-client.js";
 import { collapseWhitespace, readSourceShape } from "./test-support/source-shape.test-support.js";
 
 const launch = Object.freeze({ pipeName: "control_pipe_01", launchToken: "A123456789012345678901234567890" });
@@ -14,20 +16,30 @@ test("product control launch fails closed outside Windows and never defaults cre
   assert.throws(() => readProductControlLaunch({}), /windows_product_control_required|invalid_gamebuddy_control_pipe/);
 });
 
-test("refuses to start a control helper without an absolute Windows PowerShell executable", () => {
+test("refuses to start a control helper without the native Rust helper", () => {
   const target = {
     acceptPlayerInput: async () => {},
     stopAll: () => ({ admission: { accepted: true }, settled: Promise.resolve() }),
   };
-  assert.throws(
-    () =>
-      startCompanionControlServer(launch, target, {
-        platform: "win32",
-        requestTimeoutMs: 50,
-        resolvePowerShell: () => undefined,
-      }),
-    /windows_powershell_unavailable/,
-  );
+  const previousPath = process.env.GAMEBUDDY_WIN_HELPER_PATH;
+  const previousAllowOverride = process.env.GAMEBUDDY_ALLOW_DEV_HELPER_OVERRIDE;
+  try {
+    process.env.GAMEBUDDY_ALLOW_DEV_HELPER_OVERRIDE = "1";
+    process.env.GAMEBUDDY_WIN_HELPER_PATH = join(tmpdir(), "gb-control-missing-helper", "gamebuddy-win-helper.exe");
+    assert.throws(
+      () =>
+        startCompanionControlServer(launch, target, {
+          platform: "win32",
+          requestTimeoutMs: 50,
+        }),
+      (error: unknown) => error instanceof WindowsNativeHelperError && error.code === "helper_not_found",
+    );
+  } finally {
+    if (previousPath === undefined) delete process.env.GAMEBUDDY_WIN_HELPER_PATH;
+    else process.env.GAMEBUDDY_WIN_HELPER_PATH = previousPath;
+    if (previousAllowOverride === undefined) delete process.env.GAMEBUDDY_ALLOW_DEV_HELPER_OVERRIDE;
+    else process.env.GAMEBUDDY_ALLOW_DEV_HELPER_OVERRIDE = previousAllowOverride;
+  }
 });
 
 test("control-pipe helper bounds each frame and gives trickle bytes one monotonic deadline", () => {

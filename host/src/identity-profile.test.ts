@@ -15,6 +15,7 @@ import {
   createIdentityProfileBinding,
   DEFAULT_IDENTITY_PROFILE,
   identityProfileHash,
+  MAX_PROFILE_TEXT_CHARS,
   validateIdentityProfile,
   writeIdentityProfile,
 } from "./identity-profile.js";
@@ -731,12 +732,12 @@ test("IdentityProfile accepts long user-authored description up to the anti-blow
   });
   assert.equal(profile.persona?.core, longCore);
   assert.equal(profile.examples?.length, 5);
-  // Only the physical anti-blowup ceiling (64 KiB chars) rejects.
+  // Only the physical anti-blowup ceiling (256 KiB chars) rejects.
   assert.throws(
     () =>
       validateIdentityProfile({
         ...DEFAULT_IDENTITY_PROFILE,
-        persona: { core: "x".repeat(65_537), interactionStyle: "i", expressionStyle: "e" },
+        persona: { core: "x".repeat(MAX_PROFILE_TEXT_CHARS + 1), interactionStyle: "i", expressionStyle: "e" },
       }),
     /invalid_identity_profile/,
   );

@@ -69,6 +69,7 @@ async function runConnectionMutationWithFault(
     const documentPath = resolve(root, "tavern-connections.json");
     const realRename = filesystem.rename;
     const realReadFile = filesystem.readFile;
+    const realOpen = filesystem.open;
     let documentWritten = false;
     await mock.module("node:fs/promises", {
       namedExports: {
@@ -81,6 +82,11 @@ async function runConnectionMutationWithFault(
             return;
           }
           await realRename(from, to);
+        },
+        open: async (path, flags, modeArg) => {
+          if (mode === "document_readback_failure" && documentWritten && resolve(String(path)) === documentPath)
+            throw new Error("synthetic_document_readback_failure");
+          return await realOpen(path, flags, modeArg);
         },
         readFile: async (path, options) => {
           if (mode === "document_readback_failure" && documentWritten && resolve(String(path)) === documentPath)

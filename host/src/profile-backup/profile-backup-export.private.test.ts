@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DatabaseSync } from "node:sqlite";
+import type { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 
 import type { HostDeploymentManifest } from "../deployment-manifest.js";
@@ -20,6 +20,10 @@ import { canonicalTestRoot } from "../test-support/canonical-test-root.test-supp
 import { PROFILE_BACKUP_AUTHORITIES, type ProfileBackupAuthorityId } from "./profile-backup-authorities.js";
 import { exportProfileBackup, type ProfileBackupDocument } from "./profile-backup-export.js";
 import { SharedPremisesStore, sharedPremisesStorePath, SHARED_PREMISES_STORE_FILE } from "../shared-premises-store.js";
+import {
+  openProfileBackupDatabase,
+  openReadOnlyProfileBackupDatabase,
+} from "./profile-backup-database.test-support.js";
 
 const playerId = "profile_backup_player";
 
@@ -82,7 +86,7 @@ async function fixture(): Promise<Fixture> {
 
   const memoryRoot = join(runtime.runtimeCwd, "data", "cortexkit", "magic-context");
   await mkdir(memoryRoot, { recursive: true });
-  const memory = new DatabaseSync(join(memoryRoot, "context.db"));
+  const memory = openProfileBackupDatabase(join(memoryRoot, "context.db"));
   try {
     memory.exec("CREATE TABLE memory_items(id INTEGER PRIMARY KEY, body TEXT)");
     memory.prepare("INSERT INTO memory_items(id, body) VALUES(1, 'the player promised to return')").run();
@@ -164,7 +168,7 @@ test("the Chat database in the archive opens as the Chat store's own schema", as
     const restored = join(await mkdtemp(join(tmpdir(), "profile-backup-restore-")), "tavern.sqlite");
     await writeFile(restored, Buffer.from(entry.content, "base64"));
     try {
-      const database = new DatabaseSync(restored, { readOnly: true });
+      const database = openReadOnlyProfileBackupDatabase(restored);
       try {
         assert.equal(
           (database.prepare("PRAGMA user_version").get() as { user_version: number }).user_version,
@@ -210,7 +214,7 @@ test("exporting a closed profile creates and changes nothing under the runtime r
 test("the export completes while another connection holds the Chat store's write lock", async () => {
   const f = await fixture();
   const databasePath = join(f.root, "tavern", "v3", "continuities", identityKey(f.identity), "tavern.sqlite");
-  const writer = new DatabaseSync(databasePath);
+  const writer = openProfileBackupDatabase(databasePath);
   try {
     writer.exec("BEGIN IMMEDIATE");
     const startedAtMs = Date.now();
@@ -235,7 +239,7 @@ test("the export snapshots every SQLite authority while each database keeps a li
   ];
   try {
     for (const path of databasePaths) {
-      const connection = new DatabaseSync(path);
+      const connection = openProfileBackupDatabase(path);
       connection.exec(
         "PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS export_sidecar_probe(value TEXT); INSERT INTO export_sidecar_probe VALUES ('probe');",
       );
@@ -298,8 +302,8 @@ test("export succeeds when multiple authorities hold open WAL SQLite databases s
   await mkdir(join(f.root, "contexts", identityKey(f.identity), "data", "cortexkit", "magic-context"), {
     recursive: true,
   });
-  const chatDb = new DatabaseSync(chatDbPath);
-  const memoryDb = new DatabaseSync(memoryDbPath);
+  const chatDb = openProfileBackupDatabase(chatDbPath);
+  const memoryDb = openProfileBackupDatabase(memoryDbPath);
   try {
     chatDb.exec(
       "PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS bk_probe (id INTEGER PRIMARY KEY); INSERT INTO bk_probe DEFAULT VALUES;",

@@ -3,14 +3,12 @@ import { randomUUID } from "node:crypto";
 import { mkdir, rename, rm, writeFile } from "node:fs/promises";
 import { createInterface } from "node:readline";
 import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
 
 import {
   PLAYER_LAUNCHED_PROTOCOL_VERSION,
   type PlayerLaunchedCompanionSessionService,
 } from "./player-launched-companion-session.js";
-import { resolveWindowsNativeHelperExecutable } from "./windows-native-helper-client.js";
-import { requireWindowsPowerShell } from "./windows-powershell-executable.js";
+import { resolveWindowsNativeHelperExecutable, WindowsNativeHelperError } from "./windows-native-helper-client.js";
 
 const IDENTIFIER = /^[A-Za-z0-9_-]{1,128}$/;
 const MAX_LINE_BYTES = 16 * 1024;
@@ -45,6 +43,13 @@ export async function startPlayerLaunchedCompanionPipeServer(
   if (options.discoveryPath.length === 0) throw new Error("invalid_player_launched_discovery_path");
   const pipeName = (options.pipeNameFactory ?? (() => `gamebuddy-player-launch-${randomUUID().replaceAll("-", "")}`))();
   if (!IDENTIFIER.test(pipeName)) throw new Error("invalid_player_launched_pipe_name");
+  const nativeHelperPath =
+    testDependencies?.spawnHelper !== undefined
+      ? undefined
+      : (testDependencies?.nativeHelperPath ?? resolveWindowsNativeHelperExecutable(process.env, import.meta.url));
+  if (testDependencies?.spawnHelper === undefined && nativeHelperPath === undefined) {
+    throw new WindowsNativeHelperError("helper_not_found", "gamebuddy-win-helper.exe was not found");
+  }
   await mkdir(dirname(options.discoveryPath), { recursive: true });
   const temporaryDiscovery = `${options.discoveryPath}.${randomUUID().replaceAll("-", "")}.tmp`;
   await writeFile(
@@ -59,35 +64,14 @@ export async function startPlayerLaunchedCompanionPipeServer(
   );
   await rename(temporaryDiscovery, options.discoveryPath);
 
-  const helperAsset = fileURLToPath(new URL("./windows-current-user-control-pipe.ps1", import.meta.url));
   let child: ChildProcessWithoutNullStreams;
   if (testDependencies?.spawnHelper !== undefined) {
     child = testDependencies.spawnHelper();
   } else {
-    const nativeHelperPath =
-      testDependencies?.nativeHelperPath ?? resolveWindowsNativeHelperExecutable(process.env, import.meta.url);
-    if (nativeHelperPath !== undefined) {
-      child = spawn(nativeHelperPath, ["control-pipe", "--pipe-name", pipeName], {
-        stdio: "pipe",
-        windowsHide: true,
-      });
-    } else {
-      child = spawn(
-        requireWindowsPowerShell(),
-        [
-          "-NoLogo",
-          "-NoProfile",
-          "-NonInteractive",
-          "-ExecutionPolicy",
-          "Bypass",
-          "-File",
-          helperAsset,
-          "-PipeName",
-          pipeName,
-        ],
-        { stdio: "pipe", windowsHide: true },
-      );
-    }
+    child = spawn(nativeHelperPath!, ["control-pipe", "--pipe-name", pipeName], {
+      stdio: "pipe",
+      windowsHide: true,
+    });
   }
   let closed = false;
   let helperProtocolFailed = false;

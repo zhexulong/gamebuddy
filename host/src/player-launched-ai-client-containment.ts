@@ -1,9 +1,6 @@
-import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
-import { fileURLToPath } from "node:url";
+import { spawn } from "node:child_process";
 
-import { resolveWindowsNativeHelperExecutable } from "./windows-native-helper-client.js";
-import { requireWindowsPowerShell } from "./windows-powershell-executable.js";
-import { prepareWindowsPlayerLaunchedAiClientJobAssembly } from "./windows-player-launched-ai-client-job-assembly.js";
+import { resolveWindowsNativeHelperExecutable, WindowsNativeHelperError } from "./windows-native-helper-client.js";
 
 export type ContainedPlayerLaunchedAiClient = Readonly<{
   pid: number;
@@ -36,28 +33,10 @@ export async function startContainedPlayerLaunchedAiClient(spec: LaunchSpec): Pr
   )
     throw new Error("invalid_ai_client_launch_spec");
   const nativeHelperPath = resolveWindowsNativeHelperExecutable(process.env);
-  let child: ChildProcessWithoutNullStreams;
-  if (nativeHelperPath !== undefined) {
-    child = spawn(nativeHelperPath, ["job-runner"], { stdio: "pipe", windowsHide: true });
-  } else {
-    const helperAsset = fileURLToPath(new URL("./windows-player-launched-ai-client-job.ps1", import.meta.url));
-    const jobAssembly = prepareWindowsPlayerLaunchedAiClientJobAssembly(helperAsset);
-    child = spawn(
-      requireWindowsPowerShell(),
-      [
-        "-NoLogo",
-        "-NoProfile",
-        "-NonInteractive",
-        "-ExecutionPolicy",
-        "Bypass",
-        "-File",
-        helperAsset,
-        "-JobAssemblyPath",
-        jobAssembly,
-      ],
-      { stdio: "pipe", windowsHide: true },
-    );
+  if (nativeHelperPath === undefined) {
+    throw new WindowsNativeHelperError("helper_not_found", "gamebuddy-win-helper.exe was not found");
   }
+  const child = spawn(nativeHelperPath, ["job-runner"], { stdio: "pipe", windowsHide: true });
   const launchLine = JSON.stringify(spec);
   if (launchLine.length > 16 * 1024) {
     child.kill();

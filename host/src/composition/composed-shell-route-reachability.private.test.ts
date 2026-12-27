@@ -26,7 +26,7 @@ import { createChatEventStream } from "../tavern/chat-event-stream.js";
 import { createChatImportService } from "../tavern/chat-import.js";
 import { sliceBrowserMessagesPage } from "../tavern/chat-messages-page.js";
 import { searchBrowserMessages } from "../tavern/chat-messages-search.js";
-import { createChatThreadStore } from "../tavern/chat-thread-store.js";
+import { openTestChatThreadStore } from "../tavern/chat-thread-store.test-support.js";
 import { createCompanionProfileService } from "../tavern/companion-profile-service.js";
 import { startComposedReferenceGameStaticShellComposition } from "../tavern/composed-reference-game-static-shell-composition.js";
 import { provisionNewCompanion } from "../tavern/new-companion-service.js";
@@ -278,7 +278,7 @@ async function provisionImportedCard(root: string) {
 
 test("the real composed shell serves chat import, message page, Unicode message search and the inspector profile", async () => {
   const root = await canonicalTestRoot("gamebuddy-composed-shell-route-");
-  const importThreads = createChatThreadStore(root, handleFor("chat-import-store"));
+  const importThreads = openTestChatThreadStore(root, handleFor("chat-import-store"));
   let server: Awaited<ReturnType<typeof startComposedReferenceGameStaticShellComposition>> | undefined;
   try {
     const artifact = await artifactRoot(root);

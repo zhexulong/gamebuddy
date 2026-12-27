@@ -204,6 +204,8 @@ export type TavernManagementPresentationAdmissionInput = DesktopPresentationAdmi
  */
 export type DesktopPresentationAdmission = Readonly<{
   launchUrl: string;
+  /** Mints a short-TTL, single-use renewal bootstrap token for the internal Host control seam. */
+  issueRenewalBootstrapToken(options?: Readonly<{ ttlMs?: number }>): string;
   close(): Promise<void>;
 }>;
 
@@ -1283,6 +1285,7 @@ export async function startDesktopPresentationAdmission(
   let closePromise: Promise<void> | undefined;
   return Object.freeze({
     launchUrl: server.launchUrl,
+    issueRenewalBootstrapToken: server.issueRenewalBootstrapToken,
     // Closing the listener drains its delegated Chat admission and the Chat
     // pipeline service behind it; the mounted lease stays its own owner's. The
     // state facade holds its own store, so it is released here too.

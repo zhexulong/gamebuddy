@@ -662,10 +662,18 @@ test("a mount that holds no stream publishes no checkpoint rather than an empty 
 });
 
 test("game-browser modules import no stardew game or composition module", () => {
-  const directory = fileURLToPath(new URL(".", import.meta.url));
-  const files = readdirSync(directory)
+  const currentDirectory = fileURLToPath(new URL(".", import.meta.url));
+  const localTs = readdirSync(currentDirectory)
     .filter((name) => name.endsWith(".ts"))
     .sort();
+  const directory =
+    localTs.length > 0 ? currentDirectory : fileURLToPath(new URL("../../src/game-browser/", import.meta.url));
+  const files =
+    localTs.length > 0
+      ? localTs
+      : readdirSync(directory)
+          .filter((name) => name.endsWith(".ts"))
+          .sort();
   assert.ok(files.length > 0, "game-browser directory has no TypeScript modules to inspect");
   for (const file of files) {
     const source = readFileSync(`${directory}${file}`, "utf8");

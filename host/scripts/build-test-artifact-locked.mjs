@@ -98,6 +98,23 @@ try {
     await mkdir(dirname(destination), { recursive: true });
     await cp(resolve(hostRoot, asset.source), destination, { force: true, verbatimSymlinks: true });
   }
+  if (process.platform === "win32") {
+    const helperCandidates = [
+      resolve(hostRoot, "native-rs", "gamebuddy-win-helper", ".dist", "win-x64", "gamebuddy-win-helper.exe"),
+      resolve(hostRoot, "native-rs", "gamebuddy-win-helper", "target", "x86_64-pc-windows-msvc", "release", "gamebuddy-win-helper.exe"),
+    ];
+    for (const candidate of helperCandidates) {
+      try {
+        await access(candidate);
+        const destination = resolve(stagingRoot, "native", "windows-native-helper", "win-x64", "gamebuddy-win-helper.exe");
+        await mkdir(dirname(destination), { recursive: true });
+        await cp(candidate, destination, { force: true, verbatimSymlinks: true });
+        break;
+      } catch (error) {
+        if (error?.code !== "ENOENT") throw error;
+      }
+    }
+  }
   // Publish. Windows refuses to rename a directory tree this size (measured: 200 files
   // across 10 directories comes back EPERM), so the staged tree cannot be swapped in with
   // one directory rename. Move its files instead: each move is atomic, which keeps the

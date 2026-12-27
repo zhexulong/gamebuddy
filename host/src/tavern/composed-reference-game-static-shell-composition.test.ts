@@ -1061,3 +1061,47 @@ test("the composed Chat snapshot carries the voice surface where the snapshot co
   }
   await fixture.dispose();
 });
+
+test("composed shell exposes the renewal bootstrap token seam with single-use rotation", async () => {
+  const fixture = await artifactFixture();
+  const launchToken = `${"D".repeat(42)}A`;
+  const server = await startComposedReferenceGameStaticShellComposition({
+    profile,
+    bootstrapToken: launchToken,
+    referenceStateFacade:
+      fakeFacade as unknown as ComposedReferenceGameStaticShellCompositionOptions["referenceStateFacade"],
+    eventStream,
+    artifactRoot: fixture.root,
+    inspector: inspector(),
+  });
+  try {
+    const initial = await fetch(`${server.origin}/api/composed-reference-game/v1/bootstrap`, {
+      method: "POST",
+      headers: { Origin: server.origin, "Content-Type": "application/json" },
+      body: JSON.stringify({ apiVersion: 1, bootstrapToken: launchToken }),
+    });
+    assert.equal(initial.status, 200);
+    const initialCookie = initial.headers.get("set-cookie")!.split(";", 1)[0]!;
+
+    const renewal = server.issueRenewalBootstrapToken({ ttlMs: 5_000 });
+    assert.notEqual(renewal, launchToken);
+    const rotated = await fetch(`${server.origin}/api/composed-reference-game/v1/bootstrap`, {
+      method: "POST",
+      headers: { Origin: server.origin, "Content-Type": "application/json" },
+      body: JSON.stringify({ apiVersion: 1, bootstrapToken: renewal }),
+    });
+    assert.equal(rotated.status, 200);
+    assert.notEqual(rotated.headers.get("set-cookie")!.split(";", 1)[0]!, initialCookie);
+
+    const replay = await fetch(`${server.origin}/api/composed-reference-game/v1/bootstrap`, {
+      method: "POST",
+      headers: { Origin: server.origin, "Content-Type": "application/json" },
+      body: JSON.stringify({ apiVersion: 1, bootstrapToken: renewal }),
+    });
+    assert.equal(replay.status, 401);
+    assert.equal(replay.headers.get("x-gamebuddy-bootstrap-cause"), "bootstrap_token_consumed");
+  } finally {
+    await server.close();
+    await fixture.dispose();
+  }
+});

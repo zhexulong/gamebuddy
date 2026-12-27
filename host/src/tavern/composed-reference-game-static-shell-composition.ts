@@ -96,6 +96,8 @@ export type ComposedReferenceGameStaticShellCompositionOptions = Readonly<{
 export type ComposedReferenceGameStaticShellComposition = Readonly<{
   origin: string;
   launchUrl: string;
+  /** Mints a short-TTL, single-use renewal bootstrap token for the internal Host control seam. */
+  issueRenewalBootstrapToken(options?: Readonly<{ ttlMs?: number }>): string;
   closeAllConnections(): void;
   /** Rejects new requests, drains service work, then closes the one listener. */
   close(): Promise<void>;
@@ -268,6 +270,7 @@ export async function startComposedReferenceGameStaticShellComposition(
     // through this explicit fragment marker (the static handler rejects query
     // strings); the one-time bootstrap token stays in the same fragment.
     launchUrl: `${origin}/#profile=composed-reference-game&boot=${bootstrapToken}`,
+    issueRenewalBootstrapToken: composedHandler.issueRenewalBootstrapToken,
     closeAllConnections: () => server.closeAllConnections(),
     async close() {
       if (closed) return;

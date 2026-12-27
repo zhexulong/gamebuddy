@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
 import { rm } from "node:fs/promises";
 import test from "node:test";
 import { canonicalTestRoot } from "../test-support/canonical-test-root.test-support.js";
@@ -12,7 +11,6 @@ import type { TavernManagementState, TavernManagementStateFacade } from "./taver
 import type { WorldInfoBindingManagementService } from "./world-info-binding/world-info-binding-management-service.js";
 import { createBuildWindowsStaleLockReclaimer } from "../windows-stale-lock-reclaimer/index.js";
 import {
-  type ChatImportContext,
   type ChatImportResultV1,
   chatImportIdentityFor,
   createChatImportService,
@@ -20,52 +18,17 @@ import {
   isChatImportRequestV1,
   parseChatImportJsonl,
 } from "./chat-import.js";
+import { type ChatThreadMessage, createProfileAwareChatThreadCreationCapability } from "./chat-thread-store.js";
 import {
-  type ChatThreadMessage,
-  type ChatThreadStore,
-  createChatThreadStore,
-  createProfileAwareChatThreadCreationCapability,
-} from "./chat-thread-store.js";
+  CHAT_IMPORT_TEST_PROFILE_READER as PROFILE_READER,
+  withChatImportStore as withStore,
+} from "./chat-import.test-support.js";
 import { exportSafeChat, TAVERN_INTERCHANGE_LIMITS_V1 } from "./interchange.js";
 
 bindWindowsStaleLockReclaimer(await createBuildWindowsStaleLockReclaimer());
 
-const STORE_KEY = createHash("sha256")
-  .update(["player_01", "companion_01", "continuity_01"].join("\u001f"))
-  .digest("hex");
-const PROFILE_READER = Object.freeze({
-  async readExact() {
-    return { profileId: "profile_01", revision: 1, canonicalHash: "a".repeat(64) };
-  },
-});
 const KEY = "A".repeat(22);
 const SECOND_KEY = "B".repeat(22);
-
-function projectChatHandle(chatThreadId: string, chatSurfaceSessionId: string): string {
-  return createHash("sha256").update(`${chatThreadId}\u001f${chatSurfaceSessionId}`, "utf8").digest("base64url");
-}
-
-async function withStore(
-  run: (root: string, store: ChatThreadStore, context: ChatImportContext) => Promise<void>,
-): Promise<void> {
-  const root = await canonicalTestRoot("gamebuddy-chat-import-");
-  let time = 10_000;
-  const store = createChatThreadStore(root, STORE_KEY, () => time++);
-  const context: ChatImportContext = Object.freeze({
-    store,
-    profileReader: PROFILE_READER,
-    companionId: "companion_01",
-    continuityId: "continuity_01",
-    projectChatHandle,
-    now: () => 50_000,
-  });
-  try {
-    await run(root, store, context);
-  } finally {
-    store.close?.();
-    await rm(root, { recursive: true, force: true });
-  }
-}
 
 function chatMessages(count: number): readonly ChatThreadMessage[] {
   const messages: ChatThreadMessage[] = [];
