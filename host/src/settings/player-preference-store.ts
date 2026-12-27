@@ -1,3 +1,4 @@
+import { assertNever } from "../assert-never.js";
 import {
   PLAYER_PREFERENCE_CONSENT_STATES,
   type PlayerPreferenceConsentState,
@@ -439,6 +440,8 @@ function applyPreferenceUpdate(
       return Object.freeze({ ...current, revision, autoCurateMemories: update.enabled });
     case "setSamplingTemperature":
       return Object.freeze({ ...current, revision, samplingTemperature: update.temperature });
+    default:
+      return assertNever(update);
   }
 }
 
