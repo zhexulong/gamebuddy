@@ -404,6 +404,11 @@ function createWindowAndSeamHelpers({ repoRoot, recordFact }) {
     if (contradictory === 0) {
       recordFact(`SEAM:${label}: contradictory-status examined=${facts.drawerScopesExamined} findings=0`);
     }
+    if (facts.activeScopes.length > 0 && facts.bordered.elements === 0) {
+      recordFact(
+        `SEAM:${label}: WARN zero-bordered-population activeScopes=${facts.activeScopes.length} borderedElements=0 — probe likely blind (check HiDPI subpixel widths / color parsing)`,
+      );
+    }
     if (facts.bordered.nestedAtOrAbove3 > 0) {
       recordFact(
         `SEAM:${label}: WARN bordered-container-nesting maxDepth=${facts.bordered.maxDepth} elementsAtOrAbove3=${facts.bordered.nestedAtOrAbove3} deepest=${JSON.stringify(facts.bordered.deepestChains)}`,
