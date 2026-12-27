@@ -7,6 +7,7 @@ import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { canonicalTestRoot, removeTestRoot } from "../lib/canonical-test-root.mjs";
+import { loadHostTestModule } from "../lib/host-test-module.mjs";
 import {
   DEFAULT_SOURCE_RUN,
   DEFAULT_OUT_PATH,
@@ -336,22 +337,24 @@ async function disposeRuntimeSession(runtime) {
 let lockReclaimerBound = false;
 async function bindRuntimeLockReclaimer() {
   if (lockReclaimerBound) return;
-  const pathLock = await import("../../host/dist-test/path-lock.js");
-  const reclaimer = await import("../../host/dist-test/windows-stale-lock-reclaimer/index.js");
+  const [pathLock, reclaimer] = await Promise.all([
+    loadHostTestModule("path-lock.js"),
+    loadHostTestModule("windows-stale-lock-reclaimer/index.js"),
+  ]);
   pathLock.bindWindowsStaleLockReclaimer(await reclaimer.createBuildWindowsStaleLockReclaimer());
   lockReclaimerBound = true;
 }
 
 async function loadRuntimeCore() {
-  return await import("../../host/dist-test/runtime-core.internal.js");
+  return await loadHostTestModule("runtime-core.internal.js");
 }
 
 async function loadHostHelpers() {
   const [embeddingConfig, pathLock, reclaimer, reflection] = await Promise.all([
-    import("../../host/dist-test/magic-context-embedding-config.js"),
-    import("../../host/dist-test/path-lock.js"),
-    import("../../host/dist-test/windows-stale-lock-reclaimer/index.js"),
-    import("../../host/dist-test/composition/companion-session-reflection.js"),
+    loadHostTestModule("magic-context-embedding-config.js"),
+    loadHostTestModule("path-lock.js"),
+    loadHostTestModule("windows-stale-lock-reclaimer/index.js"),
+    loadHostTestModule("composition/companion-session-reflection.js"),
   ]);
   return Object.freeze({ embeddingConfig, pathLock, reclaimer, reflection });
 }

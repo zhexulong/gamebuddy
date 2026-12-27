@@ -2,11 +2,6 @@
 /**
  * Async-slot exit-branch coverage gate (`ActiveBodySlots.cs` ↔ decompiled Stardew engine source).
  *
- * // source-invariant: derives all 18 BodySlot<T> members from ActiveBodySlots.cs and checks every engine-backed slot
- * //   against the AST exit signals (non-local boolean writes, activeClickableMenu instantiations, endFunction targets)
- * //   of the Stardew engine method it invokes — with zero `if`/control-flow regex scraping.
- * // source-expiry: until the Mod replaces multi-tick polling with direct engine event adapters.
- *
  * WHY THIS EXISTS (measured on `multiplayer-loop-804b-fork-02`, fixed in `a76a04a97`):
  * `check-engine-affordance-census.mjs` verifies entry reachability (`fish_here` calls `FishingRod.DoFunction`) and
  * `audit-stardew-state-coverage.mjs` verifies snapshot read visibility (`Farmer.IsBusyDoingSomething()`), so neither
@@ -17,6 +12,9 @@
  * Usage:
  *   node gates/stardew/check-async-slot-exit-coverage.mjs [--json]
  */
+// source-invariant: derives all 18 BodySlot<T> members from ActiveBodySlots.cs and checks every engine-backed slot against AST exit signals of the invoked Stardew engine method.
+// source-expiry: when the Mod replaces multi-tick polling with direct engine event adapters.
+// red-proof: history  replays pre-fix a76a04a97^ fishingactions.cs and catches missing junk/empty-pull exits (gates/stardew/check-async-slot-exit-coverage.test.mjs)
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";

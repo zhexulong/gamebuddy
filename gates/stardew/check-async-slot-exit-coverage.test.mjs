@@ -1,3 +1,4 @@
+// red-proof: history  replays pre-fix a76a04a97^ fishingactions.cs and verifies the gate catches the missing junk/empty-pull exits
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import test from "node:test";
