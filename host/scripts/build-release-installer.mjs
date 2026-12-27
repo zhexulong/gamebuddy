@@ -26,8 +26,8 @@
  */
 
 import { spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
-import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
+import { createHash, randomBytes } from "node:crypto";
+import { copyFile, lstat, mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { packageGenerationForDistribution } from "./package-player-distribution.mjs";
@@ -40,6 +40,27 @@ const repositoryRoot = resolve(hostRoot, "..");
 
 const MANIFEST_SCHEMA = "gamebuddy-player-release-manifest/v1";
 const INSTALLER_FILE = "GameBuddy.Setup.exe";
+const DEFAULT_TAURI_SHELL = join(
+  repositoryRoot,
+  "desktop-tauri",
+  "target",
+  "x86_64-pc-windows-msvc",
+  "release",
+  "gamebuddy-tauri-spike.exe",
+);
+const DEFAULT_SETUP_RS = join(
+  repositoryRoot,
+  "desktop",
+  "setup-rs",
+  "target",
+  "x86_64-pc-windows-msvc",
+  "release",
+  "gamebuddy-setup.exe",
+);
+export const SETUP_RS_TRAILER_MAGIC = "GBPAYLD1";
+const SETUP_RS_TRAILER_BYTES = 16;
+export const SETUP_RS_MAX_PAYLOAD_BYTES = 1_073_741_824;
+const SETUP_RS_MAGIC_BYTES = Buffer.from(SETUP_RS_TRAILER_MAGIC, "ascii");
 
 function fail(reason) {
   throw new Error(`release_installer_failed:${reason}`);
@@ -71,6 +92,107 @@ async function sizeOf(path) {
     return (await stat(path)).size;
   } catch {
     fail(`artifact_missing:${path}`);
+  }
+}
+
+function byteView(value, reason) {
+  if (!(value instanceof Uint8Array)) fail(reason);
+  return Buffer.isBuffer(value) ? value : Buffer.from(value);
+}
+
+function validateSetupPayloadLength(length, maxPayloadBytes) {
+  if (!Number.isSafeInteger(maxPayloadBytes) || maxPayloadBytes <= 0 || maxPayloadBytes > SETUP_RS_MAX_PAYLOAD_BYTES) {
+    fail(`setup_trailer_limit_invalid:${String(maxPayloadBytes)}`);
+  }
+  if (length === 0) fail("setup_trailer_payload_empty");
+  if (length > maxPayloadBytes) fail(`setup_trailer_payload_too_large:${length}`);
+}
+
+function setupTrailerFor(payloadLength) {
+  const trailer = Buffer.alloc(SETUP_RS_TRAILER_BYTES);
+  SETUP_RS_MAGIC_BYTES.copy(trailer, 0);
+  trailer.writeBigUInt64LE(BigInt(payloadLength), 8);
+  return trailer;
+}
+
+export async function appendSetupRsTrailer({
+  setupBinary,
+  payload,
+  outputPath,
+  maxPayloadBytes = SETUP_RS_MAX_PAYLOAD_BYTES,
+} = {}) {
+  const setupBytes = byteView(setupBinary, "setup_binary_required");
+  if (setupBytes.length === 0) fail("setup_binary_empty");
+  const payloadBytes = byteView(payload, "setup_payload_required");
+  validateSetupPayloadLength(payloadBytes.length, maxPayloadBytes);
+  if (typeof outputPath !== "string" || outputPath.length === 0) fail("setup_output_path_required");
+  const resolvedOutput = resolve(outputPath);
+  await mkdir(dirname(resolvedOutput), { recursive: true });
+  const installerBytes = Buffer.concat([setupBytes, payloadBytes, setupTrailerFor(payloadBytes.length)]);
+  const temporary = `${resolvedOutput}.tmp-${process.pid}-${randomBytes(6).toString("hex")}`;
+  try {
+    await writeFile(temporary, installerBytes, { flag: "wx" });
+    await rename(temporary, resolvedOutput);
+  } catch {
+    await rm(temporary, { force: true }).catch(() => {});
+    fail("setup_output_write_failed");
+  }
+  return Object.freeze({
+    outputPath: resolvedOutput,
+    setupBinaryBytes: setupBytes.length,
+    payloadBytes: payloadBytes.length,
+    installerBytes: installerBytes.length,
+    trailerBytes: SETUP_RS_TRAILER_BYTES,
+  });
+}
+
+export async function readSetupRsTrailer({ installerPath } = {}) {
+  if (typeof installerPath !== "string" || installerPath.length === 0) fail("setup_installer_path_required");
+  let installerBytes;
+  try {
+    installerBytes = await readFile(resolve(installerPath));
+  } catch {
+    fail("setup_installer_unreadable");
+  }
+  if (installerBytes.length < SETUP_RS_TRAILER_BYTES) fail("setup_trailer_missing");
+  const trailerOffset = installerBytes.length - SETUP_RS_TRAILER_BYTES;
+  if (!installerBytes.subarray(trailerOffset, trailerOffset + 8).equals(SETUP_RS_MAGIC_BYTES)) {
+    fail("setup_trailer_magic_invalid");
+  }
+  const declaredLength = installerBytes.readBigUInt64LE(trailerOffset + 8);
+  if (declaredLength === 0n) fail("setup_trailer_payload_empty");
+  if (declaredLength > BigInt(SETUP_RS_MAX_PAYLOAD_BYTES)) fail("setup_trailer_payload_too_large");
+  if (declaredLength > BigInt(trailerOffset)) fail("setup_trailer_length_out_of_bounds");
+  const payloadLength = Number(declaredLength);
+  const payloadOffset = trailerOffset - payloadLength;
+  return Object.freeze({
+    payload: Buffer.from(installerBytes.subarray(payloadOffset, trailerOffset)),
+    setupBinaryBytes: payloadOffset,
+    payloadBytes: payloadLength,
+    installerBytes: installerBytes.length,
+    trailerBytes: SETUP_RS_TRAILER_BYTES,
+  });
+}
+
+async function assertOrdinaryFile(path, reason) {
+  let state;
+  try {
+    state = await lstat(path);
+  } catch {
+    fail(`${reason}_missing`);
+  }
+  if (state.isSymbolicLink() || !state.isFile()) fail(`${reason}_not_regular_file`);
+}
+
+async function stageAtomicFile(sourcePath, destinationPath, reason) {
+  await mkdir(dirname(destinationPath), { recursive: true });
+  const temporary = `${destinationPath}.tmp-${process.pid}-${randomBytes(6).toString("hex")}`;
+  try {
+    await copyFile(sourcePath, temporary);
+    await rename(temporary, destinationPath);
+  } catch {
+    await rm(temporary, { force: true }).catch(() => {});
+    fail(reason);
   }
 }
 
@@ -181,6 +303,9 @@ export async function buildPlayerRelease({
   signingThumbprint = undefined,
   timestampUrl = undefined,
   protectedRelease = true,
+  shell = "dotnet",
+  tauriShellPath = undefined,
+  setupRsPath = undefined,
   launcherBundleRoot = join(repositoryRoot, "desktop", "dist", "launcher"),
   payloadPath = undefined,
   spawn = run,
@@ -192,6 +317,9 @@ export async function buildPlayerRelease({
   const identity = releaseIdentity({ version, repository });
   const resolvedOutput = resolve(outputDirectory);
   const resolvedGenerationRoot = resolve(generationOutputRoot);
+  const shellMode = shell ?? "dotnet";
+  if (shellMode !== "dotnet" && shellMode !== "tauri") fail(`shell_unsupported:${String(shellMode)}`);
+  if (shellMode === "tauri" && protectedRelease) fail("tauri_signing_unsupported");
 
   const published = await readPublishedGeneration(resolvedGenerationRoot);
 
@@ -202,17 +330,33 @@ export async function buildPlayerRelease({
     fail("signing_identity_required");
   }
 
+  const resolvedTauriShell = shellMode === "tauri" ? resolve(tauriShellPath ?? DEFAULT_TAURI_SHELL) : undefined;
+  const resolvedSetupRs = shellMode === "tauri" ? resolve(setupRsPath ?? DEFAULT_SETUP_RS) : undefined;
+  if (shellMode === "tauri") {
+    await assertOrdinaryFile(resolvedTauriShell, "tauri_shell");
+    await assertOrdinaryFile(resolvedSetupRs, "setup_rs");
+  }
+
   await mkdir(resolvedOutput, { recursive: true });
 
-  // 1. Launcher: self-contained, because the machine that runs the installer has no .NET.
-  spawn("dotnet", [
-    "publish",
-    join(repositoryRoot, "desktop", "GameBuddy.Desktop", "GameBuddy.Desktop.csproj"),
-    "-c",
-    "Release",
-    "-o",
-    resolve(launcherBundleRoot),
-  ], { label: "launcher_publish" });
+  if (shellMode === "tauri") {
+    if (typeof launcherBundleRoot !== "string" || launcherBundleRoot.length === 0) fail("launcher_bundle_required");
+    await stageAtomicFile(
+      resolvedTauriShell,
+      join(resolve(launcherBundleRoot), "GameBuddy.Desktop.exe"),
+      "tauri_shell_stage_failed",
+    );
+  } else {
+    // 1. Launcher: self-contained, because the machine that runs the installer has no .NET.
+    spawn("dotnet", [
+      "publish",
+      join(repositoryRoot, "desktop", "GameBuddy.Desktop", "GameBuddy.Desktop.csproj"),
+      "-c",
+      "Release",
+      "-o",
+      resolve(launcherBundleRoot),
+    ], { label: "launcher_publish" });
+  }
 
   // 2. Payload: the existing completeness + leak authority seals it.
   const resolvedPayload = resolve(payloadPath ?? join(resolvedOutput, "payload.zip"));
@@ -222,42 +366,52 @@ export async function buildPlayerRelease({
     launcherBundleRoot,
   });
 
-  // 3. Installer: Release, which is the configuration whose own target refuses to publish unsigned.
-  const signingProps =
-    signingThumbprint === undefined || signingThumbprint.length === 0
-      ? []
-      : [
-          `-p:GameBuddySigningCertificateThumbprint=${signingThumbprint}`,
-          ...(timestampUrl === undefined ? [] : [`-p:GameBuddyTimestampUrl=${timestampUrl}`]),
-        ];
-  // Release refuses to exist unsigned, so the configuration IS the claim: a Release artifact is signed or absent,
-  // and a Debug artifact is one this manifest says nobody may publish.
-  const configuration = protectedRelease ? "Release" : "Debug";
-  spawn("dotnet", [
-    "publish",
-    join(repositoryRoot, "desktop", "installer", "GameBuddy.Setup", "GameBuddy.Setup.csproj"),
-    "-c",
-    configuration,
-    "-o",
-    resolvedOutput,
-    `-p:GameBuddyPlayerDistributionPayload=${resolvedPayload}`,
-    "-p:Version=" + identity.version,
-    ...signingProps,
-  ], { label: "setup_publish" });
+  const installerPath = join(resolvedOutput, INSTALLER_FILE);
+  if (shellMode === "tauri") {
+    await appendSetupRsTrailer({
+      setupBinary: await readFile(resolvedSetupRs),
+      payload: await readFile(resolvedPayload),
+      outputPath: installerPath,
+    });
+  } else {
+    // 3. Installer: Release, which is the configuration whose own target refuses to publish unsigned.
+    const signingProps =
+      signingThumbprint === undefined || signingThumbprint.length === 0
+        ? []
+        : [
+            `-p:GameBuddySigningCertificateThumbprint=${signingThumbprint}`,
+            ...(timestampUrl === undefined ? [] : [`-p:GameBuddyTimestampUrl=${timestampUrl}`]),
+          ];
+    spawn("dotnet", [
+      "publish",
+      join(repositoryRoot, "desktop", "installer", "GameBuddy.Setup", "GameBuddy.Setup.csproj"),
+      "-c",
+      protectedRelease ? "Release" : "Debug",
+      "-o",
+      resolvedOutput,
+      `-p:GameBuddyPlayerDistributionPayload=${resolvedPayload}`,
+      "-p:Version=" + identity.version,
+      ...signingProps,
+    ], { label: "setup_publish" });
+  }
 
   // 4. The artifact that is actually downloaded, described by its own bytes.
-  const installerPath = join(resolvedOutput, INSTALLER_FILE);
+  const payload = Object.freeze({ sha256: await sha256(resolvedPayload), bytes: await sizeOf(resolvedPayload) });
   const installer = Object.freeze({
     file: INSTALLER_FILE,
     bytes: await sizeOf(installerPath),
     sha256: await sha256(installerPath),
   });
-  if (installer.bytes < (await sizeOf(resolvedPayload))) {
+  if (installer.bytes < payload.bytes) {
     // A single-file installer embeds the payload, so it cannot be smaller than it. This is a cheap structural
     // check that the Release build really carried the archive instead of producing a bare host.
     fail("installer_smaller_than_payload");
   }
 
+  // Release refuses to exist unsigned, so the configuration IS the claim: a Release artifact is signed or absent,
+  // and a Debug artifact is one this manifest says nobody may publish.
+  const configuration = protectedRelease ? "Release" : "Debug";
+  const signed = shellMode === "tauri" ? false : protectedRelease;
   const manifest = Object.freeze({
     schema: MANIFEST_SCHEMA,
     version: identity.version,
@@ -266,13 +420,15 @@ export async function buildPlayerRelease({
     generation: published.generation,
     inventoryDigest: published.inventoryDigest,
     runtimeAdmissionSha256: published.runtimeAdmissionSha256,
-    payload: Object.freeze({ sha256: await sha256(resolvedPayload), bytes: await sizeOf(resolvedPayload) }),
+    shell: shellMode,
+    payload,
     configuration,
     installer,
+    signed,
     signature: Object.freeze({
       required: protectedRelease,
-      scheme: "authenticode+timestamp/v1",
-      thumbprint: signingThumbprint ?? null,
+      scheme: shellMode === "tauri" ? "none" : "authenticode+timestamp/v1",
+      thumbprint: shellMode === "tauri" ? null : signingThumbprint ?? null,
     }),
   });
   const manifestPath = join(resolvedOutput, "release-manifest.json");
@@ -318,6 +474,11 @@ function parseArguments(argv) {
         // Only for a build nobody publishes: a developer check, or a clean-machine run of the installer.
         options.protectedRelease = false;
         break;
+      case "--shell":
+        if (typeof value !== "string" || value.length === 0) fail("argument_value_required:--shell");
+        options.shell = value;
+        index += 1;
+        break;
       default:
         fail(`argument_unknown:${name}`);
     }
@@ -361,6 +522,7 @@ if (process.argv[1] !== undefined && resolve(process.argv[1]) === scriptPath) {
       signingThumbprint: options.signingThumbprint ?? process.env.GAMEBUDDY_SIGNING_THUMBPRINT,
       timestampUrl: options.timestampUrl ?? process.env.GAMEBUDDY_TIMESTAMP_URL,
       protectedRelease: options.protectedRelease ?? true,
+      shell: options.shell ?? "dotnet",
     });
     process.stdout.write(
       `release_installer_ready:${result.manifestPath} installer=${result.manifest.installer.sha256} generation=${result.manifest.generation}\n`,
