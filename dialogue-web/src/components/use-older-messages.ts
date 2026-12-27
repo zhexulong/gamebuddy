@@ -5,6 +5,15 @@ import type { BrowserMessageV1 } from "../reference-pipeline-api";
 export const INITIAL_VISIBLE_MESSAGES = CHAT_MESSAGES_PAGE_LIMIT;
 export const OLDER_MESSAGES_STEP = CHAT_MESSAGES_PAGE_LIMIT;
 export const MAX_ENSURE_ORDER_LOADED_PAGES = 20;
+export const MAX_LOADED_OLDER_MESSAGES = MAX_ENSURE_ORDER_LOADED_PAGES * OLDER_MESSAGES_STEP;
+
+export function boundOlderMessages(
+  messages: readonly BrowserMessageV1[],
+  maxLoaded: number = MAX_LOADED_OLDER_MESSAGES,
+): readonly BrowserMessageV1[] {
+  if (messages.length <= maxLoaded) return messages;
+  return Object.freeze(messages.slice(messages.length - maxLoaded));
+}
 
 /**
  * Merges an older fetched page with the currently known transcript, deduplicating
@@ -120,7 +129,8 @@ export function useOlderMessages(
 
   const hasHiddenLocal = visibleTranscript.length < combinedTranscript.length;
   const oldestOrder = combinedTranscript.length > 0 ? combinedTranscript[0]!.order : 0;
-  const canFetchRemote = chatHandle !== null && !remoteExhausted && oldestOrder > 0;
+  const atOlderLimit = fetchedOlder.length >= MAX_LOADED_OLDER_MESSAGES;
+  const canFetchRemote = chatHandle !== null && !remoteExhausted && !atOlderLimit && oldestOrder > 0;
   const hasMore = hasHiddenLocal || canFetchRemote;
   const totalCount = Math.max(active?.remoteTotalCount ?? 0, combinedTranscript.length);
 
@@ -161,10 +171,14 @@ export function useOlderMessages(
       const nextVisibleLimit = Math.max(visibleLimit, neededTail);
       setState((prev) => {
         if (prev.chatHandle !== targetChatHandle) return prev;
+        const boundedOlder = boundOlderMessages(mergeOlderMessages(prev.fetchedOlder, fetchedOlder));
         return {
           ...prev,
-          fetchedOlder: mergeOlderMessages(prev.fetchedOlder, fetchedOlder),
-          visibleLimit: Math.max(prev.visibleLimit, nextVisibleLimit),
+          fetchedOlder: boundedOlder,
+          visibleLimit: Math.min(
+            Math.max(prev.visibleLimit, nextVisibleLimit),
+            boundedOlder.length + transcriptRef.current.length,
+          ),
           remoteExhausted: prev.remoteExhausted || remoteExhausted,
           remoteTotalCount: remoteTotalCount ?? prev.remoteTotalCount,
           loading: false,
@@ -179,7 +193,8 @@ export function useOlderMessages(
           oldestOrder > targetOrder &&
           !remoteExhausted &&
           oldestOrder > 0 &&
-          pages < MAX_ENSURE_ORDER_LOADED_PAGES
+          pages < MAX_ENSURE_ORDER_LOADED_PAGES &&
+          fetchedOlder.length < MAX_LOADED_OLDER_MESSAGES
         ) {
           const page = await fetchOlderMessagesPage(
             targetChatHandle,
@@ -189,7 +204,7 @@ export function useOlderMessages(
           );
           if (controller.signal.aborted || chatHandleRef.current !== targetChatHandle) return;
           pages += 1;
-          fetchedOlder = mergeOlderMessages(page.messages, fetchedOlder);
+          fetchedOlder = boundOlderMessages(mergeOlderMessages(page.messages, fetchedOlder));
           remoteExhausted = !page.hasMore || page.messages.length === 0;
           remoteTotalCount = page.totalCount;
           const nextOldestOrder = combinedFor()[0]?.order ?? 0;
@@ -230,11 +245,14 @@ export function useOlderMessages(
         inFlightRef.current = false;
         setState((prev) => {
           if (prev.chatHandle !== chatHandle) return prev;
-          const mergedOlder = mergeOlderMessages(page.messages, prev.fetchedOlder);
+          const mergedOlder = boundOlderMessages(mergeOlderMessages(page.messages, prev.fetchedOlder));
           return {
             ...prev,
             fetchedOlder: mergedOlder,
-            visibleLimit: prev.visibleLimit + Math.max(page.messages.length, OLDER_MESSAGES_STEP),
+            visibleLimit: Math.min(
+              prev.visibleLimit + Math.max(page.messages.length, OLDER_MESSAGES_STEP),
+              mergedOlder.length + transcriptRef.current.length,
+            ),
             remoteExhausted: !page.hasMore || page.messages.length === 0,
             remoteTotalCount: page.totalCount,
             loading: false,

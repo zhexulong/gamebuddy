@@ -52,6 +52,9 @@ type RootOutcome =
   | Readonly<{ kind: "entries"; names: readonly string[] }>
   | Readonly<{ kind: "rejected"; rejected: RejectedExtension }>;
 
+export const MAX_EXTENSION_SCAN_ENTRIES = 128;
+export const MAX_REJECTED_EXTENSIONS = 64;
+
 export async function discoverInstalledExtensions(extensionsRoot: string): Promise<ExtensionDiscoveryResult> {
   if (typeof extensionsRoot !== "string" || extensionsRoot.length === 0 || extensionsRoot.includes("\0"))
     throw new TypeError("extension_root_invalid");
@@ -62,7 +65,10 @@ export async function discoverInstalledExtensions(extensionsRoot: string): Promi
 
   const candidates: ManifestCandidate[] = [];
   const rejected: RejectedExtension[] = [];
-  const directories = [...rootOutcome.names].sort();
+  const sortedNames = [...rootOutcome.names].sort();
+  const scanTruncated = sortedNames.length > MAX_EXTENSION_SCAN_ENTRIES;
+  const rejectedLimit = scanTruncated ? MAX_REJECTED_EXTENSIONS - 1 : MAX_REJECTED_EXTENSIONS;
+  const directories = sortedNames.slice(0, MAX_EXTENSION_SCAN_ENTRIES);
   for (const directoryName of directories) {
     let outcome: CandidateOutcome;
     try {
@@ -71,17 +77,17 @@ export async function discoverInstalledExtensions(extensionsRoot: string): Promi
       outcome = rejectedOutcome(directoryName, "extension_read_failed");
     }
     if (outcome.kind === "candidate") candidates.push(outcome.candidate);
-    else if (outcome.kind === "rejected") rejected.push(outcome.rejected);
+    else if (outcome.kind === "rejected") pushRejected(rejected, outcome.rejected, rejectedLimit);
   }
-  if (candidates.length === 0) return resultOf([], rejected);
-
-  const discovered = await resolveCandidates(candidates, rejected);
+  const discovered = candidates.length === 0 ? [] : await resolveCandidates(candidates, rejected, rejectedLimit);
+  if (scanTruncated) rejected.push(rootRejection(root, "extension_read_failed"));
   return resultOf(discovered, rejected);
 }
 
 async function resolveCandidates(
   candidates: readonly ManifestCandidate[],
   rejected: RejectedExtension[],
+  rejectedLimit: number,
 ): Promise<DiscoveredExtension[]> {
   const claimed = new Map<string, string>();
   const owners: ManifestCandidate[] = [];
@@ -90,7 +96,11 @@ async function resolveCandidates(
     const key = normalizedId(candidate.manifest.adapterId);
     if (candidate.manifest.adapterId === candidate.directoryName) {
       if (claimed.has(key))
-        rejected.push({ directoryName: candidate.directoryName, code: "extension_id_conflict", field: "adapterId" });
+        pushRejected(
+          rejected,
+          { directoryName: candidate.directoryName, code: "extension_id_conflict", field: "adapterId" },
+          rejectedLimit,
+        );
       else {
         claimed.set(key, candidate.directoryName);
         owners.push(candidate);
@@ -103,16 +113,25 @@ async function resolveCandidates(
     const key = normalizedId(candidate.manifest.adapterId);
     const code: ExtensionRejectionCode = claimed.has(key) ? "extension_id_conflict" : "extension_id_mismatch";
     if (!claimed.has(key)) claimed.set(key, candidate.directoryName);
-    rejected.push({ directoryName: candidate.directoryName, code, field: "adapterId" });
+    pushRejected(rejected, { directoryName: candidate.directoryName, code, field: "adapterId" }, rejectedLimit);
   }
 
   const discovered: DiscoveredExtension[] = [];
   for (const candidate of owners) {
     const rejection = await verifyEntrypoint(candidate.extensionDir, candidate.manifest.entrypoint);
     if (rejection === null) discovered.push(discoveredExtension(candidate.manifest));
-    else rejected.push({ directoryName: candidate.directoryName, code: rejection, field: "entrypoint" });
+    else
+      pushRejected(
+        rejected,
+        { directoryName: candidate.directoryName, code: rejection, field: "entrypoint" },
+        rejectedLimit,
+      );
   }
   return discovered.sort((left, right) => compareText(left.adapterId, right.adapterId));
+}
+
+function pushRejected(rejected: RejectedExtension[], entry: RejectedExtension, limit: number): void {
+  if (rejected.length < limit) rejected.push(entry);
 }
 
 function discoveredExtension(manifest: ExtensionManifest): DiscoveredExtension {

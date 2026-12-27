@@ -169,4 +169,18 @@
     border-radius: var(--radius-md);
     background-color: color-mix(in srgb, var(--surface-accent) 26%, var(--surface-card));
   }
+
+  /* Flatten 3-layer box-in-box nesting in Characters roster rows:
+     keep row border + tonal badge/avatar without inner outline borders. */
+  .characters-workbench [data-companion-entry] .avatar.avatar-small {
+    border: none;
+  }
+
+  .companion-current-badge {
+    border: none;
+  }
+
+  .chat-drawer-context-unavailable {
+    color: var(--text-secondary);
+  }
 }

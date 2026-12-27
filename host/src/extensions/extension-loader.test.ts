@@ -5,7 +5,11 @@ import { dirname, join } from "node:path";
 import test from "node:test";
 
 import { GAME_ADAPTER_CAPABILITIES } from "../game-adapter-contract/contract.js";
-import { discoverInstalledExtensions } from "./extension-loader.js";
+import {
+  discoverInstalledExtensions,
+  MAX_EXTENSION_SCAN_ENTRIES,
+  MAX_REJECTED_EXTENSIONS,
+} from "./extension-loader.js";
 import { EXTENSION_MANIFEST_MAX_BYTES, EXTENSION_MANIFEST_SCHEMA } from "./extension-manifest.js";
 
 type ManifestOverrides = Readonly<Record<string, unknown>>;
@@ -405,5 +409,22 @@ test("rejects invalid optional author and license metadata with bounded field na
       { directoryName: "overlong-author", code: "extension_manifest_invalid", field: "author" },
       { directoryName: "overlong-license", code: "extension_manifest_invalid", field: "license" },
     ]);
+  });
+});
+
+test("caps scanned directory entries and rejected records while reporting truncation", async () => {
+  await withTempRoot(async (_base, root) => {
+    mkdirSync(root, { recursive: true });
+    for (let index = 0; index < MAX_EXTENSION_SCAN_ENTRIES + 5; index += 1) {
+      const name = `ext-${String(index).padStart(3, "0")}`;
+      mkdirSync(join(root, name), { recursive: true });
+    }
+    const result = await discoverInstalledExtensions(root);
+    assert.equal(result.discovered.length, 0);
+    assert.equal(result.rejected.length, MAX_REJECTED_EXTENSIONS);
+    assert.ok(
+      result.rejected.some((entry) => entry.directoryName === "extensions" && entry.code === "extension_read_failed"),
+      "truncation must surface a root rejection entry",
+    );
   });
 });

@@ -42,3 +42,17 @@ test("visual-seam.3: message overflow menu only wraps 2+ actions (never a single
   assert.match(bubble, /moreItems\.length\s*===\s*1/, "single offered action must render inline in the strip");
   assert.match(bubble, /moreItems\.length\s*>=\s*2/, "overflow menu must only open when 2+ actions exist");
 });
+
+test("visual-seam.4: Characters roster row flattens inner avatar and current-badge borders", () => {
+  const v10 = readFileSync(join(SRC, "ui-polish-v10.css"), "utf8");
+  assert.match(
+    v10,
+    /\.characters-workbench\s+\[data-companion-entry\]\s+\.avatar\.avatar-small\s*\{[^}]*border\s*:\s*none/su,
+    "roster avatar inside bordered entry row must not add a third nested border",
+  );
+  assert.match(
+    v10,
+    /\.companion-current-badge\s*\{[^}]*border\s*:\s*none/su,
+    "current companion badge must use a borderless tonal pill rather than a button-like outline",
+  );
+});

@@ -585,6 +585,7 @@ const en = {
   chatContextLastTurnLatency: "Last turn",
   chatContextLatencyValue: "{{total}}s",
   chatContextLatencyWithTtft: "TTFT {{ttft}}s · {{total}}s",
+  chatContextUnavailable: "Unavailable",
   // The companion's message affordances (design/26 §6.3: one declared icon family,
   // never an emoji standing in for a structural control).
   swipeNavigation: "Message variants",
@@ -1899,6 +1900,7 @@ const zh: Messages = {
   chatContextLastTurnLatency: "最近回复",
   chatContextLatencyValue: "{{total}}s",
   chatContextLatencyWithTtft: "首字 {{ttft}}s · 总计 {{total}}s",
+  chatContextUnavailable: "暂时无法读取",
   // 伙伴消息上的控件(design/26 §6.3:只用一套已声明的图标族,不用 emoji 冒充结构控件)。
   swipeNavigation: "消息变体",
   swipePrevious: "上一个变体",

@@ -2,7 +2,14 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { BrowserMessageV1 } from "../reference-pipeline-api";
 import { validateChatMessagesPage } from "../chat-messages-page-api";
-import { mergeOlderMessages, sliceVisibleTail } from "./use-older-messages";
+import {
+  boundOlderMessages,
+  MAX_ENSURE_ORDER_LOADED_PAGES,
+  MAX_LOADED_OLDER_MESSAGES,
+  mergeOlderMessages,
+  OLDER_MESSAGES_STEP,
+  sliceVisibleTail,
+} from "./use-older-messages";
 
 function msg(order: number, text = `m${order}`): BrowserMessageV1 {
   return Object.freeze({
@@ -67,4 +74,16 @@ test("validateChatMessagesPage accepts valid pages and rejects mismatched handle
       "chat_abc",
     ),
   );
+});
+
+test("boundOlderMessages derives cap from page budget and retains the newest contiguous tail", () => {
+  assert.equal(MAX_LOADED_OLDER_MESSAGES, MAX_ENSURE_ORDER_LOADED_PAGES * OLDER_MESSAGES_STEP);
+  const atLimit = Array.from({ length: MAX_LOADED_OLDER_MESSAGES }, (_, index) => msg(index));
+  assert.equal(boundOlderMessages(atLimit).length, MAX_LOADED_OLDER_MESSAGES);
+  const overLimit = Array.from({ length: MAX_LOADED_OLDER_MESSAGES + 25 }, (_, index) => msg(index));
+  const bounded = boundOlderMessages(overLimit);
+  assert.equal(bounded.length, MAX_LOADED_OLDER_MESSAGES);
+  assert.equal(bounded[0]?.order, 25);
+  assert.equal(bounded.at(-1)?.order, MAX_LOADED_OLDER_MESSAGES + 24);
+  assert.ok(Object.isFrozen(bounded));
 });
