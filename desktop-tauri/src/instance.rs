@@ -470,18 +470,16 @@ pub(crate) enum PrimaryLeaseState {
 
 pub(crate) struct PrimaryInstanceLease {
     #[cfg(windows)]
-    handle: windows_sys::Win32::Foundation::HANDLE,
+    handle: crate::raii::OwnedHandle,
 }
 
 #[cfg(windows)]
 impl Drop for PrimaryInstanceLease {
     fn drop(&mut self) {
-        use windows_sys::Win32::Foundation::CloseHandle;
         use windows_sys::Win32::System::Threading::ReleaseMutex;
-        // SAFETY: PrimaryInstanceLease exclusively owns the CreateMutexW handle and releases and closes it once.
+        // SAFETY: PrimaryInstanceLease exclusively owns the CreateMutexW handle and releases it once before the guard closes it.
         unsafe {
-            let _ = ReleaseMutex(self.handle);
-            let _ = CloseHandle(self.handle);
+            let _ = ReleaseMutex(self.handle.raw());
         }
     }
 }
@@ -493,20 +491,23 @@ pub(crate) fn acquire_primary_instance_lease(
     #[cfg(windows)]
     {
         use windows_sys::Win32::Foundation::{
-            CloseHandle, ERROR_ALREADY_EXISTS, GetLastError, WAIT_ABANDONED, WAIT_OBJECT_0,
-            WAIT_TIMEOUT,
+            ERROR_ALREADY_EXISTS, GetLastError, WAIT_ABANDONED, WAIT_OBJECT_0, WAIT_TIMEOUT,
         };
         use windows_sys::Win32::System::Threading::{CreateMutexW, WaitForSingleObject};
+
+        use crate::raii::OwnedHandle;
+
         let wide: Vec<u16> = name.encode_utf16().chain(std::iter::once(0)).collect();
         // SAFETY: CreateMutexW receives a NUL-terminated mutex name and its returned handle is checked.
-        let handle = unsafe { CreateMutexW(std::ptr::null(), 0, wide.as_ptr()) };
-        if handle.is_null() {
+        let raw_handle = unsafe { CreateMutexW(std::ptr::null(), 0, wide.as_ptr()) };
+        if raw_handle.is_null() {
             return Err(InstanceError::LeaseUnavailable);
         }
+        let handle = OwnedHandle::new(raw_handle);
         // SAFETY: GetLastError reads the thread-local error immediately after the mutex creation call.
         let _ = unsafe { GetLastError() };
         // SAFETY: WaitForSingleObject inspects the valid mutex handle with a zero timeout.
-        match unsafe { WaitForSingleObject(handle, 0) } {
+        match unsafe { WaitForSingleObject(handle.raw(), 0) } {
             WAIT_OBJECT_0 => Ok((
                 PrimaryLeaseState::Primary { recovered: false },
                 Some(PrimaryInstanceLease { handle }),
@@ -516,20 +517,10 @@ pub(crate) fn acquire_primary_instance_lease(
                 Some(PrimaryInstanceLease { handle }),
             )),
             WAIT_TIMEOUT => {
-                // SAFETY: CloseHandle closes the mutex handle created in this scope after a timeout, with no further use.
-                unsafe {
-                    let _ = CloseHandle(handle);
-                }
                 let _ = ERROR_ALREADY_EXISTS;
                 Ok((PrimaryLeaseState::Secondary, None))
             }
-            _ => {
-                // SAFETY: CloseHandle closes the mutex handle created in this scope on the error path, with no further use.
-                unsafe {
-                    let _ = CloseHandle(handle);
-                }
-                Err(InstanceError::LeaseUnavailable)
-            }
+            _ => Err(InstanceError::LeaseUnavailable),
         }
     }
     #[cfg(not(windows))]
@@ -563,13 +554,13 @@ pub(crate) fn send_primary_intent(
     {
         use std::ptr::null_mut;
         use std::time::Instant;
-        use windows_sys::Win32::Foundation::{
-            CloseHandle, ERROR_PIPE_BUSY, GetLastError, HANDLE, INVALID_HANDLE_VALUE,
-        };
+        use windows_sys::Win32::Foundation::{ERROR_PIPE_BUSY, GetLastError, INVALID_HANDLE_VALUE};
         use windows_sys::Win32::Storage::FileSystem::{
             CreateFileW, FILE_GENERIC_WRITE, OPEN_EXISTING, WriteFile,
         };
         use windows_sys::Win32::System::Pipes::WaitNamedPipeW;
+
+        use crate::raii::OwnedHandle;
 
         let session_id = current_session_id().ok_or_else(|| {
             "current Windows session id is unavailable for the primary intent channel".to_owned()
@@ -577,7 +568,7 @@ pub(crate) fn send_primary_intent(
         let pipe_name = format!(r"\\.\pipe\{}", primary_intent_pipe_name(session_id));
         let wide: Vec<u16> = pipe_name.encode_utf16().chain(std::iter::once(0)).collect();
         let deadline = Instant::now() + timeout;
-        let handle: HANDLE = loop {
+        let handle: OwnedHandle = loop {
             // SAFETY: CreateFileW receives a NUL-terminated pipe path and returns a checked handle before any use.
             let handle = unsafe {
                 CreateFileW(
@@ -591,7 +582,7 @@ pub(crate) fn send_primary_intent(
                 )
             };
             if !handle.is_null() && handle != INVALID_HANDLE_VALUE {
-                break handle;
+                break OwnedHandle::new(handle);
             }
             // SAFETY: GetLastError reads the thread-local error immediately after CreateFileW failed.
             let error = unsafe { GetLastError() };
@@ -621,7 +612,7 @@ pub(crate) fn send_primary_intent(
             // SAFETY: WriteFile uses the open intent pipe handle, a bounded frame slice, and a valid written output pointer.
             let ok = unsafe {
                 WriteFile(
-                    handle,
+                    handle.raw(),
                     frame[offset..].as_ptr(),
                     write_len,
                     &mut written,
@@ -631,17 +622,9 @@ pub(crate) fn send_primary_intent(
             if ok == 0 || written == 0 {
                 // SAFETY: GetLastError reads the thread-local error immediately after WriteFile failed.
                 let error = unsafe { GetLastError() };
-                // SAFETY: CloseHandle closes the intent pipe handle owned by this function after the write failure.
-                unsafe {
-                    let _ = CloseHandle(handle);
-                }
                 return Err(format!("primary intent write failed (error {error})"));
             }
             offset += written as usize;
-        }
-        // SAFETY: CloseHandle closes the intent pipe handle owned by this function after the frame is written.
-        unsafe {
-            let _ = CloseHandle(handle);
         }
         Ok(())
     }
@@ -654,13 +637,12 @@ pub(crate) fn send_primary_intent(
 
 #[cfg(windows)]
 fn current_user_security_descriptor() -> std::io::Result<(
-    *mut std::ffi::c_void,
+    crate::raii::LocalAllocGuard,
     windows_sys::Win32::Security::SECURITY_ATTRIBUTES,
 )> {
     use std::ffi::c_void;
     use std::os::windows::ffi::OsStrExt;
     use windows_sys::Win32::Foundation::GetLastError;
-    use windows_sys::Win32::Foundation::{CloseHandle, LocalFree};
     use windows_sys::Win32::Security::Authorization::{
         ConvertSidToStringSidW, ConvertStringSecurityDescriptorToSecurityDescriptorW,
         SDDL_REVISION_1,
@@ -670,22 +652,24 @@ fn current_user_security_descriptor() -> std::io::Result<(
     };
     use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
 
+    use crate::raii::{LocalAllocGuard, OwnedHandle};
+
     // SAFETY: Win32 token and SID conversion APIs receive valid open handles, live buffers, and checked returned descriptors.
     unsafe {
         let mut token = std::ptr::null_mut();
         if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) == 0 {
             return Err(std::io::Error::last_os_error());
         }
+        let token = OwnedHandle::new(token);
         let mut needed = 0_u32;
-        let _ = GetTokenInformation(token, TokenUser, std::ptr::null_mut(), 0, &mut needed);
+        let _ = GetTokenInformation(token.raw(), TokenUser, std::ptr::null_mut(), 0, &mut needed);
         if needed == 0 {
             let error = std::io::Error::last_os_error();
-            let _ = CloseHandle(token);
             return Err(error);
         }
         let mut buffer = vec![0_u8; needed as usize];
         let ok = GetTokenInformation(
-            token,
+            token.raw(),
             TokenUser,
             buffer.as_mut_ptr() as *mut c_void,
             needed,
@@ -693,23 +677,23 @@ fn current_user_security_descriptor() -> std::io::Result<(
         );
         if ok == 0 {
             let error = std::io::Error::last_os_error();
-            let _ = CloseHandle(token);
             return Err(error);
         }
         let user = &*(buffer.as_ptr() as *const TOKEN_USER);
         let mut sid_text = std::ptr::null_mut();
         if ConvertSidToStringSidW(user.User.Sid, &mut sid_text) == 0 {
             let error = std::io::Error::last_os_error();
-            let _ = CloseHandle(token);
             return Err(error);
         }
+        let sid_text = LocalAllocGuard::new(sid_text.cast());
+        let sid_pointer = sid_text.raw().cast::<u16>();
         let mut length = 0_usize;
-        while *sid_text.add(length) != 0 {
+        while *sid_pointer.add(length) != 0 {
             length += 1;
         }
-        let sid = String::from_utf16_lossy(std::slice::from_raw_parts(sid_text, length));
-        let _ = LocalFree(sid_text as _);
-        let _ = CloseHandle(token);
+        let sid = String::from_utf16_lossy(std::slice::from_raw_parts(sid_pointer, length));
+        drop(sid_text);
+        drop(token);
         let sddl = format!("D:P(A;;GA;;;{sid})");
         let sddl_wide: Vec<u16> = std::ffi::OsStr::new(&sddl)
             .encode_wide()
@@ -725,9 +709,10 @@ fn current_user_security_descriptor() -> std::io::Result<(
         {
             return Err(std::io::Error::from_raw_os_error(GetLastError() as i32));
         }
+        let descriptor = LocalAllocGuard::new(descriptor);
         let attributes = SECURITY_ATTRIBUTES {
             nLength: u32::try_from(std::mem::size_of::<SECURITY_ATTRIBUTES>()).unwrap_or(0),
-            lpSecurityDescriptor: descriptor,
+            lpSecurityDescriptor: descriptor.raw(),
             bInheritHandle: 0,
         };
         Ok((descriptor, attributes))
@@ -741,7 +726,6 @@ where
     #[cfg(windows)]
     {
         use std::time::{Duration, Instant};
-        use windows_sys::Win32::Foundation::{CloseHandle, LocalFree};
         use windows_sys::Win32::Storage::FileSystem::{
             FILE_FLAG_FIRST_PIPE_INSTANCE, PIPE_ACCESS_INBOUND, ReadFile,
         };
@@ -750,6 +734,8 @@ where
             PIPE_REJECT_REMOTE_CLIENTS, PIPE_TYPE_BYTE, PIPE_WAIT, PeekNamedPipe,
         };
 
+        use crate::raii::OwnedHandle;
+
         let session_id = current_session_id()
             .ok_or_else(|| std::io::Error::other("current Windows session id is unavailable"))?;
         let pipe_name = format!(r"\\.\pipe\{}", primary_intent_pipe_name(session_id));
@@ -757,7 +743,7 @@ where
         let (descriptor, attributes) = current_user_security_descriptor()?;
         let frame_limit = u32::try_from(PRIMARY_INTENT_MAX_FRAME_BYTES).unwrap_or(u32::MAX);
         // SAFETY: CreateNamedPipeW receives a NUL-terminated pipe name and initialized SECURITY_ATTRIBUTES.
-        let handle = unsafe {
+        let raw_handle = unsafe {
             CreateNamedPipeW(
                 wide.as_ptr(),
                 PIPE_ACCESS_INBOUND | FILE_FLAG_FIRST_PIPE_INSTANCE,
@@ -769,18 +755,15 @@ where
                 &attributes,
             )
         };
-        // SAFETY: LocalFree frees the security descriptor allocated by ConvertStringSecurityDescriptorToSecurityDescriptorW.
-        unsafe {
-            let _ = LocalFree(descriptor as _);
-        }
-        if handle.is_null() || handle as isize == -1 {
+        drop(descriptor);
+        if raw_handle.is_null() || raw_handle as isize == -1 {
             return Err(std::io::Error::last_os_error());
         }
-        let thread_handle = handle as usize;
+        let pipe_handle = OwnedHandle::new(raw_handle);
         std::thread::Builder::new()
             .name("primary-intent-pipe".to_owned())
             .spawn(move || {
-                let handle = thread_handle as windows_sys::Win32::Foundation::HANDLE;
+                let handle = pipe_handle.raw();
                 loop {
                     // SAFETY: ConnectNamedPipe uses the pipe handle created in this scope with a null OVERLAPPED pointer.
                     let connected = unsafe { ConnectNamedPipe(handle, std::ptr::null_mut()) };
@@ -868,10 +851,6 @@ where
                     unsafe {
                         let _ = DisconnectNamedPipe(handle);
                     }
-                }
-                // SAFETY: CloseHandle closes the pipe handle created in this scope when the accept loop exits.
-                unsafe {
-                    let _ = CloseHandle(handle);
                 }
             })?;
         Ok(())

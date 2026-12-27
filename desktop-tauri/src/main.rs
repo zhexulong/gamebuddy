@@ -7,6 +7,8 @@ mod handoff;
 mod instance;
 mod job;
 mod layout;
+#[cfg(windows)]
+mod raii;
 mod release_manifest;
 mod rollback;
 mod runtime_supervisor;

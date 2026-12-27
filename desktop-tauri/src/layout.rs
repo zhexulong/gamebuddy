@@ -476,9 +476,11 @@ pub(crate) fn read_current_user_root_registration()
 -> Result<RootRegistration, RootRegistrationError> {
     use windows_sys::Win32::Foundation::{ERROR_FILE_NOT_FOUND, ERROR_SUCCESS};
     use windows_sys::Win32::System::Registry::{
-        HKEY, HKEY_CURRENT_USER, KEY_READ, REG_EXPAND_SZ, REG_SZ, REG_VALUE_TYPE, RegCloseKey,
-        RegOpenKeyExW, RegQueryValueExW,
+        HKEY, HKEY_CURRENT_USER, KEY_READ, REG_EXPAND_SZ, REG_SZ, REG_VALUE_TYPE, RegOpenKeyExW,
+        RegQueryValueExW,
     };
+
+    use crate::raii::RegKeyGuard;
 
     fn query_value(key: HKEY, name: &str) -> Result<Option<RegistrationValue>, ()> {
         let wide_name: Vec<u16> = name.encode_utf16().chain(std::iter::once(0)).collect();
@@ -539,7 +541,7 @@ pub(crate) fn read_current_user_root_registration()
         Ok(Some(RegistrationValue { kind, text: None }))
     }
 
-    // SAFETY: Registry registration read uses a NUL-terminated subkey path and closes the opened HKEY along every return path.
+    // SAFETY: Registry registration read uses a NUL-terminated subkey path; the opened HKEY is owned by RegKeyGuard and closed on every return path.
     unsafe {
         let subkey: Vec<u16> = ROOT_REGISTRATION_SUBKEY
             .encode_utf16()
@@ -550,23 +552,22 @@ pub(crate) fn read_current_user_root_registration()
         if opened != ERROR_SUCCESS {
             return Err(RootRegistrationError::StoreUnavailable);
         }
+        let key = RegKeyGuard::new(key);
         let mut values = BTreeMap::new();
         for name in [
             ROOT_REGISTRATION_SCHEMA_VALUE,
             ROOT_REGISTRATION_PROGRAM_ROOT_VALUE,
         ] {
-            match query_value(key, name) {
+            match query_value(key.raw(), name) {
                 Ok(Some(value)) => {
                     values.insert(name.to_owned(), value);
                 }
                 Ok(None) => {}
                 Err(()) => {
-                    RegCloseKey(key);
                     return Err(RootRegistrationError::StoreUnavailable);
                 }
             }
         }
-        RegCloseKey(key);
         parse_registration_values(&values)
     }
 }
@@ -575,13 +576,15 @@ pub(crate) fn read_current_user_root_registration()
 fn current_user_owns_directory(path: &Path) -> bool {
     use std::os::windows::ffi::OsStrExt;
 
-    use windows_sys::Win32::Foundation::{CloseHandle, ERROR_SUCCESS, LocalFree};
+    use windows_sys::Win32::Foundation::ERROR_SUCCESS;
     use windows_sys::Win32::Security::Authorization::{GetNamedSecurityInfoW, SE_FILE_OBJECT};
     use windows_sys::Win32::Security::{
         EqualSid, GetTokenInformation, IsValidSid, OWNER_SECURITY_INFORMATION, TOKEN_QUERY,
         TokenUser,
     };
     use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
+
+    use crate::raii::{LocalAllocGuard, OwnedHandle};
 
     // SAFETY: GetNamedSecurityInfoW and GetTokenInformation receive valid handles, a NUL-terminated path, a sized buffer, and checked SID pointers.
     unsafe {
@@ -591,7 +594,7 @@ fn current_user_owns_directory(path: &Path) -> bool {
             .chain(std::iter::once(0))
             .collect();
         let mut owner_sid: *mut core::ffi::c_void = std::ptr::null_mut();
-        let mut descriptor: *mut core::ffi::c_void = std::ptr::null_mut();
+        let mut descriptor = std::ptr::null_mut();
         let status = GetNamedSecurityInfoW(
             wide_path.as_ptr(),
             SE_FILE_OBJECT,
@@ -602,24 +605,28 @@ fn current_user_owns_directory(path: &Path) -> bool {
             std::ptr::null_mut(),
             &mut descriptor,
         );
+        let _descriptor = LocalAllocGuard::new(descriptor);
         if status != ERROR_SUCCESS || owner_sid.is_null() || IsValidSid(owner_sid) == 0 {
-            if !descriptor.is_null() {
-                LocalFree(descriptor);
-            }
             return false;
         }
         let mut token = std::ptr::null_mut();
         if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) == 0 {
-            LocalFree(descriptor);
             return false;
         }
+        let token = OwnedHandle::new(token);
         let mut required = 0_u32;
-        let _ = GetTokenInformation(token, TokenUser, std::ptr::null_mut(), 0, &mut required);
+        let _ = GetTokenInformation(
+            token.raw(),
+            TokenUser,
+            std::ptr::null_mut(),
+            0,
+            &mut required,
+        );
         let mut owned = false;
         if required > 0 {
             let mut buffer: Vec<u64> = vec![0; (required as usize).div_ceil(8)];
             if GetTokenInformation(
-                token,
+                token.raw(),
                 TokenUser,
                 buffer.as_mut_ptr() as *mut core::ffi::c_void,
                 required,
@@ -632,8 +639,6 @@ fn current_user_owns_directory(path: &Path) -> bool {
                     !token_user.User.Sid.is_null() && EqualSid(owner_sid, token_user.User.Sid) != 0;
             }
         }
-        CloseHandle(token);
-        LocalFree(descriptor);
         owned
     }
 }

@@ -8,7 +8,7 @@ mod windows_job {
     use std::path::Path;
     use std::process::Child;
 
-    use windows_sys::Win32::Foundation::{CloseHandle, HANDLE, WAIT_OBJECT_0, WAIT_TIMEOUT};
+    use windows_sys::Win32::Foundation::{HANDLE, WAIT_OBJECT_0, WAIT_TIMEOUT};
     #[cfg(test)]
     use windows_sys::Win32::System::Console::{
         GetStdHandle, STD_ERROR_HANDLE, STD_INPUT_HANDLE, STD_OUTPUT_HANDLE,
@@ -28,18 +28,14 @@ mod windows_job {
         UpdateProcThreadAttribute, WaitForSingleObject,
     };
 
+    use crate::raii::OwnedHandle;
+
     pub(crate) struct JobObject {
-        handle: HANDLE,
+        handle: OwnedHandle,
     }
 
-    // A Job handle is a kernel object handle and is safe to move/share across threads.
-    // SAFETY: JobObject wraps a Win32 job kernel handle that can be moved between threads.
-    unsafe impl Send for JobObject {}
-    // SAFETY: JobObject wraps a Win32 job kernel handle that can be shared across threads.
-    unsafe impl Sync for JobObject {}
-
     pub(crate) struct JobChild {
-        process: HANDLE,
+        process: OwnedHandle,
         pid: u32,
     }
 
@@ -50,10 +46,6 @@ mod windows_job {
         pub(crate) stderr: HANDLE,
     }
 
-    // The wrapper exclusively owns one process handle returned by CreateProcessW.
-    // SAFETY: JobChild exclusively owns the process and thread handles returned by CreateProcessW.
-    unsafe impl Send for JobChild {}
-
     impl JobChild {
         pub(crate) fn id(&self) -> u32 {
             self.pid
@@ -61,12 +53,12 @@ mod windows_job {
 
         pub(crate) fn wait(&self, timeout_ms: u32) -> io::Result<Option<u32>> {
             // SAFETY: WaitForSingleObject waits on the process handle exclusively owned by JobChild.
-            let waited = unsafe { WaitForSingleObject(self.process, timeout_ms) };
+            let waited = unsafe { WaitForSingleObject(self.process.raw(), timeout_ms) };
             match waited {
                 WAIT_OBJECT_0 => {
                     let mut code = 0_u32;
                     // SAFETY: GetExitCodeProcess reads the exit code of the owned process handle into a valid output pointer.
-                    if unsafe { GetExitCodeProcess(self.process, &mut code) } == 0 {
+                    if unsafe { GetExitCodeProcess(self.process.raw(), &mut code) } == 0 {
                         return Err(io::Error::last_os_error());
                     }
                     Ok(Some(code))
@@ -85,7 +77,7 @@ mod windows_job {
 
         pub(crate) fn terminate(&self) -> io::Result<()> {
             // SAFETY: TerminateProcess terminates the process handle owned by JobChild.
-            if unsafe { TerminateProcess(self.process, 1) } == 0 {
+            if unsafe { TerminateProcess(self.process.raw(), 1) } == 0 {
                 return Err(io::Error::last_os_error());
             }
             Ok(())
@@ -94,13 +86,12 @@ mod windows_job {
 
     impl Drop for JobChild {
         fn drop(&mut self) {
-            // SAFETY: Drop terminates as needed and closes the process handle exclusively owned by JobChild.
+            // SAFETY: Drop terminates as needed and waits on the process handle exclusively owned by JobChild; OwnedHandle then closes it once.
             unsafe {
                 if self.wait(0).map(|exited| exited.is_none()).unwrap_or(true) {
-                    let _ = TerminateProcess(self.process, 1);
+                    let _ = TerminateProcess(self.process.raw(), 1);
                 }
-                let _ = WaitForSingleObject(self.process, 5_000);
-                let _ = CloseHandle(self.process);
+                let _ = WaitForSingleObject(self.process.raw(), 5_000);
             }
         }
     }
@@ -108,18 +99,20 @@ mod windows_job {
     impl JobObject {
         pub(crate) fn new_kill_on_close() -> io::Result<Self> {
             // SAFETY: CreateJobObjectW is called with null security and name pointers; the returned handle is checked.
-            let handle = unsafe { CreateJobObjectW(std::ptr::null(), std::ptr::null()) };
-            if handle.is_null() {
+            let raw_handle = unsafe { CreateJobObjectW(std::ptr::null(), std::ptr::null()) };
+            if raw_handle.is_null() {
                 return Err(io::Error::last_os_error());
             }
-            let job = Self { handle };
+            let job = Self {
+                handle: OwnedHandle::new(raw_handle),
+            };
             // SAFETY: JOBOBJECT_EXTENDED_LIMIT_INFORMATION is a C struct where all-zero is a valid initialized value.
             let mut limit: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = unsafe { zeroed() };
             limit.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
             // SAFETY: SetInformationJobObject uses the owned job handle and initialized limit structure of matching size.
             let configured = unsafe {
                 SetInformationJobObject(
-                    job.handle,
+                    job.handle.raw(),
                     JobObjectExtendedLimitInformation,
                     &limit as *const JOBOBJECT_EXTENDED_LIMIT_INFORMATION as *const c_void,
                     u32::try_from(size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>()).unwrap_or(0),
@@ -134,14 +127,14 @@ mod windows_job {
         #[cfg(test)]
         pub(crate) fn invalid_handle_for_test() -> Self {
             Self {
-                handle: std::ptr::null_mut(),
+                handle: OwnedHandle::new(std::ptr::null_mut()),
             }
         }
 
         pub(crate) fn assign_child(&self, child: &Child) -> io::Result<()> {
             let process = child.as_raw_handle() as HANDLE;
             // SAFETY: AssignProcessToJobObject uses the owned job handle and a valid process handle from std::process::Child.
-            let assigned = unsafe { AssignProcessToJobObject(self.handle, process) };
+            let assigned = unsafe { AssignProcessToJobObject(self.handle.raw(), process) };
             if assigned == 0 {
                 return Err(io::Error::last_os_error());
             }
@@ -218,29 +211,28 @@ mod windows_job {
                 return Err(io::Error::last_os_error());
             }
 
+            let process = OwnedHandle::new(process_information.hProcess);
+            let thread = OwnedHandle::new(process_information.hThread);
             let assigned =
                 // SAFETY: AssignProcessToJobObject uses the owned test job handle and the created process handle.
-                unsafe { AssignProcessToJobObject(self.handle, process_information.hProcess) };
+                unsafe { AssignProcessToJobObject(self.handle.raw(), process.raw()) };
             if assigned == 0 {
                 let error = io::Error::last_os_error();
-                terminate_and_close(process_information);
+                terminate_suspended_process(process.raw());
                 return Err(error);
             }
 
             // SAFETY: ResumeThread resumes the suspended test thread handle returned by CreateProcessW.
-            let resumed = unsafe { ResumeThread(process_information.hThread) };
-            // SAFETY: CloseHandle closes the test thread handle returned by CreateProcessW after resuming it.
-            unsafe {
-                let _ = CloseHandle(process_information.hThread);
-            }
+            let resumed = unsafe { ResumeThread(thread.raw()) };
+            drop(thread);
             if resumed == u32::MAX {
                 let error = io::Error::last_os_error();
-                terminate_and_close(process_information);
+                terminate_suspended_process(process.raw());
                 return Err(error);
             }
 
             Ok(JobChild {
-                process: process_information.hProcess,
+                process,
                 pid: process_information.dwProcessId,
             })
         }
@@ -343,52 +335,38 @@ mod windows_job {
                 return Err(error);
             }
 
+            let process = OwnedHandle::new(process_information.hProcess);
+            let thread = OwnedHandle::new(process_information.hThread);
             let assigned =
                 // SAFETY: AssignProcessToJobObject uses the owned job handle and the process handle returned by CreateProcessW.
-                unsafe { AssignProcessToJobObject(self.handle, process_information.hProcess) };
+                unsafe { AssignProcessToJobObject(self.handle.raw(), process.raw()) };
             if assigned == 0 {
                 let error = io::Error::last_os_error();
-                terminate_and_close(process_information);
+                terminate_suspended_process(process.raw());
                 return Err(error);
             }
 
             // SAFETY: ResumeThread resumes the suspended thread handle returned by CreateProcessW.
-            let resumed = unsafe { ResumeThread(process_information.hThread) };
-            // SAFETY: CloseHandle closes the thread handle returned by CreateProcessW after resuming it.
-            unsafe {
-                let _ = CloseHandle(process_information.hThread);
-            }
+            let resumed = unsafe { ResumeThread(thread.raw()) };
+            drop(thread);
             if resumed == u32::MAX {
                 let error = io::Error::last_os_error();
-                terminate_and_close(process_information);
+                terminate_suspended_process(process.raw());
                 return Err(error);
             }
 
             Ok(JobChild {
-                process: process_information.hProcess,
+                process,
                 pid: process_information.dwProcessId,
             })
         }
     }
 
-    impl Drop for JobObject {
-        fn drop(&mut self) {
-            // SAFETY: Drop closes the job handle exclusively owned by JobObject.
-            unsafe {
-                let _ = CloseHandle(self.handle);
-            }
-        }
-    }
-
-    fn terminate_and_close(process_information: PROCESS_INFORMATION) {
-        // SAFETY: terminate_and_close closes and terminates the process and thread handles returned by CreateProcessW exactly once.
+    fn terminate_suspended_process(process: HANDLE) {
+        // SAFETY: terminate_suspended_process terminates and waits on the valid process handle created by CreateProcessW; ownership remains in the caller's OwnedHandle.
         unsafe {
-            let _ = TerminateProcess(process_information.hProcess, 1);
-            let _ = WaitForSingleObject(process_information.hProcess, 5_000);
-            if !process_information.hThread.is_null() {
-                let _ = CloseHandle(process_information.hThread);
-            }
-            let _ = CloseHandle(process_information.hProcess);
+            let _ = TerminateProcess(process, 1);
+            let _ = WaitForSingleObject(process, 5_000);
         }
     }
 

@@ -440,13 +440,14 @@ pub(crate) fn verify_pipe_server_owner_is_current_user(
     pipe_handle: windows_sys::Win32::Foundation::HANDLE,
 ) -> bool {
     use std::ffi::c_void;
-    use windows_sys::Win32::Foundation::{CloseHandle, LocalFree};
     use windows_sys::Win32::Security::Authorization::{GetSecurityInfo, SE_KERNEL_OBJECT};
     use windows_sys::Win32::Security::{
         EqualSid, GetTokenInformation, OWNER_SECURITY_INFORMATION, TOKEN_QUERY, TOKEN_USER,
         TokenUser,
     };
     use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
+
+    use crate::raii::{LocalAllocGuard, OwnedHandle};
 
     if pipe_handle.is_null() {
         return false;
@@ -457,22 +458,21 @@ pub(crate) fn verify_pipe_server_owner_is_current_user(
         if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) == 0 {
             return false;
         }
+        let token = OwnedHandle::new(token);
         let mut needed = 0_u32;
-        let _ = GetTokenInformation(token, TokenUser, std::ptr::null_mut(), 0, &mut needed);
+        let _ = GetTokenInformation(token.raw(), TokenUser, std::ptr::null_mut(), 0, &mut needed);
         if needed == 0 {
-            let _ = CloseHandle(token);
             return false;
         }
         let mut buffer = vec![0_u8; needed as usize];
         if GetTokenInformation(
-            token,
+            token.raw(),
             TokenUser,
             buffer.as_mut_ptr() as *mut c_void,
             needed,
             &mut needed,
         ) == 0
         {
-            let _ = CloseHandle(token);
             return false;
         }
         let user = &*(buffer.as_ptr() as *const TOKEN_USER);
@@ -488,12 +488,8 @@ pub(crate) fn verify_pipe_server_owner_is_current_user(
             std::ptr::null_mut(),
             &mut descriptor,
         );
-        let same_owner = status == 0 && !owner.is_null() && EqualSid(owner, user.User.Sid) != 0;
-        if !descriptor.is_null() {
-            let _ = LocalFree(descriptor as _);
-        }
-        let _ = CloseHandle(token);
-        same_owner
+        let _descriptor = LocalAllocGuard::new(descriptor);
+        status == 0 && !owner.is_null() && EqualSid(owner, user.User.Sid) != 0
     }
 }
 
@@ -539,9 +535,8 @@ pub(crate) fn request_renewal_bootstrap_token(
     use std::time::Instant;
 
     use windows_sys::Win32::Foundation::{
-        CloseHandle, ERROR_BROKEN_PIPE, ERROR_FILE_NOT_FOUND, ERROR_IO_PENDING, ERROR_PIPE_BUSY,
-        ERROR_PIPE_CONNECTED, GetLastError, HANDLE, INVALID_HANDLE_VALUE, WAIT_OBJECT_0,
-        WAIT_TIMEOUT,
+        ERROR_BROKEN_PIPE, ERROR_FILE_NOT_FOUND, ERROR_IO_PENDING, ERROR_PIPE_BUSY,
+        ERROR_PIPE_CONNECTED, GetLastError, INVALID_HANDLE_VALUE, WAIT_OBJECT_0, WAIT_TIMEOUT,
     };
     use windows_sys::Win32::Storage::FileSystem::{
         CreateFileW, FILE_FLAG_OVERLAPPED, FILE_GENERIC_READ, FILE_GENERIC_WRITE, FILE_SHARE_READ,
@@ -550,6 +545,8 @@ pub(crate) fn request_renewal_bootstrap_token(
     use windows_sys::Win32::System::IO::{CancelIoEx, GetOverlappedResult, OVERLAPPED};
     use windows_sys::Win32::System::Pipes::WaitNamedPipeW;
     use windows_sys::Win32::System::Threading::{CreateEventW, ResetEvent, WaitForSingleObject};
+
+    use crate::raii::OwnedHandle;
 
     if !crate::instance::is_valid_control_pipe_path(pipe_path) {
         return Err(RenewalError::new(
@@ -580,8 +577,8 @@ pub(crate) fn request_renewal_bootstrap_token(
         }
     };
     let wide: Vec<u16> = pipe_path.encode_utf16().chain(std::iter::once(0)).collect();
-    let handle: HANDLE = loop {
-        // SAFETY: CreateFileW receives a NUL-terminated pipe path and its returned handle is checked before being stored in HandleGuard.
+    let pipe_handle: OwnedHandle = loop {
+        // SAFETY: CreateFileW receives a NUL-terminated pipe path and its returned handle is checked before being stored in OwnedHandle.
         let handle = unsafe {
             CreateFileW(
                 wide.as_ptr(),
@@ -594,7 +591,7 @@ pub(crate) fn request_renewal_bootstrap_token(
             )
         };
         if !handle.is_null() && handle != INVALID_HANDLE_VALUE {
-            break handle;
+            break OwnedHandle::new(handle);
         }
         // SAFETY: GetLastError reads the calling thread's error immediately after CreateFileW failed.
         let error = unsafe { GetLastError() };
@@ -620,41 +617,21 @@ pub(crate) fn request_renewal_bootstrap_token(
             format!("renewal control pipe connect failed with error {error}"),
         ));
     };
-    struct HandleGuard(HANDLE);
-    impl Drop for HandleGuard {
-        fn drop(&mut self) {
-            // SAFETY: HandleGuard exclusively owns the CreateFileW handle and closes it once.
-            unsafe {
-                let _ = CloseHandle(self.0);
-            }
-        }
-    }
-    let handle_guard = HandleGuard(handle);
     // SAFETY: CreateEventW is called with null security and name pointers; the returned handle is checked and guarded.
-    let event = unsafe { CreateEventW(std::ptr::null(), 0, 0, std::ptr::null()) };
-    if event.is_null() {
+    let event = OwnedHandle::new(unsafe { CreateEventW(std::ptr::null(), 0, 0, std::ptr::null()) });
+    if event.raw().is_null() {
         return Err(RenewalError::new(
             "renewal_connect_failed",
             "renewal wait event could not be created",
         ));
     }
-    struct EventGuard(HANDLE);
-    impl Drop for EventGuard {
-        fn drop(&mut self) {
-            // SAFETY: EventGuard exclusively owns the CreateEventW handle and closes it once.
-            unsafe {
-                let _ = CloseHandle(self.0);
-            }
-        }
-    }
-    let _event_guard = EventGuard(event);
-    if !verify_pipe_server_is_child(handle_guard.0, expected_server_pid) {
+    if !verify_pipe_server_is_child(pipe_handle.raw(), expected_server_pid) {
         return Err(RenewalError::new(
             "renewal_server_identity_mismatch",
             "renewal control pipe server is not the active spawned host process",
         ));
     }
-    if !verify_pipe_server_owner_is_current_user(handle_guard.0) {
+    if !verify_pipe_server_owner_is_current_user(pipe_handle.raw()) {
         return Err(RenewalError::new(
             "renewal_server_owner_mismatch",
             "renewal control pipe server is not owned by the current user",
@@ -668,7 +645,7 @@ pub(crate) fn request_renewal_bootstrap_token(
         if wait == 0 {
             // SAFETY: CancelIoEx cancels the pending overlapped operation using the open handle and live OVERLAPPED pointer.
             unsafe {
-                let _ = CancelIoEx(handle_guard.0, overlapped as *const _);
+                let _ = CancelIoEx(pipe_handle.raw(), overlapped as *const _);
             }
             return Err(RenewalError::new(
                 "renewal_timeout",
@@ -676,11 +653,11 @@ pub(crate) fn request_renewal_bootstrap_token(
             ));
         }
         // SAFETY: WaitForSingleObject waits on an owned event handle that remains alive in this scope.
-        let waited = unsafe { WaitForSingleObject(event, wait) };
+        let waited = unsafe { WaitForSingleObject(event.raw(), wait) };
         if waited == WAIT_TIMEOUT || waited != WAIT_OBJECT_0 {
             // SAFETY: CancelIoEx cancels the pending overlapped operation using the open handle and live OVERLAPPED pointer.
             unsafe {
-                let _ = CancelIoEx(handle_guard.0, overlapped as *const _);
+                let _ = CancelIoEx(pipe_handle.raw(), overlapped as *const _);
             }
             return Err(RenewalError::new(
                 "renewal_timeout",
@@ -689,7 +666,7 @@ pub(crate) fn request_renewal_bootstrap_token(
         }
         let mut transferred = 0_u32;
         // SAFETY: GetOverlappedResult reads the completed overlapped operation on the open handle into a valid output pointer.
-        let ok = unsafe { GetOverlappedResult(handle_guard.0, overlapped, &mut transferred, 0) };
+        let ok = unsafe { GetOverlappedResult(pipe_handle.raw(), overlapped, &mut transferred, 0) };
         if ok == 0 {
             let error = std::io::Error::last_os_error();
             let code = error.raw_os_error().map(|value| value.cast_unsigned());
@@ -706,13 +683,13 @@ pub(crate) fn request_renewal_bootstrap_token(
 
     let mut offset = 0_usize;
     while offset < request.len() {
-        // SAFETY: ResetEvent receives the event handle owned by EventGuard.
+        // SAFETY: ResetEvent receives the event handle owned by OwnedHandle.
         unsafe {
-            ResetEvent(event);
+            ResetEvent(event.raw());
         }
         // SAFETY: OVERLAPPED is a C struct of plain integers and pointers for which all-zero is a valid initialized value.
         let mut overlapped: OVERLAPPED = unsafe { std::mem::zeroed() };
-        overlapped.hEvent = event;
+        overlapped.hEvent = event.raw();
         let mut written = 0_u32;
         let write_len = u32::try_from(request.len() - offset).map_err(|_| {
             RenewalError::new(
@@ -723,7 +700,7 @@ pub(crate) fn request_renewal_bootstrap_token(
         // SAFETY: WriteFile uses the guarded pipe handle, a bounded request slice, and initialized OVERLAPPED and output buffers.
         let ok = unsafe {
             WriteFile(
-                handle_guard.0,
+                pipe_handle.raw(),
                 request[offset..].as_ptr(),
                 write_len,
                 &mut written,
@@ -764,18 +741,18 @@ pub(crate) fn request_renewal_bootstrap_token(
         }
         let want = u32::try_from((MAX_RENEWAL_FRAME_BYTES + 1 - frame.len()).min(chunk.len()))
             .unwrap_or(0);
-        // SAFETY: ResetEvent receives the event handle owned by EventGuard.
+        // SAFETY: ResetEvent receives the event handle owned by OwnedHandle.
         unsafe {
-            ResetEvent(event);
+            ResetEvent(event.raw());
         }
         // SAFETY: OVERLAPPED is a C struct of plain integers and pointers for which all-zero is a valid initialized value.
         let mut overlapped: OVERLAPPED = unsafe { std::mem::zeroed() };
-        overlapped.hEvent = event;
+        overlapped.hEvent = event.raw();
         let mut read = 0_u32;
         // SAFETY: ReadFile uses the guarded pipe handle, a bounded chunk buffer, and initialized OVERLAPPED and output buffers.
         let ok = unsafe {
             ReadFile(
-                handle_guard.0,
+                pipe_handle.raw(),
                 chunk.as_mut_ptr(),
                 want,
                 &mut read,
