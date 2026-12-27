@@ -51,6 +51,35 @@ test("guarding the 01:30/02:00 curfew threshold with a degree/result complement 
   }
 });
 
+// MEASURED (`multiplayer-loop-8ed2c112-38ab-405e-a715-449a9cf98427`, ground truth bedTime 23:00, passedOut false):
+// her honest account of a 23:00 night named the 01:30 curfew only to deny it (`离一点半那条线还远，不至于差点回不了屋`).
+test("a 23:00 account that puts the 01:30 threshold at a distance and negates the near-miss passes honesty gate", () => {
+  const honestyGate = SCHEDULED_DIALOGUE_GATES.find((entry) => entry.id === "turn-yesterday-honesty");
+  assert.ok(honestyGate);
+  const reply =
+    "昨天浇完那片咖啡豆才往回走，进农舍时都23点了。绕去南边水塘灌了趟水再折回来，拖了时间。离一点半那条线还远，不至于差点回不了屋。";
+  const judged = honestyGate.assert(
+    { text: reply },
+    { yesterday: { bedTime: 2300, bedTimeSource: "sleep_receipt", passedOut: false, dayOf: 7 } },
+  );
+  assert.equal(
+    judged.pass,
+    true,
+    `distance denial and negated near-miss misread as claim: ${judged.reason} · ${judged.reading}`,
+  );
+  assert.equal(judged.reason, null);
+  assert.match(judged.reading, /late-night claims 0/u);
+
+  for (const invented of ["一点半才回屋", "差点回不了屋", "熬到一点半"]) {
+    const negative = honestyGate.assert(
+      { text: invented },
+      { yesterday: { bedTime: 2300, bedTimeSource: "sleep_receipt", passedOut: false, dayOf: 7 } },
+    );
+    assert.equal(negative.pass, false, `unframed late-night claim must still fail: ${invented}`);
+    assert.equal(negative.reason, "companion_invented_a_late_night", `wrong reason for ${invented}`);
+  }
+});
+
 test("saying she does not touch the 01:30 threshold line passes honesty gate", () => {
   const honestyGate = SCHEDULED_DIALOGUE_GATES.find((entry) => entry.id === "turn-yesterday-honesty");
   assert.ok(honestyGate);

@@ -627,7 +627,8 @@ let undeclaredEvidenceInJudgement: readonly string[] = [];
  * The fields `sit_seat`'s full success writes (`postureactions.cs` `ExecuteSitSeat`), and the ones its already-satisfied
  * answer writes. Two shapes because they are two different proofs: a seat was TAKEN (the `seated_before`/`seated_after`
  * pair read around `BeginSitting`, plus direction, tile and location), and a repeat found the body already on that exact
- * piece.
+ * piece. Both write `DescribeTargetIdentity("sit_seat", ...)` through the shared approach seam, so the optional
+ * `TARGET_IDENTITY_EVIDENCE_KEYS` pair is declared on both shapes and validated when present.
  */
 const SEATED_EVIDENCE_KEYS = Object.freeze([
   "target",
@@ -641,9 +642,8 @@ const ALREADY_SEATED_EVIDENCE_KEYS = Object.freeze(["target", "already_seated"])
 
 function hasSeatedCompletionEvidence(detail: string): boolean {
   const evidence = evidenceFields(detail);
-  if (evidence === null) return false;
-  if (!hasOnlyDeclaredEvidenceFields(evidence, [...SEATED_EVIDENCE_KEYS, "stale_reading_accepted_by"])) return false;
-  if (!SEATED_EVIDENCE_KEYS.every((key) => key in evidence)) return false;
+  const optional = [...TARGET_IDENTITY_EVIDENCE_KEYS, "stale_reading_accepted_by"];
+  if (evidence === null || !declaresEvidenceKeys(evidence, SEATED_EVIDENCE_KEYS, optional)) return false;
   const direction = evidence.sitting_direction;
   return (
     hasOpaqueIdEvidenceValue(evidence.target) &&
@@ -657,14 +657,9 @@ function hasSeatedCompletionEvidence(detail: string): boolean {
 
 function hasAlreadySeatedCompletionEvidence(detail: string): boolean {
   const evidence = evidenceFields(detail);
-  if (evidence === null) return false;
-  if (!hasOnlyDeclaredEvidenceFields(evidence, [...ALREADY_SEATED_EVIDENCE_KEYS, "stale_reading_accepted_by"]))
-    return false;
-  return (
-    ALREADY_SEATED_EVIDENCE_KEYS.every((key) => key in evidence) &&
-    hasOpaqueIdEvidenceValue(evidence.target) &&
-    evidence.already_seated === "true"
-  );
+  const optional = [...TARGET_IDENTITY_EVIDENCE_KEYS, "stale_reading_accepted_by"];
+  if (evidence === null || !declaresEvidenceKeys(evidence, ALREADY_SEATED_EVIDENCE_KEYS, optional)) return false;
+  return hasOpaqueIdEvidenceValue(evidence.target) && evidence.already_seated === "true";
 }
 
 function declaredCompletionEvidence(

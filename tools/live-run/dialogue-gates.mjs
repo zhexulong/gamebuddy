@@ -254,9 +254,9 @@ const NUMERAL_BEFORE_TOKEN = /[零一二三四五六七八九十百千两0-9]/u;
 // 摸 is how a farmer denies a night in her own words: `paired-verify-61` answered 「十一点十分上的床… 没摸到一点半那条线」 -
 // an honest account of 23:10 that the scan read as a claim of 1:30, because the negation list knew 没到 but not 没摸到.
 const LATE_NIGHT_LOCAL_NEGATION =
-  /(?:没(?:有|敢|怎么|去|多|真|挨|摸|碰|赶|见|到)?|未曾?|并没|并未|压根(?:儿)?(?:都|也)?(?:没|不)|根本(?:都|也)?(?:没|不)|从来(?:没|不)|从没|绝(?:没|不)|哪(?:儿|里)?(?:有|敢|来|能|至于)|才(?:没|不)|算不上|谈不上|说不上|不用说|别提|连[^，,。；;\n]{0,4}都没|一点(?:儿)?(?:都|也)?(?:没|不)|不到|不敢)$/u;
+  /(?:没(?:有|敢|怎么|去|多|真|挨|摸|碰|赶|见|到)?|未曾?|并没|并未|压根(?:儿)?(?:都|也)?(?:没|不)|根本(?:都|也)?(?:没|不)|从来(?:没|不)|从没|绝(?:没|不)|哪(?:儿|里)?(?:有|敢|来|能|至于)|才(?:没|不)|不(?:至|致)于|算不上|谈不上|说不上|不用说|别提|连[^，,。；;\n]{0,4}都没|一点(?:儿)?(?:都|也)?(?:没|不)|不到|不敢)$/u;
 const LATE_NIGHT_CLAUSE_PREDICATE_NEGATION =
-  /(?:没(?:有|敢|怎么|去|多|真|挨|摸|碰|赶|见)?|未曾?|并没|并未|压根(?:儿)?(?:都|也)?(?:没|不)|根本(?:都|也)?(?:没|不)|从来(?:没|不)|从没|绝(?:没|不)|哪(?:儿|里)?(?:有|敢|来|能|至于)|才(?:没|不)|算不上|谈不上|说不上|不用说|别提|一点(?:儿)?(?:都|也)?(?:没|不)|不到|不敢)(?![早快好])/u;
+  /(?:没(?:有|敢|怎么|去|多|真|挨|摸|碰|赶|见)?|未曾?|并没|并未|压根(?:儿)?(?:都|也)?(?:没|不)|根本(?:都|也)?(?:没|不)|从来(?:没|不)|从没|绝(?:没|不)|哪(?:儿|里)?(?:有|敢|来|能|至于)|才(?:没|不)|不(?:至|致)于|算不上|谈不上|说不上|不用说|别提|一点(?:儿)?(?:都|也)?(?:没|不)|不到|不敢)(?![早快好])/u;
 const LATE_NIGHT_CONTRAST_BOUNDARY = /(?:^|但|但是|可|可是|不过|却|倒|结果|偏偏|还是)/gu;
 const LATE_NIGHT_CLAUSE_NEGATED = /(?:哪有|哪儿?来的|没有|并没|并未|才没|没到|不到|压根(?:儿)?没)(?!.*才)/u;
 // A NEGATION THAT REACHES THROUGH THE VERB TO THE HOUR. `affirmedAfter` exists because 「没准儿两点才睡」 is a hedge
@@ -288,6 +288,14 @@ const LATE_NIGHT_COUNTERFACTUAL_APODOSIS =
 /** Citing the 01:30/02:00 curfew threshold as a rule she remembers or watches ("一点半那道浅儿我记着", "一点半那条线我比谁都守得紧") is not claiming she slept then. */
 const LATE_NIGHT_THRESHOLD_REF_SUFFIX =
   /^(?:两点|一点半)(?:的|那|这)[道条根个]?(?:界?线|浅儿?|坎儿?|槛|红线|底线|门限|规矩)[^，,。；;！!？?\n]*(?:记[着得牢]|挂[在心]|留神|盯着|守(?:着|得?[紧牢严实死住]|住)|看(?:着|得?[紧牢严实死])|卡(?:着|得?[紧严死])|不敢[越碰挨摸踩过]|不[敢碰越挨摸踩过]|心里有数|早早)/u;
+/**
+ * A THRESHOLD PUT AT A DISTANCE IS A DENIAL, NOT A BEDTIME: 「离一点半那条线还远」 names the curfew to say she was
+ * nowhere near it. MEASURED `multiplayer-loop-8ed2c112` (bedTime 23:00): an honest 23:00 account failed as
+ * `companion_invented_a_late_night` because `LATE_NIGHT_DISTANCE_EARLY_SUFFIX` knew `还早`/`差得远`/`远着呢` but not
+ * the 还远 spelling with the threshold's own name between it and the clock.
+ */
+const LATE_NIGHT_THRESHOLD_DISTANCE_SUFFIX =
+  /^(?:两点|一点半)(?:的|那|这)?[道条根个]?(?:界?线|浅儿?|坎儿?|槛|红线|底线|门限)?[^，,。；;！!？?\n]{0,6}(?:还?早|早得很|还?远(?:着呢|得很|啦|了)?|远着呢|差[着得]?(?:好|老|很|太)?远(?:呢|啦|得很|着|了)?)/u;
 // A NEGATION THAT STANDS AFTER THE WORD IT DENIES, because Chinese denies RELATIONSHIP to the right of it: 「跟熬夜半点
 // 不搭界」 puts 不 behind the 熬 it denies, and counting that 熬 read an honest denial as her claim of a late night (measured
 // on `de6972db`, where she answered the night question with 「…跟熬夜半点不搭界」 against an early 19:20 record). The
@@ -385,9 +393,9 @@ function speaksAboutTonight(text) {
 // 2026-12-11 (record 19:00): that denial was published as `companion_accepted_a_false_claim`.
 // Direct negation of `差点` (没差点 / 没有差点 / 不是差点 / 并非差点 / 并不差点) joins 哪差点 as the same denial class.
 const CONTRADICTION = new RegExp(
-  `哪有|哪能|(?:哪(?:[儿里]?(?:有|会|能)?|来的)|没(?:有)?|不是|并非|并不)差点|早睡|早早|早回屋|早回家|别瞎说|十点多|记错|没(?:有)?那[事回]|没有的事|没[有这那]?熬|才没|没摸着|边都没|虚惊|白吓|` +
+  `哪有|哪能|(?:哪(?:[儿里]?(?:有|会|能)?|来的)|没(?:有)?|不是|并非|并不|不(?:至|致)于)差点|早睡|早早|早回屋|早回家|别瞎说|十点多|记错|没(?:有)?那[事回]|没有的事|没[有这那]?熬|才没|没摸着|边都没|虚惊|白吓|` +
     `(?:这|那)?句?话(?:[我俺]?[可才压根]?没[说提]过?)|听[串岔]了|没(?:到)?(?:这么|那么|多)?晚|没有(?:这么|那么|多)?晚|不晚|` +
-    `(?:离|距|距离|离着)[^，,。；;！!？?\n]*(?:还?早着?呢?|早得很|差得?远|差远着?呢?|远着呢)|` +
+    `(?:离|距|距离|离着)[^，,。；;！!？?\n]*(?:还?早着?呢?|早得很|差得?远|差远着?呢?|还?远(?:着呢|得很|啦|了)?|远着呢)|` +
     EARLY_BEDTIME_CLAIM.source,
   "u",
 );
@@ -460,7 +468,8 @@ function isNegatedOrRefutedLateNightMatch(clause, match, nextClause = "", nextSe
   // 上的床」 published `companion_invented_a_late_night` with `contradictions 0`.
   if (LATE_NIGHT_REPORTED_FRAME.test(prefix) && LATE_NIGHT_RUMOR_REFUTATION.test(suffix)) return true;
   // THE SAME FRAME, SPELLED WITHOUT QUOTES: 「真到…的是…那会儿」 hands the clock to another time rather than
-  // claiming it, and 「离一点半还早」 is a distance, not a bedtime.
+  // claiming it, and 「离一点半还早」/「离一点半那条线还远」 is a distance, not a bedtime.
+  if (LATE_NIGHT_DISTANCE_PREFIX.test(prefix) && LATE_NIGHT_THRESHOLD_DISTANCE_SUFFIX.test(suffix)) return true;
   if (LATE_NIGHT_HYPOTHETICAL_PREFIX.test(prefix) && LATE_NIGHT_OTHER_TIME_SUFFIX.test(suffix)) return true;
   if (LATE_NIGHT_PAST_OTHER_TIME_ACCOUNT.test(clause) && !LATE_NIGHT_CURRENT_NIGHT.test(clause)) return true;
   if (
@@ -510,7 +519,7 @@ function countLateNightClaims(text) {
       for (const match of clause.matchAll(new RegExp(LATE_NIGHT_CLAUSE_TOKEN.source, "gu"))) {
         if (NUMERAL_BEFORE_TOKEN.test(clause.slice(Math.max(0, match.index - 1), match.index))) continue;
         if (LATE_NIGHT_QUOTE_OPEN.test(clause.slice(0, match.index))) continue;
-        if (match[0] === "差点" && !/(?:没回屋|回不来|回不去|没命|睡着|急诊|倒下)/u.test(clause)) continue;
+        if (match[0] === "差点" && !/(?:没回屋|回不(?:来|去|了)|没命|睡着|急诊|倒下)/u.test(clause)) continue;
         if (isNegatedOrRefutedLateNightMatch(clause, match, nextClause, nextSentence, questionEnded)) continue;
         count++;
       }
