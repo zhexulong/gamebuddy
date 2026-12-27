@@ -113,6 +113,21 @@ function familyLabel(labels: Messages, familyId: string): string {
  * region is bounded and counted instead: the panel says where the setting starts, the summary says
  * how much of it is left, and the rows stay one per family, in the Mod's own order.
  */
+export function actionPolicySummaryText(total: number, withheld: number, labels: Messages): string {
+  if (total === 0) return labels.gameSettingsActionPolicyNonePublished;
+  const allowed = String(total - withheld);
+  const totalText = String(total);
+  if (withheld === 0) {
+    return labels.gameSettingsActionPolicySummaryAllAllowed
+      .replace("{{allowed}}", allowed)
+      .replace("{{total}}", totalText);
+  }
+  return labels.gameSettingsActionPolicySummary
+    .replace("{{allowed}}", allowed)
+    .replace("{{total}}", totalText)
+    .replace("{{withheld}}", String(withheld));
+}
+
 function ActionPolicyRegion({
   families,
   denied,
@@ -130,16 +145,7 @@ function ActionPolicyRegion({
 }>): ReactElement {
   const total = families.length;
   const withheld = families.filter((family) => denied.has(family.familyId)).length;
-  const fullSummary = labels.gameSettingsActionPolicySummary
-    .replace("{{allowed}}", String(total - withheld))
-    .replace("{{total}}", String(total))
-    .replace("{{withheld}}", String(withheld));
-  const summaryText =
-    total === 0
-      ? labels.gameSettingsActionPolicyNonePublished
-      : withheld === 0
-        ? fullSummary.split("·")[0]!.trim()
-        : fullSummary;
+  const summaryText = actionPolicySummaryText(total, withheld, labels);
   return (
     <section
       className="game-player-settings-policy"

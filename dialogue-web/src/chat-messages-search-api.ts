@@ -1,3 +1,5 @@
+import { TavernProblemError, validateProblem } from "./reference-pipeline-api";
+
 export const CHAT_MESSAGES_SEARCH_DEFAULT_LIMIT = 30;
 export const CHAT_MESSAGES_SEARCH_MAX_LIMIT = 100;
 export const CHAT_MESSAGES_SEARCH_MAX_QUERY_LENGTH = 200;
@@ -74,6 +76,16 @@ export function validateChatMessagesSearch(value: unknown, expectedChatHandle: s
   return value as unknown as ChatMessagesSearchResponseV1;
 }
 
+export type ChatTranscriptMessageIdentityV1 = Readonly<{ handle: string; revision: number }>;
+
+export function chatTranscriptRevisionKey(transcript: readonly ChatTranscriptMessageIdentityV1[]): string {
+  const first = transcript[0];
+  const last = transcript[transcript.length - 1];
+  let revisionTotal = 0;
+  for (const message of transcript) revisionTotal += message.revision;
+  return `${transcript.length}|${first?.handle ?? ""}|${first?.revision ?? ""}|${last?.handle ?? ""}|${last?.revision ?? ""}|${revisionTotal}`;
+}
+
 export async function searchChatMessages(
   chatHandle: string,
   query: string,
@@ -90,7 +102,13 @@ export async function searchChatMessages(
     },
   );
   if (!response.ok) {
-    throw new Error(`messages_search_http_${response.status}`);
+    let payload: unknown;
+    try {
+      payload = await response.json();
+    } catch {
+      payload = undefined;
+    }
+    throw new TavernProblemError(validateProblem(payload));
   }
   const payload: unknown = await response.json();
   return validateChatMessagesSearch(payload, chatHandle);

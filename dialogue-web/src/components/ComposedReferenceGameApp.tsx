@@ -261,6 +261,7 @@ export function ComposedReferenceGameApp() {
     startPolling,
     sessionRenewalFailure,
     retrySessionRenewal,
+    sessionCoordinator,
   } = bootstrap;
 
   /**
@@ -575,6 +576,26 @@ export function ComposedReferenceGameApp() {
       .finally(() => {
         problemRetryRef.current = false;
       });
+  };
+
+  const platformRetryRef = useRef(false);
+  const retryPlatformProblemView = (): void => {
+    if (platformRetryRef.current) return;
+    platformRetryRef.current = true;
+    void (async () => {
+      try {
+        const refreshed = await readShellRoot(composedApiRef.current);
+        const current = viewRef.current;
+        if (current.kind !== "ready" || refreshed.platform === undefined) return;
+        commit({ ...current, root: { ...current.root, platform: refreshed.platform } });
+      } catch (error) {
+        const current = viewRef.current;
+        if (current.kind === "ready") commit(problemView(error, messages(current.locale)));
+        else commit(problemView(error, messages(localeRef.current)));
+      } finally {
+        platformRetryRef.current = false;
+      }
+    })();
   };
 
   /**
@@ -1382,7 +1403,7 @@ export function ComposedReferenceGameApp() {
                 title={platformProblem.title}
                 detail={platformProblem.detail}
                 stepLine={platformCard.stepLine}
-                action={null}
+                action={{ label: labels().problemRetryRead, run: retryPlatformProblemView }}
               />
             </div>
           </main>
@@ -1589,6 +1610,7 @@ export function ComposedReferenceGameApp() {
                       onSelectUiLocale={adoptUiLocale}
                       onSelectAppearance={appearance.choose}
                       presets={{ open: openPresets, ref: presetsOpenRef }}
+                      sessionCoordinator={sessionCoordinator}
                       restoreFocusTo={settingsEntryRef}
                     />
                   )}

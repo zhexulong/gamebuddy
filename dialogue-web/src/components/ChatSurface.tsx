@@ -1,6 +1,6 @@
 import { MessageSquare } from "lucide-react";
 import { useCallback, useEffect, useState, type RefObject } from "react";
-import type { ChatMessagesSearchHitV1 } from "../chat-messages-search-api";
+import { type ChatMessagesSearchHitV1, chatTranscriptRevisionKey } from "../chat-messages-search-api";
 import type { Messages } from "../i18n";
 import type { BrowserMessageV1 } from "../reference-pipeline-api";
 import { armedRows, awaitingFirstWord, replyHasNoModel, isTurnInFlight, type ChatUIState } from "./chat-ui-state";
@@ -148,6 +148,7 @@ export function ChatSurface({
    */
   const awaitingReply = awaitingFirstWord(uiState, preview !== null);
   const olderHistory = useOlderMessages(chatHandle, transcript);
+  const transcriptRevision = chatTranscriptRevisionKey(transcript);
   const [jumpTarget, setJumpTarget] = useState<{ handle: string; order: number; nonce: number } | null>(null);
   useEffect(() => {
     setJumpTarget(null);
@@ -173,6 +174,7 @@ export function ChatSurface({
         <ChatSearchBar
           key={`chat-search:${chatHandle}`}
           chatHandle={chatHandle}
+          transcriptRevision={transcriptRevision}
           labels={labels}
           onSelectHit={handleSelectHit}
         />

@@ -275,8 +275,10 @@ export function createSessionRotationCoordinator(
       (requestOptions.headers !== undefined
         ? findHeaderValue(requestOptions.headers, IDEMPOTENCY_HEADER_LOWER)
         : undefined);
+    const coordinatorToken = attempt === 0 && currentTokens !== null ? selectToken(currentTokens, scope) : undefined;
     const csrfToken =
-      attempt === 0 && requestOptions.csrfToken !== undefined ? requestOptions.csrfToken : selectToken(tokens, scope);
+      coordinatorToken ??
+      (attempt === 0 && requestOptions.csrfToken !== undefined ? requestOptions.csrfToken : selectToken(tokens, scope));
     return Object.freeze({
       attempt,
       tokens,

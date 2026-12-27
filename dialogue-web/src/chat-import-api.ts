@@ -1,4 +1,5 @@
 import { CHAT_LIFECYCLE_STATUSES, type ChatLifecycleStatus } from "./chat-lifecycle-statuses.generated";
+import { TavernProblemError, validateProblem } from "./reference-pipeline-api";
 
 export type ChatImportRequestV1 = Readonly<{
   apiVersion: 1;
@@ -94,7 +95,7 @@ export async function importChatFile(
   } catch {
     payload = undefined;
   }
-  if (!response.ok) throw new Error(`chat_import_http_${response.status}`);
+  if (!response.ok) throw new TavernProblemError(validateProblem(payload));
   if (response.status !== 201) throw new Error("invalid_chat_import_status");
   return validateChatImportResult(payload);
 }

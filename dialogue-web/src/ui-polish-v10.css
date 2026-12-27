@@ -60,6 +60,12 @@
     }
   }
 
+  @media (prefers-reduced-motion: reduce) {
+    .message.message-continued > .message-body > .message-header .message-edit-hint {
+      transition: none;
+    }
+  }
+
   /* Quiet metadata caption instead of disabled-button-like bordered pill. */
   .message-body > .message-answered-earlier {
     padding: 0;

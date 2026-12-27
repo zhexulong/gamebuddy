@@ -73,6 +73,8 @@ import { ContextDrawer } from "./ContextDrawer";
 import { isImeProcessingKey } from "./ime-composition";
 import { MarkdownMessage } from "./MarkdownMessage";
 import { ChatImportButton } from "./ChatImportButton";
+import { ShellMaintenanceSection } from "./ShellMaintenanceSection";
+import type { SessionRotationCoordinator } from "./session-rotation-coordinator";
 import {
   AppearanceSettingsPanel,
   type AppearanceView,
@@ -936,8 +938,9 @@ export function ChatsSurfacePanel({
           <ChatImportButton
             csrfToken={csrfToken}
             labels={labels}
-            onImported={() => {
-              void reread();
+            onImported={async () => {
+              const remaining = await reread();
+              if (remaining === null) throw new Error("chat_list_refresh_failed");
             }}
             onNotice={report}
           />
@@ -1847,6 +1850,7 @@ export function SettingsSurfacePanel({
   onSelectUiLocale,
   onSelectAppearance,
   presets,
+  sessionCoordinator,
   onNotice,
 }: Readonly<{
   api: ManagementPipelineApi;
@@ -1859,6 +1863,7 @@ export function SettingsSurfacePanel({
   onSelectAppearance: (appearance: AppearanceChoice) => void;
   /** Opens the preset readout, and the button focus returns to when it is left. */
   presets: Readonly<{ open: () => void; ref: RefObject<HTMLButtonElement | null> }>;
+  sessionCoordinator: SessionRotationCoordinator;
   onNotice?: (notice: ManagementSurfaceNotice) => void;
 }>): ReactElement {
   const [languageView, setLanguageView] = useState<LanguageView>({ kind: "loading" });
@@ -2775,6 +2780,7 @@ export function SettingsSurfacePanel({
               onSelectPersona={(persona) => mutateVoice("setPersona", persona)}
             />
             <ProfileBackupPanel api={api} labels={labels} csrfToken={csrfToken} />
+            <ShellMaintenanceSection coordinator={sessionCoordinator} labels={labels} />
             {/* The one disclosure this surface already had, and the last block of its column: a `<details>`
                 grows its own column and cannot move the other one (`[data-settings-tracks]` aligns its
                 tracks at their start). */}

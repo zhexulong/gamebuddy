@@ -1,20 +1,52 @@
 import { ChevronDown, ChevronUp, Search, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { problemTextWithCode } from "../composed-problem-view";
 import { CHAT_MESSAGES_SEARCH_MAX_QUERY_LENGTH, searchChatMessages } from "../chat-messages-search-api";
 import type { ChatMessagesSearchResponseV1, ChatMessagesSearchHitV1 } from "../chat-messages-search-api";
 import type { Messages } from "../i18n";
 
 export type ChatSearchBarProps = Readonly<{
   chatHandle: string;
+  transcriptRevision: string;
   labels: Messages;
   onSelectHit: (hit: ChatMessagesSearchHitV1) => void;
 }>;
 
-export function ChatSearchBar({ chatHandle, labels, onSelectHit }: ChatSearchBarProps) {
+export type ChatSearchStoredResult = Readonly<{
+  response: ChatMessagesSearchResponseV1;
+  transcriptRevision: string;
+}>;
+
+export function currentChatSearchResults(
+  stored: ChatSearchStoredResult | null,
+  chatHandle: string,
+  query: string,
+  transcriptRevision: string,
+): ChatMessagesSearchResponseV1 | null {
+  if (stored === null) return null;
+  if (stored.transcriptRevision !== transcriptRevision) return null;
+  if (stored.response.chatHandle !== chatHandle) return null;
+  if (stored.response.query !== query) return null;
+  return stored.response;
+}
+
+export function chatSearchStatusText(
+  searchError: unknown,
+  activeResults: ChatMessagesSearchResponseV1 | null,
+  selectedIndex: number,
+  labels: Messages,
+): string {
+  if (searchError !== null) return problemTextWithCode(labels.failure, searchError, labels);
+  if (activeResults === null) return "";
+  if (activeResults.hits.length === 0) return labels.chatSearchNoResults;
+  return `${selectedIndex + 1} / ${activeResults.totalMatches}`;
+}
+
+export function ChatSearchBar({ chatHandle, transcriptRevision, labels, onSelectHit }: ChatSearchBarProps) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
-  const [results, setResults] = useState<ChatMessagesSearchResponseV1 | null>(null);
-  const [searchError, setSearchError] = useState(false);
+  const [results, setResults] = useState<ChatSearchStoredResult | null>(null);
+  const [searchError, setSearchError] = useState<unknown>(null);
   const [selectedIndex, setSelectedIndex] = useState(0);
   const toggleRef = useRef<HTMLButtonElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -22,13 +54,12 @@ export function ChatSearchBar({ chatHandle, labels, onSelectHit }: ChatSearchBar
   onSelectHitRef.current = onSelectHit;
 
   const trimmedQuery = query.trim();
-  const activeResults =
-    results !== null && results.chatHandle === chatHandle && results.query === trimmedQuery ? results : null;
+  const activeResults = currentChatSearchResults(results, chatHandle, trimmedQuery, transcriptRevision);
 
   useEffect(() => {
     if (!open) {
       setResults(null);
-      setSearchError(false);
+      setSearchError(null);
       return;
     }
     inputRef.current?.focus();
@@ -37,35 +68,35 @@ export function ChatSearchBar({ chatHandle, labels, onSelectHit }: ChatSearchBar
   useEffect(() => {
     if (!open || trimmedQuery.length === 0 || trimmedQuery.length > CHAT_MESSAGES_SEARCH_MAX_QUERY_LENGTH) {
       setResults(null);
-      setSearchError(false);
+      setSearchError(null);
       setSelectedIndex(0);
       return;
     }
     const controller = new AbortController();
-    setSearchError(false);
+    setSearchError(null);
     void searchChatMessages(chatHandle, trimmedQuery, { signal: controller.signal })
       .then((validated) => {
         if (controller.signal.aborted) return;
-        setResults(validated);
-        setSearchError(false);
+        setResults({ response: validated, transcriptRevision });
+        setSearchError(null);
         setSelectedIndex(0);
         const first = validated.hits[0];
         if (first !== undefined) onSelectHitRef.current(first);
       })
-      .catch(() => {
+      .catch((error: unknown) => {
         if (controller.signal.aborted) return;
         setResults(null);
-        setSearchError(true);
+        setSearchError(error);
         setSelectedIndex(0);
       });
     return () => controller.abort();
-  }, [chatHandle, open, trimmedQuery]);
+  }, [chatHandle, open, transcriptRevision, trimmedQuery]);
 
   const closeBar = useCallback(() => {
     setOpen(false);
     setQuery("");
     setResults(null);
-    setSearchError(false);
+    setSearchError(null);
     setSelectedIndex(0);
     toggleRef.current?.focus();
   }, []);
@@ -93,13 +124,7 @@ export function ChatSearchBar({ chatHandle, labels, onSelectHit }: ChatSearchBar
     [activeResults],
   );
 
-  const counter = searchError
-    ? labels.failure
-    : activeResults === null
-      ? ""
-      : activeResults.hits.length === 0
-        ? labels.chatSearchNoResults
-        : `${selectedIndex + 1} / ${activeResults.totalMatches}`;
+  const counter = chatSearchStatusText(searchError, activeResults, selectedIndex, labels);
   const hasHits = activeResults !== null && activeResults.hits.length > 0;
 
   return (

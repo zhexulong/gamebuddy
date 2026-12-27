@@ -268,6 +268,14 @@
     font-size: 13px;
     color: var(--text-secondary);
   }
+  .shell-maintenance-link {
+    color: var(--accent);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+  .shell-maintenance-link:hover {
+    color: var(--text-primary);
+  }
   @media (prefers-reduced-motion: reduce) {
     .settings-tab,
     .message .message-actions {

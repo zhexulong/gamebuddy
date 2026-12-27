@@ -152,7 +152,7 @@ test("401/403 rewrites x-csrf-token with fresh token and preserves original idem
   assert.deepEqual(seen, [
     {
       attempt: 0,
-      csrf: "stale-caller-csrf",
+      csrf: TOKENS_V1.chatCsrfToken,
       idem: originalKey,
       keys: ["content-type", "x-csrf-token", "idempotency-key"],
     },
@@ -167,6 +167,24 @@ test("401/403 rewrites x-csrf-token with fresh token and preserves original idem
     "x-csrf-token": "fresh",
     "idempotency-key": "keep-me",
   });
+});
+
+test("attempt 0 prefers the coordinator's current token for the invoked scope over a stale caller token", async () => {
+  let refreshes = 0;
+  const coordinator = createSessionRotationCoordinator({
+    initialTokens: TOKENS_V1,
+    refreshRoot: async () => ((refreshes += 1), TOKENS_V2),
+  });
+  const seen: string[] = [];
+  await coordinator.execute(
+    async (ctx) => {
+      seen.push(ctx.headers["x-csrf-token"]);
+      if (ctx.attempt === 0) throw new ComposedReferenceGameProblemError("csrf_failed", 403);
+    },
+    { csrfScope: "platform", csrfToken: "stale-caller-csrf", safeToRetry: true },
+  );
+  assert.deepEqual(seen, [TOKENS_V1.platformCsrfToken, TOKENS_V2.platformCsrfToken]);
+  assert.equal(refreshes, 1);
 });
 
 test("csrfScope platform populates x-csrf-token with platformCsrfToken", async () => {

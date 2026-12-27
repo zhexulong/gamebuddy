@@ -1,8 +1,71 @@
 import { type ReactElement, useRef, useState } from "react";
 import { importChatFile } from "../chat-import-api";
+import { problemTextWithCode } from "../composed-problem-view";
 import type { Messages } from "../i18n";
 
 export type ChatImportNotice = Readonly<{ kind: "success" | "failure"; text: string }>;
+
+export type ChatImportFailure = Readonly<{ file: string; reason: string }>;
+
+export type ChatImportBatchOutcome = Readonly<{
+  total: number;
+  ok: number;
+  messages: number;
+  skipped: number;
+  failed: number;
+  failures: readonly ChatImportFailure[];
+  refreshFailed: boolean;
+}>;
+
+export function buildChatImportNotice(outcome: ChatImportBatchOutcome, labels: Messages): ChatImportNotice {
+  const { total, ok, messages, skipped, failed, failures } = outcome;
+  let notice: ChatImportNotice;
+  if (total === 1) {
+    if (failed > 0) {
+      notice = { kind: "failure", text: failures[0]?.reason ?? labels.chatsImportFailed };
+    } else if (skipped > 0) {
+      notice = {
+        kind: "success",
+        text: labels.chatsImportSuccessSkipped
+          .replace("{{count}}", String(messages))
+          .replace("{{skipped}}", String(skipped)),
+      };
+    } else {
+      notice = {
+        kind: "success",
+        text: labels.chatsImportSuccess.replace("{{count}}", String(messages)),
+      };
+    }
+  } else if (skipped === 0 && failed === 0) {
+    notice = {
+      kind: "success",
+      text: labels.chatsImportBatchSummary
+        .replace("{{ok}}", String(ok))
+        .replace("{{total}}", String(total))
+        .replace("{{messages}}", String(messages)),
+    };
+  } else {
+    let text = labels.chatsImportBatchWithIssues
+      .replace("{{ok}}", String(ok))
+      .replace("{{total}}", String(total))
+      .replace("{{messages}}", String(messages))
+      .replace("{{skipped}}", String(skipped))
+      .replace("{{failed}}", String(failed));
+    if (failures.length > 0) {
+      const details = failures
+        .map((failure) =>
+          labels.chatsImportFileFailure.replace("{{file}}", failure.file).replace("{{reason}}", failure.reason),
+        )
+        .join("; ");
+      text = `${text} ${labels.chatsImportBatchFailedFiles.replace("{{failures}}", details)}`;
+    }
+    notice = { kind: ok > 0 ? "success" : "failure", text };
+  }
+  if (outcome.refreshFailed) {
+    notice = { kind: "failure", text: `${notice.text} ${labels.chatsImportRefreshFailed}` };
+  }
+  return notice;
+}
 
 const BASE64URL_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
 
@@ -55,6 +118,7 @@ export function ChatImportButton({
       let messages = 0;
       let skipped = 0;
       let failed = 0;
+      const failures: ChatImportFailure[] = [];
       try {
         for (const file of files) {
           try {
@@ -66,54 +130,23 @@ export function ChatImportButton({
             ok += 1;
             messages += result.importedMessageCount;
             skipped += result.skippedSystemCount;
-          } catch {
+          } catch (error) {
             failed += 1;
+            failures.push({ file: file.name, reason: problemTextWithCode(labels.chatsImportFailed, error, labels) });
           }
         }
-        const total = files.length;
-        let notice: ChatImportNotice;
-        if (total === 1) {
-          if (failed > 0) {
-            notice = { kind: "failure", text: labels.chatsImportFailed };
-          } else if (skipped > 0) {
-            notice = {
-              kind: "success",
-              text: labels.chatsImportSuccessSkipped
-                .replace("{{count}}", String(messages))
-                .replace("{{skipped}}", String(skipped)),
-            };
-          } else {
-            notice = {
-              kind: "success",
-              text: labels.chatsImportSuccess.replace("{{count}}", String(messages)),
-            };
-          }
-        } else if (skipped === 0 && failed === 0) {
-          notice = {
-            kind: "success",
-            text: labels.chatsImportBatchSummary
-              .replace("{{ok}}", String(ok))
-              .replace("{{total}}", String(total))
-              .replace("{{messages}}", String(messages)),
-          };
-        } else {
-          notice = {
-            kind: ok > 0 ? "success" : "failure",
-            text: labels.chatsImportBatchWithIssues
-              .replace("{{ok}}", String(ok))
-              .replace("{{total}}", String(total))
-              .replace("{{messages}}", String(messages))
-              .replace("{{skipped}}", String(skipped))
-              .replace("{{failed}}", String(failed)),
-          };
-        }
+        let refreshFailed = false;
         if (ok > 0) {
           try {
             await onImported?.();
           } catch {
-            // The import itself succeeded; only the list refresh failed.
+            refreshFailed = true;
           }
         }
+        const notice = buildChatImportNotice(
+          { total: files.length, ok, messages, skipped, failed, failures, refreshFailed },
+          labels,
+        );
         report(notice);
       } finally {
         setBusy(false);

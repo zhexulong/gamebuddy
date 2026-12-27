@@ -551,7 +551,16 @@ export function CharacterWorldBookPanel({
     })();
   };
 
-  if (view.kind === "loading") return null;
+  if (view.kind === "loading") {
+    return (
+      <section aria-label={labels.worldBookTitle} data-world-book data-world-book-loading>
+        <h3>{labels.worldBookTitle}</h3>
+        <p className="management-settings-hint" data-world-book-loading-text>
+          {problemLabels.loading}
+        </p>
+      </section>
+    );
+  }
   if (view.kind === "error") {
     return (
       <section aria-label={labels.worldBookTitle} data-world-book data-world-book-read-failed>

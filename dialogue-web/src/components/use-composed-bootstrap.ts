@@ -136,6 +136,7 @@ export type ComposedBootstrap = Readonly<{
   startPolling: () => void;
   sessionRenewalFailure: SessionRenewalFailedError | null;
   retrySessionRenewal: () => Promise<void>;
+  sessionCoordinator: SessionRotationCoordinator;
 }>;
 
 /**
@@ -179,8 +180,19 @@ export function useComposedBootstrap(
   // press's paragraph back to the field, and a flag could not tell it which words those were.
   const [pollFailure, setPollFailure] = useState<PendingSubmission | null>(null);
   const [sessionRenewalFailure, setSessionRenewalFailure] = useState<SessionRenewalFailedError | null>(null);
-  const sessionCoordinatorRef = useRef<SessionRotationCoordinator | null>(null);
   const renewedExpiryRef = useRef<number | null>(null);
+  const [sessionCoordinator] = useState<SessionRotationCoordinator>(() =>
+    createSessionRotationCoordinator({
+      refreshRoot: async () => {
+        const renewed = await composedApiRef.current.renewSession();
+        renewedExpiryRef.current = renewed.expiresAtMs;
+        return {
+          platformCsrfToken: renewed.csrfToken,
+          chatCsrfToken: renewed.csrfToken,
+        };
+      },
+    }),
+  );
 
   const commit = useCallback((next: ViewState): void => {
     viewRef.current = next;
@@ -188,10 +200,9 @@ export function useComposedBootstrap(
   }, []);
 
   const renewOnce = useCallback(async (): Promise<void> => {
-    const coordinator = sessionCoordinatorRef.current;
-    if (coordinator === null || cancelledRef.current) return;
+    if (cancelledRef.current) return;
     try {
-      const tokens = await coordinator.refreshSession();
+      const tokens = await sessionCoordinator.refreshSession();
       if (cancelledRef.current) return;
       const current = viewRef.current;
       const expiresAtMs = renewedExpiryRef.current;
@@ -211,22 +222,20 @@ export function useComposedBootstrap(
       if (cancelledRef.current) return;
       setSessionRenewalFailure(error as SessionRenewalFailedError);
     }
-  }, [commit]);
+  }, [commit, sessionCoordinator]);
 
+  const platformCsrfToken = view.kind === "ready" ? (view.root.platform?.csrfToken ?? null) : null;
   useEffect(() => {
-    if (sessionCoordinatorRef.current === null) {
-      sessionCoordinatorRef.current = createSessionRotationCoordinator({
-        refreshRoot: async () => {
-          const renewed = await composedApiRef.current.renewSession();
-          renewedExpiryRef.current = renewed.expiresAtMs;
-          return {
-            platformCsrfToken: renewed.csrfToken,
-            chatCsrfToken: renewed.csrfToken,
-          };
-        },
-      });
-    }
-  }, []);
+    if (platformCsrfToken === null) return;
+    const current = sessionCoordinator.getTokens();
+    if (
+      current !== null &&
+      current.platformCsrfToken === platformCsrfToken &&
+      current.chatCsrfToken === platformCsrfToken
+    )
+      return;
+    sessionCoordinator.setTokens({ platformCsrfToken, chatCsrfToken: platformCsrfToken });
+  }, [platformCsrfToken, sessionCoordinator]);
 
   const activeSessionExpiry = view.kind === "ready" ? sessionExpiryOf(view.root) : null;
   useEffect(() => {
@@ -473,5 +482,6 @@ export function useComposedBootstrap(
     startPolling,
     sessionRenewalFailure,
     retrySessionRenewal: renewOnce,
+    sessionCoordinator,
   };
 }

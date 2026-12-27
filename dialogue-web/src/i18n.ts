@@ -1116,11 +1116,31 @@ const en = {
   chatsImportBatchSummary: "Imported {{ok}}/{{total}} chat(s) ({{messages}} messages).",
   chatsImportBatchWithIssues:
     "Imported {{ok}}/{{total}} chat(s) ({{messages}} messages; {{skipped}} skipped, {{failed}} failed).",
+  chatsImportFileFailure: "{{file}}: {{reason}}",
+  chatsImportBatchFailedFiles: "Failed files: {{failures}}",
+  chatsImportRefreshFailed: "The imported chat could not be refreshed in this list. Reload the page to see it.",
   chatSearchOpen: "Search in chat",
   chatSearchPlaceholder: "Search messages…",
   chatSearchNoResults: "No matches",
   chatSearchPrev: "Previous match",
   chatSearchNext: "Next match",
+  shellMaintenanceTitle: "Updates & diagnostics",
+  shellMaintenanceHint: "Check for a newer GameBuddy release, or open the folder that holds diagnostic logs.",
+  shellMaintenanceCheckUpdate: "Check for updates",
+  shellMaintenanceCheckingUpdate: "Checking for updates…",
+  shellMaintenanceUpdateCompleted: "Update check finished.",
+  shellMaintenanceOpenDiagnostics: "Open diagnostics",
+  shellMaintenanceOpeningDiagnostics: "Opening diagnostics…",
+  shellMaintenanceDiagnosticsRequested: "Asked GameBuddy to open the diagnostics folder.",
+  shellMaintenanceDiagnosticsOpened: "Opened the diagnostics folder.",
+  shellMaintenanceAttachedExternalHost:
+    "Another GameBuddy window is already running this game. Close it from its tray icon or window, then check for updates here.",
+  shellMaintenanceUnavailable:
+    "Updates and diagnostics are not available right now. Close GameBuddy completely, open it again, and try once more.",
+  shellMaintenanceNotFound:
+    "This GameBuddy version does not include that action. Update GameBuddy to the newest version and try again.",
+  shellMaintenanceNetwork: "Could not reach GameBuddy. Check your connection and try again.",
+  shellMaintenanceFailed: "That did not finish. Close GameBuddy completely, open it again, and try once more.",
   charactersPanel: "Characters",
   settingsPanel: "Settings",
   // The Settings surface's three tabs. The middle one is `connectionSettings` (the same two regions the
@@ -1439,6 +1459,7 @@ const en = {
   // filled from the draft on screen rather than from the Host's record, so the line and the boxes
   // beside it cannot disagree while an edit is unsaved.
   gameSettingsActionPolicySummary: "{{allowed}} of {{total}} allowed · {{withheld}} withheld",
+  gameSettingsActionPolicySummaryAllAllowed: "{{allowed}} of {{total}} allowed",
   gameSettingsActionPolicyNonePublished:
     "This game has published no action families, so there is nothing to switch off yet.",
   gameSettingsActionPolicyAllowAll: "Allow all",
@@ -2287,11 +2308,29 @@ const zh: Messages = {
   chatsImportBatchSummary: "已导入 {{ok}}/{{total}} 个会话（共 {{messages}} 条消息）。",
   chatsImportBatchWithIssues:
     "已导入 {{ok}}/{{total}} 个会话（共 {{messages}} 条消息；跳过 {{skipped}} 条系统行，{{failed}} 个文件失败）。",
+  chatsImportFileFailure: "{{file}}：{{reason}}",
+  chatsImportBatchFailedFiles: "失败的文件：{{failures}}",
+  chatsImportRefreshFailed: "已导入的会话无法刷新到列表中，请刷新页面查看。",
   chatSearchOpen: "搜索聊天记录",
   chatSearchPlaceholder: "搜索消息内容…",
   chatSearchNoResults: "未找到匹配",
   chatSearchPrev: "上一条匹配",
   chatSearchNext: "下一条匹配",
+  shellMaintenanceTitle: "版本与诊断",
+  shellMaintenanceHint: "检查是否有新版 GameBuddy，或打开存放诊断日志的文件夹。",
+  shellMaintenanceCheckUpdate: "检查更新",
+  shellMaintenanceCheckingUpdate: "正在检查更新…",
+  shellMaintenanceUpdateCompleted: "已检查更新。",
+  shellMaintenanceOpenDiagnostics: "打开诊断目录",
+  shellMaintenanceOpeningDiagnostics: "正在打开诊断目录…",
+  shellMaintenanceDiagnosticsRequested: "已请求 GameBuddy 打开诊断目录。",
+  shellMaintenanceDiagnosticsOpened: "已打开诊断目录。",
+  shellMaintenanceAttachedExternalHost:
+    "另一个 GameBuddy 窗口已经在运行这个游戏。请先从托盘图标或窗口关闭它，然后再在这里检查更新。",
+  shellMaintenanceUnavailable: "版本和诊断功能现在不可用。请完全关闭 GameBuddy 再重新打开，然后重试。",
+  shellMaintenanceNotFound: "这个版本的 GameBuddy 还没有这项功能。请更新到最新版本后再试。",
+  shellMaintenanceNetwork: "连接不上 GameBuddy。请检查网络连接后再试。",
+  shellMaintenanceFailed: "这件事没有完成。请完全关闭 GameBuddy 再重新打开，然后重试。",
   charactersPanel: "角色",
   settingsPanel: "设置",
   settingsTabPreferences: "通用",
@@ -2511,6 +2550,7 @@ const zh: Messages = {
   // 这一行是整块区域的摘要：不管名单是什么样子它都成立，所以不用读完（或滚完）二十一行，就能知道这份设置还剩下多少。
   // 三个数字取自屏幕上正在编辑的草稿，而不是宿主保存的记录，所以改过还没保存时这一行和旁边的勾选框不会互相矛盾。
   gameSettingsActionPolicySummary: "允许 {{allowed}} / {{total}} · 已关掉 {{withheld}} 项",
+  gameSettingsActionPolicySummaryAllAllowed: "允许 {{allowed}} / {{total}}",
   gameSettingsActionPolicyNonePublished: "这个游戏还没有公布任何可以做的事项，所以暂时没有可关掉的内容。",
   gameSettingsActionPolicyAllowAll: "全部允许",
   gameSettingsActionPolicyWithholdAll: "全部暂停",
