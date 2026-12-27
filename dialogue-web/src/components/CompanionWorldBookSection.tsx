@@ -506,7 +506,7 @@ export function CompanionWorldBookSection({
     });
   return (
     <section aria-label={labels.companionWorldBookTitle} data-companion-world-book>
-      <h3>{labels.companionWorldBookTitle}</h3>
+      {entries.length === 0 && <h3>{labels.companionWorldBookTitle}</h3>}
       <p className="management-settings-hint">{labels.companionWorldBookHint}</p>
       {entries.length === 0 ? (
         // Present but empty says so in words: a count of zero rendered as a list

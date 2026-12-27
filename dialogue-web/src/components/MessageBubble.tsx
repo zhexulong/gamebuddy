@@ -1152,17 +1152,18 @@ export const MessageBubble = memo(function MessageBubble({
    * Whether this row has anything to put behind the trigger. A row with nothing over what comes after it
    * and nothing to delete keeps NO overflow rather than an empty one - the dead-control defect.
    */
-  const moreOffered = rewindOffered || forkOffered || deletePoint !== undefined;
+  const moreItems = [rewindEntry, forkEntry, deleteEntry].filter((entry) => entry !== null);
   /**
    * The trigger and the panel it opens.
    *
-   * The panel is out of flow (`.message-more-menu` in style.css) so opening it cannot move the bubble, the
-   * strip or a single row below it - the same rule the copy receipt follows. It is suppressed while the
-   * editor is open, because the strip IS the editor then: a destructive entry beside Save and Cancel is the
-   * mis-click every confirmation on this row already steps around.
+   * A single offered action renders directly in the strip instead of hiding inside a one-item overflow menu.
+   * When two or more actions exist, the panel hangs out of flow (`.message-more-menu`) so opening it moves
+   * nothing. It is suppressed while the editor is open.
    */
   const moreEntry =
-    moreOffered && !stripReplaced && editor === null ? (
+    moreItems.length === 1 && !stripReplaced && editor === null ? (
+      moreItems[0]
+    ) : moreItems.length >= 2 && !stripReplaced && editor === null ? (
       <div className="message-more" ref={moreRef}>
         <button
           ref={moreTriggerRef}

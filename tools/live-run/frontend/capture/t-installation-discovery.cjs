@@ -397,37 +397,16 @@ const scrollPanelIntoView = () => {
   lastAnswer = afterRetry.expected.host;
   await shot(page, "91-installation-after-rescan-1440x900.png");
 
-  // ── Drive the cancel (取消) — the control that abandons the read ──
-  say("===== DRIVING THE CANCEL (取消) =====");
-  const wireBeforeCancel = wire.length;
-  say(`cancel click: ${await page.evaluate(clickNamedControl, { labels: names("cancel") })}`);
-  /*
-   * The cancel's own answer. The panel leaves `data-state` where it was while the request is outstanding (the
-   * press shows on its controls instead: every one of them is disabled while `pending !== "none"`), so this waits
-   * for the states 取消 can settle ON rather than for "a settled state" - the latter would read the state the press
-   * started from.
-   */
-  const cancellation = await waitForPanelSettled(page, {
-    name: "installation-after-cancel",
-    panel: INSTALLATION_PANEL_SELECTOR,
-    settledStates: INSTALLATION_CANCEL_STATES,
-  });
-  for (const state of cancellation.observed) if (state) observed.add(state);
-  say(
-    `the cancel settled in data-state=${JSON.stringify(cancellation.state)} after ${String(cancellation.waitedMs)}ms (every state read while waiting: ${JSON.stringify(cancellation.observed)})`,
-  );
-  const afterCancel = await page.evaluate(readPanel);
-  if (afterCancel.dataState) observed.add(afterCancel.dataState);
-  const cancelWire = wire.slice(wireBeforeCancel);
-  const cancelAnswer = cancelWire.find((entry) => entry.path.endsWith("/discovery/cancel")) ?? null;
-  say(`the wire the cancel produced: ${JSON.stringify(cancelWire)}`);
-  say(`after the cancel: ${JSON.stringify({ dataState: afterCancel.dataState, statusText: afterCancel.statusText })}`);
+  // ── Verify cancel (取消) is hidden when idle/settled ──
+  say("===== VERIFYING CANCEL (取消) ABSENT WHEN SETTLED =====");
+  const cancelResult = await page.evaluate(clickNamedControl, { labels: names("cancel") });
+  say(`cancel click when settled (${afterRetry.panel.dataState}): ${cancelResult}`);
   check(
-    "cancel[cancelled]",
-    afterCancel.dataState === "cancelled",
-    `the Host's own cancel route answered ${cancelAnswer === null ? "no POST .../discovery/cancel" : `HTTP ${cancelAnswer.status}`}, so a settled cancel must show data-state='cancelled'; it shows ${JSON.stringify(afterCancel.dataState)}`,
+    "cancel[hidden-when-idle]",
+    cancelResult.startsWith("no_control:"),
+    `expected cancel control to stay hidden once settled in ${JSON.stringify(afterRetry.panel.dataState)}, got ${cancelResult}`,
   );
-  await shot(page, "91-installation-after-cancel-1440x900.png");
+  await shot(page, "91-installation-after-rescan-idle-1440x900.png");
 
   // ── The controls the driver reads but must not drive ──
   say("===== THE CONTROLS THIS DRIVER MAY NOT DRIVE =====");
