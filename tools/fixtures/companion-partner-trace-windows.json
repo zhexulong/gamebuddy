@@ -1,0 +1,1457 @@
+{
+  "schema": "gamebuddy-partner-trace-windows/v1",
+  "version": "1.0.0",
+  "windows": [
+    {
+      "id": "real_fbc616fa_close_follow",
+      "source": "real_trace",
+      "sourceRunId": "fbc616fa",
+      "salience": "follow",
+      "sceneHeader": "<world-state>\nGameBuddyFixtureNavigation农场 | 春 清晨 07:30 晴\n你位于(45,9)，随后沿农场往东走到(52,8)\n同伴 葡萄 手持斧头，从(50,8)走到(49,8)后停下\n</world-state>",
+      "snapshots": [
+        {
+          "atMs": 61506,
+          "revision": 1,
+          "location": "GameBuddyFixtureNavigation农场",
+          "locationId": "Farm",
+          "timeOfDay": 730,
+          "tile": {
+            "x": 45,
+            "y": 9
+          },
+          "otherFarmers": [
+            {
+              "playerId": "-8336851270163361313",
+              "location": "Farm",
+              "x": 50,
+              "y": 8,
+              "name": "葡萄",
+              "facing": "left",
+              "heldQualifiedItemId": "(T)Axe",
+              "heldDisplayName": "斧头",
+              "doing": "walking",
+              "emote": "none",
+              "hatDisplayName": "none",
+              "shirtDisplayName": "经典背带裤",
+              "pantsDisplayName": "农夫裤",
+              "bootsDisplayName": "none",
+              "staminaBand": "normal",
+              "caughtDisplayName": "none",
+              "witnessedNpcEvents": []
+            }
+          ]
+        },
+        {
+          "atMs": 62581,
+          "revision": 1,
+          "location": "GameBuddyFixtureNavigation农场",
+          "locationId": "Farm",
+          "timeOfDay": 740,
+          "tile": {
+            "x": 45,
+            "y": 9
+          },
+          "otherFarmers": [
+            {
+              "playerId": "-8336851270163361313",
+              "location": "Farm",
+              "x": 49,
+              "y": 8,
+              "name": "葡萄",
+              "facing": "left",
+              "heldQualifiedItemId": "(T)Axe",
+              "heldDisplayName": "斧头",
+              "doing": "idle",
+              "emote": "none",
+              "hatDisplayName": "none",
+              "shirtDisplayName": "经典背带裤",
+              "pantsDisplayName": "农夫裤",
+              "bootsDisplayName": "none",
+              "staminaBand": "normal",
+              "caughtDisplayName": "none",
+              "witnessedNpcEvents": []
+            }
+          ]
+        },
+        {
+          "atMs": 63364,
+          "revision": 1,
+          "location": "GameBuddyFixtureNavigation农场",
+          "locationId": "Farm",
+          "timeOfDay": 740,
+          "tile": {
+            "x": 45,
+            "y": 9
+          },
+          "otherFarmers": [
+            {
+              "playerId": "-8336851270163361313",
+              "location": "Farm",
+              "x": 49,
+              "y": 8,
+              "name": "葡萄",
+              "facing": "left",
+              "heldQualifiedItemId": "(T)Axe",
+              "heldDisplayName": "斧头",
+              "doing": "idle",
+              "emote": "none",
+              "hatDisplayName": "none",
+              "shirtDisplayName": "经典背带裤",
+              "pantsDisplayName": "农夫裤",
+              "bootsDisplayName": "none",
+              "staminaBand": "normal",
+              "caughtDisplayName": "none",
+              "witnessedNpcEvents": []
+            }
+          ]
+        },
+        {
+          "atMs": 63618,
+          "revision": 2,
+          "location": "GameBuddyFixtureNavigation农场",
+          "locationId": "Farm",
+          "timeOfDay": 740,
+          "tile": {
+            "x": 45,
+            "y": 9
+          },
+          "otherFarmers": [
+            {
+              "playerId": "-8336851270163361313",
+              "location": "Farm",
+              "x": 49,
+              "y": 8,
+              "name": "葡萄",
+              "facing": "left",
+              "heldQualifiedItemId": "(T)Axe",
+              "heldDisplayName": "斧头",
+              "doing": "idle",
+              "emote": "none",
+              "hatDisplayName": "none",
+              "shirtDisplayName": "经典背带裤",
+              "pantsDisplayName": "农夫裤",
+              "bootsDisplayName": "none",
+              "staminaBand": "normal",
+              "caughtDisplayName": "none",
+              "witnessedNpcEvents": []
+            }
+          ]
+        },
+        {
+          "atMs": 64636,
+          "revision": 2,
+          "location": "GameBuddyFixtureNavigation农场",
+          "locationId": "Farm",
+          "timeOfDay": 740,
+          "tile": {
+            "x": 45,
+            "y": 9
+          },
+          "otherFarmers": [
+            {
+              "playerId": "-8336851270163361313",
+              "location": "Farm",
+              "x": 49,
+              "y": 8,
+              "name": "葡萄",
+              "facing": "left",
+              "heldQualifiedItemId": "(T)Axe",
+              "heldDisplayName": "斧头",
+              "doing": "idle",
+              "emote": "none",
+              "hatDisplayName": "none",
+              "shirtDisplayName": "经典背带裤",
+              "pantsDisplayName": "农夫裤",
+              "bootsDisplayName": "none",
+              "staminaBand": "normal",
+              "caughtDisplayName": "none",
+              "witnessedNpcEvents": []
+            }
+          ]
+        },
+        {
+          "atMs": 65681,
+          "revision": 2,
+          "location": "GameBuddyFixtureNavigation农场",
+          "locationId": "Farm",
+          "timeOfDay": 740,
+          "tile": {
+            "x": 45,
+            "y": 9
+          },
+          "otherFarmers": [
+            {
+              "playerId": "-8336851270163361313",
+              "location": "Farm",
+              "x": 49,
+              "y": 8,
+              "name": "葡萄",
+              "facing": "left",
+              "heldQualifiedItemId": "(T)Axe",
+              "heldDisplayName": "斧头",
+              "doing": "idle",
+              "emote": "none",
+              "hatDisplayName": "none",
+              "shirtDisplayName": "经典背带裤",
+              "pantsDisplayName": "农夫裤",
+              "bootsDisplayName": "none",
+              "staminaBand": "normal",
+              "caughtDisplayName": "none",
+              "witnessedNpcEvents": []
+            }
+          ]
+        },
+        {
+          "atMs": 66721,
+          "revision": 2,
+          "location": "GameBuddyFixtureNavigation农场",
+          "locationId": "Farm",
+          "timeOfDay": 740,
+          "tile": {
+            "x": 45,
+            "y": 9
+          },
+          "otherFarmers": [
+            {
+              "playerId": "-8336851270163361313",
+              "location": "Farm",
+              "x": 49,
+              "y": 8,
+              "name": "葡萄",
+              "facing": "left",
+              "heldQualifiedItemId": "(T)Axe",
+              "heldDisplayName": "斧头",
+              "doing": "idle",
+              "emote": "none",
+              "hatDisplayName": "none",
+              "shirtDisplayName": "经典背带裤",
+              "pantsDisplayName": "农夫裤",
+              "bootsDisplayName": "none",
+              "staminaBand": "normal",
+              "caughtDisplayName": "none",
+              "witnessedNpcEvents": []
+            }
+          ]
+        },
+        {
+          "atMs": 67753,
+          "revision": 2,
+          "location": "GameBuddyFixtureNavigation农场",
+          "locationId": "Farm",
+          "timeOfDay": 740,
+          "tile": {
+            "x": 45,
+            "y": 9
+          },
+          "otherFarmers": [
+            {
+              "playerId": "-8336851270163361313",
+              "location": "Farm",
+              "x": 49,
+              "y": 8,
+              "name": "葡萄",
+              "facing": "left",
+              "heldQualifiedItemId": "(T)Axe",
+              "heldDisplayName": "斧头",
+              "doing": "idle",
+              "emote": "none",
+              "hatDisplayName": "none",
+              "shirtDisplayName": "经典背带裤",
+              "pantsDisplayName": "农夫裤",
+              "bootsDisplayName": "none",
+              "staminaBand": "normal",
+              "caughtDisplayName": "none",
+              "witnessedNpcEvents": []
+            }
+          ]
+        },
+        {
+          "atMs": 68780,
+          "revision": 2,
+          "location": "GameBuddyFixtureNavigation农场",
+          "locationId": "Farm",
+          "timeOfDay": 740,
+          "tile": {
+            "x": 45,
+            "y": 9
+          },
+          "otherFarmers": [
+            {
+              "playerId": "-8336851270163361313",
+              "location": "Farm",
+              "x": 49,
+              "y": 8,
+              "name": "葡萄",
+              "facing": "left",
+              "heldQualifiedItemId": "(T)Axe",
+              "heldDisplayName": "斧头",
+              "doing": "idle",
+              "emote": "none",
+              "hatDisplayName": "none",
+              "shirtDisplayName": "经典背带裤",
+              "pantsDisplayName": "农夫裤",
+              "bootsDisplayName": "none",
+              "staminaBand": "normal",
+              "caughtDisplayName": "none",
+              "witnessedNpcEvents": []
+            }
+          ]
+        },
+        {
+          "atMs": 69097,
+          "revision": 2,
+          "location": "GameBuddyFixtureNavigation农场",
+          "locationId": "Farm",
+          "timeOfDay": 740,
+          "tile": {
+            "x": 45,
+            "y": 9
+          },
+          "otherFarmers": [
+            {
+              "playerId": "-8336851270163361313",
+              "location": "Farm",
+              "x": 49,
+              "y": 8,
+              "name": "葡萄",
+              "facing": "left",
+              "heldQualifiedItemId": "(T)Axe",
+              "heldDisplayName": "斧头",
+              "doing": "idle",
+              "emote": "none",
+              "hatDisplayName": "none",
+              "shirtDisplayName": "经典背带裤",
+              "pantsDisplayName": "农夫裤",
+              "bootsDisplayName": "none",
+              "staminaBand": "normal",
+              "caughtDisplayName": "none",
+              "witnessedNpcEvents": []
+            }
+          ]
+        },
+        {
+          "atMs": 69820,
+          "revision": 3,
+          "location": "GameBuddyFixtureNavigation农场",
+          "locationId": "Farm",
+          "timeOfDay": 750,
+          "tile": {
+            "x": 48,
+            "y": 9
+          },
+          "otherFarmers": [
+            {
+              "playerId": "-8336851270163361313",
+              "location": "Farm",
+              "x": 49,
+              "y": 8,
+              "name": "葡萄",
+              "facing": "left",
+              "heldQualifiedItemId": "(T)Axe",
+              "heldDisplayName": "斧头",
+              "doing": "idle",
+              "emote": "none",
+              "hatDisplayName": "none",
+              "shirtDisplayName": "经典背带裤",
+              "pantsDisplayName": "农夫裤",
+              "bootsDisplayName": "none",
+              "staminaBand": "normal",
+              "caughtDisplayName": "none",
+              "witnessedNpcEvents": []
+            }
+          ]
+        },
+        {
+          "atMs": 70853,
+          "revision": 3,
+          "location": "GameBuddyFixtureNavigation农场",
+          "locationId": "Farm",
+          "timeOfDay": 750,
+          "tile": {
+            "x": 52,
+            "y": 8
+          },
+          "otherFarmers": [
+            {
+              "playerId": "-8336851270163361313",
+              "location": "Farm",
+              "x": 49,
+              "y": 8,
+              "name": "葡萄",
+              "facing": "left",
+              "heldQualifiedItemId": "(T)Axe",
+              "heldDisplayName": "斧头",
+              "doing": "idle",
+              "emote": "none",
+              "hatDisplayName": "none",
+              "shirtDisplayName": "经典背带裤",
+              "pantsDisplayName": "农夫裤",
+              "bootsDisplayName": "none",
+              "staminaBand": "normal",
+              "caughtDisplayName": "none",
+              "witnessedNpcEvents": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "real_0fec15e5_close_follow",
+      "source": "real_trace",
+      "sourceRunId": "0fec15e5",
+      "salience": "routine",
+      "sceneHeader": "<world-state>\nGameBuddyFixtureNavigation农场 | 春 夜晚 21:50 晴\n你站在(41,15)歇脚，体力充足\n同伴 葡萄 手持斧头，在(46,14)旁边安静待着\n</world-state>",
+      "snapshots": [
+        {
+          "atMs": 683245,
+          "revision": 105,
+          "location": "GameBuddyFixtureNavigation农场",
+          "locationId": "Farm",
+          "timeOfDay": 2150,
+          "tile": {
+            "x": 41,
+            "y": 15
+          },
+          "otherFarmers": [
+            {
+              "playerId": "-8336851270163361313",
+              "location": "Farm",
+              "x": 46,
+              "y": 14,
+              "name": "葡萄",
+              "facing": "down",
+              "heldQualifiedItemId": "(T)Axe",
+              "heldDisplayName": "斧头",
+              "doing": "idle",
+              "emote": "none",
+              "hatDisplayName": "none",
+              "shirtDisplayName": "经典背带裤",
+              "pantsDisplayName": "农夫裤",
+              "bootsDisplayName": "none",
+              "staminaBand": "normal",
+              "caughtDisplayName": "none",
+              "witnessedNpcEvents": []
+            }
+          ]
+        },
+        {
+          "atMs": 684317,
+          "revision": 105,
+          "location": "GameBuddyFixtureNavigation农场",
+          "locationId": "Farm",
+          "timeOfDay": 2150,
+          "tile": {
+            "x": 41,
+            "y": 15
+          },
+          "otherFarmers": [
+            {
+              "playerId": "-8336851270163361313",
+              "location": "Farm",
+              "x": 46,
+              "y": 14,
+              "name": "葡萄",
+              "facing": "down",
+              "heldQualifiedItemId": "(T)Axe",
+              "heldDisplayName": "斧头",
+              "doing": "idle",
+              "emote": "none",
+              "hatDisplayName": "none",
+              "shirtDisplayName": "经典背带裤",
+              "pantsDisplayName": "农夫裤",
+              "bootsDisplayName": "none",
+              "staminaBand": "normal",
+              "caughtDisplayName": "none",
+              "witnessedNpcEvents": []
+            }
+          ]
+        },
+        {
+          "atMs": 685380,
+          "revision": 105,
+          "location": "GameBuddyFixtureNavigation农场",
+          "locationId": "Farm",
+          "timeOfDay": 2150,
+          "tile": {
+            "x": 41,
+            "y": 15
+          },
+          "otherFarmers": [
+            {
+              "playerId": "-8336851270163361313",
+              "location": "Farm",
+              "x": 46,
+              "y": 14,
+              "name": "葡萄",
+              "facing": "down",
+              "heldQualifiedItemId": "(T)Axe",
+              "heldDisplayName": "斧头",
+              "doing": "idle",
+              "emote": "none",
+              "hatDisplayName": "none",
+              "shirtDisplayName": "经典背带裤",
+              "pantsDisplayName": "农夫裤",
+              "bootsDisplayName": "none",
+              "staminaBand": "normal",
+              "caughtDisplayName": "none",
+              "witnessedNpcEvents": []
+            }
+          ]
+        },
+        {
+          "atMs": 686425,
+          "revision": 105,
+          "location": "GameBuddyFixtureNavigation农场",
+          "locationId": "Farm",
+          "timeOfDay": 2150,
+          "tile": {
+            "x": 41,
+            "y": 15
+          },
+          "otherFarmers": [
+            {
+              "playerId": "-8336851270163361313",
+              "location": "Farm",
+              "x": 46,
+              "y": 14,
+              "name": "葡萄",
+              "facing": "down",
+              "heldQualifiedItemId": "(T)Axe",
+              "heldDisplayName": "斧头",
+              "doing": "idle",
+              "emote": "none",
+              "hatDisplayName": "none",
+              "shirtDisplayName": "经典背带裤",
+              "pantsDisplayName": "农夫裤",
+              "bootsDisplayName": "none",
+              "staminaBand": "normal",
+              "caughtDisplayName": "none",
+              "witnessedNpcEvents": []
+            }
+          ]
+        },
+        {
+          "atMs": 687469,
+          "revision": 105,
+          "location": "GameBuddyFixtureNavigation农场",
+          "locationId": "Farm",
+          "timeOfDay": 2150,
+          "tile": {
+            "x": 41,
+            "y": 15
+          },
+          "otherFarmers": [
+            {
+              "playerId": "-8336851270163361313",
+              "location": "Farm",
+              "x": 46,
+              "y": 14,
+              "name": "葡萄",
+              "facing": "down",
+              "heldQualifiedItemId": "(T)Axe",
+              "heldDisplayName": "斧头",
+              "doing": "idle",
+              "emote": "none",
+              "hatDisplayName": "none",
+              "shirtDisplayName": "经典背带裤",
+              "pantsDisplayName": "农夫裤",
+              "bootsDisplayName": "none",
+              "staminaBand": "normal",
+              "caughtDisplayName": "none",
+              "witnessedNpcEvents": []
+            }
+          ]
+        },
+        {
+          "atMs": 688530,
+          "revision": 105,
+          "location": "GameBuddyFixtureNavigation农场",
+          "locationId": "Farm",
+          "timeOfDay": 2200,
+          "tile": {
+            "x": 41,
+            "y": 15
+          },
+          "otherFarmers": [
+            {
+              "playerId": "-8336851270163361313",
+              "location": "Farm",
+              "x": 46,
+              "y": 14,
+              "name": "葡萄",
+              "facing": "down",
+              "heldQualifiedItemId": "(T)Axe",
+              "heldDisplayName": "斧头",
+              "doing": "idle",
+              "emote": "none",
+              "hatDisplayName": "none",
+              "shirtDisplayName": "经典背带裤",
+              "pantsDisplayName": "农夫裤",
+              "bootsDisplayName": "none",
+              "staminaBand": "normal",
+              "caughtDisplayName": "none",
+              "witnessedNpcEvents": []
+            }
+          ]
+        },
+        {
+          "atMs": 689564,
+          "revision": 105,
+          "location": "GameBuddyFixtureNavigation农场",
+          "locationId": "Farm",
+          "timeOfDay": 2200,
+          "tile": {
+            "x": 41,
+            "y": 15
+          },
+          "otherFarmers": [
+            {
+              "playerId": "-8336851270163361313",
+              "location": "Farm",
+              "x": 46,
+              "y": 14,
+              "name": "葡萄",
+              "facing": "down",
+              "heldQualifiedItemId": "(T)Axe",
+              "heldDisplayName": "斧头",
+              "doing": "idle",
+              "emote": "none",
+              "hatDisplayName": "none",
+              "shirtDisplayName": "经典背带裤",
+              "pantsDisplayName": "农夫裤",
+              "bootsDisplayName": "none",
+              "staminaBand": "normal",
+              "caughtDisplayName": "none",
+              "witnessedNpcEvents": []
+            }
+          ]
+        },
+        {
+          "atMs": 690600,
+          "revision": 105,
+          "location": "GameBuddyFixtureNavigation农场",
+          "locationId": "Farm",
+          "timeOfDay": 2200,
+          "tile": {
+            "x": 41,
+            "y": 15
+          },
+          "otherFarmers": [
+            {
+              "playerId": "-8336851270163361313",
+              "location": "Farm",
+              "x": 46,
+              "y": 14,
+              "name": "葡萄",
+              "facing": "down",
+              "heldQualifiedItemId": "(T)Axe",
+              "heldDisplayName": "斧头",
+              "doing": "idle",
+              "emote": "none",
+              "hatDisplayName": "none",
+              "shirtDisplayName": "经典背带裤",
+              "pantsDisplayName": "农夫裤",
+              "bootsDisplayName": "none",
+              "staminaBand": "normal",
+              "caughtDisplayName": "none",
+              "witnessedNpcEvents": []
+            }
+          ]
+        },
+        {
+          "atMs": 691612,
+          "revision": 105,
+          "location": "GameBuddyFixtureNavigation农场",
+          "locationId": "Farm",
+          "timeOfDay": 2200,
+          "tile": {
+            "x": 41,
+            "y": 15
+          },
+          "otherFarmers": [
+            {
+              "playerId": "-8336851270163361313",
+              "location": "Farm",
+              "x": 46,
+              "y": 14,
+              "name": "葡萄",
+              "facing": "down",
+              "heldQualifiedItemId": "(T)Axe",
+              "heldDisplayName": "斧头",
+              "doing": "idle",
+              "emote": "none",
+              "hatDisplayName": "none",
+              "shirtDisplayName": "经典背带裤",
+              "pantsDisplayName": "农夫裤",
+              "bootsDisplayName": "none",
+              "staminaBand": "normal",
+              "caughtDisplayName": "none",
+              "witnessedNpcEvents": []
+            }
+          ]
+        },
+        {
+          "atMs": 691971,
+          "revision": 105,
+          "location": "GameBuddyFixtureNavigation农场",
+          "locationId": "Farm",
+          "timeOfDay": 2200,
+          "tile": {
+            "x": 41,
+            "y": 15
+          },
+          "otherFarmers": [
+            {
+              "playerId": "-8336851270163361313",
+              "location": "Farm",
+              "x": 45,
+              "y": 14,
+              "name": "葡萄",
+              "facing": "left",
+              "heldQualifiedItemId": "(T)Axe",
+              "heldDisplayName": "斧头",
+              "doing": "idle",
+              "emote": "none",
+              "hatDisplayName": "none",
+              "shirtDisplayName": "经典背带裤",
+              "pantsDisplayName": "农夫裤",
+              "bootsDisplayName": "none",
+              "staminaBand": "normal",
+              "caughtDisplayName": "none",
+              "witnessedNpcEvents": []
+            }
+          ]
+        },
+        {
+          "atMs": 692704,
+          "revision": 105,
+          "location": "GameBuddyFixtureNavigation农场",
+          "locationId": "Farm",
+          "timeOfDay": 2200,
+          "tile": {
+            "x": 41,
+            "y": 15
+          },
+          "otherFarmers": [
+            {
+              "playerId": "-8336851270163361313",
+              "location": "Farm",
+              "x": 45,
+              "y": 14,
+              "name": "葡萄",
+              "facing": "left",
+              "heldQualifiedItemId": "(T)Axe",
+              "heldDisplayName": "斧头",
+              "doing": "idle",
+              "emote": "none",
+              "hatDisplayName": "none",
+              "shirtDisplayName": "经典背带裤",
+              "pantsDisplayName": "农夫裤",
+              "bootsDisplayName": "none",
+              "staminaBand": "normal",
+              "caughtDisplayName": "none",
+              "witnessedNpcEvents": []
+            }
+          ]
+        },
+        {
+          "atMs": 693725,
+          "revision": 105,
+          "location": "GameBuddyFixtureNavigation农场",
+          "locationId": "Farm",
+          "timeOfDay": 2200,
+          "tile": {
+            "x": 41,
+            "y": 15
+          },
+          "otherFarmers": [
+            {
+              "playerId": "-8336851270163361313",
+              "location": "Farm",
+              "x": 45,
+              "y": 14,
+              "name": "葡萄",
+              "facing": "left",
+              "heldQualifiedItemId": "(T)Axe",
+              "heldDisplayName": "斧头",
+              "doing": "idle",
+              "emote": "none",
+              "hatDisplayName": "none",
+              "shirtDisplayName": "经典背带裤",
+              "pantsDisplayName": "农夫裤",
+              "bootsDisplayName": "none",
+              "staminaBand": "normal",
+              "caughtDisplayName": "none",
+              "witnessedNpcEvents": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "real_8ed2c112_farm_follow",
+      "source": "real_trace",
+      "sourceRunId": "8ed2c112",
+      "salience": "follow",
+      "sceneHeader": "<world-state>\nGameBuddyFixtureNavigation农场 | 春 上午 09:00 晴\n你位于(55,24)\n同伴 葡萄 手持斧头，在农场内坐标(57,21)附近走动\n</world-state>",
+      "snapshots": [
+        {
+          "atMs": 122139,
+          "revision": 12,
+          "location": "GameBuddyFixtureNavigation农场",
+          "locationId": "GameBuddyFixtureNavigation农场",
+          "timeOfDay": 900,
+          "tile": {
+            "x": 55,
+            "y": 24
+          },
+          "otherFarmers": [
+            {
+              "playerId": "-8336851270163361313",
+              "location": "Farm",
+              "x": 57,
+              "y": 21,
+              "name": "葡萄",
+              "facing": "down",
+              "heldQualifiedItemId": "(T)Axe",
+              "heldDisplayName": "斧头",
+              "doing": "walking",
+              "emote": "none",
+              "hatDisplayName": "none",
+              "shirtDisplayName": "经典背带裤",
+              "pantsDisplayName": "农夫裤",
+              "bootsDisplayName": "none",
+              "staminaBand": "normal",
+              "caughtDisplayName": "none",
+              "witnessedNpcEvents": []
+            }
+          ]
+        },
+        {
+          "atMs": 122445,
+          "revision": 12,
+          "location": "GameBuddyFixtureNavigation农场",
+          "locationId": "GameBuddyFixtureNavigation农场",
+          "timeOfDay": 900,
+          "tile": {
+            "x": 55,
+            "y": 24
+          },
+          "otherFarmers": [
+            {
+              "playerId": "-8336851270163361313",
+              "location": "Farm",
+              "x": 57,
+              "y": 22,
+              "name": "葡萄",
+              "facing": "down",
+              "heldQualifiedItemId": "(T)Axe",
+              "heldDisplayName": "斧头",
+              "doing": "idle",
+              "emote": "none",
+              "hatDisplayName": "none",
+              "shirtDisplayName": "经典背带裤",
+              "pantsDisplayName": "农夫裤",
+              "bootsDisplayName": "none",
+              "staminaBand": "normal",
+              "caughtDisplayName": "none",
+              "witnessedNpcEvents": []
+            }
+          ]
+        },
+        {
+          "atMs": 123169,
+          "revision": 12,
+          "location": "GameBuddyFixtureNavigation农场",
+          "locationId": "GameBuddyFixtureNavigation农场",
+          "timeOfDay": 900,
+          "tile": {
+            "x": 55,
+            "y": 24
+          },
+          "otherFarmers": [
+            {
+              "playerId": "-8336851270163361313",
+              "location": "Farm",
+              "x": 57,
+              "y": 22,
+              "name": "葡萄",
+              "facing": "down",
+              "heldQualifiedItemId": "(T)Axe",
+              "heldDisplayName": "斧头",
+              "doing": "idle",
+              "emote": "none",
+              "hatDisplayName": "none",
+              "shirtDisplayName": "经典背带裤",
+              "pantsDisplayName": "农夫裤",
+              "bootsDisplayName": "none",
+              "staminaBand": "normal",
+              "caughtDisplayName": "none",
+              "witnessedNpcEvents": []
+            }
+          ]
+        },
+        {
+          "atMs": 124239,
+          "revision": 12,
+          "location": "GameBuddyFixtureNavigation农场",
+          "locationId": "GameBuddyFixtureNavigation农场",
+          "timeOfDay": 900,
+          "tile": {
+            "x": 55,
+            "y": 24
+          },
+          "otherFarmers": [
+            {
+              "playerId": "-8336851270163361313",
+              "location": "Farm",
+              "x": 57,
+              "y": 22,
+              "name": "葡萄",
+              "facing": "down",
+              "heldQualifiedItemId": "(T)Axe",
+              "heldDisplayName": "斧头",
+              "doing": "idle",
+              "emote": "none",
+              "hatDisplayName": "none",
+              "shirtDisplayName": "经典背带裤",
+              "pantsDisplayName": "农夫裤",
+              "bootsDisplayName": "none",
+              "staminaBand": "normal",
+              "caughtDisplayName": "none",
+              "witnessedNpcEvents": []
+            }
+          ]
+        },
+        {
+          "atMs": 125278,
+          "revision": 12,
+          "location": "GameBuddyFixtureNavigation农场",
+          "locationId": "GameBuddyFixtureNavigation农场",
+          "timeOfDay": 900,
+          "tile": {
+            "x": 55,
+            "y": 24
+          },
+          "otherFarmers": [
+            {
+              "playerId": "-8336851270163361313",
+              "location": "Farm",
+              "x": 57,
+              "y": 22,
+              "name": "葡萄",
+              "facing": "down",
+              "heldQualifiedItemId": "(T)Axe",
+              "heldDisplayName": "斧头",
+              "doing": "idle",
+              "emote": "none",
+              "hatDisplayName": "none",
+              "shirtDisplayName": "经典背带裤",
+              "pantsDisplayName": "农夫裤",
+              "bootsDisplayName": "none",
+              "staminaBand": "normal",
+              "caughtDisplayName": "none",
+              "witnessedNpcEvents": []
+            }
+          ]
+        },
+        {
+          "atMs": 126306,
+          "revision": 12,
+          "location": "GameBuddyFixtureNavigation农场",
+          "locationId": "GameBuddyFixtureNavigation农场",
+          "timeOfDay": 900,
+          "tile": {
+            "x": 55,
+            "y": 24
+          },
+          "otherFarmers": [
+            {
+              "playerId": "-8336851270163361313",
+              "location": "Farm",
+              "x": 57,
+              "y": 22,
+              "name": "葡萄",
+              "facing": "down",
+              "heldQualifiedItemId": "(T)Axe",
+              "heldDisplayName": "斧头",
+              "doing": "idle",
+              "emote": "none",
+              "hatDisplayName": "none",
+              "shirtDisplayName": "经典背带裤",
+              "pantsDisplayName": "农夫裤",
+              "bootsDisplayName": "none",
+              "staminaBand": "normal",
+              "caughtDisplayName": "none",
+              "witnessedNpcEvents": []
+            }
+          ]
+        },
+        {
+          "atMs": 127333,
+          "revision": 12,
+          "location": "GameBuddyFixtureNavigation农场",
+          "locationId": "GameBuddyFixtureNavigation农场",
+          "timeOfDay": 900,
+          "tile": {
+            "x": 55,
+            "y": 24
+          },
+          "otherFarmers": [
+            {
+              "playerId": "-8336851270163361313",
+              "location": "Farm",
+              "x": 57,
+              "y": 22,
+              "name": "葡萄",
+              "facing": "down",
+              "heldQualifiedItemId": "(T)Axe",
+              "heldDisplayName": "斧头",
+              "doing": "idle",
+              "emote": "none",
+              "hatDisplayName": "none",
+              "shirtDisplayName": "经典背带裤",
+              "pantsDisplayName": "农夫裤",
+              "bootsDisplayName": "none",
+              "staminaBand": "normal",
+              "caughtDisplayName": "none",
+              "witnessedNpcEvents": []
+            }
+          ]
+        },
+        {
+          "atMs": 128380,
+          "revision": 12,
+          "location": "GameBuddyFixtureNavigation农场",
+          "locationId": "GameBuddyFixtureNavigation农场",
+          "timeOfDay": 910,
+          "tile": {
+            "x": 55,
+            "y": 24
+          },
+          "otherFarmers": [
+            {
+              "playerId": "-8336851270163361313",
+              "location": "Farm",
+              "x": 57,
+              "y": 22,
+              "name": "葡萄",
+              "facing": "down",
+              "heldQualifiedItemId": "(T)Axe",
+              "heldDisplayName": "斧头",
+              "doing": "idle",
+              "emote": "none",
+              "hatDisplayName": "none",
+              "shirtDisplayName": "经典背带裤",
+              "pantsDisplayName": "农夫裤",
+              "bootsDisplayName": "none",
+              "staminaBand": "normal",
+              "caughtDisplayName": "none",
+              "witnessedNpcEvents": []
+            }
+          ]
+        },
+        {
+          "atMs": 129202,
+          "revision": 12,
+          "location": "GameBuddyFixtureNavigation农场",
+          "locationId": "GameBuddyFixtureNavigation农场",
+          "timeOfDay": 910,
+          "tile": {
+            "x": 55,
+            "y": 24
+          },
+          "otherFarmers": [
+            {
+              "playerId": "-8336851270163361313",
+              "location": "Farm",
+              "x": 57,
+              "y": 22,
+              "name": "葡萄",
+              "facing": "down",
+              "heldQualifiedItemId": "(T)Axe",
+              "heldDisplayName": "斧头",
+              "doing": "idle",
+              "emote": "none",
+              "hatDisplayName": "none",
+              "shirtDisplayName": "经典背带裤",
+              "pantsDisplayName": "农夫裤",
+              "bootsDisplayName": "none",
+              "staminaBand": "normal",
+              "caughtDisplayName": "none",
+              "witnessedNpcEvents": []
+            }
+          ]
+        },
+        {
+          "atMs": 129422,
+          "revision": 12,
+          "location": "GameBuddyFixtureNavigation农场",
+          "locationId": "GameBuddyFixtureNavigation农场",
+          "timeOfDay": 910,
+          "tile": {
+            "x": 55,
+            "y": 24
+          },
+          "otherFarmers": [
+            {
+              "playerId": "-8336851270163361313",
+              "location": "Farm",
+              "x": 57,
+              "y": 22,
+              "name": "葡萄",
+              "facing": "down",
+              "heldQualifiedItemId": "(T)Axe",
+              "heldDisplayName": "斧头",
+              "doing": "idle",
+              "emote": "none",
+              "hatDisplayName": "none",
+              "shirtDisplayName": "经典背带裤",
+              "pantsDisplayName": "农夫裤",
+              "bootsDisplayName": "none",
+              "staminaBand": "normal",
+              "caughtDisplayName": "none",
+              "witnessedNpcEvents": []
+            }
+          ]
+        },
+        {
+          "atMs": 130463,
+          "revision": 12,
+          "location": "GameBuddyFixtureNavigation农场",
+          "locationId": "GameBuddyFixtureNavigation农场",
+          "timeOfDay": 910,
+          "tile": {
+            "x": 55,
+            "y": 24
+          },
+          "otherFarmers": [
+            {
+              "playerId": "-8336851270163361313",
+              "location": "Farm",
+              "x": 57,
+              "y": 22,
+              "name": "葡萄",
+              "facing": "down",
+              "heldQualifiedItemId": "(T)Axe",
+              "heldDisplayName": "斧头",
+              "doing": "idle",
+              "emote": "none",
+              "hatDisplayName": "none",
+              "shirtDisplayName": "经典背带裤",
+              "pantsDisplayName": "农夫裤",
+              "bootsDisplayName": "none",
+              "staminaBand": "normal",
+              "caughtDisplayName": "none",
+              "witnessedNpcEvents": []
+            }
+          ]
+        },
+        {
+          "atMs": 131507,
+          "revision": 12,
+          "location": "GameBuddyFixtureNavigation农场",
+          "locationId": "GameBuddyFixtureNavigation农场",
+          "timeOfDay": 910,
+          "tile": {
+            "x": 55,
+            "y": 24
+          },
+          "otherFarmers": [
+            {
+              "playerId": "-8336851270163361313",
+              "location": "Farm",
+              "x": 57,
+              "y": 22,
+              "name": "葡萄",
+              "facing": "down",
+              "heldQualifiedItemId": "(T)Axe",
+              "heldDisplayName": "斧头",
+              "doing": "idle",
+              "emote": "none",
+              "hatDisplayName": "none",
+              "shirtDisplayName": "经典背带裤",
+              "pantsDisplayName": "农夫裤",
+              "bootsDisplayName": "none",
+              "staminaBand": "normal",
+              "caughtDisplayName": "none",
+              "witnessedNpcEvents": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "synthetic_partner_fishing_catch",
+      "source": "synthetic_delta",
+      "salience": "edge",
+      "sceneHeader": "<world-state>\nGameBuddyFixtureNavigation农场 | 春 下午 14:20 晴\n你与伴侣 葡萄 同在农场水边，你位于(42,12)\n同伴 葡萄 手持钓鱼竿在水边垂钓\n</world-state>",
+      "snapshots": [
+        {
+          "atMs": 100000,
+          "revision": 201,
+          "location": "GameBuddyFixtureNavigation农场",
+          "locationId": "Farm",
+          "timeOfDay": 1420,
+          "tile": {
+            "x": 42,
+            "y": 12
+          },
+          "otherFarmers": [
+            {
+              "playerId": "synthetic_partner_001",
+              "location": "Farm",
+              "x": 45,
+              "y": 13,
+              "name": "葡萄",
+              "facing": "down",
+              "heldQualifiedItemId": "(T)FishingRod",
+              "heldDisplayName": "钓鱼竿",
+              "doing": "fishing",
+              "emote": "none",
+              "hatDisplayName": "none",
+              "shirtDisplayName": "经典背带裤",
+              "pantsDisplayName": "农夫裤",
+              "bootsDisplayName": "none",
+              "staminaBand": "normal",
+              "caughtDisplayName": "none",
+              "witnessedNpcEvents": []
+            }
+          ]
+        },
+        {
+          "atMs": 101500,
+          "revision": 202,
+          "location": "GameBuddyFixtureNavigation农场",
+          "locationId": "Farm",
+          "timeOfDay": 1420,
+          "tile": {
+            "x": 42,
+            "y": 12
+          },
+          "otherFarmers": [
+            {
+              "playerId": "synthetic_partner_001",
+              "location": "Farm",
+              "x": 45,
+              "y": 13,
+              "name": "葡萄",
+              "facing": "down",
+              "heldQualifiedItemId": "(T)FishingRod",
+              "heldDisplayName": "钓鱼竿",
+              "doing": "fishing_reeling",
+              "emote": "none",
+              "hatDisplayName": "none",
+              "shirtDisplayName": "经典背带裤",
+              "pantsDisplayName": "农夫裤",
+              "bootsDisplayName": "none",
+              "staminaBand": "normal",
+              "caughtDisplayName": "none",
+              "witnessedNpcEvents": []
+            }
+          ]
+        },
+        {
+          "atMs": 103000,
+          "revision": 203,
+          "location": "GameBuddyFixtureNavigation农场",
+          "locationId": "Farm",
+          "timeOfDay": 1420,
+          "tile": {
+            "x": 42,
+            "y": 12
+          },
+          "otherFarmers": [
+            {
+              "playerId": "synthetic_partner_001",
+              "location": "Farm",
+              "x": 45,
+              "y": 13,
+              "name": "葡萄",
+              "facing": "down",
+              "heldQualifiedItemId": "(T)FishingRod",
+              "heldDisplayName": "钓鱼竿",
+              "doing": "fishing_caught",
+              "emote": "none",
+              "hatDisplayName": "none",
+              "shirtDisplayName": "经典背带裤",
+              "pantsDisplayName": "农夫裤",
+              "bootsDisplayName": "none",
+              "staminaBand": "normal",
+              "caughtDisplayName": "鲤鱼",
+              "witnessedNpcEvents": []
+            }
+          ]
+        },
+        {
+          "atMs": 105000,
+          "revision": 204,
+          "location": "GameBuddyFixtureNavigation农场",
+          "locationId": "Farm",
+          "timeOfDay": 1420,
+          "tile": {
+            "x": 42,
+            "y": 12
+          },
+          "otherFarmers": [
+            {
+              "playerId": "synthetic_partner_001",
+              "location": "Farm",
+              "x": 45,
+              "y": 13,
+              "name": "葡萄",
+              "facing": "down",
+              "heldQualifiedItemId": "(T)FishingRod",
+              "heldDisplayName": "钓鱼竿",
+              "doing": "idle",
+              "emote": "none",
+              "hatDisplayName": "none",
+              "shirtDisplayName": "经典背带裤",
+              "pantsDisplayName": "农夫裤",
+              "bootsDisplayName": "none",
+              "staminaBand": "normal",
+              "caughtDisplayName": "none",
+              "witnessedNpcEvents": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "synthetic_partner_outfit_exertion",
+      "source": "synthetic_delta",
+      "salience": "edge",
+      "sceneHeader": "<world-state>\nGameBuddyFixtureNavigation农场 | 春 下午 16:10 晴\n你与伴侣 葡萄 同在农场田边，你位于(48,16)\n同伴 葡萄 握着锄头在田边干活\n</world-state>",
+      "snapshots": [
+        {
+          "atMs": 200000,
+          "revision": 301,
+          "location": "GameBuddyFixtureNavigation农场",
+          "locationId": "Farm",
+          "timeOfDay": 1610,
+          "tile": {
+            "x": 48,
+            "y": 16
+          },
+          "otherFarmers": [
+            {
+              "playerId": "synthetic_partner_001",
+              "location": "Farm",
+              "x": 51,
+              "y": 17,
+              "name": "葡萄",
+              "facing": "down",
+              "heldQualifiedItemId": "(T)Hoe",
+              "heldDisplayName": "锄头",
+              "doing": "idle",
+              "emote": "none",
+              "hatDisplayName": "none",
+              "shirtDisplayName": "经典背带裤",
+              "pantsDisplayName": "农夫裤",
+              "bootsDisplayName": "none",
+              "staminaBand": "normal",
+              "caughtDisplayName": "none",
+              "witnessedNpcEvents": []
+            }
+          ]
+        },
+        {
+          "atMs": 201400,
+          "revision": 302,
+          "location": "GameBuddyFixtureNavigation农场",
+          "locationId": "Farm",
+          "timeOfDay": 1610,
+          "tile": {
+            "x": 48,
+            "y": 16
+          },
+          "otherFarmers": [
+            {
+              "playerId": "synthetic_partner_001",
+              "location": "Farm",
+              "x": 51,
+              "y": 17,
+              "name": "葡萄",
+              "facing": "down",
+              "heldQualifiedItemId": "(T)Hoe",
+              "heldDisplayName": "锄头",
+              "doing": "idle",
+              "emote": "none",
+              "hatDisplayName": "none",
+              "shirtDisplayName": "经典背带裤",
+              "pantsDisplayName": "农夫裤",
+              "bootsDisplayName": "none",
+              "staminaBand": "normal",
+              "caughtDisplayName": "none",
+              "witnessedNpcEvents": []
+            }
+          ]
+        },
+        {
+          "atMs": 202800,
+          "revision": 303,
+          "location": "GameBuddyFixtureNavigation农场",
+          "locationId": "Farm",
+          "timeOfDay": 1610,
+          "tile": {
+            "x": 48,
+            "y": 16
+          },
+          "otherFarmers": [
+            {
+              "playerId": "synthetic_partner_001",
+              "location": "Farm",
+              "x": 51,
+              "y": 17,
+              "name": "葡萄",
+              "facing": "down",
+              "heldQualifiedItemId": "(T)Hoe",
+              "heldDisplayName": "锄头",
+              "doing": "idle",
+              "emote": "none",
+              "hatDisplayName": "草帽",
+              "shirtDisplayName": "经典背带裤",
+              "pantsDisplayName": "农夫裤",
+              "bootsDisplayName": "none",
+              "staminaBand": "exhausted",
+              "caughtDisplayName": "none",
+              "witnessedNpcEvents": []
+            }
+          ]
+        },
+        {
+          "atMs": 204500,
+          "revision": 304,
+          "location": "GameBuddyFixtureNavigation农场",
+          "locationId": "Farm",
+          "timeOfDay": 1610,
+          "tile": {
+            "x": 48,
+            "y": 16
+          },
+          "otherFarmers": [
+            {
+              "playerId": "synthetic_partner_001",
+              "location": "Farm",
+              "x": 51,
+              "y": 17,
+              "name": "葡萄",
+              "facing": "down",
+              "heldQualifiedItemId": "(T)Hoe",
+              "heldDisplayName": "锄头",
+              "doing": "idle",
+              "emote": "none",
+              "hatDisplayName": "草帽",
+              "shirtDisplayName": "经典背带裤",
+              "pantsDisplayName": "农夫裤",
+              "bootsDisplayName": "none",
+              "staminaBand": "exhausted",
+              "caughtDisplayName": "none",
+              "witnessedNpcEvents": []
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
