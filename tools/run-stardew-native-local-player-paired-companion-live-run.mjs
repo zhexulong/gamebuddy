@@ -277,6 +277,7 @@ import { describeTurnSettled } from "./live-run/stardew/turn-settled.mjs";
 // this since `turn-speech.mjs`; without it a run cannot tell "she said one long paragraph" from "the bubble was never
 // delivered", and the paired stance gate reads the same text either way.
 import { readBubbleCadence, readDeliveredBubbles } from "./live-run/stardew/turn-speech.mjs";
+import { createPairedTimelineWriter } from "./lib/paired-receipt-context.mjs";
 
 /**
  * The Host player's script wire (`integrations/stardew/HostPlayerScript.cs`). The run writes this schema and the Mod
@@ -2405,11 +2406,7 @@ export async function runPairedLiveRun({
   const timelinePath = join(traceDir, "timeline.jsonl");
   const slicePath = join(traceDir, "slices.jsonl");
   let traceBytes = 0;
-  const timeline = (record) => {
-    const line = `${JSON.stringify(record)}\n`;
-    traceBytes += Buffer.byteLength(line, "utf8");
-    appendFileSync(timelinePath, line);
-  };
+  const timeline = createPairedTimelineWriter(timelinePath, receipts, (n) => (traceBytes += n));
   const print = (line) => {
     lines.push(line);
     appendFileSync(slicePath, `${line}\n`);
