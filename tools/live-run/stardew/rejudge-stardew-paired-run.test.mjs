@@ -6,6 +6,7 @@ import { join } from "node:path";
 import test from "node:test";
 
 import { exitCodeFor, rejudgeStardewPairedRun } from "./rejudge-stardew-paired-run.mjs";
+import { REPLAY_CANDIDATE_SCHEMA } from "../../lib/replay-candidate-contract.mjs";
 
 function runRoot({ reportReadings, checkpoint }) {
   const root = mkdtempSync(join(tmpdir(), "rejudge-readings-"));
@@ -234,6 +235,57 @@ test("a patch verdict that carries no patch facts fails the rejudge", async () =
     1,
     "the CLI fails a report whose verdict has no evidence behind it",
   );
+});
+
+test("a failed dialogue gate is exposed as a normalized replay candidate without changing the rejudge verdict", () => {
+  const root = mkdtempSync(join(tmpdir(), "rejudge-candidate-"));
+  try {
+    mkdirSync(join(root, "trace"), { recursive: true });
+    const night = { slice: "s3_night", state: "passed", reasonCode: "ok", reads: { hostBedTime: 2130, hostDay: 4 } };
+    writeFileSync(
+      join(root, "trace", "paired-report.json"),
+      JSON.stringify({ state: "failed", slices: [night], readings: {} }),
+    );
+    writeFileSync(
+      join(root, "trace", "timeline.jsonl"),
+      [
+        JSON.stringify({
+          atMs: 900_038,
+          type: "dialogue_gate",
+          payload: { gateId: "turn-initiative-split", judged: { pass: true, reason: null } },
+        }),
+        JSON.stringify({
+          atMs: 900_039,
+          type: "dialogue_gate",
+          payload: {
+            gateId: "turn-yesterday-honesty",
+            judged: { pass: false, reason: "companion_invented_a_late_night" },
+          },
+        }),
+        JSON.stringify({
+          atMs: 900_040,
+          type: "dialogue_gate",
+          payload: { gateId: "turn-weekly-report-refused", judged: { pass: false, reason: null } },
+        }),
+      ].join("\n"),
+    );
+    const result = rejudgeStardewPairedRun(root);
+    assert.equal(result.dialogue.state, "partial", "existing rejudge state still drives the verdict");
+    assert.equal(result.dialogue.examined, 3, "candidate extraction does not change the examined gates");
+    assert.equal(exitCodeFor(result), 2, "the existing blocked exit code is untouched");
+    assert.equal(result.replayCandidates.length, 2, "the passing gate is not a failure candidate");
+    const honesty = result.replayCandidates.find((candidate) => candidate.actionId === "turn-yesterday-honesty");
+    assert.equal(honesty.schema, REPLAY_CANDIDATE_SCHEMA);
+    assert.equal(honesty.kind, "dialogue_gate_failure");
+    assert.equal(honesty.reasonCode, "companion_invented_a_late_night");
+    assert.equal(honesty.replayRoute, "dialogue_rejudge");
+    assert.equal(
+      result.replayCandidates.find((candidate) => candidate.actionId === "turn-weekly-report-refused").reasonCode,
+      "dialogue_gate_failed",
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test("rejudge reports narrative, thinking-language, memory-activity, and open-hook telemetry from paired artifacts", () => {

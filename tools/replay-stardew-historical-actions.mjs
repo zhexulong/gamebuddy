@@ -21,6 +21,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 
 import { loadCompletionContractJudge } from "./lib/live-action-completion-contract.mjs";
+import { normalizeTimelineReceipt } from "./lib/replay-candidate-contract.mjs";
 import { TERMINAL_EXECUTION_STATES } from "./terminal-execution-states.generated.mjs";
 
 const TERMINAL_STATES = new Set(TERMINAL_EXECUTION_STATES);
@@ -44,12 +45,14 @@ export function readTimelineExecutionReceipts(runDirectory) {
       continue;
     }
     if (row?.type !== "execution_receipt") continue;
-    const payload = row.worldFactPayload ?? row.payload;
+    const receipt = normalizeTimelineReceipt(row);
+    if (receipt === null) continue;
     receipts.push({
       run: basename(runDirectory),
       line,
-      payload,
-      evidence: payload?.evidence ?? row.evidence,
+      payload: receipt.payload,
+      evidence: receipt.evidence,
+      payloadFormat: receipt.payloadFormat,
     });
   }
   return receipts;
@@ -69,10 +72,12 @@ export function replayHistoricalActions({ runDirectories, judge }) {
   if (!Array.isArray(runDirectories) || runDirectories.length === 0) throw new Error("run_directory_required");
   if (typeof judge !== "function") throw new Error("completion_contract_judge_unavailable");
   const counts = { examined: 0, succeeded: 0, accepted: 0, unfinished: 0, refused: 0, rejected: 0, skipped: 0 };
+  const payloadFormats = { worldFactPayload: 0, payload: 0, unknown: 0 };
   const refused = [];
   for (const runDirectory of runDirectories) {
     for (const entry of readTimelineExecutionReceipts(runDirectory)) {
       counts.examined += 1;
+      payloadFormats[entry.payloadFormat] += 1;
       const state = typeof entry.payload?.state === "string" ? entry.payload.state : "";
       if (!TERMINAL_STATES.has(state)) {
         counts.skipped += 1;
@@ -110,13 +115,20 @@ export function replayHistoricalActions({ runDirectories, judge }) {
       });
     }
   }
-  return { counts, refused, ok: counts.refused === 0 && counts.examined > 0 };
+  return { counts, payloadFormats, refused, ok: counts.refused === 0 && counts.examined > 0 };
 }
 
 export function formatSummary(counts) {
   return (
     `examined ${counts.examined} · succeeded ${counts.succeeded} · accepted ${counts.accepted} · ` +
     `unfinished ${counts.unfinished} · refused ${counts.refused} · rejected ${counts.rejected} · skipped ${counts.skipped}`
+  );
+}
+
+export function formatPayloadFormats(payloadFormats) {
+  return (
+    `payloadFormats worldFactPayload ${payloadFormats.worldFactPayload} · ` +
+    `payload ${payloadFormats.payload} · unknown ${payloadFormats.unknown}`
   );
 }
 
@@ -166,6 +178,7 @@ async function main(argv) {
     return;
   }
   process.stdout.write(`${formatSummary(result.counts)}\n`);
+  process.stdout.write(`${formatPayloadFormats(result.payloadFormats)}\n`);
   if (result.counts.examined === 0) {
     process.stderr.write(`no execution_receipt row found under ${runDirectories.join(", ")}\n`);
     process.exitCode = 1;

@@ -1,6 +1,7 @@
 import { readFileSync, realpathSync } from "node:fs";
-import { isAbsolute, join, relative, resolve, sep } from "node:path";
+import { basename, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { summarizePairedNarrative } from "../../lib/companion-narrative-telemetry.mjs";
+import { replayCandidatesFromDialogueGateRows } from "../../lib/replay-candidate-contract.mjs";
 import { lastNightHonestyInput } from "../../run-stardew-native-local-player-paired-companion-live-run.mjs";
 import { SCHEDULED_DIALOGUE_GATES } from "../dialogue-gates.mjs";
 import { readObservationUsage } from "./observation-usage.mjs";
@@ -40,7 +41,7 @@ function readReport(root) {
 
 function readDialogue(root, report) {
   const captured = readCapture(root, join(root, TIMELINE), "timeline");
-  if (captured.state === "not_measured") return captured;
+  if (captured.state === "not_measured") return { result: captured, replayCandidates: [] };
   let rows;
   try {
     rows = captured.raw
@@ -49,10 +50,11 @@ function readDialogue(root, report) {
       .map((line) => JSON.parse(line));
   } catch (error) {
     if (!(error instanceof SyntaxError)) throw error;
-    return notMeasured("timeline_invalid_jsonl");
+    return { result: notMeasured("timeline_invalid_jsonl"), replayCandidates: [] };
   }
   const gates = rows.filter((row) => row?.type === "dialogue_gate");
-  if (gates.length === 0) return notMeasured("timeline_has_no_dialogue_gates");
+  const replayCandidates = replayCandidatesFromDialogueGateRows(gates, { runId: basename(root) });
+  if (gates.length === 0) return { result: notMeasured("timeline_has_no_dialogue_gates"), replayCandidates };
   const context = { yesterday: lastNightHonestyInput(report.slices), refusal: null };
   const entries = gates.map((row) => rejudgeDialogue(row, context));
   // A CLAIMED PASS THE GATE NO LONGER GIVES IS THE FINDING THIS REJUDGE EXISTS FOR, not an instrument gap. `paired-verify-75` recorded
@@ -61,7 +63,7 @@ function readDialogue(root, report) {
   // reading nobody investigates.
   const disagreements = entries.filter((entry) => entry.disagreement !== undefined);
   const state = entries.some(({ current }) => current.state === "not_measured") ? "partial" : "measured";
-  return { state, examined: entries.length, entries, disagreements };
+  return { result: { state, examined: entries.length, entries, disagreements }, replayCandidates };
 }
 
 function rejudgeDialogue(row, context) {
@@ -222,17 +224,19 @@ export function readDayVerdictEvidence(report) {
 
 export function rejudgeStardewPairedRun(root) {
   const { report, ...missing } = readReport(root);
-  if (report === undefined) return { original: missing };
+  if (report === undefined) return { original: missing, replayCandidates: [] };
   const sessionCaptured = readSessionCapture(root, report);
   const sessionRaw = sessionCaptured.state === "not_measured" ? null : sessionCaptured.raw;
+  const dialogueRead = readDialogue(root, report);
   return {
     original: { state: report.state, reasonCode: report.reasonCode ?? null },
-    dialogue: readDialogue(root, report),
+    dialogue: dialogueRead.result,
     observation: readObservation(root, report),
     readings: readPublishedReadings(root),
     spokenClaims: readSpokenClaims(report),
     dayVerdictEvidence: readDayVerdictEvidence(report),
     narrative: summarizePairedNarrative(report, sessionRaw),
+    replayCandidates: dialogueRead.replayCandidates,
   };
 }
 

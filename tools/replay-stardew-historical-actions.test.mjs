@@ -85,6 +85,7 @@ test("replay classifies every receipt shape and judges every succeeded receipt w
     skipped: 2,
   });
   assert.equal(result.ok, false);
+  assert.deepEqual(result.payloadFormats, { worldFactPayload: 3, payload: 3, unknown: 0 });
   assert.deepEqual(result.refused, [
     {
       run: basename(directory),
@@ -114,6 +115,7 @@ test("the CLI prints the stable summary and exits nonzero on the first refused r
     greenRun.stdout,
     /^examined 4 · succeeded 2 · accepted 2 · unfinished 0 · refused 0 · rejected 1 · skipped 1$/mu,
   );
+  assert.match(greenRun.stdout, /^payloadFormats worldFactPayload 1 · payload 3 · unknown 0$/mu);
   assert.doesNotMatch(greenRun.stdout, /first refused:/u);
 
   const red = runDirectory(t, [
@@ -154,6 +156,24 @@ test("the CLI fails nonzero when the run directory, its timeline or the argument
   const noArguments = spawnSync(process.execPath, [CLI], { encoding: "utf8" });
   assert.notEqual(noArguments.status, 0);
   assert.match(noArguments.stderr, /usage: node tools\/replay-stardew-historical-actions\.mjs/u);
+});
+
+test("a receipt row with no payload shape is examined as an unknown payload format instead of crashing", (t) => {
+  const directory = runDirectory(t, [
+    JSON.stringify({ type: "execution_receipt", atMs: 1, actionId: "unknown_shape", state: "rejected" }),
+  ]);
+  const judge = () => ({ accepted: false, refusal: "unexpected" });
+  const result = replayHistoricalActions({ runDirectories: [directory], judge });
+  assert.deepEqual(result.counts, {
+    examined: 1,
+    succeeded: 0,
+    accepted: 0,
+    unfinished: 0,
+    refused: 0,
+    rejected: 0,
+    skipped: 1,
+  });
+  assert.deepEqual(result.payloadFormats, { worldFactPayload: 0, payload: 0, unknown: 1 });
 });
 
 test("a declared before-postcondition success is unfinished, not a refused completion", (t) => {

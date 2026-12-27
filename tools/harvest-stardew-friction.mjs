@@ -11,6 +11,12 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { pathToFileURL } from "node:url";
 
+import {
+  formatCandidateSummary,
+  harvestReplayCandidatesFromRun,
+  normalizeTimelineReceipt,
+} from "./lib/replay-candidate-contract.mjs";
+
 const EVENT_HOLD = /身体:\s*忙\s*·\s*持有:\s*event/gu;
 const EVENT_UNPUBLISHED = /过场:\s*内容未发布/gu;
 
@@ -26,15 +32,16 @@ function* walkFiles(root, suffix, depth = 0) {
 function receiptRows(timelinePath) {
   if (!existsSync(timelinePath)) return [];
   const rows = [];
-  for (const line of readFileSync(timelinePath, "utf8").split("\n")) {
-    if (!line.includes('"execution_receipt"')) continue;
+  for (const line of readFileSync(timelinePath, "utf8").split(/\r?\n/u)) {
+    if (line.trim().length === 0) continue;
+    let event;
     try {
-      const event = JSON.parse(line);
-      if (event.type === "execution_receipt" && event.payload !== undefined)
-        rows.push({ atMs: event.atMs, ...event.payload });
+      event = JSON.parse(line);
     } catch {
-      // A trailing partial line is not a receipt.
+      continue;
     }
+    const receipt = normalizeTimelineReceipt(event);
+    if (receipt !== null) rows.push(receipt);
   }
   return rows;
 }
@@ -116,9 +123,16 @@ export function harvestFrictionFromRun(runRoot) {
     });
   }
   const examined = receipts.length;
+  const candidateScan = harvestReplayCandidatesFromRun(runRoot);
   return {
     run: basename(runRoot),
     examined,
+    payloadFormats: candidateScan.payloadFormats,
+    candidates: candidateScan.candidates,
+    candidateCount: candidateScan.candidateCount,
+    missingContextPatterns: candidateScan.missingContextPatterns,
+    unreadableLines: candidateScan.unreadableLines,
+    errors: candidateScan.errors,
     findings: [...findings.values()].sort(
       (left, right) => right.count - left.count || left.category.localeCompare(right.category),
     ),
@@ -138,7 +152,12 @@ export function harvestFrictionFromRuns(runRoots) {
         if (!existing.runs.includes(run.run)) existing.runs.push(run.run);
       }
     }
-  return { examinedRuns: runs.length, runs, findings: [...categories.values()] };
+  return {
+    examinedRuns: runs.length,
+    runs,
+    findings: [...categories.values()],
+    candidates: runs.flatMap((run) => run.candidates),
+  };
 }
 
 function defaultRunRoots() {
@@ -164,8 +183,14 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
     console.log(
       `friction ${finding.category} · ${finding.actionId} · ${finding.reasonCode} × ${String(finding.count)}`,
     );
+  if (process.argv.includes("--candidates"))
+    for (const candidate of result.candidates) console.log(`replay-candidate ${formatCandidateSummary(candidate)}`);
   console.log(
     `friction harvest examined ${String(result.runs.reduce((sum, run) => sum + run.examined, 0))} receipt(s) in ${String(result.examinedRuns)} run(s) · findings ${String(result.findings.length)}`,
   );
+  if (process.argv.includes("--candidates"))
+    console.log(
+      `friction harvest candidates ${String(result.candidates.length)} in ${String(result.examinedRuns)} run(s)`,
+    );
   if (process.argv.includes("--json")) console.log(JSON.stringify(result, null, 2));
 }
