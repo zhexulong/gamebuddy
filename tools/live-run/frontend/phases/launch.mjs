@@ -672,6 +672,7 @@ async function main() {
         childPid,
         childStartTime,
         browserPid: browser.pid ?? null,
+        shell: useTauri ? "tauri" : "edge",
         runRoot: paths.runRoot,
         /*
          * The stage root the run was started with, as the launch phase itself resolved it. A capture driver
