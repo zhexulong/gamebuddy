@@ -1,5 +1,5 @@
 use crate::win;
-use std::ffi::{c_void, OsString};
+use std::ffi::{OsString, c_void};
 use std::io::{self, Read, Write};
 
 const INVALID_SOCKET: usize = usize::MAX;
@@ -11,7 +11,7 @@ struct SockAddrUn {
     sun_path: [u8; MAX_SOCKET_PATH_BYTES],
 }
 
-pub fn run(args: &[OsString]) -> i32 {
+pub(crate) fn run(args: &[OsString]) -> i32 {
     if args.len() != 1 {
         return 2;
     }
@@ -28,14 +28,18 @@ pub fn run(args: &[OsString]) -> i32 {
     }
 
     let mut wsa_data = [0u64; 64];
+    // SAFETY: wsa_data is a valid, aligned 512-byte buffer large enough for WSADATA, and 0x0202 is a supported Winsock version request.
     let startup = unsafe { win::wsa_startup(0x0202, wsa_data.as_mut_ptr() as *mut c_void) };
     if startup != 0 {
         return 2;
     }
 
+    // SAFETY: Winsock has been initialized by the successful WSAStartup call above, and socket() takes no pointer arguments.
     let handle = unsafe { win::socket(win::AF_UNIX, win::SOCK_STREAM, 0) };
     if handle == INVALID_SOCKET {
+        // SAFETY: WSAGetLastError reads thread-local Winsock state and takes no arguments.
         let _ = unsafe { win::wsa_get_last_error() };
+        // SAFETY: Winsock was initialized by the successful WSAStartup call above.
         unsafe {
             win::wsa_cleanup();
         }
@@ -47,7 +51,10 @@ pub fn run(args: &[OsString]) -> i32 {
         sun_path: [0u8; MAX_SOCKET_PATH_BYTES],
     };
     address.sun_path[..path_bytes.len()].copy_from_slice(path_bytes);
-    let address_length = (2 + path_bytes.len() + 1) as i32;
+    let Ok(address_length) = i32::try_from(2 + path_bytes.len() + 1) else {
+        return 2;
+    };
+    // SAFETY: handle is a live socket, address is a fully initialized SockAddrUn whose path length was checked to fit sun_path, and address_length covers the family plus the copied path bytes.
     let bind_result = unsafe {
         win::bind(
             handle,
@@ -56,7 +63,9 @@ pub fn run(args: &[OsString]) -> i32 {
         )
     };
     if bind_result != 0 {
+        // SAFETY: WSAGetLastError reads thread-local Winsock state and takes no arguments.
         let _ = unsafe { win::wsa_get_last_error() };
+        // SAFETY: handle is a live socket and Winsock is initialized.
         unsafe {
             win::closesocket(handle);
             win::wsa_cleanup();
@@ -70,6 +79,7 @@ pub fn run(args: &[OsString]) -> i32 {
         output.write_all(b"ready\n").is_ok() && output.flush().is_ok()
     };
     if !ready_written {
+        // SAFETY: handle is a live bound socket and Winsock is initialized.
         unsafe {
             win::closesocket(handle);
             win::wsa_cleanup();
@@ -78,15 +88,12 @@ pub fn run(args: &[OsString]) -> i32 {
     }
 
     let drained = drain_stdin();
+    // SAFETY: handle is a live bound socket and Winsock is initialized.
     unsafe {
         win::closesocket(handle);
         win::wsa_cleanup();
     }
-    if drained {
-        0
-    } else {
-        2
-    }
+    if drained { 0 } else { 2 }
 }
 
 fn drain_stdin() -> bool {
@@ -115,7 +122,7 @@ fn is_path_fully_qualified(path: &str) -> bool {
     let first = units[0];
     units.len() >= 3
         && first <= 0x7f
-        && (first as u8).is_ascii_alphabetic()
+        && u8::try_from(first).is_ok_and(|byte| byte.is_ascii_alphabetic())
         && units[1] == u16::from(b':')
         && is_separator(units[2])
 }

@@ -1,6 +1,6 @@
 use crate::win;
 use std::collections::HashSet;
-use std::ffi::{c_void, OsString};
+use std::ffi::{OsString, c_void};
 use std::io::{self, Read, Write};
 use std::mem::size_of;
 use std::ptr;
@@ -20,7 +20,7 @@ const ERROR_FILE_NOT_FOUND: u32 = 2;
 const ERROR_PATH_NOT_FOUND: u32 = 3;
 const ERROR_INVALID_NAME: u32 = 123;
 
-pub fn run(_args: &[OsString]) -> i32 {
+pub(crate) fn run(_args: &[OsString]) -> i32 {
     let mut attempted = AttemptedState::default();
     let response = match read_request_bytes() {
         Ok(bytes) => match parse_request(&bytes, &mut attempted) {
@@ -407,10 +407,10 @@ fn parse_request(bytes: &[u8], attempted: &mut AttemptedState) -> Result<Request
         JsonValue::Object(entries) => entries,
         _ => return Err(()),
     };
-    if let Some(JsonValue::Number(raw)) = try_get(entries, "schemaVersion") {
-        if let Some(version) = json_int32(raw) {
-            attempted.schema_version = Some(version);
-        }
+    if let Some(JsonValue::Number(raw)) = try_get(entries, "schemaVersion")
+        && let Some(version) = json_int32(raw)
+    {
+        attempted.schema_version = Some(version);
     }
     if let Some(JsonValue::String(text)) = try_get(entries, "operation") {
         match text {
@@ -529,11 +529,7 @@ fn legacy_response(result: &str) -> String {
 }
 
 fn bool_text(value: bool) -> &'static str {
-    if value {
-        "true"
-    } else {
-        "false"
-    }
+    if value { "true" } else { "false" }
 }
 
 struct Identity {
@@ -645,8 +641,8 @@ fn to_extended_length_path(path: &str) -> String {
     if path.starts_with("\\\\?\\") {
         return String::from(path);
     }
-    if path.starts_with("\\\\") {
-        return format!("\\\\?\\UNC\\{}", &path[2..]);
+    if let Some(rest) = path.strip_prefix("\\\\") {
+        return format!("\\\\?\\UNC\\{}", rest);
     }
     format!("\\\\?\\{}", path)
 }
@@ -654,9 +650,12 @@ fn to_extended_length_path(path: &str) -> String {
 fn inspect_legacy(path: &str) -> &'static str {
     let extended = to_extended_length_path(path);
     let wide = wide_units(&extended);
+    // SAFETY: Win32FindData is a #[repr(C)] plain-old-data struct whose fields are all scalar or arrays, so zeroed() is a valid value.
     let mut data: win::Win32FindData = unsafe { std::mem::zeroed() };
+    // SAFETY: wide is a NUL-terminated UTF-16 buffer and data is a valid mutable Win32FindData.
     let handle = unsafe { win::find_first_file_w(wide.as_ptr(), &mut data) };
     if handle == win::INVALID_HANDLE_VALUE {
+        // SAFETY: GetLastError reads thread-local state and takes no arguments.
         let error = unsafe { win::get_last_error() };
         return if error == ERROR_FILE_NOT_FOUND || error == ERROR_PATH_NOT_FOUND {
             "missing"
@@ -669,6 +668,7 @@ fn inspect_legacy(path: &str) -> &'static str {
     } else {
         "regular"
     };
+    // SAFETY: handle is a live search handle returned by FindFirstFileW.
     unsafe {
         win::find_close(handle);
     }
@@ -689,6 +689,7 @@ fn open_identity_handle(
     if !retain_namespace_binding {
         share_mode |= win::FILE_SHARE_DELETE;
     }
+    // SAFETY: wide is a NUL-terminated UTF-16 path, the access/share/disposition flags are valid, and a null security-attributes pointer is allowed.
     let handle = unsafe {
         win::create_file_w(
             wide.as_ptr(),
@@ -701,6 +702,7 @@ fn open_identity_handle(
         )
     };
     if handle == win::INVALID_HANDLE_VALUE {
+        // SAFETY: GetLastError reads thread-local state and takes no arguments.
         let error = unsafe { win::get_last_error() };
         return Err(if is_missing_error(error) {
             "missing"
@@ -712,37 +714,49 @@ fn open_identity_handle(
 }
 
 fn query_identity(handle: win::Handle) -> Identity {
+    let Ok(basic_size) = u32::try_from(size_of::<win::FileBasicInfo>()) else {
+        return Identity::failure("indeterminate");
+    };
     let mut basic = win::FileBasicInfo::default();
+    // SAFETY: handle is a live file handle, basic is a valid writable FILE_BASIC_INFO, and basic_size is its exact byte length.
     if unsafe {
         win::get_file_information_by_handle_ex(
             handle,
             win::FILE_CLASS_BASIC,
             &mut basic as *mut win::FileBasicInfo as *mut c_void,
-            size_of::<win::FileBasicInfo>() as u32,
+            basic_size,
         )
     } == 0
     {
         return Identity::failure("indeterminate");
     }
+    let Ok(standard_size) = u32::try_from(size_of::<win::FileStandardInfo>()) else {
+        return Identity::failure("indeterminate");
+    };
     let mut standard = win::FileStandardInfo::default();
+    // SAFETY: handle is a live file handle, standard is a valid writable FILE_STANDARD_INFO, and standard_size is its exact byte length.
     if unsafe {
         win::get_file_information_by_handle_ex(
             handle,
             win::FILE_CLASS_STANDARD,
             &mut standard as *mut win::FileStandardInfo as *mut c_void,
-            size_of::<win::FileStandardInfo>() as u32,
+            standard_size,
         )
     } == 0
     {
         return Identity::failure("indeterminate");
     }
+    let Ok(id_size) = u32::try_from(size_of::<win::FileIdInfo>()) else {
+        return Identity::failure("indeterminate");
+    };
     let mut id = win::FileIdInfo::default();
+    // SAFETY: handle is a live file handle, id is a valid writable FILE_ID_INFO, and id_size is its exact byte length.
     if unsafe {
         win::get_file_information_by_handle_ex(
             handle,
             win::FILE_CLASS_ID,
             &mut id as *mut win::FileIdInfo as *mut c_void,
-            size_of::<win::FileIdInfo>() as u32,
+            id_size,
         )
     } == 0
     {
@@ -776,6 +790,7 @@ fn inspect_identity(path: &str) -> Identity {
         Err(status) => return Identity::failure(status),
     };
     let identity = query_identity(handle);
+    // SAFETY: handle is a live file handle returned by open_identity_handle.
     unsafe {
         win::close_handle(handle);
     }
@@ -819,6 +834,7 @@ fn inspect_path_chain(path: &str) -> Result<Vec<Identity>, &'static str> {
         identities.push(identity);
     }
     for handle in handles.iter().rev() {
+        // SAFETY: every handle in handles is a live file handle returned by open_identity_handle and is closed once here.
         unsafe {
             win::close_handle(*handle);
         }
@@ -832,6 +848,7 @@ fn inspect_path_chain(path: &str) -> Result<Vec<Identity>, &'static str> {
 fn open_security_handle(path: &str) -> Option<win::Handle> {
     let extended = to_extended_length_path(path);
     let wide = wide_units(&extended);
+    // SAFETY: wide is a NUL-terminated UTF-16 path, the access/share/disposition flags are valid, and a null security-attributes pointer is allowed.
     let handle = unsafe {
         win::create_file_w(
             wide.as_ptr(),
@@ -852,6 +869,7 @@ fn open_security_handle(path: &str) -> Option<win::Handle> {
 
 fn free_security_descriptor(descriptor: win::Psd) {
     if !descriptor.is_null() {
+        // SAFETY: descriptor was allocated by GetSecurityInfo with LocalAlloc and has not been freed yet.
         unsafe {
             win::local_free(descriptor);
         }
@@ -864,6 +882,7 @@ fn is_current_user_owner(file_handle: win::Handle) -> Option<bool> {
     let mut dacl: win::Pacl = ptr::null_mut();
     let mut sacl: win::Pacl = ptr::null_mut();
     let mut descriptor: win::Psd = ptr::null_mut();
+    // SAFETY: file_handle is a live file handle, SE_FILE_OBJECT is the matching object type, and all output pointers reference valid mutable locals initialized to null.
     let security_result = unsafe {
         win::get_security_info(
             file_handle,
@@ -882,6 +901,7 @@ fn is_current_user_owner(file_handle: win::Handle) -> Option<bool> {
     }
     let outcome = (|| -> Option<bool> {
         let mut token: win::Handle = 0;
+        // SAFETY: GetCurrentProcess returns a pseudo-handle valid for the caller process, and &mut token is a valid output location.
         if unsafe {
             win::open_process_token(win::get_current_process(), win::TOKEN_QUERY, &mut token)
         } == 0
@@ -890,6 +910,7 @@ fn is_current_user_owner(file_handle: win::Handle) -> Option<bool> {
         }
         let token_result = (|| -> Option<bool> {
             let mut required_length: u32 = 0;
+            // SAFETY: token is a live token handle, and a null information buffer with length 0 is the documented size-query form of GetTokenInformation.
             unsafe {
                 win::get_token_information(
                     token,
@@ -899,14 +920,15 @@ fn is_current_user_owner(file_handle: win::Handle) -> Option<bool> {
                     &mut required_length,
                 );
             }
-            if required_length == 0 || required_length > i32::MAX as u32 {
+            if required_length == 0 || required_length > i32::MAX.unsigned_abs() {
                 return None;
             }
             let byte_length = required_length as usize;
             let word_bytes = size_of::<u64>();
-            let words = (byte_length + word_bytes - 1) / word_bytes;
+            let words = byte_length.div_ceil(word_bytes);
             let mut buffer = vec![0u64; words];
             let mut actual_length: u32 = 0;
+            // SAFETY: token is a live token handle, buffer is writable for at least required_length bytes, and actual_length is a valid output location.
             let success = unsafe {
                 win::get_token_information(
                     token,
@@ -922,9 +944,13 @@ fn is_current_user_owner(file_handle: win::Handle) -> Option<bool> {
             {
                 return None;
             }
+            // SAFETY: byte_length was checked to be at least size_of::<Psid>(), and buffer is 8-byte aligned with at least that many bytes.
             let user_sid = unsafe { *(buffer.as_ptr() as *const win::Psid) };
-            Some(!user_sid.is_null() && unsafe { win::equal_sid(owner, user_sid) } != 0)
+            // SAFETY: owner is a non-null SID from the security descriptor and user_sid points into the live token buffer.
+            let same_owner = !user_sid.is_null() && unsafe { win::equal_sid(owner, user_sid) } != 0;
+            Some(same_owner)
         })();
+        // SAFETY: token is a live handle returned by OpenProcessToken.
         unsafe {
             win::close_handle(token);
         }
@@ -940,11 +966,9 @@ fn inspect_path_security(path: &str) -> Option<(Identity, bool)> {
     let outcome = if identity.status != "ok" {
         None
     } else {
-        match is_current_user_owner(handle) {
-            Some(current_user_owner) => Some((identity, current_user_owner)),
-            None => None,
-        }
+        is_current_user_owner(handle).map(|current_user_owner| (identity, current_user_owner))
     };
+    // SAFETY: handle is a live file handle returned by open_security_handle.
     unsafe {
         win::close_handle(handle);
     }

@@ -1,7 +1,7 @@
+use crate::CliError;
 use crate::json::{self, json_string_ps};
 use crate::win;
-use crate::CliError;
-use std::ffi::{c_void, OsString};
+use std::ffi::{OsString, c_void};
 use std::io::Write;
 use std::ptr;
 use std::sync::mpsc::{self, Receiver};
@@ -19,6 +19,7 @@ fn wide(text: &str) -> Vec<u16> {
 fn wide_ptr_to_string(pointer: *const u16) -> String {
     let mut units = Vec::new();
     let mut index = 0isize;
+    // SAFETY: pointer is a NUL-terminated UTF-16 string owned by the caller for the duration of this call, and index starts at zero and advances until the terminator.
     unsafe {
         loop {
             let unit = *pointer.offset(index);
@@ -50,6 +51,7 @@ impl HandleGuard {
 
 impl Drop for HandleGuard {
     fn drop(&mut self) {
+        // SAFETY: HandleGuard is only constructed from a non-null, non-INVALID_HANDLE_VALUE handle that it owns.
         unsafe {
             win::close_handle(self.0);
         }
@@ -61,6 +63,7 @@ struct LocalFreeGuard(*mut c_void);
 impl Drop for LocalFreeGuard {
     fn drop(&mut self) {
         if !self.0.is_null() {
+            // SAFETY: self.0 is a non-null allocation returned by a Windows API that allocates with LocalAlloc.
             unsafe {
                 win::local_free(self.0);
             }
@@ -72,8 +75,11 @@ fn token_user_buffer(token: win::Handle) -> Option<Vec<u64>> {
     let mut capacity_words = 64usize;
     loop {
         let mut buffer = vec![0u64; capacity_words];
-        let byte_length = (capacity_words * std::mem::size_of::<u64>()) as u32;
+        let Ok(byte_length) = u32::try_from(capacity_words * std::mem::size_of::<u64>()) else {
+            return None;
+        };
         let mut return_length = 0u32;
+        // SAFETY: token is a live token handle, buffer is writable for byte_length bytes, and return_length is a valid output location.
         let success = unsafe {
             win::get_token_information(
                 token,
@@ -86,10 +92,10 @@ fn token_user_buffer(token: win::Handle) -> Option<Vec<u64>> {
         if success != 0 {
             return Some(buffer);
         }
+        // SAFETY: GetLastError reads thread-local state and takes no arguments.
         let error = unsafe { win::get_last_error() };
-        if error == ERROR_INSUFFICIENT_BUFFER && return_length as usize > byte_length as usize {
-            capacity_words = (return_length as usize + std::mem::size_of::<u64>() - 1)
-                / std::mem::size_of::<u64>();
+        if error == ERROR_INSUFFICIENT_BUFFER && return_length > byte_length {
+            capacity_words = (return_length as usize).div_ceil(std::mem::size_of::<u64>());
             continue;
         }
         return None;
@@ -106,6 +112,7 @@ struct SecurityContext {
 impl SecurityContext {
     fn new() -> Result<Self, CliError> {
         let mut token_raw: win::Handle = 0;
+        // SAFETY: GetCurrentProcess returns a pseudo-handle valid for the caller process, and token_raw is a valid output location.
         if unsafe {
             win::open_process_token(win::get_current_process(), win::TOKEN_QUERY, &mut token_raw)
         } == 0
@@ -135,6 +142,7 @@ impl SecurityContext {
         }
         let sid_ptr = buffer[0] as win::Psid;
         let mut sid_string: *mut u16 = ptr::null_mut();
+        // SAFETY: sid_ptr is a valid SID stored in the live token buffer, and sid_string is a valid output location for the returned LocalAlloc string.
         if unsafe { win::convert_sid_to_string_sid_w(sid_ptr, &mut sid_string) } == 0
             || sid_string.is_null()
         {
@@ -151,6 +159,7 @@ impl SecurityContext {
         let sddl_wide = wide(&sddl);
         let mut descriptor: win::Psd = ptr::null_mut();
         let mut descriptor_size: u32 = 0;
+        // SAFETY: sddl_wide is a NUL-terminated UTF-16 SDDL string, SDDL_REVISION_1 is valid, and descriptor/descriptor_size are valid output locations.
         if unsafe {
             win::convert_string_security_descriptor_to_security_descriptor_w(
                 sddl_wide.as_ptr(),
@@ -166,8 +175,15 @@ impl SecurityContext {
                 "ConvertStringSecurityDescriptorToSecurityDescriptorW failed",
             ));
         }
+        let Ok(attributes_length) = u32::try_from(std::mem::size_of::<win::SecurityAttributes>())
+        else {
+            return Err(CliError::new(
+                "control_pipe_setup_failed",
+                "SecurityAttributes size exceeds u32",
+            ));
+        };
         let attributes = win::SecurityAttributes {
-            length: std::mem::size_of::<win::SecurityAttributes>() as u32,
+            length: attributes_length,
             security_descriptor: descriptor,
             inherit_handle: 0,
         };
@@ -183,6 +199,7 @@ impl SecurityContext {
 impl Drop for SecurityContext {
     fn drop(&mut self) {
         if !self.descriptor.is_null() {
+            // SAFETY: self.descriptor is a non-null security descriptor allocated by ConvertStringSecurityDescriptorToSecurityDescriptorW with LocalAlloc.
             unsafe {
                 win::local_free(self.descriptor);
             }
@@ -289,13 +306,20 @@ fn parse_args(args: &[OsString]) -> Result<ControlArgs, CliError> {
             "current user control pipe requires Windows_NT",
         ));
     }
+    let Ok(frame_timeout_ms) = u32::try_from(frame_timeout) else {
+        return Err(CliError::new(
+            "invalid_current_user_control_pipe",
+            "frame timeout exceeds u32",
+        ));
+    };
     Ok(ControlArgs {
         pipe_name,
-        frame_timeout_ms: frame_timeout as u32,
+        frame_timeout_ms,
     })
 }
 
 fn create_event() -> Result<HandleGuard, CliError> {
+    // SAFETY: CreateEventW accepts null security-attributes and name pointers, and manual-reset/initial-state values 1/0 are valid flags.
     let raw = unsafe { win::create_event_w(ptr::null(), 1, 0, ptr::null()) };
     HandleGuard::new(raw).ok_or_else(|| {
         CliError::new(
@@ -306,6 +330,7 @@ fn create_event() -> Result<HandleGuard, CliError> {
 }
 
 fn win32_runtime_error(code: &'static str, context: &str) -> CliError {
+    // SAFETY: GetLastError reads thread-local state and takes no arguments.
     let error = unsafe { win::get_last_error() };
     CliError::new(
         code,
@@ -314,6 +339,7 @@ fn win32_runtime_error(code: &'static str, context: &str) -> CliError {
 }
 
 fn revalidate_client_sid(pipe: win::Handle, expected_sid: win::Psid) -> bool {
+    // SAFETY: pipe is a live connected server pipe handle, the Win32 token/impersonation calls receive valid handles and initialized out-pointers, and the temporary thread token is closed before RevertToSelf.
     unsafe {
         if win::impersonate_named_pipe_client(pipe) == 0 {
             let _ = win::revert_to_self();
@@ -349,11 +375,15 @@ fn new_connection_id() -> Result<String, CliError> {
         data3: 0,
         data4: [0; 8],
     };
+    // SAFETY: guid is a valid writable 16-byte GUID structure.
     let hr = unsafe { win::co_create_guid(&mut guid) };
     if hr < 0 {
         return Err(CliError::new(
             "control_pipe_setup_failed",
-            format!("CoCreateGuid failed with HRESULT 0x{:08X}", hr as u32),
+            format!(
+                "CoCreateGuid failed with HRESULT 0x{:08X}",
+                hr.cast_unsigned()
+            ),
         ));
     }
     let mut output = format!("{:08x}{:04x}{:04x}", guid.data1, guid.data2, guid.data3);
@@ -384,6 +414,7 @@ fn start_stdin_reader(eof_event: win::Handle) -> Result<Receiver<Inbound>, CliEr
                     }
                     Ok(None) | Err(_) => {
                         let _ = sender.send(Inbound::Eof);
+                        // SAFETY: eof_event is a live event handle created by create_event and kept open for the lifetime of this reader thread.
                         unsafe {
                             win::set_event(eof_event);
                         }
@@ -411,6 +442,7 @@ fn connect_named_pipe(
     io_event: win::Handle,
     eof_event: win::Handle,
 ) -> Result<ConnectOutcome, CliError> {
+    // SAFETY: pipe, io_event, and eof_event are live Win32 handles owned by run(), and overlapped stays alive for every call in this block.
     unsafe {
         win::reset_event(io_event);
         let mut overlapped = win::Overlapped {
@@ -480,6 +512,7 @@ fn read_one_byte(
     eof_event: win::Handle,
     remaining_ms: u32,
 ) -> ByteRead {
+    // SAFETY: pipe, io_event, and eof_event are live Win32 handles, overlapped is initialized with a valid event handle and remains alive for every call in this block, and byte is a valid one-byte output buffer.
     unsafe {
         if win::wait_for_single_object(eof_event, 0) == win::WAIT_OBJECT_0 {
             return ByteRead::StdinEof;
@@ -590,7 +623,9 @@ fn read_bounded_frame(
             return FrameRead::Timeout;
         }
         let remaining_us = total_us - elapsed_us;
-        let remaining_ms = (remaining_us / 1000) as u32;
+        let Ok(remaining_ms) = u32::try_from(remaining_us / 1000) else {
+            return FrameRead::Timeout;
+        };
         if remaining_ms == 0 {
             return FrameRead::Timeout;
         }
@@ -635,13 +670,19 @@ fn write_pipe_line(pipe: win::Handle, line: &str, io_event: win::Handle) -> Resu
     let payload = format!("{}\r\n", line).into_bytes();
     let mut offset = 0usize;
     while offset < payload.len() {
+        let Ok(remaining) = u32::try_from(payload.len() - offset) else {
+            return Err(CliError::new(
+                "control_pipe_write_failed",
+                "reply exceeds WriteFile byte limit",
+            ));
+        };
+        // SAFETY: pipe and io_event are live Win32 handles, overlapped is initialized with a valid event handle and remains alive for every call in this block, and the payload slice is valid for remaining bytes.
         unsafe {
             win::reset_event(io_event);
             let mut overlapped = win::Overlapped {
                 h_event: io_event,
                 ..Default::default()
             };
-            let remaining = (payload.len() - offset) as u32;
             let ok = win::write_file(
                 pipe,
                 payload[offset..].as_ptr() as *const c_void,
@@ -775,7 +816,7 @@ fn serve_connection(
                         return Err(CliError::new(
                             "control_broker_frame_invalid",
                             "invalid control broker frame",
-                        ))
+                        ));
                     }
                 };
                 write_pipe_line(pipe, &reply_json, io_event)?;
@@ -785,25 +826,25 @@ fn serve_connection(
                 return Err(CliError::new(
                     "control_client_frame_timeout",
                     "control client frame timed out",
-                ))
+                ));
             }
             FrameRead::Invalid => {
                 return Err(CliError::new(
                     "control_client_frame_invalid",
                     "control client frame invalid",
-                ))
+                ));
             }
             FrameRead::Error => {
                 return Err(CliError::new(
                     "control_client_frame_invalid",
                     "control client frame read failed",
-                ))
+                ));
             }
         }
     }
 }
 
-pub fn run(args: &[OsString]) -> Result<i32, CliError> {
+pub(crate) fn run(args: &[OsString]) -> Result<i32, CliError> {
     let control_args = parse_args(args)?;
     let security = SecurityContext::new()?;
     let eof_event = create_event()?;
@@ -813,9 +854,11 @@ pub fn run(args: &[OsString]) -> Result<i32, CliError> {
     let name_wide = wide(&pipe_full_name);
     let runtime_result = (|| -> Result<(), CliError> {
         loop {
+            // SAFETY: eof_event is a live event handle owned by this function.
             if unsafe { win::wait_for_single_object(eof_event.raw(), 0) } == win::WAIT_OBJECT_0 {
                 return Ok(());
             }
+            // SAFETY: name_wide is a NUL-terminated UTF-16 pipe name, the creation flags and buffer sizes are valid constants, and security.attributes points to a live security descriptor.
             let pipe_raw = unsafe {
                 win::create_named_pipe_w(
                     name_wide.as_ptr(),

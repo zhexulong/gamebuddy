@@ -1,4 +1,4 @@
-use std::ffi::{c_void, OsStr, OsString};
+use std::ffi::{OsStr, OsString, c_void};
 use std::io::Write;
 use std::ptr;
 
@@ -25,6 +25,7 @@ struct SuspendedProcess {
 
 impl SuspendedProcess {
     fn terminate_and_close(self) {
+        // SAFETY: self.process is a live process handle owned by this value.
         unsafe {
             win::terminate_process(self.process.raw(), 1);
         }
@@ -32,7 +33,7 @@ impl SuspendedProcess {
     }
 }
 
-pub fn run(args: &[OsString]) -> i32 {
+pub(crate) fn run(args: &[OsString]) -> i32 {
     if !args.is_empty() {
         return fail_spec("invalid_arguments");
     }
@@ -76,6 +77,7 @@ fn fail_spec(code: &str) -> i32 {
 fn read_stdin_byte(handle: win::Handle) -> Result<Option<u8>, ()> {
     let mut byte: u8 = 0;
     let mut read: u32 = 0;
+    // SAFETY: handle is a live stdin handle, byte is a valid one-byte buffer, and read is a valid output location.
     let ok = unsafe {
         win::read_file(
             handle,
@@ -86,20 +88,18 @@ fn read_stdin_byte(handle: win::Handle) -> Result<Option<u8>, ()> {
         )
     };
     if ok == 0 {
+        // SAFETY: GetLastError reads thread-local state and takes no arguments.
         let error = unsafe { win::get_last_error() };
         if error == win::ERROR_BROKEN_PIPE || error == win::ERROR_NO_DATA {
             return Ok(None);
         }
         return Err(());
     }
-    if read == 0 {
-        Ok(None)
-    } else {
-        Ok(Some(byte))
-    }
+    if read == 0 { Ok(None) } else { Ok(Some(byte)) }
 }
 
 fn read_launch_line() -> Result<String, &'static str> {
+    // SAFETY: GetStdHandle takes a standard-handle constant and returns a handle without pointer arguments.
     let handle = unsafe { win::get_std_handle(win::STD_INPUT_HANDLE) };
     if handle == 0 || handle == win::INVALID_HANDLE_VALUE {
         return Err("launch_spec_missing");
@@ -220,6 +220,7 @@ fn build_environment_block(environment: &[(String, String)]) -> Result<Vec<u16>,
 }
 
 fn create_kill_on_close_job() -> Result<crate::OwnedHandle, &'static str> {
+    // SAFETY: CreateJobObjectW accepts null security-attributes and name pointers.
     let raw = unsafe { win::create_job_object_w(ptr::null(), ptr::null()) };
     if raw == 0 {
         return Err("job_create_failed");
@@ -227,12 +228,18 @@ fn create_kill_on_close_job() -> Result<crate::OwnedHandle, &'static str> {
     let job = crate::OwnedHandle::from_raw(raw).ok_or("job_create_failed")?;
     let mut limits = win::JobObjectExtendedLimitInformation::default();
     limits.basic_limit_information.limit_flags = KILL_ON_JOB_CLOSE;
+    let Ok(limits_size) =
+        u32::try_from(std::mem::size_of::<win::JobObjectExtendedLimitInformation>())
+    else {
+        return Err("job_limit_failed");
+    };
+    // SAFETY: job is a live job handle, limits is a valid JobObjectExtendedLimitInformation, and limits_size is its exact byte length.
     let set = unsafe {
         win::set_information_job_object(
             job.raw(),
             win::JOB_OBJECT_EXTENDED_LIMIT_INFORMATION,
             &limits as *const win::JobObjectExtendedLimitInformation as *const c_void,
-            std::mem::size_of::<win::JobObjectExtendedLimitInformation>() as u32,
+            limits_size,
         )
     };
     if set == 0 {
@@ -242,6 +249,7 @@ fn create_kill_on_close_job() -> Result<crate::OwnedHandle, &'static str> {
 }
 
 fn inheritable_std_handle(std_id: u32) -> Result<(win::Handle, bool), &'static str> {
+    // SAFETY: GetStdHandle takes a standard-handle constant and returns a handle without pointer arguments.
     let handle = unsafe { win::get_std_handle(std_id) };
     if handle == 0 || handle == win::INVALID_HANDLE_VALUE {
         return Ok((handle, false));
@@ -250,6 +258,7 @@ fn inheritable_std_handle(std_id: u32) -> Result<(win::Handle, bool), &'static s
 }
 
 fn enable_inherit(handle: win::Handle) -> Result<(), &'static str> {
+    // SAFETY: handle is a live standard handle, and the mask and flags both name the valid HANDLE_FLAG_INHERIT bit.
     let ok = unsafe {
         win::set_handle_information(handle, win::HANDLE_FLAG_INHERIT, win::HANDLE_FLAG_INHERIT)
     };
@@ -269,8 +278,12 @@ fn start_suspended(
     let application_wide = crate::to_wide(OsStr::new(executable));
     let cwd_wide = crate::to_wide(OsStr::new(cwd));
 
+    // SAFETY: StartupInfoW is a #[repr(C)] Win32 struct whose zeroed representation is a valid initialized value with null pointers.
     let mut startup: win::StartupInfoW = unsafe { std::mem::zeroed() };
-    startup.cb = std::mem::size_of::<win::StartupInfoW>() as u32;
+    let Ok(startup_size) = u32::try_from(std::mem::size_of::<win::StartupInfoW>()) else {
+        return Err("process_start_failed");
+    };
+    startup.cb = startup_size;
     let inherit_handles = if inherit_stdio {
         let (input, input_ok) = inheritable_std_handle(win::STD_INPUT_HANDLE)?;
         let (output, output_ok) = inheritable_std_handle(win::STD_OUTPUT_HANDLE)?;
@@ -290,7 +303,9 @@ fn start_suspended(
         0
     };
 
+    // SAFETY: ProcessInformation is a #[repr(C)] Win32 struct of scalar fields, so zeroed() is a valid initialized value.
     let mut info: win::ProcessInformation = unsafe { std::mem::zeroed() };
+    // SAFETY: application_wide and cwd_wide are NUL-terminated UTF-16 strings, command_line is a mutable NUL-terminated buffer, env_block is a valid environment block, and startup/info are live mutable output structs.
     let created = unsafe {
         win::create_process_w(
             application_wide.as_ptr(),
@@ -311,6 +326,7 @@ fn start_suspended(
     let process = match crate::OwnedHandle::from_raw(info.process) {
         Some(handle) => handle,
         None => {
+            // SAFETY: CreateProcessW succeeded, so info.process and info.thread are live handles that have not been closed.
             unsafe {
                 win::terminate_process(info.process, 1);
                 win::close_handle(info.thread);
@@ -321,6 +337,7 @@ fn start_suspended(
     let thread = match crate::OwnedHandle::from_raw(info.thread) {
         Some(handle) => handle,
         None => {
+            // SAFETY: process owns a live process handle returned by CreateProcessW.
             unsafe {
                 win::terminate_process(process.raw(), 1);
             }
@@ -338,11 +355,13 @@ fn assign_and_resume(
     job: &crate::OwnedHandle,
     suspended: &mut SuspendedProcess,
 ) -> Result<(), &'static str> {
+    // SAFETY: job and suspended.process are live handles owned by the caller.
     let assigned = unsafe { win::assign_process_to_job_object(job.raw(), suspended.process.raw()) };
     if assigned == 0 {
         return Err("job_assign_failed");
     }
     let thread = suspended.thread.take().ok_or("resume_failed")?;
+    // SAFETY: thread owns a live thread handle returned by CreateProcessW.
     let resumed = unsafe { win::resume_thread(thread.raw()) };
     if resumed == u32::MAX {
         return Err("resume_failed");
@@ -352,11 +371,13 @@ fn assign_and_resume(
 }
 
 fn wait_for_exit(process: &crate::OwnedHandle) -> Result<i32, &'static str> {
+    // SAFETY: process owns a live process handle and INFINITE is a valid wait duration.
     let wait = unsafe { win::wait_for_single_object(process.raw(), win::INFINITE) };
     if wait != win::WAIT_OBJECT_0 {
         return Err("process_wait_failed");
     }
     let mut exit_code: u32 = 0;
+    // SAFETY: process owns a live process handle and exit_code is a valid output location.
     if unsafe { win::get_exit_code_process(process.raw(), &mut exit_code) } == 0 {
         return Err("process_exit_code_failed");
     }
@@ -376,12 +397,14 @@ fn civil_from_days(days: i64) -> (i64, u32, u32) {
     let year = year_of_era + era * 400;
     let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
     let month_prime = (5 * day_of_year + 2) / 153;
-    let day = (day_of_year - (153 * month_prime + 2) / 5 + 1) as u32;
-    let month = if month_prime < 10 {
+    let day_value = day_of_year - (153 * month_prime + 2) / 5 + 1;
+    let month_value = if month_prime < 10 {
         month_prime + 3
     } else {
         month_prime - 9
-    } as u32;
+    };
+    let day = u32::try_from(day_value).unwrap_or(0);
+    let month = u32::try_from(month_value).unwrap_or(0);
     (year + if month <= 2 { 1 } else { 0 }, month, day)
 }
 
@@ -406,6 +429,7 @@ fn creation_date_iso(process: &crate::OwnedHandle) -> Result<String, &'static st
     let mut exit = win::FileTime::default();
     let mut kernel = win::FileTime::default();
     let mut user = win::FileTime::default();
+    // SAFETY: process owns a live process handle and all four FileTime locals are valid output locations.
     let ok = unsafe {
         win::get_process_times(
             process.raw(),
@@ -423,6 +447,7 @@ fn creation_date_iso(process: &crate::OwnedHandle) -> Result<String, &'static st
 }
 
 fn wait_for_stdin_line_or_eof() {
+    // SAFETY: GetStdHandle takes a standard-handle constant and returns a handle without pointer arguments.
     let handle = unsafe { win::get_std_handle(win::STD_INPUT_HANDLE) };
     if handle == 0 || handle == win::INVALID_HANDLE_VALUE {
         return;
@@ -455,8 +480,14 @@ fn run_stdio(spec: &LaunchSpec) -> i32 {
             true,
         )?;
         suspended = Some(started);
-        assign_and_resume(job.as_ref().unwrap(), suspended.as_mut().unwrap())?;
-        let exit_code = wait_for_exit(&suspended.as_ref().unwrap().process)?;
+        let Some(job_handle) = job.as_ref() else {
+            return Err("job_create_failed");
+        };
+        let Some(started) = suspended.as_mut() else {
+            return Err("process_start_failed");
+        };
+        assign_and_resume(job_handle, started)?;
+        let exit_code = wait_for_exit(&started.process)?;
         suspended = None;
         Ok(exit_code)
     })();
@@ -491,9 +522,18 @@ fn run_background(spec: &LaunchSpec) -> i32 {
             false,
         )?;
         suspended = Some(started);
-        let creation_date = creation_date_iso(&suspended.as_ref().unwrap().process)?;
-        assign_and_resume(job.as_ref().unwrap(), suspended.as_mut().unwrap())?;
-        let pid = suspended.as_ref().unwrap().pid;
+        let Some(started) = suspended.as_ref() else {
+            return Err("process_start_failed");
+        };
+        let creation_date = creation_date_iso(&started.process)?;
+        let Some(job_handle) = job.as_ref() else {
+            return Err("job_create_failed");
+        };
+        let Some(started) = suspended.as_mut() else {
+            return Err("process_start_failed");
+        };
+        assign_and_resume(job_handle, started)?;
+        let pid = started.pid;
         suspended = None;
         write_stdout_line(&format!(
             "{{\"ok\":true,\"pid\":{},\"creationDate\":{}}}",
@@ -702,6 +742,7 @@ mod tests {
     }
 
     fn process_running(pid: u32) -> bool {
+        // SAFETY: OpenProcess takes scalar access/pid values and returns a new handle without pointer arguments.
         let handle = unsafe {
             win::open_process(
                 win::PROCESS_QUERY_LIMITED_INFORMATION | win::SYNCHRONIZE_ACCESS,
@@ -712,7 +753,9 @@ mod tests {
         if handle == 0 || handle == win::INVALID_HANDLE_VALUE {
             return false;
         }
+        // SAFETY: handle is a live process handle and zero is a valid non-blocking wait duration.
         let wait = unsafe { win::wait_for_single_object(handle, 0) };
+        // SAFETY: handle is a live process handle opened by OpenProcess above.
         unsafe {
             win::close_handle(handle);
         }
@@ -834,7 +877,7 @@ mod tests {
                 "{{\"executable\":\"\",\"cwd\":{},\"environment\":{{}}}}",
                 json::json_string_ps(&path_text(&cwd))
             ),
-            format!("{{\"executable\":\"x.exe\",\"cwd\":\"\",\"environment\":{{}}}}"),
+            String::from("{\"executable\":\"x.exe\",\"cwd\":\"\",\"environment\":{}}"),
             format!(
                 "{{\"executable\":\"x.exe\",\"cwd\":{}}}",
                 json::json_string_ps(&path_text(&cwd))

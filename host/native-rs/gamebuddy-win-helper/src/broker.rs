@@ -1,6 +1,6 @@
 use crate::json::{self, json_string_ps};
 use crate::win;
-use crate::{to_wide, CliError};
+use crate::{CliError, to_wide};
 use std::collections::{HashMap, VecDeque};
 use std::ffi::{OsStr, OsString};
 use std::io::Write;
@@ -230,6 +230,7 @@ impl HeldControl {
 
     fn close_handle_once(&self) {
         if !self.handle_closed.swap(true, Ordering::SeqCst) {
+            // SAFETY: self.handle is a live mutex handle and handle_closed guards that it is closed only once.
             unsafe {
                 win::close_handle(self.handle);
             }
@@ -237,6 +238,7 @@ impl HeldControl {
     }
 
     fn release_and_close(&self, notify: bool) {
+        // SAFETY: self.handle is a live mutex handle owned by the calling owner thread.
         unsafe {
             win::release_mutex(self.handle);
         }
@@ -262,12 +264,12 @@ struct BrokerState {
     terminal_order: VecDeque<String>,
 }
 
-pub struct Store {
+pub(crate) struct Store {
     state: Mutex<BrokerState>,
 }
 
 impl Store {
-    pub fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self {
             state: Mutex::new(BrokerState::default()),
         }
@@ -302,10 +304,10 @@ impl Store {
     ) -> bool {
         let mut store = lock(&self.state);
         if pending.is_cancelled() {
-            if let Some(current) = store.held.get(name) {
-                if Arc::ptr_eq(current, held) {
-                    store.held.remove(name);
-                }
+            if let Some(current) = store.held.get(name)
+                && Arc::ptr_eq(current, held)
+            {
+                store.held.remove(name);
             }
             return false;
         }
@@ -316,16 +318,16 @@ impl Store {
 
     fn rollback(&self, name: &str, held: &Arc<HeldControl>) {
         let mut store = lock(&self.state);
-        if let Some(current) = store.held.get(name) {
-            if Arc::ptr_eq(current, held) {
-                store.held.remove(name);
-            }
+        if let Some(current) = store.held.get(name)
+            && Arc::ptr_eq(current, held)
+        {
+            store.held.remove(name);
         }
         drop(store);
         held.release_and_close(true);
     }
 
-    pub fn begin_acquire(self: &Arc<Self>, id: String, name: String, timeout_ms: u32) {
+    pub(crate) fn begin_acquire(self: &Arc<Self>, id: String, name: String, timeout_ms: u32) {
         let pending = Arc::new(PendingControl::new(&name));
         {
             let mut store = lock(&self.state);
@@ -354,7 +356,7 @@ impl Store {
         }
     }
 
-    pub fn cancel(&self, id: &str, name: &str) -> String {
+    pub(crate) fn cancel(&self, id: &str, name: &str) -> String {
         let pending;
         {
             let mut store = lock(&self.state);
@@ -365,10 +367,10 @@ impl Store {
                 candidate.cancel();
                 pending = candidate.clone();
             } else {
-                if let Some(held) = store.held.get(name) {
-                    if held.target_id == id {
-                        return "held".to_string();
-                    }
+                if let Some(held) = store.held.get(name)
+                    && held.target_id == id
+                {
+                    return "held".to_string();
                 }
                 let state = match store.terminals.get(id) {
                     Some(record) if record.name == name => record.state.clone(),
@@ -382,10 +384,10 @@ impl Store {
             return "failed".to_string();
         }
         let mut store = lock(&self.state);
-        if let Some(held) = store.held.get(name) {
-            if held.target_id == id {
-                return "held".to_string();
-            }
+        if let Some(held) = store.held.get(name)
+            && held.target_id == id
+        {
+            return "held".to_string();
         }
         let state = match store.terminals.get(id) {
             Some(record) if record.name == name => record.state.clone(),
@@ -395,7 +397,7 @@ impl Store {
         state
     }
 
-    pub fn release(&self, name: &str) -> bool {
+    pub(crate) fn release(&self, name: &str) -> bool {
         let held = {
             let mut store = lock(&self.state);
             store.held.remove(name)
@@ -411,7 +413,7 @@ impl Store {
         true
     }
 
-    pub fn safety_seal(&self, target_id: &str, name: &str) -> String {
+    pub(crate) fn safety_seal(&self, target_id: &str, name: &str) -> String {
         let held = {
             let mut store = lock(&self.state);
             if store.sealing || !store.pending.is_empty() || store.held.len() != 1 {
@@ -436,7 +438,7 @@ impl Store {
         "safety_sealed".to_string()
     }
 
-    pub fn dispose(&self) {
+    pub(crate) fn dispose(&self) {
         let names: Vec<String> = {
             let store = lock(&self.state);
             store.held.keys().cloned().collect()
@@ -455,6 +457,7 @@ fn acquire_on_thread(
     pending: Arc<PendingControl>,
 ) {
     let wide = to_wide(OsStr::new(&name));
+    // SAFETY: wide is a NUL-terminated UTF-16 mutex name, a null security-attributes pointer is allowed, and initial owner false is valid.
     let raw = unsafe { win::create_mutex_w(std::ptr::null(), 0, wide.as_ptr()) };
     if raw == 0 || raw == win::INVALID_HANDLE_VALUE {
         emit_stdout(&reply_plain(&id, false, "acquire_failed"));
@@ -467,6 +470,7 @@ fn acquire_on_thread(
     let mut abandoned = false;
     let mut wait_failed = false;
     while !pending.is_cancelled() {
+        // SAFETY: raw is a live mutex handle and 50 is a valid wait timeout in milliseconds.
         let wait = unsafe { win::wait_for_single_object(raw, 50) };
         match wait {
             win::WAIT_OBJECT_0 => {
@@ -491,6 +495,7 @@ fn acquire_on_thread(
     }
     if wait_failed {
         if let Some(value) = handle.take() {
+            // SAFETY: value is a live mutex handle that has not yet been closed.
             unsafe {
                 win::close_handle(value);
             }
@@ -501,6 +506,7 @@ fn acquire_on_thread(
     }
     if pending.is_cancelled() {
         if let Some(value) = handle.take() {
+            // SAFETY: value is a live mutex handle that has not yet been closed.
             unsafe {
                 win::close_handle(value);
             }
@@ -511,6 +517,7 @@ fn acquire_on_thread(
     }
     if !acquired {
         if let Some(value) = handle.take() {
+            // SAFETY: value is a live mutex handle that has not yet been closed.
             unsafe {
                 win::close_handle(value);
             }
@@ -527,10 +534,12 @@ fn acquire_on_thread(
             || state.sealed_held.contains_key(&name)
         {
             drop(state);
-            let value = handle.take().expect("acquired handle");
-            unsafe {
-                win::release_mutex(value);
-                win::close_handle(value);
+            if let Some(value) = handle.take() {
+                // SAFETY: value is a live mutex handle that this thread owns after the successful wait above.
+                unsafe {
+                    win::release_mutex(value);
+                    win::close_handle(value);
+                }
             }
             store.terminal(&id, &name, "cancelled");
             emit_stdout(&reply_plain(&id, false, "cancelled"));
@@ -606,7 +615,10 @@ fn process_line(store: &Arc<Store>, bytes: Vec<u8>) {
     }
     let name = name_value.to_string();
     let op = get("op").and_then(|value| value.as_string());
-    let timeout_value = get("timeoutMs").expect("timeoutMs present");
+    let Some(timeout_value) = get("timeoutMs") else {
+        emit_stdout(&reply_plain("", false, "invalid_protocol_shape"));
+        return;
+    };
     if op
         .map(|value| value.eq_ignore_ascii_case("acquire"))
         .unwrap_or(false)
@@ -619,30 +631,30 @@ fn process_line(store: &Arc<Store>, bytes: Vec<u8>) {
             emit_stdout(&reply_plain(&id, false, "invalid_timeout"));
             return;
         };
-        if !(0..=30000).contains(&timeout) {
+        let Ok(timeout_ms) = u32::try_from(timeout) else {
+            emit_stdout(&reply_plain(&id, false, "invalid_timeout"));
+            return;
+        };
+        if timeout_ms > 30000 {
             emit_stdout(&reply_plain(&id, false, "invalid_timeout"));
             return;
         }
-        store.begin_acquire(id, name, timeout as u32);
+        store.begin_acquire(id, name, timeout_ms);
         return;
     }
     if op
         .map(|value| value.eq_ignore_ascii_case("cancel"))
         .unwrap_or(false)
     {
-        if properties.len() != 5
-            || !timeout_value.is_zero_like()
-            || get("targetId")
-                .and_then(|value| value.as_string())
-                .is_none()
-        {
+        if properties.len() != 5 || !timeout_value.is_zero_like() {
             emit_stdout(&reply_plain(&id, false, "invalid_cancel_request"));
             return;
         }
-        let target_id = get("targetId")
-            .and_then(|value| value.as_string())
-            .expect("targetId present")
-            .to_string();
+        let Some(target_id) = get("targetId").and_then(|value| value.as_string()) else {
+            emit_stdout(&reply_plain(&id, false, "invalid_cancel_request"));
+            return;
+        };
+        let target_id = target_id.to_string();
         let terminal = store.cancel(&target_id, &name);
         emit_stdout(&reply_bound(
             &id,
@@ -673,19 +685,15 @@ fn process_line(store: &Arc<Store>, bytes: Vec<u8>) {
         .map(|value| value.eq_ignore_ascii_case("safety_seal"))
         .unwrap_or(false)
     {
-        if properties.len() != 5
-            || !timeout_value.is_zero_like()
-            || get("targetId")
-                .and_then(|value| value.as_string())
-                .is_none()
-        {
+        if properties.len() != 5 || !timeout_value.is_zero_like() {
             emit_stdout(&reply_plain(&id, false, "invalid_safety_seal_request"));
             return;
         }
-        let target_id = get("targetId")
-            .and_then(|value| value.as_string())
-            .expect("targetId present")
-            .to_string();
+        let Some(target_id) = get("targetId").and_then(|value| value.as_string()) else {
+            emit_stdout(&reply_plain(&id, false, "invalid_safety_seal_request"));
+            return;
+        };
+        let target_id = target_id.to_string();
         let result = store.safety_seal(&target_id, &name);
         emit_stdout(&reply_bound(
             &id,
@@ -700,7 +708,7 @@ fn process_line(store: &Arc<Store>, bytes: Vec<u8>) {
     emit_stdout(&reply_plain(&id, false, "invalid_protocol_operation"));
 }
 
-pub fn run(args: &[OsString]) -> Result<(), CliError> {
+pub(crate) fn run(args: &[OsString]) -> Result<(), CliError> {
     if let Some(first) = args.first() {
         return Err(CliError::new(
             "invalid_arguments",

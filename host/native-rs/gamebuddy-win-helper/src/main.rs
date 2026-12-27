@@ -1,3 +1,5 @@
+#![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
+
 mod af_unix_fixture;
 mod broker;
 mod control_pipe;
@@ -7,7 +9,7 @@ mod reclaimer;
 mod reparse_inspector;
 mod win;
 
-use std::ffi::{c_void, OsStr, OsString};
+use std::ffi::{OsStr, OsString, c_void};
 use std::os::windows::ffi::OsStrExt;
 use std::ptr;
 
@@ -76,6 +78,7 @@ impl OwnedHandle {
 
 impl Drop for OwnedHandle {
     fn drop(&mut self) {
+        // SAFETY: OwnedHandle is only constructed from a valid non-null, non-INVALID_HANDLE_VALUE handle that it owns.
         unsafe {
             win::close_handle(self.0);
         }
@@ -305,8 +308,10 @@ fn cmd_inspect_reparse(args: &[OsString]) -> Result<String, CliError> {
     let path_text = path.to_string_lossy().into_owned();
     let wide = to_wide(path);
 
+    // SAFETY: wide is a NUL-terminated UTF-16 path string.
     let attributes = unsafe { win::get_file_attributes_w(wide.as_ptr()) };
     if attributes == win::INVALID_FILE_ATTRIBUTES {
+        // SAFETY: GetLastError reads thread-local state and takes no arguments.
         let error = unsafe { win::get_last_error() };
         return Err(map_path_error(error, "GetFileAttributesW"));
     }
@@ -318,6 +323,7 @@ fn cmd_inspect_reparse(args: &[OsString]) -> Result<String, CliError> {
         ));
     }
 
+    // SAFETY: wide is a NUL-terminated UTF-16 path, the share/disposition/reparse flags are valid, and a null security-attributes pointer is allowed.
     let handle_raw = unsafe {
         win::create_file_w(
             wide.as_ptr(),
@@ -330,6 +336,7 @@ fn cmd_inspect_reparse(args: &[OsString]) -> Result<String, CliError> {
         )
     };
     if handle_raw == win::INVALID_HANDLE_VALUE {
+        // SAFETY: GetLastError reads thread-local state and takes no arguments.
         let error = unsafe { win::get_last_error() };
         return Err(map_path_error(error, "CreateFileW"));
     }
@@ -340,8 +347,15 @@ fn cmd_inspect_reparse(args: &[OsString]) -> Result<String, CliError> {
         )
     })?;
 
+    let Ok(buffer_bytes) = u32::try_from(REPARSE_BUFFER_BYTES) else {
+        return Err(CliError::new(
+            "reparse_query_failed",
+            "reparse buffer exceeds u32",
+        ));
+    };
     let mut buffer = vec![0u64; REPARSE_BUFFER_BYTES / std::mem::size_of::<u64>()];
     let mut returned: u32 = 0;
+    // SAFETY: handle is a live file handle, buffer is writable for buffer_bytes bytes, and returned is a valid output location.
     let success = unsafe {
         win::device_io_control(
             handle.raw(),
@@ -349,12 +363,13 @@ fn cmd_inspect_reparse(args: &[OsString]) -> Result<String, CliError> {
             ptr::null(),
             0,
             buffer.as_mut_ptr() as *mut c_void,
-            REPARSE_BUFFER_BYTES as u32,
+            buffer_bytes,
             &mut returned,
             ptr::null_mut(),
         )
     };
     if success == 0 {
+        // SAFETY: GetLastError reads thread-local state and takes no arguments.
         let error = unsafe { win::get_last_error() };
         return Err(CliError::new(
             "reparse_query_failed",
@@ -369,6 +384,7 @@ fn cmd_inspect_reparse(args: &[OsString]) -> Result<String, CliError> {
             format!("DeviceIoControl returned {} bytes", returned),
         ));
     }
+    // SAFETY: buffer is an initialized u64-aligned allocation of REPARSE_BUFFER_BYTES bytes, and returned is the byte count written by DeviceIoControl within that buffer.
     let bytes =
         unsafe { std::slice::from_raw_parts(buffer.as_ptr() as *const u8, returned as usize) };
     let tag = u32::from_ne_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]);
@@ -383,7 +399,9 @@ fn cmd_inspect_reparse(args: &[OsString]) -> Result<String, CliError> {
 
 fn token_user_buffer(process: win::Handle) -> Result<Vec<u64>, CliError> {
     let mut token_raw: win::Handle = 0;
+    // SAFETY: process is a live process handle and token_raw is a valid output location.
     if unsafe { win::open_process_token(process, win::TOKEN_QUERY, &mut token_raw) } == 0 {
+        // SAFETY: GetLastError reads thread-local state and takes no arguments.
         let error = unsafe { win::get_last_error() };
         return Err(map_access_error(error, "OpenProcessToken"));
     }
@@ -397,8 +415,14 @@ fn token_user_buffer(process: win::Handle) -> Result<Vec<u64>, CliError> {
     let mut capacity_words: usize = 64;
     loop {
         let mut buffer = vec![0u64; capacity_words];
-        let byte_length = (capacity_words * std::mem::size_of::<u64>()) as u32;
+        let Ok(byte_length) = u32::try_from(capacity_words * std::mem::size_of::<u64>()) else {
+            return Err(CliError::new(
+                "process_error",
+                "token buffer size exceeds u32",
+            ));
+        };
         let mut return_length: u32 = 0;
+        // SAFETY: token is a live token handle, buffer is writable for byte_length bytes, and return_length is a valid output location.
         let success = unsafe {
             win::get_token_information(
                 token.raw(),
@@ -411,10 +435,10 @@ fn token_user_buffer(process: win::Handle) -> Result<Vec<u64>, CliError> {
         if success != 0 {
             return Ok(buffer);
         }
+        // SAFETY: GetLastError reads thread-local state and takes no arguments.
         let error = unsafe { win::get_last_error() };
-        if error == ERROR_INSUFFICIENT_BUFFER && return_length as usize > byte_length as usize {
-            capacity_words = ((return_length as usize) + std::mem::size_of::<u64>() - 1)
-                / std::mem::size_of::<u64>();
+        if error == ERROR_INSUFFICIENT_BUFFER && return_length > byte_length {
+            capacity_words = (return_length as usize).div_ceil(std::mem::size_of::<u64>());
             continue;
         }
         return Err(map_access_error(error, "GetTokenInformation"));
@@ -432,8 +456,10 @@ fn cmd_verify_pid(args: &[OsString]) -> Result<String, CliError> {
         .get("expected-image")
         .map(|value| value.to_string_lossy().into_owned());
 
+    // SAFETY: OpenProcess takes scalar access/inherit/pid values and returns a new handle without pointer arguments.
     let process_raw = unsafe { win::open_process(win::PROCESS_QUERY_LIMITED_INFORMATION, 0, pid) };
     if process_raw == 0 {
+        // SAFETY: GetLastError reads thread-local state and takes no arguments.
         let error = unsafe { win::get_last_error() };
         return Err(match error {
             ERROR_INVALID_PARAMETER | ERROR_NOT_FOUND => CliError::new(
@@ -457,6 +483,7 @@ fn cmd_verify_pid(args: &[OsString]) -> Result<String, CliError> {
     let mut exit_time = win::FileTime::default();
     let mut kernel_time = win::FileTime::default();
     let mut user_time = win::FileTime::default();
+    // SAFETY: process is a live process handle and all four FileTime locals are valid output locations.
     if unsafe {
         win::get_process_times(
             process.raw(),
@@ -467,13 +494,20 @@ fn cmd_verify_pid(args: &[OsString]) -> Result<String, CliError> {
         )
     } == 0
     {
+        // SAFETY: GetLastError reads thread-local state and takes no arguments.
         let error = unsafe { win::get_last_error() };
         return Err(map_access_error(error, "GetProcessTimes"));
     }
     let creation_file_time = ((creation.high as u64) << 32) | creation.low as u64;
 
     let mut image_buffer = vec![0u16; 32768];
-    let mut image_length = image_buffer.len() as u32;
+    let Ok(mut image_length) = u32::try_from(image_buffer.len()) else {
+        return Err(CliError::new(
+            "process_error",
+            "process image buffer exceeds u32",
+        ));
+    };
+    // SAFETY: process is a live process handle, image_buffer is writable for image_length UTF-16 units, and image_length is a valid in/out location.
     if unsafe {
         win::query_full_process_image_name_w(
             process.raw(),
@@ -483,13 +517,16 @@ fn cmd_verify_pid(args: &[OsString]) -> Result<String, CliError> {
         )
     } == 0
     {
+        // SAFETY: GetLastError reads thread-local state and takes no arguments.
         let error = unsafe { win::get_last_error() };
         return Err(map_access_error(error, "QueryFullProcessImageNameW"));
     }
     let image_path = String::from_utf16_lossy(&image_buffer[..image_length as usize]);
 
     let target_user = token_user_buffer(process.raw())?;
+    // SAFETY: GetCurrentProcess returns a pseudo-handle valid for the caller process.
     let current_user = token_user_buffer(unsafe { win::get_current_process() })?;
+    // SAFETY: both token user buffers are live and contain valid SID pointers at their first 64-bit word.
     let same_user = unsafe {
         win::equal_sid(
             target_user[0] as *mut c_void,
@@ -503,25 +540,25 @@ fn cmd_verify_pid(args: &[OsString]) -> Result<String, CliError> {
         ));
     }
 
-    if let Some(expected) = expected_creation {
-        if expected != creation_file_time {
-            return Err(CliError::new(
-                "creation_time_mismatch",
-                format!(
-                    "expected creation filetime {}, actual {}",
-                    expected, creation_file_time
-                ),
-            ));
-        }
+    if let Some(expected) = expected_creation
+        && expected != creation_file_time
+    {
+        return Err(CliError::new(
+            "creation_time_mismatch",
+            format!(
+                "expected creation filetime {}, actual {}",
+                expected, creation_file_time
+            ),
+        ));
     }
 
-    if let Some(expected) = expected_image {
-        if !expected.eq_ignore_ascii_case(&image_path) {
-            return Err(CliError::new(
-                "image_mismatch",
-                format!("expected image {}, actual {}", expected, image_path),
-            ));
-        }
+    if let Some(expected) = expected_image
+        && !expected.eq_ignore_ascii_case(&image_path)
+    {
+        return Err(CliError::new(
+            "image_mismatch",
+            format!("expected image {}, actual {}", expected, image_path),
+        ));
     }
 
     Ok(format!(
@@ -549,6 +586,7 @@ fn read_dword(bytes: &[u8], offset: usize) -> u32 {
 
 fn read_tcp_listeners() -> Result<Vec<TcpListenerRow>, CliError> {
     let mut needed: u32 = 0;
+    // SAFETY: GetExtendedTcpTable accepts a null table with a valid size pointer for its sizing query, and the remaining arguments are valid table-selector constants.
     let first = unsafe {
         win::get_extended_tcp_table(
             ptr::null_mut(),
@@ -576,9 +614,15 @@ fn read_tcp_listeners() -> Result<Vec<TcpListenerRow>, CliError> {
     }
 
     let word_bytes = std::mem::size_of::<u64>();
-    let words = ((needed as usize) + word_bytes - 1) / word_bytes;
+    let words = (needed as usize).div_ceil(word_bytes);
     let mut buffer = vec![0u64; words];
-    let mut size = (words * word_bytes) as u32;
+    let Ok(mut size) = u32::try_from(words * word_bytes) else {
+        return Err(CliError::new(
+            "tcp_table_failed",
+            "TCP table buffer size exceeds u32",
+        ));
+    };
+    // SAFETY: buffer is writable for words * word_bytes bytes, size is initialized to that capacity, and the remaining arguments are valid table-selector constants.
     let result = unsafe {
         win::get_extended_tcp_table(
             buffer.as_mut_ptr() as *mut c_void,
@@ -599,6 +643,7 @@ fn read_tcp_listeners() -> Result<Vec<TcpListenerRow>, CliError> {
         ));
     }
 
+    // SAFETY: buffer is a live zero-initialized u64-aligned allocation of words * word_bytes bytes, and GetExtendedTcpTable wrote at most that capacity.
     let bytes =
         unsafe { std::slice::from_raw_parts(buffer.as_ptr() as *const u8, words * word_bytes) };
     let count = read_dword(bytes, 0) as usize;
@@ -648,6 +693,7 @@ fn cmd_lock_probe(args: &[OsString]) -> Result<String, CliError> {
     let parsed = ParsedArgs::parse(args, &["path"])?;
     let path = parsed.require("path")?;
     let wide = to_wide(path);
+    // SAFETY: wide is a NUL-terminated UTF-16 path, the access/share/disposition/flag values are valid, and a null security-attributes pointer is allowed.
     let handle_raw = unsafe {
         win::create_file_w(
             wide.as_ptr(),
@@ -660,6 +706,7 @@ fn cmd_lock_probe(args: &[OsString]) -> Result<String, CliError> {
         )
     };
     if handle_raw == win::INVALID_HANDLE_VALUE {
+        // SAFETY: GetLastError reads thread-local state and takes no arguments.
         let error = unsafe { win::get_last_error() };
         return match error {
             ERROR_SHARING_VIOLATION | ERROR_LOCK_VIOLATION => Ok(String::from(
@@ -700,6 +747,7 @@ fn directory_owned_by_current_user(wide: &[u16], current_sid: win::Psid) -> Resu
     let mut dacl: win::Pacl = ptr::null_mut();
     let mut sacl: win::Pacl = ptr::null_mut();
     let mut descriptor: win::Psd = ptr::null_mut();
+    // SAFETY: wide is a NUL-terminated UTF-16 path, SE_FILE_OBJECT matches it, and all output pointers reference valid mutable locals initialized to null.
     let result = unsafe {
         win::get_named_security_info_w(
             wide.as_ptr(),
@@ -714,14 +762,21 @@ fn directory_owned_by_current_user(wide: &[u16], current_sid: win::Psid) -> Resu
     };
     if result != 0 {
         if !descriptor.is_null() {
+            // SAFETY: descriptor was allocated by GetNamedSecurityInfoW with LocalAlloc and has not been freed yet.
             unsafe {
                 win::local_free(descriptor);
             }
         }
         return Err(map_security_error(result, "GetNamedSecurityInfoW"));
     }
-    let matches = !owner.is_null() && unsafe { win::equal_sid(owner, current_sid) } != 0;
+    let matches = if owner.is_null() {
+        false
+    } else {
+        // SAFETY: owner is a non-null SID from the returned security descriptor and current_sid is a live SID pointer from the token buffer.
+        (unsafe { win::equal_sid(owner, current_sid) }) != 0
+    };
     if !descriptor.is_null() {
+        // SAFETY: descriptor was allocated by GetNamedSecurityInfoW with LocalAlloc and has not been freed yet.
         unsafe {
             win::local_free(descriptor);
         }
@@ -734,8 +789,10 @@ fn cmd_ensure_owner(args: &[OsString]) -> Result<String, CliError> {
     let path = parsed.require("path")?;
     let path_text = path.to_string_lossy().into_owned();
     let wide = to_wide(path);
+    // SAFETY: wide is a NUL-terminated UTF-16 path string.
     let attributes = unsafe { win::get_file_attributes_w(wide.as_ptr()) };
     if attributes == win::INVALID_FILE_ATTRIBUTES {
+        // SAFETY: GetLastError reads thread-local state and takes no arguments.
         let error = unsafe { win::get_last_error() };
         return Err(map_path_error(error, "GetFileAttributesW"));
     }
@@ -751,6 +808,7 @@ fn cmd_ensure_owner(args: &[OsString]) -> Result<String, CliError> {
             format!("path is not a directory: {}", path_text),
         ));
     }
+    // SAFETY: GetCurrentProcess returns a pseudo-handle valid for the caller process.
     let current_user = token_user_buffer(unsafe { win::get_current_process() })?;
     let current_sid = current_user[0] as win::Psid;
     if directory_owned_by_current_user(&wide, current_sid)? {
@@ -766,6 +824,7 @@ fn cmd_ensure_owner(args: &[OsString]) -> Result<String, CliError> {
         ));
     }
     let mut mutable_wide = wide;
+    // SAFETY: mutable_wide is a NUL-terminated mutable UTF-16 path, current_sid is a live SID pointer, and null group/DACL/SACL parameters are allowed when only owner information is set.
     let set_result = unsafe {
         win::set_named_security_info_w(
             mutable_wide.as_mut_ptr(),
@@ -883,6 +942,7 @@ fn build_command_line(child: &OsStr, child_args: &[OsString]) -> Vec<u16> {
 }
 
 fn inheritable_std_handle(std_id: u32, name: &str) -> Result<win::Handle, CliError> {
+    // SAFETY: GetStdHandle takes a standard-handle constant and returns a handle without pointer arguments.
     let handle = unsafe { win::get_std_handle(std_id) };
     if handle == 0 || handle == win::INVALID_HANDLE_VALUE {
         return Err(CliError::new(
@@ -890,10 +950,12 @@ fn inheritable_std_handle(std_id: u32, name: &str) -> Result<win::Handle, CliErr
             format!("{} handle is unavailable", name),
         ));
     }
+    // SAFETY: handle is a live standard handle and the mask and flags both name the valid HANDLE_FLAG_INHERIT bit.
     if unsafe {
         win::set_handle_information(handle, win::HANDLE_FLAG_INHERIT, win::HANDLE_FLAG_INHERIT)
     } == 0
     {
+        // SAFETY: GetLastError reads thread-local state and takes no arguments.
         let error = unsafe { win::get_last_error() };
         return Err(CliError::new(
             "stdio_inherit_failed",
@@ -908,8 +970,10 @@ fn inheritable_std_handle(std_id: u32, name: &str) -> Result<win::Handle, CliErr
 
 fn cmd_run_in_job(args: &[OsString]) -> Result<i32, CliError> {
     let (child, child_args) = parse_run_in_job_args(args)?;
+    // SAFETY: CreateJobObjectW accepts null security-attributes and name pointers.
     let job_raw = unsafe { win::create_job_object_w(ptr::null(), ptr::null()) };
     if job_raw == 0 {
+        // SAFETY: GetLastError reads thread-local state and takes no arguments.
         let error = unsafe { win::get_last_error() };
         return Err(CliError::new(
             "job_create_failed",
@@ -920,15 +984,25 @@ fn cmd_run_in_job(args: &[OsString]) -> Result<i32, CliError> {
         .ok_or_else(|| CliError::new("job_create_failed", "invalid job handle"))?;
     let mut limits = win::JobObjectExtendedLimitInformation::default();
     limits.basic_limit_information.limit_flags = win::JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+    let Ok(limits_size) =
+        u32::try_from(std::mem::size_of::<win::JobObjectExtendedLimitInformation>())
+    else {
+        return Err(CliError::new(
+            "job_limit_failed",
+            "JobObjectExtendedLimitInformation size exceeds u32",
+        ));
+    };
+    // SAFETY: job is a live job handle, limits is a valid JobObjectExtendedLimitInformation, and limits_size is its exact byte length.
     if unsafe {
         win::set_information_job_object(
             job.raw(),
             win::JOB_OBJECT_EXTENDED_LIMIT_INFORMATION,
             &limits as *const win::JobObjectExtendedLimitInformation as *const c_void,
-            std::mem::size_of::<win::JobObjectExtendedLimitInformation>() as u32,
+            limits_size,
         )
     } == 0
     {
+        // SAFETY: GetLastError reads thread-local state and takes no arguments.
         let error = unsafe { win::get_last_error() };
         return Err(CliError::new(
             "job_limit_failed",
@@ -942,13 +1016,22 @@ fn cmd_run_in_job(args: &[OsString]) -> Result<i32, CliError> {
 
     let application_wide = to_wide(child);
     let mut command_line = build_command_line(child, &child_args);
+    // SAFETY: StartupInfoW is a #[repr(C)] Win32 struct whose zeroed representation is a valid initialized value with null pointers.
     let mut startup: win::StartupInfoW = unsafe { std::mem::zeroed() };
-    startup.cb = std::mem::size_of::<win::StartupInfoW>() as u32;
+    let Ok(startup_size) = u32::try_from(std::mem::size_of::<win::StartupInfoW>()) else {
+        return Err(CliError::new(
+            "process_start_failed",
+            "StartupInfoW size exceeds u32",
+        ));
+    };
+    startup.cb = startup_size;
     startup.dw_flags = win::STARTF_USESTDHANDLES;
     startup.h_std_input = std_input;
     startup.h_std_output = std_output;
     startup.h_std_error = std_error;
+    // SAFETY: ProcessInformation is a #[repr(C)] Win32 struct of scalar fields, so zeroed() is a valid initialized value.
     let mut info: win::ProcessInformation = unsafe { std::mem::zeroed() };
+    // SAFETY: application_wide is a NUL-terminated UTF-16 path, command_line is a mutable NUL-terminated buffer, inherited std handles are valid, and startup/info are live mutable output structs.
     let created = unsafe {
         win::create_process_w(
             application_wide.as_ptr(),
@@ -964,6 +1047,7 @@ fn cmd_run_in_job(args: &[OsString]) -> Result<i32, CliError> {
         )
     };
     if created == 0 {
+        // SAFETY: GetLastError reads thread-local state and takes no arguments.
         let error = unsafe { win::get_last_error() };
         return Err(CliError::new(
             "process_start_failed",
@@ -975,8 +1059,11 @@ fn cmd_run_in_job(args: &[OsString]) -> Result<i32, CliError> {
     let thread = OwnedHandle::from_raw(info.thread)
         .ok_or_else(|| CliError::new("process_start_failed", "invalid thread handle"))?;
 
+    // SAFETY: job and process are live handles owned by this function.
     if unsafe { win::assign_process_to_job_object(job.raw(), process.raw()) } == 0 {
+        // SAFETY: GetLastError reads thread-local state and takes no arguments.
         let error = unsafe { win::get_last_error() };
+        // SAFETY: process is a live process handle owned by this function.
         unsafe {
             win::terminate_process(process.raw(), 1);
         }
@@ -985,9 +1072,12 @@ fn cmd_run_in_job(args: &[OsString]) -> Result<i32, CliError> {
             format!("AssignProcessToJobObject failed with win32 error {}", error),
         ));
     }
+    // SAFETY: thread is a live thread handle owned by this function.
     let resumed = unsafe { win::resume_thread(thread.raw()) };
     if resumed == u32::MAX {
+        // SAFETY: GetLastError reads thread-local state and takes no arguments.
         let error = unsafe { win::get_last_error() };
+        // SAFETY: process is a live process handle owned by this function.
         unsafe {
             win::terminate_process(process.raw(), 1);
         }
@@ -998,6 +1088,7 @@ fn cmd_run_in_job(args: &[OsString]) -> Result<i32, CliError> {
     }
     drop(thread);
 
+    // SAFETY: process is a live process handle and INFINITE is a valid wait duration.
     let wait = unsafe { win::wait_for_single_object(process.raw(), win::INFINITE) };
     if wait != 0 {
         return Err(CliError::new(
@@ -1006,7 +1097,9 @@ fn cmd_run_in_job(args: &[OsString]) -> Result<i32, CliError> {
         ));
     }
     let mut exit_code: u32 = 0;
+    // SAFETY: process is a live process handle and exit_code is a valid output location.
     if unsafe { win::get_exit_code_process(process.raw(), &mut exit_code) } == 0 {
+        // SAFETY: GetLastError reads thread-local state and takes no arguments.
         let error = unsafe { win::get_last_error() };
         return Err(CliError::new(
             "process_exit_code_failed",
@@ -1046,7 +1139,7 @@ const SIGDN_FILESYSPATH: u32 = 0x8005_8000;
 const HRESULT_CANCELLED: win::HResult = 0x8007_04C7u32 as win::HResult;
 
 fn hresult_text(hr: win::HResult) -> String {
-    format!("0x{:08X}", hr as u32)
+    format!("0x{:08X}", hr.cast_unsigned())
 }
 
 fn check_hresult(hr: win::HResult, code: &'static str, context: &str) -> Result<(), CliError> {
@@ -1064,6 +1157,7 @@ struct ComInit;
 
 impl ComInit {
     fn new() -> Result<Self, CliError> {
+        // SAFETY: CoInitializeEx accepts a null reserved pointer, and the apartment-threaded flags are valid COM initialization values.
         let hr = unsafe {
             win::co_initialize_ex(
                 ptr::null_mut(),
@@ -1082,6 +1176,7 @@ impl ComInit {
 
 impl Drop for ComInit {
     fn drop(&mut self) {
+        // SAFETY: ComInit is only constructed after a successful CoInitializeEx on this thread and is dropped exactly once.
         unsafe {
             win::co_uninitialize();
         }
@@ -1109,6 +1204,7 @@ impl ComPtr {
 impl Drop for ComPtr {
     fn drop(&mut self) {
         if !self.raw.is_null() {
+            // SAFETY: self.raw is a live COM interface pointer owned by this ComPtr, and com_release calls its IUnknown::Release slot.
             unsafe {
                 com_release(self.raw);
             }
@@ -1121,6 +1217,7 @@ struct TaskMemGuard(*mut u16);
 impl Drop for TaskMemGuard {
     fn drop(&mut self) {
         if !self.0.is_null() {
+            // SAFETY: self.0 is a non-null buffer allocated with CoTaskMemAlloc by IShellItem::GetDisplayName.
             unsafe {
                 win::co_task_mem_free(self.0 as *mut c_void);
             }
@@ -1129,50 +1226,74 @@ impl Drop for TaskMemGuard {
 }
 
 unsafe fn vtable_entry(ptr: *mut c_void, index: usize) -> *const c_void {
-    let vtable = *(ptr as *const *const *const c_void);
-    *vtable.add(index)
+    // SAFETY: ptr is a live COM interface pointer whose first word points to a valid vtable with at least index entries for the interface type the caller owns.
+    unsafe {
+        let vtable = *(ptr as *const *const *const c_void);
+        *vtable.add(index)
+    }
 }
 
 unsafe fn com_release(ptr: *mut c_void) -> u32 {
-    let function: unsafe extern "system" fn(*mut c_void) -> u32 =
-        std::mem::transmute(vtable_entry(ptr, 2));
-    function(ptr)
+    // SAFETY: ptr is a live COM interface pointer, and slot 2 has the IUnknown::Release ABI signature returning a reference count.
+    unsafe {
+        let function: unsafe extern "system" fn(*mut c_void) -> u32 =
+            std::mem::transmute(vtable_entry(ptr, 2));
+        function(ptr)
+    }
 }
 
 unsafe fn ifile_dialog_show(dialog: *mut c_void, owner: win::Handle) -> win::HResult {
-    let function: unsafe extern "system" fn(*mut c_void, win::Handle) -> win::HResult =
-        std::mem::transmute(vtable_entry(dialog, 3));
-    function(dialog, owner)
+    // SAFETY: dialog is a live IFileDialog interface pointer, and slot 3 has the IFileDialog::Show ABI signature taking an owner HWND.
+    unsafe {
+        let function: unsafe extern "system" fn(*mut c_void, win::Handle) -> win::HResult =
+            std::mem::transmute(vtable_entry(dialog, 3));
+        function(dialog, owner)
+    }
 }
 
 unsafe fn ifile_dialog_set_options(dialog: *mut c_void, options: u32) -> win::HResult {
-    let function: unsafe extern "system" fn(*mut c_void, u32) -> win::HResult =
-        std::mem::transmute(vtable_entry(dialog, 9));
-    function(dialog, options)
+    // SAFETY: dialog is a live IFileDialog interface pointer, and slot 9 has the IFileDialog::SetOptions ABI signature taking a DWORD mask.
+    unsafe {
+        let function: unsafe extern "system" fn(*mut c_void, u32) -> win::HResult =
+            std::mem::transmute(vtable_entry(dialog, 9));
+        function(dialog, options)
+    }
 }
 
 unsafe fn ifile_dialog_get_options(dialog: *mut c_void, options: *mut u32) -> win::HResult {
-    let function: unsafe extern "system" fn(*mut c_void, *mut u32) -> win::HResult =
-        std::mem::transmute(vtable_entry(dialog, 10));
-    function(dialog, options)
+    // SAFETY: dialog is a live IFileDialog interface pointer, options is a valid writable DWORD location, and slot 10 has the IFileDialog::GetOptions ABI signature.
+    unsafe {
+        let function: unsafe extern "system" fn(*mut c_void, *mut u32) -> win::HResult =
+            std::mem::transmute(vtable_entry(dialog, 10));
+        function(dialog, options)
+    }
 }
 
 unsafe fn ifile_dialog_set_folder(dialog: *mut c_void, item: *mut c_void) -> win::HResult {
-    let function: unsafe extern "system" fn(*mut c_void, *mut c_void) -> win::HResult =
-        std::mem::transmute(vtable_entry(dialog, 12));
-    function(dialog, item)
+    // SAFETY: dialog is a live IFileDialog interface pointer, item is a live IShellItem interface pointer, and slot 12 has the IFileDialog::SetFolder ABI signature.
+    unsafe {
+        let function: unsafe extern "system" fn(*mut c_void, *mut c_void) -> win::HResult =
+            std::mem::transmute(vtable_entry(dialog, 12));
+        function(dialog, item)
+    }
 }
 
 unsafe fn ifile_dialog_set_title(dialog: *mut c_void, title: *const u16) -> win::HResult {
-    let function: unsafe extern "system" fn(*mut c_void, *const u16) -> win::HResult =
-        std::mem::transmute(vtable_entry(dialog, 17));
-    function(dialog, title)
+    // SAFETY: dialog is a live IFileDialog interface pointer, title is a NUL-terminated UTF-16 string, and slot 17 has the IFileDialog::SetTitle ABI signature.
+    unsafe {
+        let function: unsafe extern "system" fn(*mut c_void, *const u16) -> win::HResult =
+            std::mem::transmute(vtable_entry(dialog, 17));
+        function(dialog, title)
+    }
 }
 
 unsafe fn ifile_dialog_get_result(dialog: *mut c_void, item: *mut *mut c_void) -> win::HResult {
-    let function: unsafe extern "system" fn(*mut c_void, *mut *mut c_void) -> win::HResult =
-        std::mem::transmute(vtable_entry(dialog, 20));
-    function(dialog, item)
+    // SAFETY: dialog is a live IFileDialog interface pointer, item is a valid writable interface-pointer location, and slot 20 has the IFileDialog::GetResult ABI signature.
+    unsafe {
+        let function: unsafe extern "system" fn(*mut c_void, *mut *mut c_void) -> win::HResult =
+            std::mem::transmute(vtable_entry(dialog, 20));
+        function(dialog, item)
+    }
 }
 
 unsafe fn ishell_item_get_display_name(
@@ -1180,13 +1301,17 @@ unsafe fn ishell_item_get_display_name(
     sigdn: u32,
     name: *mut *mut u16,
 ) -> win::HResult {
-    let function: unsafe extern "system" fn(*mut c_void, u32, *mut *mut u16) -> win::HResult =
-        std::mem::transmute(vtable_entry(item, 5));
-    function(item, sigdn, name)
+    // SAFETY: item is a live IShellItem interface pointer, name is a valid writable string-pointer location, and slot 5 has the IShellItem::GetDisplayName ABI signature.
+    unsafe {
+        let function: unsafe extern "system" fn(*mut c_void, u32, *mut *mut u16) -> win::HResult =
+            std::mem::transmute(vtable_entry(item, 5));
+        function(item, sigdn, name)
+    }
 }
 
 fn create_file_open_dialog() -> Result<ComPtr, CliError> {
     let mut raw: *mut c_void = ptr::null_mut();
+    // SAFETY: both GUID pointers are valid statics, CLSCTX_INPROC_SERVER is valid, the outer pointer may be null, and raw is a valid writable output location.
     let hr = unsafe {
         win::co_create_instance(
             &CLSID_FILE_OPEN_DIALOG,
@@ -1198,6 +1323,7 @@ fn create_file_open_dialog() -> Result<ComPtr, CliError> {
     };
     if hr < 0 {
         if !raw.is_null() {
+            // SAFETY: raw is a non-null COM interface pointer returned by CoCreateInstance and must be released.
             unsafe {
                 com_release(raw);
             }
@@ -1227,6 +1353,7 @@ fn folder_dialog_options(existing: u32) -> u32 {
 fn wide_ptr_to_string(pointer: *const u16) -> String {
     let mut units: Vec<u16> = Vec::new();
     let mut index = 0isize;
+    // SAFETY: pointer is a NUL-terminated UTF-16 string owned by the caller for the duration of this call, and index starts at zero and advances until the terminator.
     unsafe {
         loop {
             let unit = *pointer.offset(index);
@@ -1259,18 +1386,25 @@ fn cmd_pick_folder(args: &[OsString]) -> Result<String, CliError> {
     let dry_run = parsed.has_flag("dry-run-init");
     let owner = match parsed.optional_u64("owner-hwnd")? {
         Some(value) => {
-            if value == 0 || value > i64::MAX as u64 {
+            if value == 0 || value > i64::MAX.unsigned_abs() {
                 return Err(CliError::new(
                     "invalid_arguments",
                     "option --owner-hwnd requires a nonzero signed 64-bit window handle",
                 ));
             }
-            value as win::Handle
+            let Ok(handle) = win::Handle::try_from(value) else {
+                return Err(CliError::new(
+                    "invalid_arguments",
+                    "option --owner-hwnd requires a nonzero signed 64-bit window handle",
+                ));
+            };
+            handle
         }
         None => {
             if dry_run {
                 0
             } else {
+                // SAFETY: GetForegroundWindow takes no arguments and returns a window handle without pointer access.
                 unsafe { win::get_foreground_window() }
             }
         }
@@ -1282,8 +1416,10 @@ fn cmd_pick_folder(args: &[OsString]) -> Result<String, CliError> {
     let dialog = create_file_open_dialog()?;
     if dry_run {
         let mut options: u32 = 0;
+        // SAFETY: dialog owns a live IFileDialog interface and options is a valid writable DWORD location.
         let hr = unsafe { ifile_dialog_get_options(dialog.raw(), &mut options) };
         check_hresult(hr, "dialog_options_failed", "IFileDialog::GetOptions")?;
+        // SAFETY: dialog owns a live IFileDialog interface and the options mask is an integer value.
         let hr = unsafe { ifile_dialog_set_options(dialog.raw(), folder_dialog_options(options)) };
         check_hresult(hr, "dialog_options_failed", "IFileDialog::SetOptions")?;
         return Ok(String::from(
@@ -1292,16 +1428,20 @@ fn cmd_pick_folder(args: &[OsString]) -> Result<String, CliError> {
     }
 
     let mut options: u32 = 0;
+    // SAFETY: dialog owns a live IFileDialog interface and options is a valid writable DWORD location.
     let hr = unsafe { ifile_dialog_get_options(dialog.raw(), &mut options) };
     check_hresult(hr, "dialog_options_failed", "IFileDialog::GetOptions")?;
+    // SAFETY: dialog owns a live IFileDialog interface and the options mask is an integer value.
     let hr = unsafe { ifile_dialog_set_options(dialog.raw(), folder_dialog_options(options)) };
     check_hresult(hr, "dialog_options_failed", "IFileDialog::SetOptions")?;
     if let Some(title) = title.as_ref() {
+        // SAFETY: dialog owns a live IFileDialog interface and title is a live NUL-terminated UTF-16 buffer.
         let hr = unsafe { ifile_dialog_set_title(dialog.raw(), title.as_ptr()) };
         check_hresult(hr, "dialog_title_failed", "IFileDialog::SetTitle")?;
     }
     if let Some(initial) = initial.as_ref() {
         let mut item_raw: *mut c_void = ptr::null_mut();
+        // SAFETY: initial is a NUL-terminated UTF-16 path, a null bind-context pointer is allowed, IID_ISHELL_ITEM is a valid static GUID, and item_raw is a valid output location.
         let hr = unsafe {
             win::sh_create_item_from_parsing_name(
                 initial.as_ptr(),
@@ -1312,6 +1452,7 @@ fn cmd_pick_folder(args: &[OsString]) -> Result<String, CliError> {
         };
         if hr < 0 {
             if !item_raw.is_null() {
+                // SAFETY: item_raw is a non-null COM interface pointer returned by SHCreateItemFromParsingName and must be released.
                 unsafe {
                     com_release(item_raw);
                 }
@@ -1330,10 +1471,12 @@ fn cmd_pick_folder(args: &[OsString]) -> Result<String, CliError> {
                 "SHCreateItemFromParsingName returned a null item",
             )
         })?;
+        // SAFETY: dialog owns a live IFileDialog interface and item owns a live IShellItem interface.
         let hr = unsafe { ifile_dialog_set_folder(dialog.raw(), item.raw()) };
         check_hresult(hr, "dialog_initial_failed", "IFileDialog::SetFolder")?;
     }
 
+    // SAFETY: dialog owns a live IFileDialog interface and owner is a valid window handle or zero.
     let hr = unsafe { ifile_dialog_show(dialog.raw(), owner) };
     if hr == HRESULT_CANCELLED {
         return Ok(String::from(
@@ -1343,9 +1486,11 @@ fn cmd_pick_folder(args: &[OsString]) -> Result<String, CliError> {
     check_hresult(hr, "dialog_failed", "IFileDialog::Show")?;
 
     let mut result_raw: *mut c_void = ptr::null_mut();
+    // SAFETY: dialog owns a live IFileDialog interface and result_raw is a valid writable interface-pointer location.
     let hr = unsafe { ifile_dialog_get_result(dialog.raw(), &mut result_raw) };
     if hr < 0 {
         if !result_raw.is_null() {
+            // SAFETY: result_raw is a non-null COM interface pointer returned by IFileDialog::GetResult and must be released.
             unsafe {
                 com_release(result_raw);
             }
@@ -1361,10 +1506,12 @@ fn cmd_pick_folder(args: &[OsString]) -> Result<String, CliError> {
     let item = ComPtr::new(result_raw)
         .ok_or_else(|| CliError::new("selection_failed", "IFileDialog::GetResult returned null"))?;
     let mut display_name: *mut u16 = ptr::null_mut();
+    // SAFETY: item owns a live IShellItem interface, SIGDN_FILESYSPATH is a valid display-name selector, and display_name is a valid output location.
     let hr =
         unsafe { ishell_item_get_display_name(item.raw(), SIGDN_FILESYSPATH, &mut display_name) };
     if hr < 0 {
         if !display_name.is_null() {
+            // SAFETY: display_name is a non-null string allocated with CoTaskMemAlloc by IShellItem::GetDisplayName.
             unsafe {
                 win::co_task_mem_free(display_name as *mut c_void);
             }

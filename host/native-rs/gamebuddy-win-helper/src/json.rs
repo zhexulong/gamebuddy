@@ -1,7 +1,7 @@
 use std::io::{self, BufRead, BufReader, Read};
 
 #[derive(Debug, Clone, PartialEq)]
-pub enum Value {
+pub(crate) enum Value {
     Null,
     Bool(bool),
     Number(String),
@@ -11,21 +11,21 @@ pub enum Value {
 }
 
 impl Value {
-    pub fn as_object(&self) -> Option<&[(String, Value)]> {
+    pub(crate) fn as_object(&self) -> Option<&[(String, Value)]> {
         match self {
             Value::Object(entries) => Some(entries),
             _ => None,
         }
     }
 
-    pub fn as_string(&self) -> Option<&str> {
+    pub(crate) fn as_string(&self) -> Option<&str> {
         match self {
             Value::String(value) => Some(value),
             _ => None,
         }
     }
 
-    pub fn json_int32(&self) -> Option<i32> {
+    pub(crate) fn json_int32(&self) -> Option<i32> {
         match self {
             Value::Number(raw) => {
                 if raw
@@ -36,16 +36,13 @@ impl Value {
                     return None;
                 }
                 let value = raw.parse::<i64>().ok()?;
-                if value < i64::from(i32::MIN) || value > i64::from(i32::MAX) {
-                    return None;
-                }
-                Some(value as i32)
+                i32::try_from(value).ok()
             }
             _ => None,
         }
     }
 
-    pub fn is_zero_like(&self) -> bool {
+    pub(crate) fn is_zero_like(&self) -> bool {
         match self {
             Value::Number(raw) => raw
                 .parse::<f64>()
@@ -57,7 +54,7 @@ impl Value {
         }
     }
 
-    pub fn compact_ps(&self) -> String {
+    pub(crate) fn compact_ps(&self) -> String {
         let mut output = String::new();
         self.write_compact_ps(&mut output);
         output
@@ -96,7 +93,7 @@ impl Value {
     }
 }
 
-pub fn write_json_string_ps(value: &str, output: &mut String) {
+pub(crate) fn write_json_string_ps(value: &str, output: &mut String) {
     output.push('"');
     for ch in value.chars() {
         match ch {
@@ -120,13 +117,13 @@ pub fn write_json_string_ps(value: &str, output: &mut String) {
     output.push('"');
 }
 
-pub fn json_string_ps(value: &str) -> String {
+pub(crate) fn json_string_ps(value: &str) -> String {
     let mut output = String::new();
     write_json_string_ps(value, &mut output);
     output
 }
 
-pub fn parse(input: &str) -> Result<Value, ()> {
+pub(crate) fn parse(input: &str) -> Result<Value, ()> {
     let mut parser = Parser {
         input,
         bytes: input.as_bytes(),
@@ -329,12 +326,12 @@ impl<'a> Parser<'a> {
         let mut value: u16 = 0;
         for byte in slice {
             let digit = match byte {
-                b'0'..=b'9' => u32::from(byte - b'0'),
-                b'a'..=b'f' => u32::from(byte - b'a') + 10,
-                b'A'..=b'F' => u32::from(byte - b'A') + 10,
+                b'0'..=b'9' => u16::from(byte - b'0'),
+                b'a'..=b'f' => u16::from(byte - b'a') + 10,
+                b'A'..=b'F' => u16::from(byte - b'A') + 10,
                 _ => return Err(()),
             };
-            value = (value << 4) | digit as u16;
+            value = (value << 4) | digit;
         }
         self.pos += 4;
         Ok(value)
@@ -384,13 +381,13 @@ impl<'a> Parser<'a> {
     }
 }
 
-pub struct LineReader<R: Read> {
+pub(crate) struct LineReader<R: Read> {
     reader: BufReader<R>,
     pending: Option<u8>,
 }
 
 impl<R: Read> LineReader<R> {
-    pub fn new(reader: R) -> Self {
+    pub(crate) fn new(reader: R) -> Self {
         Self {
             reader: BufReader::new(reader),
             pending: None,
@@ -410,7 +407,7 @@ impl<R: Read> LineReader<R> {
         Ok(Some(byte))
     }
 
-    pub fn read_line(&mut self) -> io::Result<Option<Vec<u8>>> {
+    pub(crate) fn read_line(&mut self) -> io::Result<Option<Vec<u8>>> {
         let mut line = Vec::new();
         let mut saw_any = false;
         loop {

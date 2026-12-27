@@ -1,4 +1,6 @@
-use std::ffi::{c_void, OsStr, OsString};
+#![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
+
+use std::ffi::{OsStr, OsString, c_void};
 use std::fs;
 use std::io::{BufRead, BufReader, Write};
 use std::net::TcpListener;
@@ -8,7 +10,7 @@ use std::process::{Child, ChildStdin, Command, Output, Stdio};
 use std::ptr;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
-use std::thread::{self, sleep, JoinHandle};
+use std::thread::{self, JoinHandle, sleep};
 use std::time::{Duration, Instant, SystemTime};
 
 const GENERIC_READ: u32 = 0x8000_0000;
@@ -23,7 +25,7 @@ const TH32CS_SNAPPROCESS: u32 = 0x2;
 const PROCESS_TERMINATE: u32 = 0x0001;
 
 #[link(name = "kernel32")]
-extern "system" {
+unsafe extern "system" {
     fn CreateFileW(
         path: *const u16,
         desired_access: u32,
@@ -76,7 +78,7 @@ extern "system" {
     ) -> i32;
 
     fn CreateMutexW(mutex_attributes: *const c_void, initial_owner: i32, name: *const u16)
-        -> isize;
+    -> isize;
 }
 
 #[repr(C)]
@@ -94,7 +96,7 @@ struct ProcessEntry32W {
 }
 
 #[link(name = "ws2_32")]
-extern "system" {
+unsafe extern "system" {
     fn WSAStartup(version_requested: u16, data: *mut c_void) -> i32;
     fn WSACleanup() -> i32;
     fn socket(address_family: i32, socket_type: i32, protocol: i32) -> usize;
@@ -134,7 +136,7 @@ impl Json {
 
     fn as_u64(&self) -> u64 {
         match self {
-            Json::Number(value) if *value >= 0 => *value as u64,
+            Json::Number(value) if *value >= 0 => (*value).cast_unsigned(),
             other => panic!("expected unsigned number, got {:?}", other),
         }
     }
@@ -619,6 +621,7 @@ fn create_pipe_client(pipe_name: &str) -> isize {
     let path_wide = wide_str(&path);
     let deadline = Instant::now() + Duration::from_secs(10);
     loop {
+        // SAFETY: path_wide is a NUL-terminated UTF-16 pipe path, the access/share/disposition values are valid, and a null security-attributes pointer is allowed.
         let handle = unsafe {
             CreateFileW(
                 path_wide.as_ptr(),
@@ -633,6 +636,7 @@ fn create_pipe_client(pipe_name: &str) -> isize {
         if handle != INVALID_HANDLE_VALUE {
             return handle;
         }
+        // SAFETY: GetLastError reads thread-local state and takes no arguments.
         let error = unsafe { GetLastError() };
         if Instant::now() >= deadline {
             panic!(
@@ -648,11 +652,13 @@ fn pipe_write_all(handle: isize, bytes: &[u8]) {
     let mut offset = 0usize;
     while offset < bytes.len() {
         let mut written = 0u32;
+        let remaining = u32::try_from(bytes.len() - offset).expect("pipe write chunk fits u32");
+        // SAFETY: handle is a live pipe handle, the remaining bytes slice is valid for remaining bytes, and written is a valid output location.
         let ok = unsafe {
             WriteFile(
                 handle,
                 bytes[offset..].as_ptr() as *const c_void,
-                (bytes.len() - offset) as u32,
+                remaining,
                 &mut written,
                 ptr::null_mut(),
             )
@@ -660,6 +666,7 @@ fn pipe_write_all(handle: isize, bytes: &[u8]) {
         assert!(
             ok != 0 && written > 0,
             "WriteFile to control pipe failed with win32 error {}",
+            // SAFETY: GetLastError reads thread-local state and takes no arguments.
             unsafe { GetLastError() }
         );
         offset += written as usize;
@@ -671,11 +678,13 @@ fn pipe_read_line(handle: isize) -> String {
     loop {
         let mut chunk = [0u8; 256];
         let mut read = 0u32;
+        let chunk_len = u32::try_from(chunk.len()).expect("pipe read chunk fits u32");
+        // SAFETY: handle is a live pipe handle, chunk is writable for chunk_len bytes, and read is a valid output location.
         let ok = unsafe {
             ReadFile(
                 handle,
                 chunk.as_mut_ptr() as *mut c_void,
-                chunk.len() as u32,
+                chunk_len,
                 &mut read,
                 ptr::null_mut(),
             )
@@ -683,6 +692,7 @@ fn pipe_read_line(handle: isize) -> String {
         assert!(
             ok != 0,
             "ReadFile from control pipe failed with win32 error {}",
+            // SAFETY: GetLastError reads thread-local state and takes no arguments.
             unsafe { GetLastError() }
         );
         if read == 0 {
@@ -697,13 +707,17 @@ fn pipe_read_line(handle: isize) -> String {
 }
 
 fn snapshot_processes() -> Vec<(u32, u32, String)> {
+    // SAFETY: CreateToolhelp32Snapshot takes scalar flag and process-id values and returns a snapshot handle.
     let snapshot = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) };
     if snapshot == INVALID_HANDLE_VALUE {
         return Vec::new();
     }
+    // SAFETY: ProcessEntry32W is a #[repr(C)] struct of scalar fields and a u16 array, so zeroed() is a valid value.
     let mut entry: ProcessEntry32W = unsafe { std::mem::zeroed() };
-    entry.dw_size = std::mem::size_of::<ProcessEntry32W>() as u32;
+    entry.dw_size = u32::try_from(std::mem::size_of::<ProcessEntry32W>())
+        .expect("ProcessEntry32W size fits u32");
     let mut rows = Vec::new();
+    // SAFETY: snapshot is a live snapshot handle and entry is a valid writable ProcessEntry32W.
     let mut ok = unsafe { Process32FirstW(snapshot, &mut entry) };
     while ok != 0 {
         let end = entry
@@ -713,8 +727,10 @@ fn snapshot_processes() -> Vec<(u32, u32, String)> {
             .unwrap_or(entry.sz_exe_file.len());
         let name = String::from_utf16_lossy(&entry.sz_exe_file[..end]);
         rows.push((entry.th32_process_id, entry.th32_parent_process_id, name));
+        // SAFETY: snapshot is a live snapshot handle and entry is a valid writable ProcessEntry32W.
         ok = unsafe { Process32NextW(snapshot, &mut entry) };
     }
+    // SAFETY: snapshot is a live snapshot handle returned by CreateToolhelp32Snapshot.
     unsafe {
         CloseHandle(snapshot);
     }
@@ -752,18 +768,20 @@ fn create_junction(link: &Path, target: &Path) -> Result<(), String> {
     let name_units = substitute.len() + 1 + print.len() + 1;
     let data_length = 8 + name_units * 2;
     let total_bytes = 8 + data_length;
-    let words = (total_bytes + 7) / 8;
+    let words = total_bytes.div_ceil(8);
     let mut buffer = vec![0u64; words];
+    // SAFETY: buffer is a live u64-aligned allocation of words * 8 bytes where words covers total_bytes, and it is uniquely borrowed for mutation.
     let bytes =
         unsafe { std::slice::from_raw_parts_mut(buffer.as_mut_ptr() as *mut u8, total_bytes) };
 
+    let data_length_u16 = u16::try_from(data_length).expect("reparse data length fits u16");
     bytes[0..4].copy_from_slice(&IO_REPARSE_TAG_MOUNT_POINT.to_le_bytes());
-    bytes[4..6].copy_from_slice(&(data_length as u16).to_le_bytes());
+    bytes[4..6].copy_from_slice(&data_length_u16.to_le_bytes());
     bytes[6..8].copy_from_slice(&0u16.to_le_bytes());
 
-    let substitute_bytes = (substitute.len() * 2) as u16;
-    let print_offset = ((substitute.len() + 1) * 2) as u16;
-    let print_bytes = (print.len() * 2) as u16;
+    let substitute_bytes = u16::try_from(substitute.len() * 2).expect("substitute bytes fit u16");
+    let print_offset = u16::try_from((substitute.len() + 1) * 2).expect("print offset fits u16");
+    let print_bytes = u16::try_from(print.len() * 2).expect("print bytes fit u16");
     bytes[8..10].copy_from_slice(&0u16.to_le_bytes());
     bytes[10..12].copy_from_slice(&substitute_bytes.to_le_bytes());
     bytes[12..14].copy_from_slice(&print_offset.to_le_bytes());
@@ -781,6 +799,7 @@ fn create_junction(link: &Path, target: &Path) -> Result<(), String> {
     assert_eq!(cursor, total_bytes);
 
     let link_wide = wide(link);
+    // SAFETY: link_wide is a NUL-terminated UTF-16 path, the access/share/disposition/reparse flags are valid, and a null security-attributes pointer is allowed.
     let handle = unsafe {
         CreateFileW(
             link_wide.as_ptr(),
@@ -793,17 +812,20 @@ fn create_junction(link: &Path, target: &Path) -> Result<(), String> {
         )
     };
     if handle == INVALID_HANDLE_VALUE {
-        return Err(format!("CreateFileW failed with win32 error {}", unsafe {
-            GetLastError()
+        return Err(format!("CreateFileW failed with win32 error {}", {
+            // SAFETY: GetLastError reads thread-local state and takes no arguments.
+            unsafe { GetLastError() }
         }));
     }
+    let total_bytes_u32 = u32::try_from(total_bytes).expect("reparse buffer length fits u32");
     let mut returned = 0u32;
+    // SAFETY: handle is a live file handle, buffer is readable for total_bytes_u32 bytes, and returned is a valid output location.
     let ok = unsafe {
         DeviceIoControl(
             handle,
             FSCTL_SET_REPARSE_POINT,
             buffer.as_ptr() as *const c_void,
-            total_bytes as u32,
+            total_bytes_u32,
             ptr::null_mut(),
             0,
             &mut returned,
@@ -811,10 +833,12 @@ fn create_junction(link: &Path, target: &Path) -> Result<(), String> {
         )
     };
     let error = if ok == 0 {
+        // SAFETY: GetLastError reads thread-local state and takes no arguments.
         Some(unsafe { GetLastError() })
     } else {
         None
     };
+    // SAFETY: handle is a live file handle returned by CreateFileW.
     unsafe {
         CloseHandle(handle);
     }
@@ -843,14 +867,18 @@ fn bind_af_unix_socket(path: &Path) -> Result<(usize, bool), String> {
     }
 
     let mut wsa_data = [0u64; 64];
+    // SAFETY: wsa_data is a valid aligned 512-byte buffer large enough for WSADATA, and 0x0202 is a supported Winsock version request.
     let startup = unsafe { WSAStartup(0x0202, wsa_data.as_mut_ptr() as *mut c_void) };
     if startup != 0 {
         return Err(format!("WSAStartup failed with {}", startup));
     }
 
+    // SAFETY: Winsock has been initialized by the successful WSAStartup call above, and socket takes no pointer arguments.
     let handle = unsafe { socket(1, 1, 0) };
     if handle == usize::MAX {
+        // SAFETY: WSAGetLastError reads thread-local Winsock state and takes no arguments.
         let error = unsafe { WSAGetLastError() };
+        // SAFETY: Winsock was initialized by the successful WSAStartup call above.
         unsafe {
             WSACleanup();
         }
@@ -862,7 +890,9 @@ fn bind_af_unix_socket(path: &Path) -> Result<(usize, bool), String> {
         sun_path: [0u8; 108],
     };
     address.sun_path[..path_bytes.len()].copy_from_slice(path_bytes);
-    let address_length = (2 + path_bytes.len() + 1) as i32;
+    let address_length =
+        i32::try_from(2 + path_bytes.len() + 1).expect("socket path length fits i32");
+    // SAFETY: handle is a live socket, address is a fully initialized SockAddrUn whose path length was checked to fit sun_path, and address_length covers the family plus path bytes.
     let result = unsafe {
         bind(
             handle,
@@ -871,7 +901,9 @@ fn bind_af_unix_socket(path: &Path) -> Result<(usize, bool), String> {
         )
     };
     if result != 0 {
+        // SAFETY: WSAGetLastError reads thread-local Winsock state and takes no arguments.
         let error = unsafe { WSAGetLastError() };
+        // SAFETY: handle is a live socket and Winsock is initialized.
         unsafe {
             closesocket(handle);
             WSACleanup();
@@ -882,6 +914,7 @@ fn bind_af_unix_socket(path: &Path) -> Result<(usize, bool), String> {
 }
 
 fn release_af_unix_socket(handle: usize) {
+    // SAFETY: handle is a live socket from bind_af_unix_socket and Winsock was initialized there.
     unsafe {
         closesocket(handle);
         WSACleanup();
@@ -890,6 +923,7 @@ fn release_af_unix_socket(handle: usize) {
 
 fn open_exclusive(path: &Path) -> Result<isize, u32> {
     let path_wide = wide(path);
+    // SAFETY: path_wide is a NUL-terminated UTF-16 path, the access/share/disposition values are valid, and a null security-attributes pointer is allowed.
     let handle = unsafe {
         CreateFileW(
             path_wide.as_ptr(),
@@ -902,6 +936,7 @@ fn open_exclusive(path: &Path) -> Result<isize, u32> {
         )
     };
     if handle == INVALID_HANDLE_VALUE {
+        // SAFETY: GetLastError reads thread-local state and takes no arguments.
         Err(unsafe { GetLastError() })
     } else {
         Ok(handle)
@@ -1167,6 +1202,7 @@ fn lock_probe_free_and_exclusively_held_file() {
     assert!(!json.field("acquired").as_bool());
     assert_eq!(json.field("reason").as_str(), "sharing_violation");
 
+    // SAFETY: handle is a live file handle returned by open_exclusive.
     unsafe {
         CloseHandle(handle);
     }
@@ -1357,8 +1393,10 @@ fn run_in_job_kills_child_when_helper_is_killed() {
     let deadline = Instant::now() + Duration::from_secs(5);
     while process_alive(child_pid) {
         if Instant::now() >= deadline {
+            // SAFETY: OpenProcess takes scalar access/inherit/pid values and returns a new handle without pointer arguments.
             let handle = unsafe { OpenProcess(PROCESS_TERMINATE, 0, child_pid) };
             if handle != 0 {
+                // SAFETY: handle is a live process handle opened with PROCESS_TERMINATE above.
                 unsafe {
                     TerminateProcess(handle, 1);
                     CloseHandle(handle);
@@ -1521,10 +1559,12 @@ fn mutex_broker_abandoned_disposition_and_safety_seal() {
     let name_wide = wide_str(&name);
     let (sender, receiver) = mpsc::channel::<isize>();
     let owner_thread = thread::spawn(move || {
+        // SAFETY: name_wide is a NUL-terminated UTF-16 mutex name, a null security-attributes pointer is allowed, and initial owner true is valid.
         let handle = unsafe { CreateMutexW(ptr::null(), 1, name_wide.as_ptr()) };
         assert!(
             handle != 0 && handle != INVALID_HANDLE_VALUE,
             "CreateMutexW failed with win32 error {}",
+            // SAFETY: GetLastError reads thread-local state and takes no arguments.
             unsafe { GetLastError() }
         );
         sender.send(handle).expect("send abandoned mutex handle");
@@ -1568,6 +1608,7 @@ fn mutex_broker_abandoned_disposition_and_safety_seal() {
         "sealed mutex-broker must exit 0 on stdin EOF, got {:?}",
         status
     );
+    // SAFETY: original is a live mutex handle received from the owner thread.
     unsafe {
         CloseHandle(original);
     }
@@ -1584,9 +1625,11 @@ fn control_pipe_relays_line_and_reply_then_exits_on_stdin_eof() {
     let frame = Parser::new(&frame_line).parse();
     let connection_id = frame.field("connectionId").as_str().to_string();
     assert_eq!(connection_id.len(), 32);
-    assert!(connection_id
-        .bytes()
-        .all(|byte| byte.is_ascii_hexdigit() && !byte.is_ascii_uppercase()));
+    assert!(
+        connection_id
+            .bytes()
+            .all(|byte| byte.is_ascii_hexdigit() && !byte.is_ascii_uppercase())
+    );
     assert_eq!(frame.field("line").as_str(), "hello-control-line");
 
     let reply_expected =
@@ -1610,6 +1653,7 @@ fn control_pipe_relays_line_and_reply_then_exits_on_stdin_eof() {
     ));
     let received = pipe_read_line(client);
     assert_eq!(received.trim_end_matches(['\r', '\n']), second_reply);
+    // SAFETY: client is a live named-pipe handle returned by create_pipe_client.
     unsafe {
         CloseHandle(client);
     }
@@ -1636,6 +1680,7 @@ fn control_pipe_relays_line_and_reply_then_exits_on_stdin_eof() {
         "control-pipe must exit 0 on stdin EOF, got {:?}",
         status
     );
+    // SAFETY: second_client is a live named-pipe handle returned by create_pipe_client.
     unsafe {
         CloseHandle(second_client);
     }
@@ -2565,12 +2610,9 @@ fn reparse_inspector_rejects_invalid_protocol_inputs() {
     fs::write(&file, "regular").expect("write file");
     let path = file.to_string_lossy().into_owned();
     let legacy_indeterminate = "{\"schemaVersion\":1,\"result\":\"indeterminate\"}\n";
-    let identity_indeterminate =
-        "{\"schemaVersion\":2,\"operation\":\"inspect_identity_v2\",\"status\":\"indeterminate\"}\n";
-    let chain_indeterminate =
-        "{\"schemaVersion\":2,\"operation\":\"inspect_path_chain_v2\",\"status\":\"indeterminate\"}\n";
-    let security_indeterminate =
-        "{\"schemaVersion\":3,\"operation\":\"inspect_path_security_v3\",\"status\":\"indeterminate\"}\n";
+    let identity_indeterminate = "{\"schemaVersion\":2,\"operation\":\"inspect_identity_v2\",\"status\":\"indeterminate\"}\n";
+    let chain_indeterminate = "{\"schemaVersion\":2,\"operation\":\"inspect_path_chain_v2\",\"status\":\"indeterminate\"}\n";
+    let security_indeterminate = "{\"schemaVersion\":3,\"operation\":\"inspect_path_security_v3\",\"status\":\"indeterminate\"}\n";
 
     let valid_legacy = reparse_inspector_request(1, "inspect", &path);
     assert_reparse_inspector_exact(b"", legacy_indeterminate);

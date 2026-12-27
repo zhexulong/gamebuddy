@@ -2,7 +2,7 @@ use crate::json::Value;
 use crate::win;
 use crate::{CliError, ParsedArgs};
 use std::collections::HashSet;
-use std::ffi::{c_void, OsStr, OsString};
+use std::ffi::{OsStr, OsString, c_void};
 use std::io::{self, BufRead, BufReader, Write};
 use std::mem::size_of;
 use std::ptr;
@@ -15,7 +15,7 @@ const RELEASE_OPERATION: &str = "release_owned_lock";
 const STALE_MALFORMED_POLICY: &str = "stale_malformed";
 const STALE_VALID_DEAD_POLICY: &str = "stale_valid_dead";
 const MAXIMUM_REQUEST_BYTES: usize = 64 * 1024;
-const MAXIMUM_OWNER_BYTES: i64 = 65_536;
+const MAXIMUM_OWNER_BYTES: usize = 65_536;
 const MAXIMUM_JSON_DEPTH: usize = 32;
 const OBSERVATION_INTERVAL_MS: u64 = 100;
 const STALE_INTERVAL_100NS: i128 = 5 * 60 * 1000 * 10_000;
@@ -128,7 +128,7 @@ impl Drop for OpenedChain {
     }
 }
 
-pub fn run(args: &[OsString]) -> Result<i32, CliError> {
+pub(crate) fn run(args: &[OsString]) -> Result<i32, CliError> {
     ParsedArgs::parse(args, &[])?;
     let stdin = io::stdin();
     let mut reader = BufReader::new(stdin.lock());
@@ -594,12 +594,12 @@ impl<'a> StrictParser<'a> {
         let mut value: u16 = 0;
         for byte in slice {
             let digit = match byte {
-                b'0'..=b'9' => u32::from(byte - b'0'),
-                b'a'..=b'f' => u32::from(byte - b'a') + 10,
-                b'A'..=b'F' => u32::from(byte - b'A') + 10,
+                b'0'..=b'9' => u16::from(byte - b'0'),
+                b'a'..=b'f' => u16::from(byte - b'a') + 10,
+                b'A'..=b'F' => u16::from(byte - b'A') + 10,
                 _ => return Err(()),
             };
-            value = (value << 4) | digit as u16;
+            value = (value << 4) | digit;
         }
         self.pos += 4;
         Ok(value)
@@ -789,6 +789,7 @@ fn open_chain(root: &str, segments: &[String]) -> (Option<OpenedChain>, &'static
 
 fn close_all(handles: &mut Vec<win::Handle>) {
     for &handle in handles.iter().rev() {
+        // SAFETY: each handle in the vector is a live handle returned by a successful open and is closed once here.
         unsafe {
             win::close_handle(handle);
         }
@@ -798,6 +799,7 @@ fn close_all(handles: &mut Vec<win::Handle>) {
 
 fn open_drive_root(root: &str) -> (win::Handle, &'static str) {
     let wide = crate::to_wide(OsStr::new(root));
+    // SAFETY: wide is a NUL-terminated UTF-16 drive root, the flags are valid, and a null security-attributes pointer is allowed.
     let handle = unsafe {
         win::create_file_w(
             wide.as_ptr(),
@@ -812,6 +814,7 @@ fn open_drive_root(root: &str) -> (win::Handle, &'static str) {
         )
     };
     if handle == win::INVALID_HANDLE_VALUE {
+        // SAFETY: GetLastError reads thread-local state and takes no arguments.
         let error = unsafe { win::get_last_error() };
         let category =
             if error == crate::ERROR_FILE_NOT_FOUND || error == crate::ERROR_PATH_NOT_FOUND {
@@ -822,6 +825,7 @@ fn open_drive_root(root: &str) -> (win::Handle, &'static str) {
         return (win::INVALID_HANDLE_VALUE, category);
     }
     if !is_non_reparse_directory(handle) {
+        // SAFETY: handle is a live file handle returned by CreateFileW.
         unsafe {
             win::close_handle(handle);
         }
@@ -842,6 +846,7 @@ fn open_child_directory(root_directory: win::Handle, name: &str) -> (win::Handle
         return (win::INVALID_HANDLE_VALUE, map_open_status(status));
     }
     if !is_non_reparse_directory(handle) {
+        // SAFETY: handle is a live file handle returned by nt_open_child.
         unsafe {
             win::close_handle(handle);
         }
@@ -879,16 +884,19 @@ fn nt_open_child(
 ) -> (win::Handle, u32) {
     let units: Vec<u16> = name.encode_utf16().collect();
     let byte_length = units.len().saturating_mul(2);
-    if byte_length > u16::MAX as usize {
+    let Ok(byte_length_u16) = u16::try_from(byte_length) else {
         return (win::INVALID_HANDLE_VALUE, win::STATUS_FAILURE_PLACEHOLDER);
-    }
+    };
     let unicode = win::UnicodeString {
-        length: byte_length as u16,
-        maximum_length: byte_length as u16,
+        length: byte_length_u16,
+        maximum_length: byte_length_u16,
         buffer: units.as_ptr(),
     };
+    let Ok(attributes_length) = u32::try_from(size_of::<win::ObjectAttributes>()) else {
+        return (win::INVALID_HANDLE_VALUE, win::STATUS_FAILURE_PLACEHOLDER);
+    };
     let mut attributes = win::ObjectAttributes {
-        length: size_of::<win::ObjectAttributes>() as u32,
+        length: attributes_length,
         root_directory,
         object_name: &unicode as *const win::UnicodeString,
         attributes: win::OBJECT_CASE_INSENSITIVE,
@@ -900,6 +908,7 @@ fn nt_open_child(
         status: 0,
         information: 0,
     };
+    // SAFETY: handle, attributes, and io_status are valid mutable locals, unicode.buffer points to the live UTF-16 units, root_directory is an open directory handle, and null allocation/EA parameters are allowed.
     let status = unsafe {
         win::nt_create_file(
             &mut handle,
@@ -915,7 +924,7 @@ fn nt_open_child(
             0,
         )
     };
-    (handle, status as u32)
+    (handle, status.cast_unsigned())
 }
 
 fn map_open_status(status: u32) -> &'static str {
@@ -930,12 +939,16 @@ fn map_open_status(status: u32) -> &'static str {
 
 fn is_non_reparse_directory(handle: win::Handle) -> bool {
     let mut basic = win::FileBasicInfo::default();
+    let Ok(basic_size) = u32::try_from(size_of::<win::FileBasicInfo>()) else {
+        return false;
+    };
+    // SAFETY: handle is a live file handle, basic is a valid writable FileBasicInfo, and basic_size is its exact byte length.
     let ok = unsafe {
         win::get_file_information_by_handle_ex(
             handle,
             win::FILE_CLASS_BASIC,
             &mut basic as *mut win::FileBasicInfo as *mut c_void,
-            size_of::<win::FileBasicInfo>() as u32,
+            basic_size,
         )
     };
     ok != 0
@@ -945,37 +958,43 @@ fn is_non_reparse_directory(handle: win::Handle) -> bool {
 }
 
 fn query(handle: win::Handle) -> Option<FileFacts> {
+    let basic_size = u32::try_from(size_of::<win::FileBasicInfo>()).ok()?;
     let mut basic = win::FileBasicInfo::default();
+    // SAFETY: handle is a live file handle, basic is a valid writable FileBasicInfo, and basic_size is its exact byte length.
     let ok = unsafe {
         win::get_file_information_by_handle_ex(
             handle,
             win::FILE_CLASS_BASIC,
             &mut basic as *mut win::FileBasicInfo as *mut c_void,
-            size_of::<win::FileBasicInfo>() as u32,
+            basic_size,
         )
     };
     if ok == 0 {
         return None;
     }
+    let standard_size = u32::try_from(size_of::<win::FileStandardInfo>()).ok()?;
     let mut standard = win::FileStandardInfo::default();
+    // SAFETY: handle is a live file handle, standard is a valid writable FileStandardInfo, and standard_size is its exact byte length.
     let ok = unsafe {
         win::get_file_information_by_handle_ex(
             handle,
             win::FILE_CLASS_STANDARD,
             &mut standard as *mut win::FileStandardInfo as *mut c_void,
-            size_of::<win::FileStandardInfo>() as u32,
+            standard_size,
         )
     };
     if ok == 0 {
         return None;
     }
+    let id_size = u32::try_from(size_of::<win::FileIdInfo>()).ok()?;
     let mut id = win::FileIdInfo::default();
+    // SAFETY: handle is a live file handle, id is a valid writable FileIdInfo, and id_size is its exact byte length.
     let ok = unsafe {
         win::get_file_information_by_handle_ex(
             handle,
             win::FILE_CLASS_ID,
             &mut id as *mut win::FileIdInfo as *mut c_void,
-            size_of::<win::FileIdInfo>() as u32,
+            id_size,
         )
     };
     if ok == 0 {
@@ -1000,7 +1019,8 @@ fn query(handle: win::Handle) -> Option<FileFacts> {
 }
 
 fn read_owner(handle: win::Handle, size: i64) -> Option<OwnerInfo> {
-    if size > MAXIMUM_OWNER_BYTES {
+    let maximum_owner_bytes = i64::try_from(MAXIMUM_OWNER_BYTES).ok()?;
+    if size > maximum_owner_bytes {
         return Some(OwnerInfo::malformed(Vec::new()));
     }
     if size == 0 {
@@ -1009,17 +1029,19 @@ fn read_owner(handle: win::Handle, size: i64) -> Option<OwnerInfo> {
     if size < 0 {
         return None;
     }
+    // SAFETY: handle is a live leaf file handle, a null new-pointer argument is allowed, and method 0 selects FILE_BEGIN.
     if unsafe { win::set_file_pointer_ex(handle, 0, ptr::null_mut(), 0) } == 0 {
         return None;
     }
-    let total = size as usize;
+    let total = usize::try_from(size).ok()?;
     let mut bytes = vec![0u8; total];
-    let mut chunk = vec![0u8; MAXIMUM_OWNER_BYTES as usize];
+    let mut chunk = vec![0u8; MAXIMUM_OWNER_BYTES];
     let mut offset = 0usize;
     while offset < total {
         let remaining = total - offset;
-        let requested = remaining.min(chunk.len()) as u32;
+        let requested = u32::try_from(remaining.min(chunk.len())).ok()?;
         let mut read: u32 = 0;
+        // SAFETY: handle is a live leaf file handle, chunk is writable for requested bytes, and read is a valid output location.
         let ok = unsafe {
             win::read_file(
                 handle,
@@ -1083,12 +1105,18 @@ fn native_process_alive(pid: i64) -> bool {
     if !(1..=i32::MAX as i64).contains(&pid) {
         return true;
     }
+    let Ok(process_id) = u32::try_from(pid) else {
+        return true;
+    };
+    // SAFETY: OpenProcess takes scalar access/inherit/pid values and returns a new handle without pointer arguments.
     let handle =
-        unsafe { win::open_process(win::PROCESS_QUERY_LIMITED_INFORMATION, 0, pid as u32) };
+        unsafe { win::open_process(win::PROCESS_QUERY_LIMITED_INFORMATION, 0, process_id) };
     if handle == 0 {
+        // SAFETY: GetLastError reads thread-local state and takes no arguments.
         let error = unsafe { win::get_last_error() };
         return error != ERROR_INVALID_PARAMETER && error != ERROR_NOT_FOUND;
     }
+    // SAFETY: handle is a live process handle returned by OpenProcess above.
     unsafe {
         win::close_handle(handle);
     }
@@ -1097,6 +1125,7 @@ fn native_process_alive(pid: i64) -> bool {
 
 fn delete_via_handle(handle: win::Handle) -> bool {
     let disposition: u8 = 1;
+    // SAFETY: handle is a live leaf file handle with delete access, disposition is a valid one-byte FILE_DISPOSITION_INFO value, and its size is 1.
     let ok = unsafe {
         win::set_file_information_by_handle(
             handle,
@@ -1260,9 +1289,10 @@ mod tests {
 
     #[test]
     fn enforces_stale_interval_and_json_depth() {
-        let now = 200_000_000_000_000_000i128;
-        assert!(is_stale(now as i64 - 3_000_000_000, now));
-        assert!(!is_stale(now as i64 - 2_999_999_999, now));
+        let now = 200_000_000_000_000_000i64;
+        let now_wide = i128::from(now);
+        assert!(is_stale(now - 3_000_000_000, now_wide));
+        assert!(!is_stale(now - 2_999_999_999, now_wide));
 
         let mut deep = String::new();
         for _ in 0..33 {
