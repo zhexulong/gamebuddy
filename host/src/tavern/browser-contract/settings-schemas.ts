@@ -1,4 +1,4 @@
-import { Type } from "typebox";
+import { type Static, Type } from "typebox";
 import { PROFILE_BACKUP_RESTORE_REFUSAL_REASONS } from "../../profile-backup-restore-refusal-reasons.generated.js";
 import {
   MAX_PROFILE_BACKUP_IMPORT_BODY_BYTES,
@@ -77,7 +77,15 @@ export const TavernVoicePersonaV1Schema = Type.Union([
   Type.Null(),
   Type.String({ pattern: "^[a-z][a-z0-9_]{0,31}$", maxLength: 32 }),
 ]);
-/** Host-owned cloud TTS disclosure and consent projection. No credentials or provider facts are expressible. */
+const VOICE_INPUT_DEVICE_ID_PATTERN = "^(?:wavein:[0-9]{1,4}|wasapi:[A-Za-z0-9_.{}:-]{1,128})$";
+/** Capture input endpoint, matching `VoiceInputDeviceInfo` in `packages/voice-protocol`. */
+export const TavernVoiceInputDeviceV1Schema = strictObject({
+  id: Type.String({ pattern: VOICE_INPUT_DEVICE_ID_PATTERN }),
+  name: Type.String({ minLength: 1, maxLength: 128 }),
+  isLoopback: Type.Optional(Type.Boolean()),
+});
+export type TavernVoiceInputDeviceV1 = Static<typeof TavernVoiceInputDeviceV1Schema>;
+/** Host-owned cloud TTS disclosure/consent and independent microphone consent projection. No credentials or provider facts are expressible. */
 export const TavernVoicePreferenceV1Schema = strictObject({
   revision: Revision,
   disclosureVersion: Type.Union([Type.Literal("mimo-cloud-tts-v1"), Type.Null()]),
@@ -85,6 +93,10 @@ export const TavernVoicePreferenceV1Schema = strictObject({
   decidedAtMs: Type.Union([Revision, Type.Null()]),
   /** `null` = Windows default output; `waveout:N` pins one enumerated endpoint. */
   outputDevice: Type.Union([Type.Null(), Type.String({ pattern: "^waveout:[0-9]{1,4}$", maxLength: 16 })]),
+  inputDevice: Type.Optional(Type.Union([Type.Null(), Type.String({ pattern: VOICE_INPUT_DEVICE_ID_PATTERN })])),
+  micDisclosureVersion: Type.Optional(Type.Union([Type.Literal("mic-open-v1"), Type.Null()])),
+  micConsent: Type.Optional(Type.Union([Type.Literal("undecided"), Type.Literal("accepted"), Type.Literal("revoked")])),
+  micDecidedAtMs: Type.Optional(Type.Union([Revision, Type.Null()])),
   // The selected MIMO voice persona (`GAMEBUDDY_MIMO_PERSONA`): null means no
   // persona chosen; the desktop entry then resolves the product's default persona
   // (and clamps an unlisted id) so a consented player hears the companion by
@@ -111,6 +123,20 @@ export const TavernVoicePreferenceConsentCommandV1Schema = Type.Union([
     action: Type.Literal("setPersona"),
     persona: TavernVoicePersonaV1Schema,
   }),
+  strictObject({
+    expectedRevision: Revision,
+    action: Type.Literal("setInputDevice"),
+    inputDevice: Type.Union([Type.Null(), Type.String({ pattern: VOICE_INPUT_DEVICE_ID_PATTERN })]),
+  }),
+  strictObject({
+    expectedRevision: Revision,
+    action: Type.Literal("acceptMicConsent"),
+    disclosureVersion: Type.Literal("mic-open-v1"),
+  }),
+  strictObject({
+    expectedRevision: Revision,
+    action: Type.Literal("revokeMicConsent"),
+  }),
 ]);
 
 /**
@@ -128,16 +154,7 @@ export const TavernVoiceDevicesV1Schema = strictObject({
     { maxItems: 32 },
   ),
   /** Capture input endpoints, matching `VoiceInputDeviceInfo` in `packages/voice-protocol`. */
-  inputDevices: Type.Optional(
-    Type.Array(
-      strictObject({
-        id: Type.String({ pattern: "^(?:wavein:[0-9]{1,4}|wasapi:[A-Za-z0-9_.{}:-]{1,128})$" }),
-        name: Type.String({ minLength: 1, maxLength: 128 }),
-        isLoopback: Type.Optional(Type.Boolean()),
-      }),
-      { maxItems: 32 },
-    ),
-  ),
+  inputDevices: Type.Optional(Type.Array(TavernVoiceInputDeviceV1Schema, { maxItems: 32 })),
   /** The Windows default endpoint is always selectable and is not enumerated. */
   defaultSelectable: Type.Literal(true),
 });

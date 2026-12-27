@@ -22,6 +22,7 @@ import {
   PlayerPreferenceRevisionConflict,
   type PlayerPreference,
   type PlayerPreferenceUpdate,
+  type PlayerPreferenceVoiceInputUpdate,
 } from "./settings/player-preference-store.js";
 import {
   composeTavernProfile,
@@ -321,7 +322,7 @@ const voicePreferenceStore = Object.freeze({
       appearance: "system" as const,
     };
   },
-  async update(expectedRevision: number, update: PlayerPreferenceUpdate) {
+  async update(expectedRevision: number, update: PlayerPreferenceUpdate | PlayerPreferenceVoiceInputUpdate) {
     assert.equal(expectedRevision, 0);
     return {
       revision: 1,
@@ -330,6 +331,15 @@ const voicePreferenceStore = Object.freeze({
       consent: update.action === "accept" ? ("accepted" as const) : ("revoked" as const),
       decidedAtMs: 1,
       outputDevice: update.action === "setOutputDevice" ? update.outputDevice : null,
+      inputDevice: update.action === "setInputDevice" ? update.inputDevice : null,
+      micDisclosureVersion: update.action === "acceptMicConsent" ? update.disclosureVersion : null,
+      micConsent:
+        update.action === "acceptMicConsent"
+          ? ("accepted" as const)
+          : update.action === "revokeMicConsent"
+            ? ("revoked" as const)
+            : ("undecided" as const),
+      micDecidedAtMs: update.action === "acceptMicConsent" || update.action === "revokeMicConsent" ? 1 : null,
       persona: update.action === "setPersona" ? update.persona : null,
       paced: update.action === "setPaced" ? update.paced : false,
       gamePromptAddition: update.action === "setGamePromptAddition" ? update.addition : "",
@@ -1817,6 +1827,10 @@ test("management handler exposes the Host-owned Voice preference read and consen
     consent: "undecided",
     decidedAtMs: null,
     outputDevice: null,
+    inputDevice: null,
+    micDisclosureVersion: null,
+    micConsent: "undecided",
+    micDecidedAtMs: null,
     persona: null,
   });
   const missingCsrf = await run(
@@ -1852,6 +1866,10 @@ test("management handler exposes the Host-owned Voice preference read and consen
     consent: "accepted",
     decidedAtMs: 1,
     outputDevice: null,
+    inputDevice: null,
+    micDisclosureVersion: null,
+    micConsent: "undecided",
+    micDecidedAtMs: null,
     persona: null,
   });
   await handler.close();
@@ -1976,7 +1994,7 @@ test("management handler exposes the Host-owned language preference read and upd
   // same store the Voice surface writes.
   const preferenceStore = {
     read: async () => languageState,
-    update: async (expectedRevision: number, update: PlayerPreferenceUpdate) => {
+    update: async (expectedRevision: number, update: PlayerPreferenceUpdate | PlayerPreferenceVoiceInputUpdate) => {
       if (expectedRevision !== languageState.revision) throw new PlayerPreferenceRevisionConflict();
       languageState = { ...languageState, revision: languageState.revision + 1 };
       if (update.action === "setLocale") languageState = { ...languageState, locale: update.locale };

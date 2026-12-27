@@ -8,7 +8,11 @@ import { fileURLToPath } from "node:url";
 
 import { bindWindowsStaleLockReclaimer } from "./path-lock.js";
 import { createBuildWindowsStaleLockReclaimer } from "./windows-stale-lock-reclaimer/index.js";
-import type { PlayerPreference, PlayerPreferenceUpdate } from "./settings/player-preference-store.js";
+import type {
+  PlayerPreference,
+  PlayerPreferenceUpdate,
+  PlayerPreferenceVoiceInputUpdate,
+} from "./settings/player-preference-store.js";
 import type { ChatManagementService } from "./tavern/chat-management/chat-management-service.js";
 import { composeTavernProfile } from "./tavern/browser-contract/index.js";
 import type { TavernConnectionProbe } from "./tavern/connection-probe.js";
@@ -351,7 +355,7 @@ function runningTurnFacade(): Readonly<{ facade: TavernManagementStateFacade; re
 function appliedPreference(
   current: PlayerPreference,
   expectedRevision: number,
-  update: PlayerPreferenceUpdate,
+  update: PlayerPreferenceUpdate | PlayerPreferenceVoiceInputUpdate,
 ): PlayerPreference {
   const next: PlayerPreference = { ...current, revision: expectedRevision + 1 };
   if (update.action === "setLocale") return { ...next, locale: update.locale };
@@ -359,6 +363,10 @@ function appliedPreference(
     return { ...next, disclosureVersion: update.disclosureVersion, consent: "accepted", decidedAtMs: 1 };
   if (update.action === "revoke") return { ...next, consent: "revoked" };
   if (update.action === "setOutputDevice") return { ...next, outputDevice: update.outputDevice };
+  if (update.action === "setInputDevice") return { ...next, inputDevice: update.inputDevice };
+  if (update.action === "acceptMicConsent")
+    return { ...next, micDisclosureVersion: update.disclosureVersion, micConsent: "accepted", micDecidedAtMs: 1 };
+  if (update.action === "revokeMicConsent") return { ...next, micConsent: "revoked", micDecidedAtMs: 1 };
   if (update.action === "setPaced") return { ...next, paced: update.paced };
   if (update.action === "setGamePromptAddition") return { ...next, gamePromptAddition: update.addition };
   if (update.action === "setPersona") return { ...next, persona: update.persona };

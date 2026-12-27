@@ -24,6 +24,7 @@ import {
   validateWorldInfoState,
   validateVoiceDevices,
   validateVoicePreference,
+  validateVoicePreferenceConsentCommand,
 } from "../src/management-pipeline-api.ts";
 import { problemTextWithCode } from "../src/composed-problem-view.ts";
 import { TavernBrowserValidatorsV1 } from "../../host/src/tavern/browser-contract/index.ts";
@@ -457,7 +458,19 @@ test("management Voice preference validators and client use exact session and CS
     TavernProtocolError,
   );
   assert.throws(() => validateVoicePreference({ ...preference, extra: true }), TavernProtocolError);
+  const withMic = { ...preference, inputDevice: "wavein:1", micDisclosureVersion: "mic-open-v1", micConsent: "accepted", micDecidedAtMs: 5 };
+  assert.deepEqual(validateVoicePreference(withMic), withMic);
+  assert.throws(() => validateVoicePreference({ ...withMic, inputDevice: "microphone" }), TavernProtocolError);
   const command = { expectedRevision: 0, action: "accept", disclosureVersion: "mimo-cloud-tts-v1" };
+  for (const next of [
+    { expectedRevision: 1, action: "setInputDevice", inputDevice: null },
+    { expectedRevision: 1, action: "setInputDevice", inputDevice: "wasapi:{0.0.0.00000000}.{abc}" },
+    { expectedRevision: 1, action: "acceptMicConsent", disclosureVersion: "mic-open-v1" },
+    { expectedRevision: 1, action: "revokeMicConsent" },
+  ]) assert.deepEqual(validateVoicePreferenceConsentCommand(next), next);
+  assert.throws(() => validateVoicePreferenceConsentCommand({ expectedRevision: 1, action: "setInputDevice", inputDevice: "microphone" }), TavernProtocolError);
+  assert.throws(() => validateVoicePreferenceConsentCommand({ expectedRevision: 1, action: "acceptMicConsent", disclosureVersion: "mimo-cloud-tts-v1" }), TavernProtocolError);
+  assert.throws(() => validateVoicePreferenceConsentCommand({ expectedRevision: 1, action: "revokeMicConsent", extra: true }), TavernProtocolError);
   const calls = [];
   const api = createManagementPipelineApi(async (path, init) => {
     calls.push({ path, init });

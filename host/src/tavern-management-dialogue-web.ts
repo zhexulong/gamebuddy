@@ -11,6 +11,7 @@ import {
   PlayerPreferenceRevisionConflict,
   type PlayerPreference,
   type PlayerPreferenceUpdate,
+  type PlayerPreferenceVoiceInputUpdate,
 } from "./settings/player-preference-store.js";
 import {
   CHAT_EXPORT_JSONL_MAX_LENGTH,
@@ -108,6 +109,7 @@ import {
   type TavernVoicePreferenceConsentCommandV1,
   type TavernVoicePreferenceV1,
   type TavernVoiceDevicesV1,
+  type TavernVoiceInputDeviceV1,
   type WorldInfoCreateCommandV1,
   type WorldInfoImportCommandV1,
   type WorldInfoItemCommandV1,
@@ -618,7 +620,10 @@ export type TavernManagementDialogueWebOptions = Readonly<{
    */
   playerPreferenceStore?: Readonly<{
     read(): Promise<PlayerPreference>;
-    update(expectedRevision: number, update: PlayerPreferenceUpdate): Promise<PlayerPreference>;
+    update(
+      expectedRevision: number,
+      update: PlayerPreferenceUpdate | PlayerPreferenceVoiceInputUpdate,
+    ): Promise<PlayerPreference>;
   }>;
   /**
    * Optional read-only output endpoint enumeration forwarded to the Voice
@@ -626,6 +631,11 @@ export type TavernManagementDialogueWebOptions = Readonly<{
    * available; the browser still offers the Windows default selection.
    */
   listVoiceOutputDevices?: () => Promise<readonly Readonly<{ id: string; name: string }>[]>;
+  /**
+   * Optional read-only capture input endpoint enumeration forwarded to the Voice
+   * Gateway. Absent omits `inputDevices` from the devices answer.
+   */
+  listVoiceInputDevices?: () => Promise<readonly TavernVoiceInputDeviceV1[]>;
   /**
    * Host-owned connection/model management (design/28 §5.3). Present only when
    * the mounted profile declares the connection routes; the routes themselves
@@ -1108,6 +1118,7 @@ export function createTavernManagementDialogueWebRequestHandler(
   const worldInfoService = options.worldInfoService;
   const playerPreferenceStore = options.playerPreferenceStore;
   const listVoiceOutputDevices = options.listVoiceOutputDevices;
+  const listVoiceInputDevices = options.listVoiceInputDevices;
   const connectionService = options.connectionService;
   const modelProfileStore = options.modelProfileStore;
   const libraryService = options.libraryService;
@@ -2159,8 +2170,30 @@ export function createTavernManagementDialogueWebRequestHandler(
               device.name.length <= 128,
           )
           .slice(0, 32);
+        const inputDevices =
+          listVoiceInputDevices === undefined
+            ? undefined
+            : (await listVoiceInputDevices())
+                .filter(
+                  (device): device is TavernVoiceInputDeviceV1 =>
+                    typeof device.id === "string" &&
+                    /^(?:wavein:[0-9]{1,4}|wasapi:[A-Za-z0-9_.{}:-]{1,128})$/.test(device.id) &&
+                    typeof device.name === "string" &&
+                    device.name.length >= 1 &&
+                    device.name.length <= 128 &&
+                    (device.isLoopback === undefined || typeof device.isLoopback === "boolean"),
+                )
+                .slice(0, 32)
+                .map((device) =>
+                  Object.freeze({
+                    id: device.id,
+                    name: device.name,
+                    ...(device.isLoopback === undefined ? {} : { isLoopback: device.isLoopback }),
+                  }),
+                );
         const result: TavernVoiceDevicesV1 = Object.freeze({
           devices: bounded.map((device) => Object.freeze({ id: device.id, name: device.name })),
+          ...(inputDevices === undefined ? {} : { inputDevices }),
           defaultSelectable: true,
         });
         if (!TavernBrowserValidatorsV1.TavernVoiceDevicesV1Schema.Check(result))
@@ -3809,6 +3842,10 @@ function voicePreference(preference: PlayerPreference): TavernVoicePreferenceV1 
     consent: preference.consent,
     decidedAtMs: preference.decidedAtMs,
     outputDevice: preference.outputDevice,
+    inputDevice: preference.inputDevice ?? null,
+    micDisclosureVersion: preference.micDisclosureVersion ?? null,
+    micConsent: preference.micConsent ?? "undecided",
+    micDecidedAtMs: preference.micDecidedAtMs ?? null,
     persona: preference.persona,
   };
 }

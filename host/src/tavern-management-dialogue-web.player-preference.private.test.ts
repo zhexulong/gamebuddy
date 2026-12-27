@@ -35,6 +35,7 @@ const CORE_ROUTES = [
   "world-info.bind",
   "settings.voice.read",
   "settings.voice.consent",
+  "settings.voice.devices",
 ] as const;
 const CORE_OPERATIONS = [
   "draft.save",
@@ -43,6 +44,7 @@ const CORE_OPERATIONS = [
   "world-info.bind",
   "settings.voice.read",
   "settings.voice.consent",
+  "settings.voice.devices",
 ] as const;
 const LANGUAGE_ROUTES = ["settings.language.read", "settings.language.update"] as const;
 /** The appearance group sits after the language group in the dispatcher's canonical order. */
@@ -161,13 +163,19 @@ async function canonicalTemporaryRoot(): Promise<string> {
  * root, so the shared-revision assertions exercise the durable record rather
  * than a mock that could hide two independent counters.
  */
-async function withServer(run: (origin: string) => Promise<void>): Promise<void> {
+async function withServer(
+  run: (origin: string) => Promise<void>,
+  options: Readonly<{
+    listVoiceInputDevices?: Parameters<typeof startTavernManagementDialogueWebServer>[0]["listVoiceInputDevices"];
+  }> = {},
+): Promise<void> {
   const root = await mkdtemp(join(await canonicalTemporaryRoot(), "gamebuddy-player-preference-web-"));
   const server = await startTavernManagementDialogueWebServer({
     managementStateFacade: facade,
     managementService: managementService(),
     worldInfoService: worldInfoService(),
     playerPreferenceStore: new PlayerPreferenceStore(playerPreferencePath(root)),
+    ...(options.listVoiceInputDevices === undefined ? {} : { listVoiceInputDevices: options.listVoiceInputDevices }),
     profile: settingsProfile,
     bootstrapToken: token,
   });
@@ -234,12 +242,20 @@ test("both settings surfaces read and write ONE record under ONE revision", asyn
       consent: "undecided",
       decidedAtMs: null,
       outputDevice: null,
+      inputDevice: null,
+      micDisclosureVersion: null,
+      micConsent: "undecided",
+      micDecidedAtMs: null,
       persona: null,
     });
     assert.deepEqual(Object.keys(voice0).sort(), [
       "consent",
       "decidedAtMs",
       "disclosureVersion",
+      "inputDevice",
+      "micConsent",
+      "micDecidedAtMs",
+      "micDisclosureVersion",
       "outputDevice",
       "persona",
       "revision",
@@ -686,5 +702,135 @@ test("the sampler temperature is read and written over its own CSRF-bound route,
     assert.equal(stale.status, 409);
     assert.equal(((await stale.json()) as { code: string }).code, "settings_revision_conflict");
     assert.equal((await (await read(origin, "/api/tavern/v1/settings/sampler", session)).json()).temperature, null);
+  });
+});
+
+test("voice devices include validated input endpoints with their loopback marker", async () => {
+  await withServer(
+    async (origin) => {
+      const session = await bootstrap(origin);
+      const response = await read(origin, "/api/tavern/v1/settings/voice-devices", session);
+      assert.equal(response.status, 200);
+      assert.deepEqual(await response.json(), {
+        devices: [],
+        inputDevices: [
+          { id: "wavein:1", name: "USB Mic", isLoopback: false },
+          { id: "wasapi:{0.0.0.00000000}.{abc}", name: "Stereo Mix", isLoopback: true },
+        ],
+        defaultSelectable: true,
+      });
+    },
+    {
+      listVoiceInputDevices: async () => [
+        { id: "wavein:1", name: "USB Mic", isLoopback: false },
+        { id: "wasapi:{0.0.0.00000000}.{abc}", name: "Stereo Mix", isLoopback: true },
+        { id: "microphone", name: "Invalid" },
+        { id: "wavein:12345", name: "Invalid index" },
+        { id: "wavein:2", name: "" },
+        { id: "wavein:3", name: "Bad flag", isLoopback: "yes" as unknown as boolean },
+      ],
+    },
+  );
+  await withServer(
+    async (origin) => {
+      const session = await bootstrap(origin);
+      const response = await read(origin, "/api/tavern/v1/settings/voice-devices", session);
+      const body = (await response.json()) as { inputDevices?: readonly { id: string }[] };
+      assert.equal(body.inputDevices?.length, 32);
+    },
+    {
+      listVoiceInputDevices: async () =>
+        Array.from({ length: 34 }, (_, index) => ({ id: `wavein:${index}`, name: `Mic ${index}` })),
+    },
+  );
+  await withServer(async (origin) => {
+    const session = await bootstrap(origin);
+    const response = await read(origin, "/api/tavern/v1/settings/voice-devices", session);
+    assert.deepEqual(await response.json(), { devices: [], defaultSelectable: true });
+  });
+});
+
+test("input device and microphone consent are written independently from cloud TTS consent", async () => {
+  await withServer(async (origin) => {
+    const session = await bootstrap(origin);
+    const path = "/api/tavern/v1/settings/voice-preference";
+    type Voice = {
+      revision: number;
+      disclosureVersion: "mimo-cloud-tts-v1" | null;
+      consent: string;
+      decidedAtMs: number | null;
+      outputDevice: string | null;
+      inputDevice: string | null;
+      micDisclosureVersion: "mic-open-v1" | null;
+      micConsent: string;
+      micDecidedAtMs: number | null;
+      persona: string | null;
+    };
+    const initial = (await (await read(origin, path, session)).json()) as Voice;
+    assert.equal(initial.consent, "undecided");
+    assert.equal(initial.micConsent, "undecided");
+    assert.equal(initial.inputDevice, null);
+    assert.equal(initial.micDecidedAtMs, null);
+
+    const cloudAccept = await write(origin, path, session, {
+      expectedRevision: 0,
+      action: "accept",
+      disclosureVersion: "mimo-cloud-tts-v1",
+    });
+    assert.equal(cloudAccept.status, 200);
+    const cloud = (await cloudAccept.json()) as Voice;
+    assert.equal(cloud.consent, "accepted");
+    assert.notEqual(cloud.decidedAtMs, null);
+    assert.equal(cloud.micConsent, "undecided");
+    assert.equal(cloud.micDisclosureVersion, null);
+    assert.equal(cloud.micDecidedAtMs, null);
+
+    const selected = await write(origin, path, session, {
+      expectedRevision: 1,
+      action: "setInputDevice",
+      inputDevice: "wasapi:{0.0.0.00000000}.{abc}",
+    });
+    assert.equal(selected.status, 200);
+    const withInput = (await selected.json()) as Voice;
+    assert.equal(withInput.inputDevice, "wasapi:{0.0.0.00000000}.{abc}");
+    assert.equal(withInput.consent, "accepted");
+    assert.equal(withInput.decidedAtMs, cloud.decidedAtMs);
+    assert.equal(withInput.micConsent, "undecided");
+
+    const micAccept = await write(origin, path, session, {
+      expectedRevision: 2,
+      action: "acceptMicConsent",
+      disclosureVersion: "mic-open-v1",
+    });
+    assert.equal(micAccept.status, 200);
+    const withMic = (await micAccept.json()) as Voice;
+    assert.equal(withMic.micConsent, "accepted");
+    assert.equal(withMic.micDisclosureVersion, "mic-open-v1");
+    assert.equal(typeof withMic.micDecidedAtMs, "number");
+    assert.equal(withMic.consent, "accepted");
+    assert.equal(withMic.decidedAtMs, cloud.decidedAtMs);
+
+    const micRevoked = await write(origin, path, session, {
+      expectedRevision: 3,
+      action: "revokeMicConsent",
+    });
+    assert.equal(micRevoked.status, 200);
+    const revoked = (await micRevoked.json()) as Voice;
+    assert.equal(revoked.micConsent, "revoked");
+    assert.equal(revoked.micDisclosureVersion, "mic-open-v1");
+    assert.equal(typeof revoked.micDecidedAtMs, "number");
+    assert.equal(revoked.consent, "accepted");
+    assert.equal(revoked.decidedAtMs, cloud.decidedAtMs);
+    assert.equal(revoked.inputDevice, "wasapi:{0.0.0.00000000}.{abc}");
+
+    for (const bad of [
+      { expectedRevision: revoked.revision, action: "setInputDevice", inputDevice: "microphone" },
+      { expectedRevision: revoked.revision, action: "acceptMicConsent", disclosureVersion: "mimo-cloud-tts-v1" },
+    ]) {
+      assert.equal((await write(origin, path, session, bad)).status, 400);
+    }
+    const unchanged = (await (await read(origin, path, session)).json()) as Voice;
+    assert.equal(unchanged.revision, revoked.revision);
+    assert.equal(unchanged.micConsent, "revoked");
   });
 });

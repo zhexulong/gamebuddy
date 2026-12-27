@@ -47,6 +47,7 @@ import {
 } from "../settings/player-preference-store.js";
 import {
   type ComposedTavernProfile,
+  type TavernVoiceInputDeviceV1,
   TAVERN_NAVIGATION_ITEM_IDS_V1,
   composeReferenceTavernProfile,
   composeTavernProfile,
@@ -187,6 +188,11 @@ export type DesktopPresentationAdmissionInput = Readonly<{
    * selection only, never a fabricated device list.
    */
   listVoiceOutputDevices?: () => Promise<readonly Readonly<{ id: string; name: string }>[]>;
+  /**
+   * Optional read-only Voice input endpoint enumeration. Absent omits
+   * `inputDevices` from the devices answer, never fabricating a list.
+   */
+  listVoiceInputDevices?: () => Promise<readonly TavernVoiceInputDeviceV1[]>;
 }>;
 
 /**
@@ -1138,6 +1144,7 @@ export async function startDesktopPresentationAdmission(
             }),
         connectionService,
         ...(input.listVoiceOutputDevices === undefined ? {} : { listVoiceOutputDevices: input.listVoiceOutputDevices }),
+        ...(input.listVoiceInputDevices === undefined ? {} : { listVoiceInputDevices: input.listVoiceInputDevices }),
       });
       return Object.freeze({
         // The lane's own fence, bound to this lane's close: it is the only handle to closing the services
@@ -1448,6 +1455,10 @@ function createStableManagementOptions(
       (current().management as unknown as Record<string, any>).readGameState(context);
   if (typeof sample.listVoiceOutputDevices === "function")
     stable.listVoiceOutputDevices = () => current().management.listVoiceOutputDevices!();
+  if (typeof sample.listVoiceInputDevices === "function")
+    stable.listVoiceInputDevices = () =>
+      (current().management as unknown as Record<string, () => Promise<readonly TavernVoiceInputDeviceV1[]>>)
+        .listVoiceInputDevices!();
   return Object.freeze(stable) as Omit<TavernManagementDelegatedOptions, "capability">;
 }
 

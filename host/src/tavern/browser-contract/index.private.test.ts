@@ -2873,3 +2873,58 @@ test("the delivery preference is a strict two-key pair on both sides of the wire
     ["paced", "revision"],
   );
 });
+
+test("the voice preference and consent commands keep microphone fields independent from cloud TTS", () => {
+  const read = TavernBrowserValidatorsV1.TavernVoicePreferenceV1Schema;
+  const base = {
+    revision: 1,
+    disclosureVersion: "mimo-cloud-tts-v1",
+    consent: "accepted",
+    decidedAtMs: 10,
+    outputDevice: null,
+    inputDevice: "wavein:1",
+    micDisclosureVersion: "mic-open-v1",
+    micConsent: "accepted",
+    micDecidedAtMs: 20,
+    persona: null,
+  };
+  assert.equal(read.Check(base), true);
+  assert.equal(
+    read.Check({
+      ...base,
+      inputDevice: null,
+      micDisclosureVersion: null,
+      micConsent: "undecided",
+      micDecidedAtMs: null,
+    }),
+    true,
+  );
+  assert.equal(read.Check({ ...base, inputDevice: "microphone" }), false);
+  assert.equal(read.Check({ ...base, inputDevice: "wavein:12345" }), false);
+  assert.equal(read.Check({ ...base, micConsent: "maybe" }), false);
+  assert.equal(read.Check({ ...base, micDisclosureVersion: "mic-open-v2" }), false);
+  assert.equal(read.Check({ ...base, micDecidedAtMs: -1 }), false);
+  assert.equal(read.Check({ ...base, extra: true }), false);
+  const write = TavernBrowserValidatorsV1.TavernVoicePreferenceConsentCommandV1Schema;
+  assert.equal(
+    write.Check({ expectedRevision: 1, action: "setInputDevice", inputDevice: "wasapi:{0.0.0.00000000}.{abc}" }),
+    true,
+  );
+  assert.equal(write.Check({ expectedRevision: 1, action: "setInputDevice", inputDevice: null }), true);
+  assert.equal(write.Check({ expectedRevision: 1, action: "setInputDevice", inputDevice: "microphone" }), false);
+  assert.equal(write.Check({ expectedRevision: 1, action: "setInputDevice" }), false);
+  assert.equal(
+    write.Check({ expectedRevision: 1, action: "setInputDevice", inputDevice: "wavein:1", extra: true }),
+    false,
+  );
+  assert.equal(
+    write.Check({ expectedRevision: 1, action: "acceptMicConsent", disclosureVersion: "mic-open-v1" }),
+    true,
+  );
+  assert.equal(
+    write.Check({ expectedRevision: 1, action: "acceptMicConsent", disclosureVersion: "mimo-cloud-tts-v1" }),
+    false,
+  );
+  assert.equal(write.Check({ expectedRevision: 1, action: "revokeMicConsent" }), true);
+  assert.equal(write.Check({ expectedRevision: 1, action: "revokeMicConsent", extra: true }), false);
+});

@@ -245,6 +245,7 @@ import {
   TavernUiLanguagePreferenceV1Schema,
   type TavernUiLocaleV1Schema,
   TavernVoiceDevicesV1Schema,
+  type TavernVoiceInputDeviceV1Schema,
   TavernVoicePreferenceConsentCommandV1Schema,
   TavernVoicePreferenceV1Schema,
 } from "./settings-schemas.js";
@@ -271,6 +272,7 @@ export {
   TavernUiLanguagePreferenceV1Schema,
   TavernUiLocaleV1Schema,
   TavernVoiceDevicesV1Schema,
+  TavernVoiceInputDeviceV1Schema,
   TavernVoicePersonaV1Schema,
   TavernVoicePreferenceConsentCommandV1Schema,
   TavernVoicePreferenceV1Schema,
@@ -3219,6 +3221,7 @@ export type TavernStateSnapshotV1 = Static<typeof TavernStateSnapshotV1Schema>;
 export type TavernVoiceSurfaceStateV1 = Static<typeof TavernVoiceSurfaceStateV1Schema>;
 export type TavernVoicePreferenceV1 = Static<typeof TavernVoicePreferenceV1Schema>;
 export type TavernVoiceDevicesV1 = Static<typeof TavernVoiceDevicesV1Schema>;
+export type TavernVoiceInputDeviceV1 = Static<typeof TavernVoiceInputDeviceV1Schema>;
 export type TavernVoicePreferenceConsentCommandV1 = Static<typeof TavernVoicePreferenceConsentCommandV1Schema>;
 export type TavernLanguagePreferenceV1 = Static<typeof TavernLanguagePreferenceV1Schema>;
 export type TavernLanguagePreferenceCommandV1 = Static<typeof TavernLanguagePreferenceCommandV1Schema>;

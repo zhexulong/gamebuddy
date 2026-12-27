@@ -793,6 +793,10 @@ export type TavernVoicePreferenceV1 = Readonly<{
   decidedAtMs: number | null;
   /** `null` = Windows default output; `waveout:N` pins one enumerated endpoint. */
   outputDevice: string | null;
+  inputDevice?: string | null;
+  micDisclosureVersion?: "mic-open-v1" | null;
+  micConsent?: PlayerPreferenceConsentState;
+  micDecidedAtMs?: number | null;
   /** `null` = no persona; otherwise the bounded lowercase-snake persona id. */
   persona: string | null;
 }>;
@@ -809,7 +813,10 @@ export type TavernVoicePreferenceConsentCommandV1 =
       expectedRevision: number;
       action: "setPersona";
       persona: string | null;
-    }>;
+    }>
+  | Readonly<{ expectedRevision: number; action: "setInputDevice"; inputDevice: string | null }>
+  | Readonly<{ expectedRevision: number; action: "acceptMicConsent"; disclosureVersion: "mic-open-v1" }>
+  | Readonly<{ expectedRevision: number; action: "revokeMicConsent" }>;
 
 /** Mirrors the Host's TavernLanguagePreferenceV1. */
 export type TavernLanguagePreferenceV1 = Readonly<{
@@ -1588,6 +1595,9 @@ const WORLD_INFO_STATES = ["none", "selected", "pending", "unavailable"] as cons
 const VOICE_DISCLOSURE_VERSIONS = ["mimo-cloud-tts-v1"] as const;
 // The MIMO voice persona id shape, mirroring the Host store's VOICE_PERSONA_PATTERN.
 const VOICE_PERSONA_PATTERN = /^[a-z][a-z0-9_]{0,31}$/;
+const VOICE_INPUT_DEVICE_PATTERN = /^(?:wavein:[0-9]{1,4}|wasapi:[A-Za-z0-9_.{}:-]{1,128})$/;
+const isVoiceInputDevice = (value: unknown) =>
+  value === null || (typeof value === "string" && VOICE_INPUT_DEVICE_PATTERN.test(value));
 const VOICE_PERSONA_MAX_LENGTH = 32;
 const PROBLEM_CODES = [
   "unauthorized",
@@ -1829,6 +1839,7 @@ const VOICE_PREFERENCE_KEYS = [
   "outputDevice",
   "persona",
 ] as const;
+const VOICE_PREFERENCE_MIC_KEYS = ["inputDevice", "micDisclosureVersion", "micConsent", "micDecidedAtMs"] as const;
 const VOICE_PREFERENCE_ACCEPT_KEYS = ["expectedRevision", "action", "disclosureVersion"] as const;
 const VOICE_PREFERENCE_REVOKE_KEYS = ["expectedRevision", "action"] as const;
 const VOICE_PREFERENCE_DEVICE_KEYS = ["expectedRevision", "action", "outputDevice"] as const;
@@ -3239,9 +3250,9 @@ function isMemoryRead(value: unknown): value is MemoryReadV1 {
 }
 
 function isVoicePreference(value: unknown): value is TavernVoicePreferenceV1 {
+  if (!isRecord(value)) return false;
   return (
-    isRecord(value) &&
-    hasExactKeys(value, VOICE_PREFERENCE_KEYS) &&
+    hasExactKeysWithOptional(value, [...VOICE_PREFERENCE_KEYS, ...VOICE_PREFERENCE_MIC_KEYS], VOICE_PREFERENCE_KEYS) &&
     isNonNegativeSafeInteger(value.revision) &&
     (value.disclosureVersion === null || isOneOf(value.disclosureVersion, VOICE_DISCLOSURE_VERSIONS)) &&
     isOneOf(value.consent, PLAYER_PREFERENCE_CONSENT_STATES) &&
@@ -3251,7 +3262,9 @@ function isVoicePreference(value: unknown): value is TavernVoicePreferenceV1 {
     isVoicePersona(value.persona) &&
     (value.consent === "undecided"
       ? value.disclosureVersion === null && value.decidedAtMs === null
-      : value.decidedAtMs !== null && (value.consent !== "accepted" || value.disclosureVersion === "mimo-cloud-tts-v1"))
+      : value.decidedAtMs !== null &&
+        (value.consent !== "accepted" || value.disclosureVersion === "mimo-cloud-tts-v1")) &&
+    (value.inputDevice === undefined || isVoiceInputDevice(value.inputDevice))
   );
 }
 
@@ -3293,16 +3306,22 @@ export function validateVoiceDevices(value: unknown): TavernVoiceDevicesV1 {
 
 function isVoicePreferenceConsentCommand(value: unknown): value is TavernVoicePreferenceConsentCommandV1 {
   if (!(isRecord(value) && isNonNegativeSafeInteger(value.expectedRevision))) return false;
-  if (value.action === "accept")
-    return hasExactKeys(value, VOICE_PREFERENCE_ACCEPT_KEYS) && value.disclosureVersion === "mimo-cloud-tts-v1";
+  if (value.action === "accept" || value.action === "acceptMicConsent")
+    return (
+      hasExactKeys(value, VOICE_PREFERENCE_ACCEPT_KEYS) &&
+      value.disclosureVersion === (value.action === "accept" ? "mimo-cloud-tts-v1" : "mic-open-v1")
+    );
   if (value.action === "setOutputDevice")
     return (
       hasExactKeys(value, VOICE_PREFERENCE_DEVICE_KEYS) &&
       (value.outputDevice === null ||
         (typeof value.outputDevice === "string" && /^waveout:[0-9]{1,4}$/.test(value.outputDevice)))
     );
+  if (value.action === "setInputDevice")
+    return hasExactKeys(value, ["expectedRevision", "action", "inputDevice"]) && isVoiceInputDevice(value.inputDevice);
   if (value.action === "setPersona")
     return hasExactKeys(value, VOICE_PREFERENCE_PERSONA_KEYS) && isVoicePersona(value.persona);
+  if (value.action === "revokeMicConsent") return hasExactKeys(value, VOICE_PREFERENCE_REVOKE_KEYS);
   return value.action === "revoke" && hasExactKeys(value, VOICE_PREFERENCE_REVOKE_KEYS);
 }
 
