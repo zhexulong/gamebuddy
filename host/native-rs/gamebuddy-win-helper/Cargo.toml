@@ -38,3 +38,6 @@ dbg_macro = "deny"
 undocumented_unsafe_blocks = "deny"
 cast_possible_truncation = "deny"
 cast_sign_loss = "deny"
+
+[dev-dependencies]
+proptest = { version = "1", default-features = false, features = ["std"] }

@@ -1091,4 +1091,470 @@ mod tests {
             "{\"schemaVersion\":1,\"result\":\"indeterminate\"}\n"
         );
     }
+
+    use proptest::prelude::*;
+    use proptest::test_runner::RngSeed;
+
+    fn property_config() -> ProptestConfig {
+        let mut config = ProptestConfig::with_cases(256);
+        config.rng_seed = RngSeed::Fixed(0x696e_7370_6563);
+        config.failure_persistence = None;
+        config
+    }
+
+    fn request_bytes(schema: i32, operation: &str, path: &str, reversed: bool) -> Vec<u8> {
+        let mut fields = [
+            (String::from("schemaVersion"), schema.to_string()),
+            (
+                String::from("operation"),
+                crate::json::json_string_ps(operation),
+            ),
+            (String::from("path"), crate::json::json_string_ps(path)),
+        ];
+        if reversed {
+            fields.reverse();
+        }
+        let mut output = String::from("{");
+        for (index, (key, value)) in fields.iter().enumerate() {
+            if index > 0 {
+                output.push(',');
+            }
+            crate::json::write_json_string_ps(key, &mut output);
+            output.push(':');
+            output.push_str(value);
+        }
+        output.push('}');
+        output.into_bytes()
+    }
+
+    fn path_component_strategy() -> impl Strategy<Value = String> {
+        let tail = proptest::collection::vec(
+            prop_oneof![
+                (b'a'..=b'z').prop_map(char::from),
+                (b'0'..=b'9').prop_map(char::from),
+                Just('_'),
+                Just('-'),
+                Just('é'),
+                Just('中'),
+                Just('😀'),
+            ],
+            0..=8,
+        )
+        .prop_map(|chars| chars.into_iter().collect::<String>());
+        (tail, any::<bool>())
+            .prop_map(|(tail, upper)| format!("{}{}", if upper { 'D' } else { 'd' }, tail))
+    }
+
+    fn strict_drive_path_strategy() -> impl Strategy<Value = String> {
+        (
+            (b'A'..=b'Z').prop_map(char::from),
+            proptest::collection::vec(path_component_strategy(), 0..=6),
+        )
+            .prop_map(|(letter, components)| {
+                let mut path = format!("{}:\\", letter);
+                if !components.is_empty() {
+                    path.push_str(&components.join("\\"));
+                }
+                path
+            })
+    }
+
+    fn legacy_path_strategy() -> impl Strategy<Value = String> {
+        prop_oneof![
+            strict_drive_path_strategy(),
+            strict_drive_path_strategy().prop_map(|path| path.replace('\\', "/")),
+            proptest::collection::vec(path_component_strategy(), 0..=4).prop_map(|components| {
+                if components.is_empty() {
+                    String::from("\\\\server\\share")
+                } else {
+                    format!("\\\\server\\share\\{}", components.join("\\"))
+                }
+            }),
+        ]
+    }
+
+    fn v2_operation_strategy() -> impl Strategy<Value = &'static str> {
+        prop_oneof![
+            Just(INSPECT_IDENTITY_OPERATION),
+            Just(INSPECT_PATH_CHAIN_OPERATION),
+        ]
+    }
+
+    fn forbidden_strict_path_strategy() -> impl Strategy<Value = String> {
+        prop_oneof![
+            Just(String::from("C:")),
+            any::<String>().prop_map(|suffix| format!("C:x{}", suffix)),
+            any::<String>().prop_map(|suffix| format!("relative\\{}", suffix)),
+            any::<String>().prop_map(|suffix| format!("\\rooted{}", suffix)),
+            any::<String>().prop_map(|suffix| format!("/rooted{}", suffix)),
+            any::<String>().prop_map(|suffix| format!("1:\\{}", suffix)),
+            any::<String>().prop_map(|suffix| format!("\\\\server\\share\\{}", suffix)),
+            any::<String>().prop_map(|suffix| format!("\\\\?\\C:\\{}", suffix)),
+            any::<String>().prop_map(|suffix| format!("C:/{}", suffix)),
+        ]
+    }
+
+    fn forbidden_legacy_path_strategy() -> impl Strategy<Value = String> {
+        prop_oneof![
+            Just(String::new()),
+            Just(String::from("C:")),
+            Just(String::from("C:x")),
+            any::<String>().prop_map(|suffix| format!("relative{}", suffix)),
+            any::<String>().prop_map(|suffix| format!("\\rooted{}", suffix)),
+            any::<String>().prop_map(|suffix| format!("/rooted{}", suffix)),
+            any::<String>().prop_map(|suffix| format!("1:\\{}", suffix)),
+            any::<String>().prop_map(|suffix| format!("C:\\work\\*{}", suffix)),
+            any::<String>().prop_map(|suffix| format!("C:\\work\\?{}", suffix)),
+            any::<String>().prop_map(|suffix| format!("C:\\work\\<{}", suffix)),
+            any::<String>().prop_map(|suffix| format!("C:\\work\\>{}", suffix)),
+            any::<String>().prop_map(|suffix| format!("C:\\work\\\"{}", suffix)),
+        ]
+    }
+
+    fn arbitrary_request_text_strategy() -> impl Strategy<Value = String> {
+        proptest::collection::vec(
+            prop_oneof![
+                any::<char>().prop_map(|ch| ch.to_string()),
+                Just(String::from("\\")),
+                Just(String::from("\"")),
+                Just(String::from("\\u")),
+                Just(String::from("\\uD800")),
+                Just(String::from("\\uDC00")),
+                Just(String::from("\\uD83D\\uDE00")),
+                Just(String::from("\u{0}")),
+                Just(String::from("\r")),
+                Just(String::from("\n")),
+                Just(String::from("{")),
+                Just(String::from("}")),
+                Just(String::from("[")),
+                Just(String::from("]")),
+                Just(String::from(",")),
+                Just(String::from(":")),
+                Just(String::from("\u{feff}")),
+            ],
+            0..=48,
+        )
+        .prop_map(|tokens| tokens.concat())
+    }
+
+    fn strict_operation_for_schema(schema: i32, alternate: bool) -> &'static str {
+        if schema == STRICT_SECURITY_SCHEMA_VERSION {
+            INSPECT_PATH_SECURITY_OPERATION
+        } else if alternate {
+            INSPECT_PATH_CHAIN_OPERATION
+        } else {
+            INSPECT_IDENTITY_OPERATION
+        }
+    }
+
+    proptest! {
+        #![proptest_config(property_config())]
+
+        #[test]
+        fn parse_request_never_panics_on_arbitrary_bytes(
+            bytes in proptest::collection::vec(any::<u8>(), 0..=512),
+        ) {
+            let mut attempted = AttemptedState::default();
+            let _ = parse_request(&bytes, &mut attempted);
+            let _ = failure_response(&attempted);
+        }
+
+        #[test]
+        fn parse_request_never_panics_on_arbitrary_text(text in arbitrary_request_text_strategy()) {
+            let mut attempted = AttemptedState::default();
+            let _ = parse_request(text.as_bytes(), &mut attempted);
+            let _ = failure_response(&attempted);
+        }
+
+        #[test]
+        fn parse_request_never_panics_on_arbitrary_paths(
+            path in any::<String>(),
+            schema in 1i32..=3,
+            operation_index in 0usize..=3,
+            reversed in any::<bool>(),
+        ) {
+            let operations = [
+                INSPECT_OPERATION,
+                INSPECT_IDENTITY_OPERATION,
+                INSPECT_PATH_CHAIN_OPERATION,
+                INSPECT_PATH_SECURITY_OPERATION,
+            ];
+            let operation = operations[operation_index % operations.len()];
+            let bytes = request_bytes(schema, operation, &path, reversed);
+            let mut attempted = AttemptedState::default();
+            let result = parse_request(&bytes, &mut attempted);
+            let _ = failure_response(&attempted);
+            if let Ok(Request {
+                operation: parsed_operation,
+                path: parsed_path,
+            }) = result
+            {
+                prop_assert_eq!(parsed_operation, operation.to_string());
+                prop_assert_eq!(parsed_path, path);
+            }
+        }
+
+        #[test]
+        fn rejects_truncated_requests(path in strict_drive_path_strategy(), reversed in any::<bool>()) {
+            let bytes = request_bytes(
+                STRICT_IDENTITY_SCHEMA_VERSION,
+                INSPECT_IDENTITY_OPERATION,
+                &path,
+                reversed,
+            );
+            for cut in 0..bytes.len() {
+                let mut attempted = AttemptedState::default();
+                prop_assert!(
+                    parse_request(&bytes[..cut], &mut attempted).is_err(),
+                    "truncated request accepted at prefix length {}",
+                    cut
+                );
+            }
+        }
+
+        #[test]
+        fn rejects_raw_control_characters_in_requests(
+            control in prop_oneof![
+                Just('\u{0}'),
+                Just('\u{1}'),
+                Just('\u{8}'),
+                Just('\u{9}'),
+                Just('\u{10}'),
+                Just('\u{13}'),
+                Just('\u{31}'),
+            ],
+        ) {
+            let path = format!("C:\\work\\a{}b", control);
+            let raw = format!(
+                "{{\"schemaVersion\":2,\"operation\":\"{}\",\"path\":\"{}\"}}",
+                INSPECT_IDENTITY_OPERATION, path
+            );
+            let mut attempted = AttemptedState::default();
+            prop_assert!(parse_request(raw.as_bytes(), &mut attempted).is_err());
+        }
+
+        #[test]
+        fn rejects_nul_in_escaped_paths(
+            suffix in any::<String>(),
+            schema in 1i32..=3,
+            operation_index in 0usize..=3,
+            reversed in any::<bool>(),
+        ) {
+            let path = format!("C:\\work\\a\u{0}{}", suffix);
+            let operations = [
+                INSPECT_OPERATION,
+                INSPECT_IDENTITY_OPERATION,
+                INSPECT_PATH_CHAIN_OPERATION,
+                INSPECT_PATH_SECURITY_OPERATION,
+            ];
+            let operation = operations[operation_index % operations.len()];
+            let bytes = request_bytes(schema, operation, &path, reversed);
+            let mut attempted = AttemptedState::default();
+            prop_assert!(parse_request(&bytes, &mut attempted).is_err());
+        }
+
+        #[test]
+        fn rejects_strict_paths_that_are_not_plain_drive_paths(
+            path in forbidden_strict_path_strategy(),
+            schema in prop_oneof![
+                Just(STRICT_IDENTITY_SCHEMA_VERSION),
+                Just(STRICT_SECURITY_SCHEMA_VERSION),
+            ],
+            alternate in any::<bool>(),
+        ) {
+            let operation = strict_operation_for_schema(schema, alternate);
+            let bytes = request_bytes(schema, operation, &path, false);
+            let mut attempted = AttemptedState::default();
+            prop_assert!(parse_request(&bytes, &mut attempted).is_err());
+        }
+
+        #[test]
+        fn rejects_legacy_relative_and_wildcard_paths(path in forbidden_legacy_path_strategy()) {
+            let bytes = request_bytes(LEGACY_SCHEMA_VERSION, INSPECT_OPERATION, &path, false);
+            let mut attempted = AttemptedState::default();
+            prop_assert!(parse_request(&bytes, &mut attempted).is_err());
+        }
+
+        #[test]
+        fn rejects_requests_with_extra_missing_or_duplicate_keys(path in strict_drive_path_strategy()) {
+            let path_json = crate::json::json_string_ps(&path);
+            let cases = [
+                format!(
+                    "{{\"schemaVersion\":2,\"operation\":\"{}\",\"path\":{},\"extra\":true}}",
+                    INSPECT_IDENTITY_OPERATION, path_json
+                ),
+                format!(
+                    "{{\"schemaVersion\":2,\"operation\":\"{}\"}}",
+                    INSPECT_IDENTITY_OPERATION
+                ),
+                format!(
+                    "{{\"schemaVersion\":2,\"operation\":\"{}\",\"path\":{},\"path\":{}}}",
+                    INSPECT_IDENTITY_OPERATION, path_json, path_json
+                ),
+                format!(
+                    "{{\"schemaVersion\":true,\"operation\":\"{}\",\"path\":{}}}",
+                    INSPECT_IDENTITY_OPERATION, path_json
+                ),
+                format!(
+                    "{{\"schemaVersion\":2,\"operation\":\"{}\",\"path\":{}}} trailing",
+                    INSPECT_IDENTITY_OPERATION, path_json
+                ),
+                format!(
+                    "{{\"schemaVersion\":2,\"operation\":\"{}\",\"path\":{},}}",
+                    INSPECT_IDENTITY_OPERATION, path_json
+                ),
+                format!(
+                    "{{\"schemaVersion\":2,\"operation\":\"{}\",\"path\":{}}}",
+                    INSPECT_PATH_SECURITY_OPERATION, path_json
+                ),
+            ];
+            for case in cases {
+                let mut attempted = AttemptedState::default();
+                prop_assert!(
+                    parse_request(case.as_bytes(), &mut attempted).is_err(),
+                    "malformed request accepted: {}",
+                    case
+                );
+            }
+        }
+
+        #[test]
+        fn rejects_utf8_bom_prefixes(path in strict_drive_path_strategy()) {
+            let mut bytes = vec![0xEF, 0xBB, 0xBF];
+            bytes.extend_from_slice(&request_bytes(
+                STRICT_IDENTITY_SCHEMA_VERSION,
+                INSPECT_IDENTITY_OPERATION,
+                &path,
+                false,
+            ));
+            let mut attempted = AttemptedState::default();
+            prop_assert!(parse_request(&bytes, &mut attempted).is_err());
+        }
+
+        #[test]
+        fn rejects_invalid_utf8_bytes(
+            garbage in proptest::collection::vec(
+                prop_oneof![Just(0x80u8), Just(0xBFu8), Just(0xF5u8), Just(0xFFu8)],
+                1..=8,
+            ),
+        ) {
+            let mut bytes = b"{\"schemaVersion\":1,\"operation\":\"inspect\",\"path\":\"C:\\\\x".to_vec();
+            bytes.extend_from_slice(&garbage);
+            bytes.extend_from_slice(b"\"}");
+            let mut attempted = AttemptedState::default();
+            prop_assert!(parse_request(&bytes, &mut attempted).is_err());
+        }
+
+        #[test]
+        fn rejects_json_nesting_beyond_depth_limit(depth in 5usize..=64) {
+            let mut text = String::new();
+            for _ in 0..depth {
+                text.push('[');
+            }
+            for _ in 0..depth {
+                text.push(']');
+            }
+            prop_assert!(parse_strict_json(&text).is_err());
+            let mut attempted = AttemptedState::default();
+            prop_assert!(parse_request(text.as_bytes(), &mut attempted).is_err());
+        }
+
+        #[test]
+        fn round_trips_generated_v1_requests(path in legacy_path_strategy(), reversed in any::<bool>()) {
+            let bytes = request_bytes(LEGACY_SCHEMA_VERSION, INSPECT_OPERATION, &path, reversed);
+            let mut attempted = AttemptedState::default();
+            match parse_request(&bytes, &mut attempted) {
+                Ok(Request {
+                    operation,
+                    path: parsed_path,
+                }) => {
+                    prop_assert_eq!(operation, INSPECT_OPERATION.to_string());
+                    prop_assert_eq!(parsed_path, path);
+                    prop_assert_eq!(attempted.schema_version, Some(LEGACY_SCHEMA_VERSION));
+                    prop_assert_eq!(attempted.operation.as_deref(), Some(INSPECT_OPERATION));
+                }
+                Err(()) => panic!("expected valid v1 request"),
+            }
+        }
+
+        #[test]
+        fn round_trips_generated_v2_requests(
+            path in strict_drive_path_strategy(),
+            operation in v2_operation_strategy(),
+            reversed in any::<bool>(),
+        ) {
+            let bytes = request_bytes(STRICT_IDENTITY_SCHEMA_VERSION, operation, &path, reversed);
+            let mut attempted = AttemptedState::default();
+            match parse_request(&bytes, &mut attempted) {
+                Ok(Request {
+                    operation: parsed_operation,
+                    path: parsed_path,
+                }) => {
+                    prop_assert_eq!(parsed_operation, operation.to_string());
+                    prop_assert_eq!(parsed_path, path);
+                    prop_assert_eq!(
+                        attempted.schema_version,
+                        Some(STRICT_IDENTITY_SCHEMA_VERSION)
+                    );
+                    prop_assert_eq!(attempted.operation.as_deref(), Some(operation));
+                }
+                Err(()) => panic!("expected valid v2 request"),
+            }
+        }
+
+        #[test]
+        fn round_trips_generated_v3_requests(
+            path in strict_drive_path_strategy(),
+            reversed in any::<bool>(),
+        ) {
+            let bytes = request_bytes(
+                STRICT_SECURITY_SCHEMA_VERSION,
+                INSPECT_PATH_SECURITY_OPERATION,
+                &path,
+                reversed,
+            );
+            let mut attempted = AttemptedState::default();
+            match parse_request(&bytes, &mut attempted) {
+                Ok(Request {
+                    operation,
+                    path: parsed_path,
+                }) => {
+                    prop_assert_eq!(operation, INSPECT_PATH_SECURITY_OPERATION.to_string());
+                    prop_assert_eq!(parsed_path, path);
+                    prop_assert_eq!(
+                        attempted.schema_version,
+                        Some(STRICT_SECURITY_SCHEMA_VERSION)
+                    );
+                    prop_assert_eq!(
+                        attempted.operation.as_deref(),
+                        Some(INSPECT_PATH_SECURITY_OPERATION)
+                    );
+                }
+                Err(()) => panic!("expected valid v3 request"),
+            }
+        }
+
+        #[test]
+        fn strict_json_parser_round_trips_escaped_utf8_strings(input in any::<String>()) {
+            let mut text = String::from("{\"value\":");
+            crate::json::write_json_string_ps(&input, &mut text);
+            text.push('}');
+            match parse_strict_json(&text) {
+                Ok(JsonValue::Object(entries)) => {
+                    prop_assert_eq!(entries.len(), 1);
+                    let Some((key, value)) = entries.first() else {
+                        panic!("expected one entry");
+                    };
+                    match (key, value) {
+                        (JsonText::Valid(name), JsonValue::String(JsonText::Valid(parsed))) => {
+                            prop_assert_eq!(name.as_str(), "value");
+                            prop_assert_eq!(parsed.as_str(), input.as_str());
+                        }
+                        _ => panic!("expected valid key and string value"),
+                    }
+                }
+                _ => panic!("expected parsed object"),
+            }
+        }
+    }
 }

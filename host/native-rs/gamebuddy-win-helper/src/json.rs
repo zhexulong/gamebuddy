@@ -435,3 +435,122 @@ impl<R: Read> LineReader<R> {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use proptest::prelude::*;
+    use proptest::test_runner::RngSeed;
+
+    fn property_config() -> ProptestConfig {
+        let mut config = ProptestConfig::with_cases(256);
+        config.rng_seed = RngSeed::Fixed(0x6a73_6f6e);
+        config.failure_persistence = None;
+        config
+    }
+
+    fn token_strategy() -> impl Strategy<Value = String> {
+        prop_oneof![
+            any::<char>().prop_map(|ch| ch.to_string()),
+            any::<u16>().prop_map(|value| format!("\\u{:04x}", value)),
+            any::<u16>().prop_map(|value| format!("\\u{:04x}", 0xD800 + value % 0x400)),
+            any::<u16>().prop_map(|value| format!("\\u{:04x}", 0xDC00 + value % 0x400)),
+            Just(String::from("\\")),
+            Just(String::from("\"")),
+            Just(String::from("\\u")),
+            Just(String::from("\\uD83D\\uDE00")),
+            Just(String::from("\\uD800\\uD800")),
+            Just(String::from("{")),
+            Just(String::from("}")),
+            Just(String::from("[")),
+            Just(String::from("]")),
+            Just(String::from(",")),
+            Just(String::from(":")),
+            Just(String::from("null")),
+            Just(String::from("true")),
+            Just(String::from("false")),
+            Just(String::from("-")),
+            Just(String::from("1e+")),
+            Just(String::from(".")),
+            Just(String::from("\u{0}")),
+        ]
+    }
+
+    fn document_strategy() -> impl Strategy<Value = String> {
+        prop_oneof![
+            any::<String>(),
+            proptest::collection::vec(token_strategy(), 0..=64).prop_map(|tokens| tokens.concat()),
+            (
+                proptest::collection::vec(token_strategy(), 0..=40),
+                any::<bool>()
+            )
+                .prop_map(|(tokens, quoted)| {
+                    let body = tokens.concat();
+                    if quoted {
+                        format!("\"{}\"", body)
+                    } else {
+                        body
+                    }
+                }),
+            (0u8..=80, 0u8..=80).prop_map(|(open, close)| {
+                let mut text = String::new();
+                for _ in 0..open {
+                    text.push('[');
+                }
+                for _ in 0..close {
+                    text.push(']');
+                }
+                text
+            }),
+            (0u8..=40, any::<bool>()).prop_map(|(depth, objects)| {
+                let mut text = String::new();
+                for _ in 0..depth {
+                    if objects {
+                        text.push_str("{\"k\":");
+                    } else {
+                        text.push('[');
+                    }
+                }
+                text.push('0');
+                for _ in 0..depth {
+                    if objects {
+                        text.push('}');
+                    } else {
+                        text.push(']');
+                    }
+                }
+                text
+            }),
+        ]
+    }
+
+    proptest! {
+        #![proptest_config(property_config())]
+
+        #[test]
+        fn parser_never_panics_on_arbitrary_strings(input in any::<String>()) {
+            let _ = parse(&input);
+        }
+
+        #[test]
+        fn parser_never_panics_on_arbitrary_documents(document in document_strategy()) {
+            let _ = parse(&document);
+        }
+
+        #[test]
+        fn escaper_round_trips_arbitrary_utf8_strings_through_parser(input in any::<String>()) {
+            let encoded = json_string_ps(&input);
+            prop_assert_eq!(parse(&encoded), Ok(Value::String(input)));
+        }
+
+        #[test]
+        fn compact_ps_round_trips_arbitrary_strings_through_parser(input in any::<String>()) {
+            let mut escaped = String::new();
+            write_json_string_ps(&input, &mut escaped);
+            let value = Value::Object(vec![(String::from("key"), Value::String(input))]);
+            let compact = value.compact_ps();
+            prop_assert!(compact.contains(&escaped));
+            prop_assert_eq!(parse(&compact), Ok(value));
+        }
+    }
+}

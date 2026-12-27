@@ -1313,4 +1313,356 @@ mod tests {
         assert!(parse_strict("{\"a\":1,}").is_err());
         assert!(parse_strict("{\"a\":1} trailing").is_err());
     }
+
+    use proptest::prelude::*;
+    use proptest::test_runner::RngSeed;
+
+    fn property_config() -> ProptestConfig {
+        let mut config = ProptestConfig::with_cases(256);
+        config.rng_seed = RngSeed::Fixed(0x7265_636c_6169);
+        config.failure_persistence = None;
+        config
+    }
+
+    fn json_request(fields: &[(&str, String)]) -> Vec<u8> {
+        let mut output = String::from("{");
+        for (index, (key, value)) in fields.iter().enumerate() {
+            if index > 0 {
+                output.push(',');
+            }
+            crate::json::write_json_string_ps(key, &mut output);
+            output.push(':');
+            output.push_str(value);
+        }
+        output.push('}');
+        output.into_bytes()
+    }
+
+    fn json_segments(segments: &[String]) -> String {
+        let mut output = String::from("[");
+        for (index, segment) in segments.iter().enumerate() {
+            if index > 0 {
+                output.push(',');
+            }
+            crate::json::write_json_string_ps(segment, &mut output);
+        }
+        output.push(']');
+        output
+    }
+
+    fn reclaim_request(root: &str, segments: &[String], policy: &str) -> Vec<u8> {
+        json_request(&[
+            ("schemaVersion", String::from("1")),
+            ("operation", crate::json::json_string_ps(RECLAIM_OPERATION)),
+            ("policy", crate::json::json_string_ps(policy)),
+            ("root", crate::json::json_string_ps(root)),
+            ("segments", json_segments(segments)),
+        ])
+    }
+
+    fn release_request(root: &str, segments: &[String], token: &str) -> Vec<u8> {
+        json_request(&[
+            ("schemaVersion", String::from("1")),
+            ("operation", crate::json::json_string_ps(RELEASE_OPERATION)),
+            ("token", crate::json::json_string_ps(token)),
+            ("root", crate::json::json_string_ps(root)),
+            ("segments", json_segments(segments)),
+        ])
+    }
+
+    fn valid_root_strategy() -> impl Strategy<Value = String> {
+        (b'A'..=b'Z').prop_map(|letter| format!("{}:\\", char::from(letter)))
+    }
+
+    fn safe_tail_strategy() -> impl Strategy<Value = String> {
+        proptest::collection::vec(
+            prop_oneof![
+                (b'a'..=b'z').prop_map(char::from),
+                (b'0'..=b'9').prop_map(char::from),
+                Just('_'),
+                Just('-'),
+                Just('é'),
+                Just('中'),
+            ],
+            0..=8,
+        )
+        .prop_map(|chars| chars.into_iter().collect::<String>())
+    }
+
+    fn valid_directory_strategy() -> impl Strategy<Value = String> {
+        safe_tail_strategy().prop_map(|tail| format!("d{}", tail))
+    }
+
+    fn valid_leaf_strategy() -> impl Strategy<Value = String> {
+        safe_tail_strategy().prop_map(|tail| format!("f{}.lock", tail))
+    }
+
+    fn valid_segments_strategy() -> impl Strategy<Value = Vec<String>> {
+        (
+            proptest::collection::vec(valid_directory_strategy(), 0..=4),
+            valid_leaf_strategy(),
+        )
+            .prop_map(|(mut directories, leaf)| {
+                directories.push(leaf);
+                directories
+            })
+    }
+
+    fn valid_policy_strategy() -> impl Strategy<Value = &'static str> {
+        prop_oneof![Just(STALE_MALFORMED_POLICY), Just(STALE_VALID_DEAD_POLICY)]
+    }
+
+    fn valid_token_strategy() -> impl Strategy<Value = String> {
+        proptest::collection::vec(
+            prop_oneof![
+                (b'0'..=b'9').prop_map(char::from),
+                (b'a'..=b'f').prop_map(char::from),
+                (b'A'..=b'F').prop_map(char::from),
+                Just('-'),
+            ],
+            TOKEN_LENGTH..=TOKEN_LENGTH,
+        )
+        .prop_map(|chars| chars.into_iter().collect::<String>())
+    }
+
+    fn unsafe_segment_strategy() -> impl Strategy<Value = String> {
+        prop_oneof![
+            Just(String::from(".")),
+            Just(String::from("..")),
+            Just(String::new()),
+            Just(String::from("a/b")),
+            Just(String::from("a\\b")),
+            Just(String::from("a:b")),
+            Just(String::from("a*b")),
+            Just(String::from("a?b")),
+            Just(String::from("a<b")),
+            Just(String::from("a>b")),
+            Just(String::from("a|b")),
+            Just(String::from("a\"b")),
+            Just(String::from("CON.lock")),
+            Just(String::from("nul")),
+            Just(String::from("CONIN$.lock")),
+            Just(String::from("lpt9")),
+            Just(String::from("bad.")),
+            Just(String::from("bad ")),
+        ]
+    }
+
+    fn arbitrary_policy_strategy() -> impl Strategy<Value = String> {
+        prop_oneof![
+            Just(STALE_MALFORMED_POLICY.to_string()),
+            Just(STALE_VALID_DEAD_POLICY.to_string()),
+            Just(STALE_VALID_DEAD_POLICY.to_uppercase()),
+            Just(STALE_MALFORMED_POLICY.replace('_', "-")),
+            Just(String::new()),
+            Just(format!(" {}", STALE_MALFORMED_POLICY)),
+            any::<String>(),
+        ]
+    }
+
+    fn arbitrary_token_strategy() -> impl Strategy<Value = String> {
+        prop_oneof![
+            valid_token_strategy(),
+            valid_token_strategy().prop_map(|mut token| {
+                token.pop();
+                token
+            }),
+            valid_token_strategy().prop_map(|mut token| {
+                token.pop();
+                token.push('g');
+                token
+            }),
+            valid_token_strategy().prop_map(|token| format!("{}g", token)),
+            valid_token_strategy().prop_map(|token| format!("{}\n", token)),
+            any::<String>(),
+        ]
+    }
+
+    fn arbitrary_request_text_strategy() -> impl Strategy<Value = String> {
+        proptest::collection::vec(
+            prop_oneof![
+                any::<char>().prop_map(|ch| ch.to_string()),
+                Just(String::from("\\")),
+                Just(String::from("\"")),
+                Just(String::from("\\u")),
+                Just(String::from("\\uD800")),
+                Just(String::from("\\uDC00")),
+                Just(String::from("\\uD83D\\uDE00")),
+                Just(String::from("\u{0}")),
+                Just(String::from("\r")),
+                Just(String::from("\n")),
+                Just(String::from("{")),
+                Just(String::from("}")),
+                Just(String::from("[")),
+                Just(String::from("]")),
+                Just(String::from(",")),
+                Just(String::from(":")),
+                Just(String::from("\u{feff}")),
+            ],
+            0..=48,
+        )
+        .prop_map(|tokens| tokens.concat())
+    }
+
+    proptest! {
+        #![proptest_config(property_config())]
+
+        #[test]
+        fn parse_request_never_panics_on_arbitrary_bytes(
+            bytes in proptest::collection::vec(any::<u8>(), 0..=512),
+        ) {
+            let _ = parse_request(&bytes);
+        }
+
+        #[test]
+        fn parse_request_never_panics_on_arbitrary_text(text in arbitrary_request_text_strategy()) {
+            let _ = parse_request(text.as_bytes());
+        }
+
+        #[test]
+        fn parse_request_never_panics_on_deep_nesting(depth in 0usize..=96, kind in 0u8..3) {
+            let mut text = String::new();
+            if kind == 0 {
+                for _ in 0..depth {
+                    text.push('[');
+                }
+                for _ in 0..depth {
+                    text.push(']');
+                }
+            } else if kind == 1 {
+                for _ in 0..depth {
+                    text.push_str("{\"k\":");
+                }
+                text.push('0');
+                for _ in 0..depth {
+                    text.push('}');
+                }
+            } else {
+                for _ in 0..depth {
+                    text.push_str("\\uD800");
+                }
+            }
+            let _ = parse_request(text.as_bytes());
+        }
+
+        #[test]
+        fn rejects_invalid_roots(root in any::<String>()) {
+            prop_assume!(!is_valid_drive_root(&root));
+            let segments = vec![String::from("x.lock")];
+            prop_assert!(parse_request(&reclaim_request(&root, &segments, STALE_MALFORMED_POLICY)).is_err());
+            prop_assert!(parse_request(&release_request(&root, &segments, "00000000-0000-0000-0000-00000000001f")).is_err());
+        }
+
+        #[test]
+        fn parse_request_matches_segment_validator(
+            segments in proptest::collection::vec(any::<String>(), 0..=6),
+        ) {
+            let request = reclaim_request("C:\\", &segments, STALE_MALFORMED_POLICY);
+            prop_assert_eq!(parse_request(&request).is_ok(), is_valid_segments(&segments));
+        }
+
+        #[test]
+        fn rejects_unsafe_segments(
+            unsafe_segment in unsafe_segment_strategy(),
+            leaf in valid_leaf_strategy(),
+            trailing in any::<bool>(),
+        ) {
+            let segments = if trailing {
+                vec![String::from("dir"), unsafe_segment.clone(), leaf]
+            } else {
+                vec![unsafe_segment, leaf]
+            };
+            let token = "00000000-0000-0000-0000-00000000001f";
+            prop_assert!(parse_request(&reclaim_request("C:\\", &segments, STALE_MALFORMED_POLICY)).is_err());
+            prop_assert!(parse_request(&release_request("C:\\", &segments, token)).is_err());
+        }
+
+        #[test]
+        fn rejects_leaf_without_lock_suffix(tail in safe_tail_strategy()) {
+            let segments = vec![format!("leaf{}", tail)];
+            prop_assert!(parse_request(&reclaim_request("C:\\", &segments, STALE_MALFORMED_POLICY)).is_err());
+        }
+
+        #[test]
+        fn parse_request_matches_policy_grammar(policy in arbitrary_policy_strategy()) {
+            let segments = vec![String::from("x.lock")];
+            let request = reclaim_request("C:\\", &segments, &policy);
+            let accepted = matches!(policy.as_str(), STALE_MALFORMED_POLICY | STALE_VALID_DEAD_POLICY);
+            prop_assert_eq!(parse_request(&request).is_ok(), accepted);
+        }
+
+        #[test]
+        fn parse_request_matches_token_grammar(token in arbitrary_token_strategy()) {
+            let segments = vec![String::from("x.lock")];
+            let request = release_request("C:\\", &segments, &token);
+            prop_assert_eq!(parse_request(&request).is_ok(), is_valid_token(&token));
+        }
+
+        #[test]
+        fn round_trips_valid_reclaim_requests(
+            root in valid_root_strategy(),
+            segments in valid_segments_strategy(),
+            policy in valid_policy_strategy(),
+        ) {
+            let request = reclaim_request(&root, &segments, policy);
+            match parse_request(&request) {
+                Ok(Request::Reclaim {
+                    root: parsed_root,
+                    segments: parsed_segments,
+                    policy: parsed_policy,
+                }) => {
+                    prop_assert_eq!(parsed_root, root);
+                    prop_assert_eq!(parsed_segments, segments);
+                    prop_assert!(matches!(
+                        (policy, parsed_policy),
+                        (STALE_MALFORMED_POLICY, Policy::StaleMalformed)
+                            | (STALE_VALID_DEAD_POLICY, Policy::StaleValidDead)
+                    ));
+                }
+                _ => panic!("expected valid reclaim request"),
+            }
+        }
+
+        #[test]
+        fn round_trips_valid_release_requests(
+            root in valid_root_strategy(),
+            segments in valid_segments_strategy(),
+            token in valid_token_strategy(),
+        ) {
+            let request = release_request(&root, &segments, &token);
+            match parse_request(&request) {
+                Ok(Request::Release {
+                    root: parsed_root,
+                    segments: parsed_segments,
+                    token: parsed_token,
+                }) => {
+                    prop_assert_eq!(parsed_root, root);
+                    prop_assert_eq!(parsed_segments, segments);
+                    prop_assert_eq!(parsed_token, token);
+                }
+                _ => panic!("expected valid release request"),
+            }
+        }
+
+        #[test]
+        fn strict_parser_round_trips_escaped_utf8_strings(input in any::<String>()) {
+            let encoded = crate::json::json_string_ps(&input);
+            prop_assert_eq!(parse_strict(&encoded), Ok(Value::String(input)));
+        }
+
+        #[test]
+        fn classify_owner_never_panics_on_arbitrary_bytes(
+            bytes in proptest::collection::vec(any::<u8>(), 0..=256),
+        ) {
+            let owner = classify_owner(bytes);
+            match owner.kind {
+                OwnerKind::Valid => {
+                    prop_assert!(owner.token.is_some() && owner.pid.is_some());
+                }
+                OwnerKind::Malformed | OwnerKind::ZeroByte => {
+                    prop_assert!(owner.token.is_none() && owner.pid.is_none());
+                }
+            }
+        }
+    }
 }
