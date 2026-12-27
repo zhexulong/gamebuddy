@@ -10,6 +10,7 @@ mod job;
 mod layout;
 #[cfg(test)]
 mod parser_proptests;
+mod ptt_hotkey;
 #[cfg(windows)]
 mod raii;
 mod release_manifest;
@@ -75,6 +76,29 @@ struct SidecarJob(Mutex<Option<sidecar_launch::SidecarProcess>>);
 
 struct CloseHintState {
     shown_hide_hint: AtomicBool,
+}
+
+struct PttHotkeyState {
+    controller: Arc<Mutex<ptt_hotkey::PttHotkeyController>>,
+    hook: Mutex<Option<ptt_hotkey::HookGuard>>,
+}
+
+impl PttHotkeyState {
+    fn release_if_held(&self, now_ms: u64) {
+        if let Ok(mut controller) = self.controller.lock() {
+            let _ = controller.release_if_held(now_ms);
+        }
+    }
+
+    fn disable(&self, now_ms: u64) {
+        if let Ok(mut slot) = self.hook.lock() {
+            let _ = slot.take();
+        }
+        if let Ok(mut controller) = self.controller.lock() {
+            let _ = controller.disable(now_ms);
+            let _ = controller.set_hook_status(ptt_hotkey::HookStatus::Stopped, now_ms);
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -519,6 +543,7 @@ impl tray_policy::TrayActionHandler for ShellTrayActions {
             drop(process.voice_gateway.take());
             drop(process);
         }
+        self.app.state::<PttHotkeyState>().disable(unix_ms_now());
         self.app.exit(0);
         true
     }
@@ -1120,6 +1145,42 @@ fn main() {
         .as_deref()
         .map(brand_icon::read_brand_icon_variant_from_operational_root)
         .unwrap_or_default();
+    let ptt_controller = ptt_hotkey::PttHotkeyController::new(ptt_hotkey::PttBinding::default());
+    let ptt_binding = ptt_controller.binding();
+    let ptt_controller = Arc::new(Mutex::new(ptt_controller));
+    let ptt_sink = {
+        let controller = Arc::clone(&ptt_controller);
+        move |event: ptt_hotkey::PttKeyEvent| {
+            let now_ms = unix_ms_now();
+            let action = controller
+                .lock()
+                .ok()
+                .and_then(|mut controller| controller.handle_key_event(event, now_ms));
+            if let Some(action) = action
+                && let Some(frame) = ptt_hotkey::PttControlFrame::from_action(action)
+                && let Err(error) = frame.encode()
+            {
+                eprintln!(
+                    "{{\"event\":\"ptt_control_frame\",\"status\":\"rejected\",\"reason\":\"{error:?}\"}}"
+                );
+            }
+        }
+    };
+    let (ptt_hook_guard, ptt_hook_status) =
+        match ptt_hotkey::install_keyboard_hook(ptt_binding.virtual_key(), ptt_sink) {
+            Ok(guard) => (Some(guard), ptt_hotkey::HookStatus::Active),
+            Err(code) => {
+                eprintln!("{{\"event\":\"ptt_hook\",\"status\":\"failed\",\"code\":{code}}}");
+                (None, ptt_hotkey::HookStatus::Failed { code })
+            }
+        };
+    if let Ok(mut controller) = ptt_controller.lock() {
+        let _ = controller.set_hook_status(ptt_hook_status, unix_ms_now());
+    }
+    let ptt_state = PttHotkeyState {
+        controller: ptt_controller,
+        hook: Mutex::new(ptt_hook_guard),
+    };
 
     let result = tauri::Builder::default()
         .manage(PendingStartup(Mutex::new(Some(plan))))
@@ -1132,6 +1193,7 @@ fn main() {
             initial_brand_icon_variant,
             brand_icon_preference_root,
         ))
+        .manage(ptt_state)
         .setup(move |app| {
             let window = app
                 .get_webview_window(MAIN_WINDOW_LABEL)
@@ -1161,6 +1223,9 @@ fn main() {
             window.on_window_event(move |event| {
                 if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                     api.prevent_close();
+                    window_event_handle
+                        .state::<PttHotkeyState>()
+                        .release_if_held(unix_ms_now());
                     dispatch_tray_intent(
                         &window_event_handle,
                         tray_policy::TrayIntent::CloseWindowX,
