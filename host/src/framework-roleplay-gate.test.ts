@@ -1109,9 +1109,8 @@ test("the tail wrapper states a position and no conduct, and every writer on the
   const main = presetDocument.prompts.find((prompt) => prompt.identifier === "main")?.content ?? "";
   assert.match(
     main,
-    /不(?:用)?汇报刚干完什么/u,
-    "amber-game.json's Main no longer forbids narrating the work she finished, and the tail does not state it either, so " +
-      "the ban on running commentary was deleted rather than moved",
+    /不必报干活步骤/u,
+    "amber-game.json's Main no longer states the ban on step-by-step running commentary (`不必报干活步骤`)",
   );
   assert.doesNotMatch(
     tail,
