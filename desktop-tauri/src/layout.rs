@@ -1,5 +1,3 @@
-#![cfg_attr(not(test), allow(dead_code))]
-
 use std::collections::BTreeMap;
 use std::fmt;
 use std::fs;
@@ -49,6 +47,7 @@ impl RegistrationValue {
         }
     }
 
+    #[cfg(test)]
     pub fn expand_string(text: impl Into<String>) -> Self {
         Self {
             kind: RegistryValueKind::ExpandString,
@@ -56,6 +55,7 @@ impl RegistrationValue {
         }
     }
 
+    #[cfg(test)]
     pub fn other(raw_kind: u32, text: Option<String>) -> Self {
         Self {
             kind: RegistryValueKind::Other(raw_kind),

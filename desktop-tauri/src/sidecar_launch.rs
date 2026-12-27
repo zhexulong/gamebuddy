@@ -7,12 +7,14 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use serde_json::Value;
 
 use crate::bootstrap::{self, BootstrapClient, BootstrapSession};
+use crate::companion_switch;
 use crate::handoff;
 use crate::instance::{
     self, DiscoveryContext, DiscoveryRecord, DiscoveryRejection, DISCOVERY_PROTOCOL_VERSION,
 };
 use crate::job::{JobChild, JobObject};
 use crate::layout::{self, RootLayout};
+use crate::rollback;
 use crate::rollback::{CURRENT_POINTER_FILE_NAME, HOST_POINTER_SCHEMA};
 use crate::runtime_supervisor::{
     self, BootstrapExpectation, BootstrapFrameKind, HostBootstrapResult,
@@ -22,6 +24,7 @@ use crate::update::{
     is_ordinary_directory, is_ordinary_file, is_reparse, top_level_entries, valid_digest,
     valid_generation, JsonRootError,
 };
+use crate::voice_supervisor;
 use crate::StartupPlan;
 
 pub const HOST_DISCOVERY_FILE_NAME: &str = "host-discovery.json";
@@ -118,6 +121,8 @@ pub struct SidecarProcess {
     pub job: JobObject,
     pub child: Option<JobChild>,
     pub host_stdin: Option<HostStdin>,
+    pub voice_gateway: Option<voice_supervisor::VoiceGatewaySupervision>,
+    pub shutdown_deadlines: Option<(i64, i64)>,
 }
 
 pub struct StartupRequest<'a> {
@@ -136,6 +141,7 @@ pub struct InstalledGeneration {
     pub generation: String,
     pub inventory_digest: String,
     pub runtime_admission_sha256: String,
+    pub generation_root: PathBuf,
     pub runtime_path: PathBuf,
     pub bootstrap_entry_path: PathBuf,
 }
@@ -277,11 +283,19 @@ fn unix_ms_now() -> u64 {
 #[cfg(windows)]
 pub fn plan_no_arg_startup(slot: &mut Option<SidecarProcess>) -> StartupPlan {
     let registration = layout::read_current_user_root_registration();
-    let program_root = registration
-        .as_ref()
-        .ok()
-        .map(|record| record.program_root().to_owned());
-    let registration_error = registration.as_ref().err().map(ToString::to_string);
+    let registration_error = match &registration {
+        Ok(record) if record.schema() == layout::ROOT_REGISTRATION_SCHEMA => None,
+        Ok(_) => Some("root registration schema is unsupported".to_owned()),
+        Err(error) => Some(error.to_string()),
+    };
+    let program_root = if registration_error.is_none() {
+        registration
+            .as_ref()
+            .ok()
+            .map(|record| record.program_root().to_owned())
+    } else {
+        None
+    };
     let local_application_data = std::env::var("LOCALAPPDATA").ok();
     let environment = |name: &str| std::env::var(name).ok();
     let process_matches = windows_process_matches;
@@ -310,6 +324,7 @@ pub fn plan_no_arg_startup(_slot: &mut Option<SidecarProcess>) -> StartupPlan {
                 generation: "g-unavailable-0-00000000000000000000000000000000".to_owned(),
                 inventory_digest: "0".repeat(64),
                 runtime_admission_sha256: "0".repeat(64),
+                generation_root: PathBuf::new(),
                 runtime_path: PathBuf::new(),
                 bootstrap_entry_path: PathBuf::new(),
             },
@@ -337,6 +352,68 @@ pub fn plan_startup(
         Ok(generation) => generation,
         Err(notice) => return StartupPlan::ErrorHtml(notice.into_html()),
     };
+    match rollback::verify_startup_pointer_health(layout.program_root()) {
+        Ok(health) => {
+            if health.rollback_target != rollback::RollbackTargetHealth::Healthy
+                && health.rollback_target != rollback::RollbackTargetHealth::Absent
+            {
+                eprintln!(
+                    "{{\"event\":\"startup_rollback_pointer_health\",\"rollbackTarget\":\"invalid\",\"recoveredJournal\":{}}}",
+                    health.recovered_journal
+                );
+            }
+        }
+        Err(result) => {
+            return StartupPlan::ErrorHtml(
+                FailureNotice::new(INVALID_INSTALL_HEADING, INVALID_INSTALL_LEAD)
+                    .row("错误代码", "host_rollback_pointer_unhealthy")
+                    .row(
+                        "原因",
+                        format!("startup rollback pointer verification failed: {result:?}"),
+                    )
+                    .row("安装位置", path_text(layout.program_root()))
+                    .into_html(),
+            );
+        }
+    }
+    let update_check =
+        crate::update::inspect_startup_update(layout.program_root(), layout.operational_root());
+    let update_verdict = match update_check.verdict {
+        crate::update::UpdateVerdict::UpToDate => "up_to_date",
+        crate::update::UpdateVerdict::Available => "available",
+        crate::update::UpdateVerdict::InstalledVersionUnknown => "installed_version_unknown",
+        crate::update::UpdateVerdict::ManifestUnusable => "manifest_unusable",
+        crate::update::UpdateVerdict::SourceUnavailable => "source_unavailable",
+    };
+    eprintln!("{{\"event\":\"startup_update_inspection\",\"verdict\":\"{update_verdict}\"}}");
+    match companion_switch::preflight_before_sidecar_spawn(
+        layout.data_root(),
+        layout.operational_root(),
+        request.now_unix_ms.min(i64::MAX as u64) as i64,
+        Duration::from_secs(5),
+    ) {
+        Ok(outcome) => {
+            if outcome.status == companion_switch::CompanionSwitchStatus::Refused {
+                let _ = companion_switch::write_companion_switch_verdict(
+                    layout.operational_root(),
+                    &outcome,
+                    request.now_unix_ms.min(i64::MAX as u64) as i64,
+                );
+            }
+        }
+        Err(error) => {
+            return StartupPlan::ErrorHtml(
+                FailureNotice::new(INVALID_INSTALL_HEADING, INVALID_INSTALL_LEAD)
+                    .row("错误代码", "companion_switch_unavailable")
+                    .row(
+                        "原因",
+                        format!("companion switch preflight failed: {error:?}"),
+                    )
+                    .row("安装位置", path_text(layout.program_root()))
+                    .into_html(),
+            );
+        }
+    }
     let Some(local_application_data) = request.local_application_data else {
         return StartupPlan::ErrorHtml(
             FailureNotice::new(NOT_INSTALLED_HEADING, NOT_INSTALLED_LEAD)
@@ -409,7 +486,7 @@ fn locate_layout(
         )
         .row("本地数据目录", local.to_owned())
     })?;
-    layout::derive(&registration, local).map_err(|error| {
+    let layout = layout::derive(&registration, local).map_err(|error| {
         not_installed_notice(
             "root_layout_unavailable",
             error.to_string(),
@@ -417,7 +494,17 @@ fn locate_layout(
             Some(&Path::new(program_root).join(CURRENT_POINTER_FILE_NAME)),
         )
         .row("本地数据目录", local.to_owned())
-    })
+    })?;
+    layout::validate_on_disk(&layout, local).map_err(|error| {
+        not_installed_notice(
+            "root_layout_unavailable",
+            error.to_string(),
+            Some(Path::new(program_root)),
+            Some(&Path::new(program_root).join(CURRENT_POINTER_FILE_NAME)),
+        )
+        .row("本地数据目录", local.to_owned())
+    })?;
+    Ok(layout)
 }
 
 fn exact_keys(entries: &[(String, Value)], expected: &[&str]) -> bool {
@@ -759,6 +846,7 @@ fn resolve_installed_generation(layout: &RootLayout) -> Result<InstalledGenerati
         generation: pointer.generation,
         inventory_digest: pointer.inventory_digest,
         runtime_admission_sha256: pointer.runtime_admission_sha256,
+        generation_root,
         runtime_path,
         bootstrap_entry_path,
     })
@@ -1518,10 +1606,29 @@ mod windows_runtime {
                 return spawn_failure("host_bootstrap_frame_invalid", "spawn", error, generation)
             }
         };
+        let (voice_gateway, voice_host_environment) =
+            voice_supervisor::start_voice_gateway_on_startup(
+                &generation.generation_root,
+                &generation.generation,
+                &generation.inventory_digest,
+                &generation.runtime_path,
+                layout.data_root(),
+                layout.operational_root(),
+                request.now_unix_ms.min(i64::MAX as u64) as i64,
+                request.environment,
+            );
         let environment = match build_host_environment(layout, request.environment) {
-            Ok(environment) => environment,
+            Ok(mut environment) => {
+                for (key, value) in voice_host_environment {
+                    environment.retain(|(existing, _)| existing != &key);
+                    environment.push((key, value));
+                }
+                environment.sort_by(|left, right| left.0.cmp(&right.0));
+                environment
+            }
             Err(error) => {
-                return spawn_failure("host_environment_unavailable", "spawn", error, generation)
+                drop(voice_gateway);
+                return spawn_failure("host_environment_unavailable", "spawn", error, generation);
             }
         };
         let handoff_pipe = match HandoffPipe::create(&bootstrap_id) {
@@ -1623,6 +1730,7 @@ mod windows_runtime {
             inventory_digest: &generation.inventory_digest,
             runtime_admission_sha256: &generation.runtime_admission_sha256,
         };
+        let mut acknowledged_deadlines: Option<(i64, i64)> = None;
         let outcome =
             (|| -> Result<BootstrapSession, (String, &'static str, String, Option<String>)> {
                 write_all(parent_stdin.raw(), &frame).map_err(|error| {
@@ -1633,7 +1741,7 @@ mod windows_runtime {
                         None,
                     )
                 })?;
-                let _ack =
+                let ack =
                     read_acknowledgement(&parent_stdout, &child, &expectation, &request.timeouts)
                         .map_err(|failure| {
                         (
@@ -1643,6 +1751,7 @@ mod windows_runtime {
                             failure.last_stage,
                         )
                     })?;
+                acknowledged_deadlines = Some((ack.drain_deadline_ms, ack.step_hang_deadline_ms));
                 match child.wait(0) {
                     Ok(Some(exit_code)) => {
                         return Err((
@@ -1670,20 +1779,28 @@ mod windows_runtime {
                         HandoffPipeFailure::Timeout => (
                             "host_presentation_handoff_timeout".to_owned(),
                             "handoff",
-                            "presentation handoff deadline elapsed".to_owned(),
+                            format!(
+                                "{}: presentation handoff deadline elapsed",
+                                handoff::OUTCOME_ABSENT
+                            ),
                             None,
                         ),
                         HandoffPipeFailure::ClientRefused => (
                             "host_presentation_handoff_refused".to_owned(),
                             "handoff",
-                            "presentation handoff client was not the admitted child process"
-                                .to_owned(),
+                            format!(
+                                "{}: presentation handoff client was not the admitted child process",
+                                handoff::OUTCOME_CLIENT_REFUSED
+                            ),
                             None,
                         ),
                         HandoffPipeFailure::FrameTooLarge => (
                             "host_presentation_handoff_invalid".to_owned(),
                             "handoff",
-                            "presentation handoff frame exceeds 2048 bytes".to_owned(),
+                            format!(
+                                "{}: presentation handoff frame exceeds 2048 bytes",
+                                handoff::OUTCOME_FRAME_REFUSED
+                            ),
                             None,
                         ),
                         HandoffPipeFailure::Io(error) => (
@@ -1693,44 +1810,85 @@ mod windows_runtime {
                             None,
                         ),
                     })?;
-                let launch_url =
-                    handoff::validate_frame(&bootstrap_id, &pipe_frame).map_err(|rejection| {
-                        (
-                            "host_presentation_handoff_invalid".to_owned(),
-                            "handoff",
-                            format!(
-                                "presentation handoff frame rejected: {}",
-                                rejection.category()
-                            ),
-                            None,
-                        )
-                    })?;
-                BootstrapClient::no_proxy()
-                    .bootstrap(&launch_url)
-                    .map_err(|error| {
-                        (
-                            "host_bootstrap_session_failed".to_owned(),
-                            "bootstrap",
-                            error.to_string(),
-                            None,
-                        )
-                    })
+                let handoff_outcome = handoff::evaluate_frame(&bootstrap_id, &pipe_frame);
+                let Some(launch_url) = handoff_outcome.launch_url.clone() else {
+                    return Err((
+                        "host_presentation_handoff_invalid".to_owned(),
+                        "handoff",
+                        format!(
+                            "presentation handoff frame rejected: {}",
+                            handoff_outcome.category
+                        ),
+                        None,
+                    ));
+                };
+                let expected_origin = format!("http://127.0.0.1:{}", launch_url.port());
+                if launch_url.origin() != expected_origin
+                    || launch_url.profile() != bootstrap::COMPOSED_PROFILE
+                {
+                    return Err((
+                        "host_presentation_handoff_invalid".to_owned(),
+                        "handoff",
+                        format!(
+                            "{}: presentation handoff origin or profile is invalid",
+                            handoff::OUTCOME_FRAME_REFUSED
+                        ),
+                        None,
+                    ));
+                }
+                let session =
+                    BootstrapClient::no_proxy()
+                        .bootstrap(&launch_url)
+                        .map_err(|error| {
+                            (
+                                "host_bootstrap_session_failed".to_owned(),
+                                "bootstrap",
+                                error.to_string(),
+                                None,
+                            )
+                        })?;
+                if session.clean_url != launch_url.clean_url() {
+                    return Err((
+                        "host_bootstrap_session_failed".to_owned(),
+                        "bootstrap",
+                        "bootstrap session clean URL does not match the handoff entry".to_owned(),
+                        None,
+                    ));
+                }
+                Ok(session)
             })();
 
         match outcome {
             Ok(session) => {
+                let child_pid = child.id();
                 let process = slot.as_mut().expect("sidecar process slot was checked");
                 process.child = Some(child);
                 process.host_stdin = Some(HostStdin {
                     _handle: parent_stdin,
                 });
+                process.voice_gateway = voice_gateway;
+                process.shutdown_deadlines = acknowledged_deadlines;
                 stderr.detach();
+                let discovery_path = request
+                    .discovery_path
+                    .map(Path::to_path_buf)
+                    .unwrap_or_else(|| layout.operational_root().join(HOST_DISCOVERY_FILE_NAME));
                 StartupPlan::BootstrapReady {
                     clean_url: session.clean_url,
                     cookie: session.cookie,
+                    renewal: crate::RenewalRoute::Spawned {
+                        discovery_path,
+                        local_application_data: PathBuf::from(
+                            request.local_application_data.unwrap_or_default(),
+                        ),
+                        controlled_node_path: generation.runtime_path.clone(),
+                        data_root: layout.data_root().to_path_buf(),
+                        expected_host_pid: child_pid,
+                    },
                 }
             }
             Err((code, phase, detail, last_stage)) => {
+                drop(voice_gateway);
                 let _ = child.terminate();
                 let _ = child.wait(5_000);
                 let stderr_bytes = stderr.stop_and_collect();
@@ -1879,6 +2037,7 @@ mod tests {
             generation: generation.to_owned(),
             inventory_digest,
             runtime_admission_sha256,
+            generation_root: scratch.program.join("generations").join(generation),
             runtime_path,
             bootstrap_entry_path: entry_path,
         }
@@ -2240,6 +2399,7 @@ mod tests {
             generation: GENERATION.to_owned(),
             inventory_digest: "a".repeat(64),
             runtime_admission_sha256: "b".repeat(64),
+            generation_root: PathBuf::from(r"C:\Programs\GameBuddy"),
             runtime_path: PathBuf::from(r"C:\Programs\GameBuddy\runtime\node.exe"),
             bootstrap_entry_path: PathBuf::from(r"C:\Programs\GameBuddy\entry.js"),
         };
@@ -2464,6 +2624,8 @@ process.stdin.once("data", () => {
             job: JobObject::new_kill_on_close().expect("create test job object"),
             child: None,
             host_stdin: None,
+            voice_gateway: None,
+            shutdown_deadlines: None,
         });
         let plan = plan_startup(&request, &mut slot);
         (plan, slot)
@@ -2480,7 +2642,9 @@ process.stdin.once("data", () => {
         };
         let (plan, mut slot) = run_with_mock_generation(&scratch, MOCK_SUCCESS_SCRIPT, timeouts);
         let (clean_url, cookie) = match plan {
-            StartupPlan::BootstrapReady { clean_url, cookie } => (clean_url, cookie),
+            StartupPlan::BootstrapReady {
+                clean_url, cookie, ..
+            } => (clean_url, cookie),
             StartupPlan::ErrorHtml(html) => panic!("expected BootstrapReady, got: {html}"),
         };
         assert!(clean_url.starts_with("http://127.0.0.1:"));

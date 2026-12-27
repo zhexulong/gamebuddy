@@ -1,5 +1,3 @@
-#![cfg_attr(not(test), allow(dead_code))]
-
 use std::fmt;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpStream};
@@ -275,6 +273,11 @@ fn parse_set_cookie(raw: &str) -> Result<SessionCookie, BootstrapError> {
             "Set-Cookie name is not a valid token".to_owned(),
         ));
     }
+    if name != SESSION_COOKIE_NAME {
+        return Err(BootstrapError::CookiePolicy(
+            "Set-Cookie name does not match the composed session cookie".to_owned(),
+        ));
+    }
     if value.is_empty()
         || value
             .bytes()
@@ -490,6 +493,7 @@ impl BootstrapClient {
         }
     }
 
+    #[cfg(test)]
     pub fn with_timeouts(connect_timeout: Duration, io_timeout: Duration) -> Self {
         Self {
             connect_timeout,
@@ -828,10 +832,9 @@ pub fn render_native_error_html(error: &BootstrapError) -> String {
             if let Some(cause) = &refusal.header_cause {
                 rows.push(("响应头原因（x-gamebuddy-bootstrap-cause）", cause.clone()));
             }
-            if refusal.body_cause.is_none()
-                && refusal.problem_cause.is_none()
-                && refusal.header_cause.is_none()
-            {
+            if let Some(cause) = refusal.effective_cause() {
+                rows.push(("主要病因（effective cause）", cause.to_owned()));
+            } else {
                 rows.push(("原因（cause）", "未指定（unspecified）".to_owned()));
             }
             (

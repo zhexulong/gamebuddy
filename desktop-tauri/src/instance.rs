@@ -1,5 +1,3 @@
-#![cfg_attr(not(test), allow(dead_code))]
-
 use std::fmt;
 use std::path::{Path, PathBuf};
 
@@ -182,11 +180,19 @@ pub fn primary_intent_pipe_name(session_id: u32) -> String {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum InstanceError {
     InvalidPartition,
+    LeaseUnavailable,
 }
 
 impl fmt::Display for InstanceError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str("A bounded lowercase partition token is required.")
+        match self {
+            Self::InvalidPartition => {
+                formatter.write_str("A bounded lowercase partition token is required.")
+            }
+            Self::LeaseUnavailable => {
+                formatter.write_str("The primary instance lease could not be acquired.")
+            }
+        }
     }
 }
 
@@ -302,7 +308,7 @@ pub fn is_discovery_identifier(value: &str) -> bool {
             .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-')
 }
 
-fn is_valid_control_pipe_path(value: &str) -> bool {
+pub(crate) fn is_valid_control_pipe_path(value: &str) -> bool {
     let Some(name) = value.strip_prefix(CONTROL_PIPE_PREFIX) else {
         return false;
     };
@@ -451,6 +457,407 @@ pub fn parse_and_validate_discovery_record(
     let record = parse_discovery_record(bytes)?;
     validate_discovery_record(&record, context)?;
     Ok(record)
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PrimaryLeaseState {
+    Primary { recovered: bool },
+    Secondary,
+}
+
+pub struct PrimaryInstanceLease {
+    #[cfg(windows)]
+    handle: windows_sys::Win32::Foundation::HANDLE,
+}
+
+#[cfg(windows)]
+impl Drop for PrimaryInstanceLease {
+    fn drop(&mut self) {
+        use windows_sys::Win32::Foundation::CloseHandle;
+        use windows_sys::Win32::System::Threading::ReleaseMutex;
+        unsafe {
+            let _ = ReleaseMutex(self.handle);
+            let _ = CloseHandle(self.handle);
+        }
+    }
+}
+
+pub fn acquire_primary_instance_lease(
+    partition: &str,
+) -> Result<(PrimaryLeaseState, Option<PrimaryInstanceLease>), InstanceError> {
+    let name = primary_instance_lease_name(partition)?;
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::Foundation::{
+            CloseHandle, GetLastError, ERROR_ALREADY_EXISTS, WAIT_ABANDONED, WAIT_OBJECT_0,
+            WAIT_TIMEOUT,
+        };
+        use windows_sys::Win32::System::Threading::{CreateMutexW, WaitForSingleObject};
+        let wide: Vec<u16> = name.encode_utf16().chain(std::iter::once(0)).collect();
+        let handle = unsafe { CreateMutexW(std::ptr::null(), 0, wide.as_ptr()) };
+        if handle.is_null() {
+            return Err(InstanceError::LeaseUnavailable);
+        }
+        let _ = unsafe { GetLastError() };
+        match unsafe { WaitForSingleObject(handle, 0) } {
+            WAIT_OBJECT_0 => Ok((
+                PrimaryLeaseState::Primary { recovered: false },
+                Some(PrimaryInstanceLease { handle }),
+            )),
+            WAIT_ABANDONED => Ok((
+                PrimaryLeaseState::Primary { recovered: true },
+                Some(PrimaryInstanceLease { handle }),
+            )),
+            WAIT_TIMEOUT => {
+                unsafe {
+                    let _ = CloseHandle(handle);
+                }
+                let _ = ERROR_ALREADY_EXISTS;
+                Ok((PrimaryLeaseState::Secondary, None))
+            }
+            _ => {
+                unsafe {
+                    let _ = CloseHandle(handle);
+                }
+                Err(InstanceError::LeaseUnavailable)
+            }
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = name;
+        Ok((
+            PrimaryLeaseState::Primary { recovered: false },
+            Some(PrimaryInstanceLease {}),
+        ))
+    }
+}
+
+#[cfg(windows)]
+fn current_session_id() -> Option<u32> {
+    use windows_sys::Win32::System::RemoteDesktop::ProcessIdToSessionId;
+    use windows_sys::Win32::System::Threading::GetCurrentProcessId;
+    let mut session = 0_u32;
+    let ok = unsafe { ProcessIdToSessionId(GetCurrentProcessId(), &mut session) };
+    if ok == 0 {
+        None
+    } else {
+        Some(session)
+    }
+}
+
+pub fn send_primary_intent(
+    intent: PrimaryIntent,
+    timeout: std::time::Duration,
+) -> Result<(), String> {
+    if timeout.is_zero() {
+        return Err("primary intent timeout must be positive".to_owned());
+    }
+    #[cfg(windows)]
+    {
+        use std::ptr::null_mut;
+        use std::time::Instant;
+        use windows_sys::Win32::Foundation::{
+            CloseHandle, GetLastError, ERROR_PIPE_BUSY, HANDLE, INVALID_HANDLE_VALUE,
+        };
+        use windows_sys::Win32::Storage::FileSystem::{
+            CreateFileW, WriteFile, FILE_GENERIC_WRITE, OPEN_EXISTING,
+        };
+        use windows_sys::Win32::System::Pipes::WaitNamedPipeW;
+
+        let session_id = current_session_id().ok_or_else(|| {
+            "current Windows session id is unavailable for the primary intent channel".to_owned()
+        })?;
+        let pipe_name = format!(r"\\.\pipe\{}", primary_intent_pipe_name(session_id));
+        let wide: Vec<u16> = pipe_name.encode_utf16().chain(std::iter::once(0)).collect();
+        let deadline = Instant::now() + timeout;
+        let handle: HANDLE = loop {
+            let handle = unsafe {
+                CreateFileW(
+                    wide.as_ptr(),
+                    FILE_GENERIC_WRITE,
+                    0,
+                    std::ptr::null(),
+                    OPEN_EXISTING,
+                    0,
+                    null_mut(),
+                )
+            };
+            if !handle.is_null() && handle != INVALID_HANDLE_VALUE {
+                break handle;
+            }
+            let error = unsafe { GetLastError() };
+            if error == ERROR_PIPE_BUSY {
+                let now = Instant::now();
+                if now >= deadline {
+                    return Err("primary intent connect timed out".to_owned());
+                }
+                let wait = deadline
+                    .duration_since(now)
+                    .as_millis()
+                    .min(u128::from(u32::MAX)) as u32;
+                if unsafe { WaitNamedPipeW(wide.as_ptr(), wait) } == 0 {
+                    return Err("primary intent connect timed out".to_owned());
+                }
+                continue;
+            }
+            return Err(format!(
+                "primary intent pipe could not be opened (error {error})"
+            ));
+        };
+        let frame = compose_primary_intent_frame(intent);
+        let mut offset = 0_usize;
+        while offset < frame.len() {
+            let mut written = 0_u32;
+            let ok = unsafe {
+                WriteFile(
+                    handle,
+                    frame[offset..].as_ptr(),
+                    (frame.len() - offset) as u32,
+                    &mut written,
+                    null_mut(),
+                )
+            };
+            if ok == 0 || written == 0 {
+                let error = unsafe { GetLastError() };
+                unsafe {
+                    let _ = CloseHandle(handle);
+                }
+                return Err(format!("primary intent write failed (error {error})"));
+            }
+            offset += written as usize;
+        }
+        unsafe {
+            let _ = CloseHandle(handle);
+        }
+        Ok(())
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (intent, timeout);
+        Err("primary intent pipe is only supported on Windows".to_owned())
+    }
+}
+
+#[cfg(windows)]
+fn current_user_security_descriptor() -> std::io::Result<(
+    *mut std::ffi::c_void,
+    windows_sys::Win32::Security::SECURITY_ATTRIBUTES,
+)> {
+    use std::ffi::c_void;
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::Foundation::GetLastError;
+    use windows_sys::Win32::Foundation::{CloseHandle, LocalFree};
+    use windows_sys::Win32::Security::Authorization::{
+        ConvertSidToStringSidW, ConvertStringSecurityDescriptorToSecurityDescriptorW,
+        SDDL_REVISION_1,
+    };
+    use windows_sys::Win32::Security::{
+        GetTokenInformation, TokenUser, SECURITY_ATTRIBUTES, TOKEN_QUERY, TOKEN_USER,
+    };
+    use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
+
+    unsafe {
+        let mut token = std::ptr::null_mut();
+        if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) == 0 {
+            return Err(std::io::Error::last_os_error());
+        }
+        let mut needed = 0_u32;
+        let _ = GetTokenInformation(token, TokenUser, std::ptr::null_mut(), 0, &mut needed);
+        if needed == 0 {
+            let error = std::io::Error::last_os_error();
+            let _ = CloseHandle(token);
+            return Err(error);
+        }
+        let mut buffer = vec![0_u8; needed as usize];
+        let ok = GetTokenInformation(
+            token,
+            TokenUser,
+            buffer.as_mut_ptr() as *mut c_void,
+            needed,
+            &mut needed,
+        );
+        if ok == 0 {
+            let error = std::io::Error::last_os_error();
+            let _ = CloseHandle(token);
+            return Err(error);
+        }
+        let user = &*(buffer.as_ptr() as *const TOKEN_USER);
+        let mut sid_text = std::ptr::null_mut();
+        if ConvertSidToStringSidW(user.User.Sid, &mut sid_text) == 0 {
+            let error = std::io::Error::last_os_error();
+            let _ = CloseHandle(token);
+            return Err(error);
+        }
+        let mut length = 0_usize;
+        while *sid_text.add(length) != 0 {
+            length += 1;
+        }
+        let sid = String::from_utf16_lossy(std::slice::from_raw_parts(sid_text, length));
+        let _ = LocalFree(sid_text as _);
+        let _ = CloseHandle(token);
+        let sddl = format!("D:P(A;;GA;;;{sid})");
+        let sddl_wide: Vec<u16> = std::ffi::OsStr::new(&sddl)
+            .encode_wide()
+            .chain(std::iter::once(0))
+            .collect();
+        let mut descriptor = std::ptr::null_mut();
+        if ConvertStringSecurityDescriptorToSecurityDescriptorW(
+            sddl_wide.as_ptr(),
+            SDDL_REVISION_1,
+            &mut descriptor,
+            std::ptr::null_mut(),
+        ) == 0
+        {
+            return Err(std::io::Error::from_raw_os_error(GetLastError() as i32));
+        }
+        let attributes = SECURITY_ATTRIBUTES {
+            nLength: std::mem::size_of::<SECURITY_ATTRIBUTES>() as u32,
+            lpSecurityDescriptor: descriptor,
+            bInheritHandle: 0,
+        };
+        Ok((descriptor, attributes))
+    }
+}
+
+pub fn start_primary_intent_server<F>(handler: F) -> std::io::Result<()>
+where
+    F: Fn(PrimaryIntent) + Send + 'static,
+{
+    #[cfg(windows)]
+    {
+        use std::time::{Duration, Instant};
+        use windows_sys::Win32::Foundation::{CloseHandle, LocalFree};
+        use windows_sys::Win32::Storage::FileSystem::{
+            ReadFile, FILE_FLAG_FIRST_PIPE_INSTANCE, PIPE_ACCESS_INBOUND,
+        };
+        use windows_sys::Win32::System::Pipes::{
+            ConnectNamedPipe, CreateNamedPipeW, DisconnectNamedPipe, PeekNamedPipe,
+            PIPE_READMODE_BYTE, PIPE_REJECT_REMOTE_CLIENTS, PIPE_TYPE_BYTE, PIPE_WAIT,
+        };
+
+        let session_id = current_session_id()
+            .ok_or_else(|| std::io::Error::other("current Windows session id is unavailable"))?;
+        let pipe_name = format!(r"\\.\pipe\{}", primary_intent_pipe_name(session_id));
+        let wide: Vec<u16> = pipe_name.encode_utf16().chain(std::iter::once(0)).collect();
+        let (descriptor, attributes) = current_user_security_descriptor()?;
+        let handle = unsafe {
+            CreateNamedPipeW(
+                wide.as_ptr(),
+                PIPE_ACCESS_INBOUND | FILE_FLAG_FIRST_PIPE_INSTANCE,
+                PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS,
+                1,
+                PRIMARY_INTENT_MAX_FRAME_BYTES as u32,
+                PRIMARY_INTENT_MAX_FRAME_BYTES as u32,
+                0,
+                &attributes,
+            )
+        };
+        unsafe {
+            let _ = LocalFree(descriptor as _);
+        }
+        if handle.is_null() || handle as isize == -1 {
+            return Err(std::io::Error::last_os_error());
+        }
+        let thread_handle = handle as usize;
+        std::thread::Builder::new()
+            .name("primary-intent-pipe".to_owned())
+            .spawn(move || {
+                let handle = thread_handle as windows_sys::Win32::Foundation::HANDLE;
+                loop {
+                    let connected = unsafe { ConnectNamedPipe(handle, std::ptr::null_mut()) };
+                    if connected == 0 {
+                        let error = std::io::Error::last_os_error();
+                        let code = error.raw_os_error().map(|value| value as u32);
+                        if code != Some(windows_sys::Win32::Foundation::ERROR_PIPE_CONNECTED) {
+                            break;
+                        }
+                    }
+                    let deadline = Instant::now() + Duration::from_secs(5);
+                    let mut frame = Vec::new();
+                    let mut chunk = [0_u8; 512];
+                    loop {
+                        if Instant::now() >= deadline {
+                            break;
+                        }
+                        let mut available = 0_u32;
+                        let peeked = unsafe {
+                            PeekNamedPipe(
+                                handle,
+                                std::ptr::null_mut(),
+                                0,
+                                std::ptr::null_mut(),
+                                &mut available,
+                                std::ptr::null_mut(),
+                            )
+                        };
+                        if peeked == 0 {
+                            break;
+                        }
+                        if available > 0 {
+                            let want = available.min(chunk.len() as u32).min(
+                                PRIMARY_INTENT_MAX_FRAME_BYTES as u32 + 1 - frame.len() as u32,
+                            );
+                            if want == 0 {
+                                let mut discard = [0_u8; 64];
+                                let mut read = 0_u32;
+                                let _ = unsafe {
+                                    ReadFile(
+                                        handle,
+                                        discard.as_mut_ptr(),
+                                        discard.len() as u32,
+                                        &mut read,
+                                        std::ptr::null_mut(),
+                                    )
+                                };
+                                break;
+                            }
+                            let mut read = 0_u32;
+                            let ok = unsafe {
+                                ReadFile(
+                                    handle,
+                                    chunk.as_mut_ptr(),
+                                    want,
+                                    &mut read,
+                                    std::ptr::null_mut(),
+                                )
+                            };
+                            if ok == 0 || read == 0 {
+                                break;
+                            }
+                            frame.extend_from_slice(&chunk[..read as usize]);
+                            if frame.contains(&b'\n')
+                                || frame.len() > PRIMARY_INTENT_MAX_FRAME_BYTES
+                            {
+                                break;
+                            }
+                        } else {
+                            std::thread::sleep(Duration::from_millis(5));
+                        }
+                    }
+                    if !frame.is_empty() {
+                        if let Ok(intent) = validate_primary_intent_frame(&frame) {
+                            handler(intent);
+                        }
+                    }
+                    unsafe {
+                        let _ = DisconnectNamedPipe(handle);
+                    }
+                }
+                unsafe {
+                    let _ = CloseHandle(handle);
+                }
+            })?;
+        Ok(())
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = handler;
+        Err(std::io::Error::new(
+            std::io::ErrorKind::Unsupported,
+            "primary intent pipe is only supported on Windows",
+        ))
+    }
 }
 
 #[cfg(test)]

@@ -1,5 +1,3 @@
-#![cfg_attr(not(test), allow(dead_code))]
-
 use std::fmt;
 use std::time::Instant;
 
@@ -10,7 +8,7 @@ use crate::update::{top_level_entries, JsonRootError};
 pub const MAX_WIRE_BYTES: usize = 32_768;
 pub const BOOTSTRAP_FRAME_SCHEMA: &str = "gamebuddy-desktop-host-bootstrap/v1";
 pub const STATUS_FRAME_SCHEMA: &str = "gamebuddy-desktop-host-bootstrap-status/v1";
-pub const ROOT_LAYOUT_SCHEMA: &str = "gamebuddy-windows-root-layout/v1";
+pub use crate::layout::ROOT_LAYOUT_SCHEMA;
 pub const MAX_REPORTED_DEADLINE_MS: i64 = 3_600_000;
 pub const ACK_REQUIRED_PROPERTIES: [&str; 10] = [
     "schema",

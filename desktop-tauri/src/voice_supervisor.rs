@@ -1,5 +1,3 @@
-#![cfg_attr(not(test), allow(dead_code))]
-
 use std::collections::BTreeMap;
 use std::fmt;
 use std::fs;
@@ -94,7 +92,7 @@ impl VoicePreferenceRefusal {
     }
 
     pub fn message(&self) -> String {
-        format!("{INVALID_PLAYER_PREFERENCE_STORE_CODE}:{}", self.reason)
+        format!("{INVALID_PLAYER_PREFERENCE_STORE_CODE}:{}", self.reason())
     }
 }
 
@@ -150,6 +148,9 @@ pub fn project_voice_preference(bytes: &[u8]) -> Result<VoicePreference, VoicePr
             .get(name)
             .ok_or_else(|| VoicePreferenceRefusal::new(format!("missing_field:{name}")))
     };
+    for key in VOICE_PREFERENCE_CONSUMED_KEYS {
+        let _ = required(key)?;
+    }
 
     let schema_version = required("schemaVersion")?
         .as_i64()
@@ -239,6 +240,7 @@ impl VoicePreferenceFileReader {
         })
     }
 
+    #[cfg(test)]
     pub fn path(&self) -> &Path {
         &self.path
     }
@@ -444,6 +446,7 @@ impl VoiceGatewayLaunchPlan {
         Ok(values)
     }
 
+    #[cfg(test)]
     pub fn environment(&self) -> Result<BTreeMap<String, String>, VoiceGatewayError> {
         self.environment_with(|name| std::env::var(name).ok())
     }
@@ -508,6 +511,345 @@ pub fn write_voice_launch_start_failed(operational_root: &Path, recorded_at_unix
 
 pub fn prune_voice_launch_verdicts(operational_root: &Path) {
     prune_verdict_files(operational_root, "voice-launch-", RETAINED_VOICE_VERDICTS);
+}
+
+pub const VOICE_GATEWAY_ADMISSION_FILE_NAME: &str = "voice-gateway-admission.json";
+pub const VOICE_GATEWAY_ADMISSION_SCHEMA: &str = "gamebuddy-host-voice-gateway-admission/v1";
+pub const VOICE_GATEWAY_ADMISSION_KEYS: [&str; 10] = [
+    "schema",
+    "generation",
+    "inventoryDigest",
+    "entryPath",
+    "entrySha256",
+    "protocolPath",
+    "protocolSha256",
+    "nodeVersion",
+    "platform",
+    "arch",
+];
+pub const VOICE_GATEWAY_NODE_VERSION: &str = "v24.20.0";
+pub const VOICE_GATEWAY_PLATFORM: &str = "win32";
+pub const VOICE_GATEWAY_ARCH: &str = "x64";
+const VOICE_GATEWAY_UNAVAILABLE_CODE: &str = "voice_gateway_unavailable";
+const VOICE_GATEWAY_ADMISSION_INVALID_CODE: &str = "voice_gateway_admission_invalid";
+const VOICE_GATEWAY_PLAN_INVALID_CODE: &str = "voice_gateway_plan_invalid";
+const VOICE_GATEWAY_ENVIRONMENT_INVALID_CODE: &str = "voice_gateway_environment_invalid";
+const GAMEBUDDY_VOICE_PORT_ENV: &str = "GAMEBUDDY_VOICE_PORT";
+const GAMEBUDDY_VOICE_TOKEN_ENV: &str = "GAMEBUDDY_VOICE_TOKEN";
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AdmittedVoiceGateway {
+    entry_path: PathBuf,
+    protocol_path: PathBuf,
+}
+
+impl AdmittedVoiceGateway {
+    pub fn entry_path(&self) -> &Path {
+        &self.entry_path
+    }
+
+    pub fn protocol_path(&self) -> &Path {
+        &self.protocol_path
+    }
+}
+
+fn valid_relative_file(value: &str) -> bool {
+    if value.is_empty() || value.len() > 240 || value.starts_with('/') || value.contains(':') {
+        return false;
+    }
+    value.split('/').all(|segment| {
+        !segment.is_empty() && segment != "." && segment != ".." && !segment.contains('\\')
+    })
+}
+
+fn resolve_generation_relative_file(generation_root: &Path, relative: &str) -> Option<PathBuf> {
+    if !valid_relative_file(relative) {
+        return None;
+    }
+    let root = crate::layout::canonicalize_path(generation_root)?;
+    let mut candidate = root.clone();
+    for segment in relative.split('/') {
+        candidate.push(segment);
+    }
+    let candidate = crate::layout::canonicalize_path(&candidate)?;
+    if !crate::layout::path_is_within(&candidate, &root) || candidate == root {
+        return None;
+    }
+    if !is_ordinary_file(&candidate) {
+        return None;
+    }
+    Some(candidate)
+}
+
+pub fn admit_voice_gateway(
+    generation_root: &Path,
+    expected_generation: &str,
+    expected_inventory_digest: &str,
+) -> Result<AdmittedVoiceGateway, &'static str> {
+    let admission_path = generation_root.join(VOICE_GATEWAY_ADMISSION_FILE_NAME);
+    if !is_ordinary_file(&admission_path) {
+        return Err(VOICE_GATEWAY_UNAVAILABLE_CODE);
+    }
+    let bytes = fs::read(&admission_path).map_err(|_| VOICE_GATEWAY_ADMISSION_INVALID_CODE)?;
+    let entries = crate::update::top_level_entries(&bytes)
+        .map_err(|_| VOICE_GATEWAY_ADMISSION_INVALID_CODE)?;
+    if entries.len() != VOICE_GATEWAY_ADMISSION_KEYS.len()
+        || !VOICE_GATEWAY_ADMISSION_KEYS
+            .iter()
+            .all(|key| entries.iter().filter(|(name, _)| name == key).count() == 1)
+    {
+        return Err(VOICE_GATEWAY_ADMISSION_INVALID_CODE);
+    }
+    let field = |name: &str| -> Option<&Value> {
+        entries
+            .iter()
+            .find(|(key, _)| key == name)
+            .map(|(_, value)| value)
+    };
+    let string = |name: &str| -> Option<&str> { field(name).and_then(Value::as_str) };
+    if string("schema") != Some(VOICE_GATEWAY_ADMISSION_SCHEMA)
+        || string("generation") != Some(expected_generation)
+        || string("inventoryDigest") != Some(expected_inventory_digest)
+        || string("nodeVersion") != Some(VOICE_GATEWAY_NODE_VERSION)
+        || string("platform") != Some(VOICE_GATEWAY_PLATFORM)
+        || string("arch") != Some(VOICE_GATEWAY_ARCH)
+    {
+        return Err(VOICE_GATEWAY_ADMISSION_INVALID_CODE);
+    }
+    let entry_relative = string("entryPath").ok_or(VOICE_GATEWAY_ADMISSION_INVALID_CODE)?;
+    let entry_digest = string("entrySha256")
+        .filter(|value| crate::update::valid_digest(value))
+        .ok_or(VOICE_GATEWAY_ADMISSION_INVALID_CODE)?;
+    let protocol_relative = string("protocolPath").ok_or(VOICE_GATEWAY_ADMISSION_INVALID_CODE)?;
+    let protocol_digest = string("protocolSha256")
+        .filter(|value| crate::update::valid_digest(value))
+        .ok_or(VOICE_GATEWAY_ADMISSION_INVALID_CODE)?;
+    let entry_path = resolve_generation_relative_file(generation_root, entry_relative)
+        .ok_or(VOICE_GATEWAY_ADMISSION_INVALID_CODE)?;
+    let protocol_path = resolve_generation_relative_file(generation_root, protocol_relative)
+        .ok_or(VOICE_GATEWAY_ADMISSION_INVALID_CODE)?;
+    let entry_bytes = fs::read(&entry_path).map_err(|_| VOICE_GATEWAY_ADMISSION_INVALID_CODE)?;
+    let protocol_bytes =
+        fs::read(&protocol_path).map_err(|_| VOICE_GATEWAY_ADMISSION_INVALID_CODE)?;
+    if crate::sha256::sha256_hex(&entry_bytes) != entry_digest
+        || crate::sha256::sha256_hex(&protocol_bytes) != protocol_digest
+    {
+        return Err(VOICE_GATEWAY_ADMISSION_INVALID_CODE);
+    }
+    Ok(AdmittedVoiceGateway {
+        entry_path,
+        protocol_path,
+    })
+}
+
+fn pick_free_loopback_port() -> Option<u16> {
+    std::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0))
+        .ok()
+        .and_then(|listener| listener.local_addr().ok())
+        .map(|address| address.port())
+        .filter(|port| *port != 0)
+}
+
+fn generate_gateway_token() -> Option<String> {
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::Security::Cryptography::{
+            BCryptGenRandom, BCRYPT_USE_SYSTEM_PREFERRED_RNG,
+        };
+        let mut bytes = [0_u8; 32];
+        let status = unsafe {
+            BCryptGenRandom(
+                std::ptr::null_mut(),
+                bytes.as_mut_ptr(),
+                bytes.len() as u32,
+                BCRYPT_USE_SYSTEM_PREFERRED_RNG,
+            )
+        };
+        if status != 0 {
+            return None;
+        }
+        Some(crate::sha256::sha256_hex(&bytes))
+    }
+    #[cfg(not(windows))]
+    {
+        None
+    }
+}
+
+pub struct VoiceGatewaySupervision {
+    child: std::process::Child,
+    stdin: Option<std::process::ChildStdin>,
+    _job: Option<crate::job::JobObject>,
+    closed: bool,
+}
+
+impl VoiceGatewaySupervision {
+    pub fn close(&mut self) {
+        if self.closed {
+            return;
+        }
+        self.closed = true;
+        self.stdin.take();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+        loop {
+            match self.child.try_wait() {
+                Ok(Some(_)) => break,
+                Ok(None) if std::time::Instant::now() < deadline => {
+                    std::thread::sleep(std::time::Duration::from_millis(10));
+                }
+                _ => {
+                    let _ = self.child.kill();
+                    let _ = self.child.wait();
+                    break;
+                }
+            }
+        }
+    }
+}
+
+impl Drop for VoiceGatewaySupervision {
+    fn drop(&mut self) {
+        self.close();
+    }
+}
+
+#[cfg(windows)]
+fn spawn_voice_gateway(
+    plan: &VoiceGatewayLaunchPlan,
+    environment: &BTreeMap<String, String>,
+) -> std::io::Result<VoiceGatewaySupervision> {
+    use std::os::windows::process::CommandExt;
+    use std::process::{Command, Stdio};
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    let job = crate::job::JobObject::new_kill_on_close()?;
+    let mut child = Command::new(plan.node_path());
+    let _ = child.raw_arg(plan.arguments());
+    child
+        .env_clear()
+        .envs(environment)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .creation_flags(CREATE_NO_WINDOW);
+    let spawned = child.spawn()?;
+    job.assign_child(&spawned)?;
+    let mut spawned = spawned;
+    let stdin = spawned.stdin.take();
+    Ok(VoiceGatewaySupervision {
+        child: spawned,
+        stdin,
+        _job: Some(job),
+        closed: false,
+    })
+}
+
+#[cfg(not(windows))]
+fn spawn_voice_gateway(
+    _plan: &VoiceGatewayLaunchPlan,
+    _environment: &BTreeMap<String, String>,
+) -> std::io::Result<VoiceGatewaySupervision> {
+    Err(std::io::Error::new(
+        std::io::ErrorKind::Unsupported,
+        "voice gateway supervision is only supported on Windows",
+    ))
+}
+
+pub fn start_voice_gateway_on_startup(
+    generation_root: &Path,
+    expected_generation: &str,
+    expected_inventory_digest: &str,
+    node_path: &Path,
+    data_root: &Path,
+    operational_root: &Path,
+    now_unix_ms: i64,
+    environment: &dyn Fn(&str) -> Option<String>,
+) -> (Option<VoiceGatewaySupervision>, Vec<(String, String)>) {
+    let admission = match admit_voice_gateway(
+        generation_root,
+        expected_generation,
+        expected_inventory_digest,
+    ) {
+        Ok(admission) => admission,
+        Err(code) => {
+            write_voice_launch_refused(operational_root, code, now_unix_ms);
+            return (None, Vec::new());
+        }
+    };
+    let preference_path = data_root.join("settings").join("player-preference.json");
+    let preference = match read_voice_preference(&preference_path) {
+        Ok(preference) => preference,
+        Err(refusal) => {
+            write_voice_launch_refused(operational_root, &refusal.message(), now_unix_ms);
+            return (None, Vec::new());
+        }
+    };
+    if !preference.cloud_tts_admitted() {
+        return (None, Vec::new());
+    }
+    let Some(port) = pick_free_loopback_port() else {
+        write_voice_launch_start_failed(operational_root, now_unix_ms);
+        return (None, Vec::new());
+    };
+    let Some(token) = generate_gateway_token() else {
+        write_voice_launch_start_failed(operational_root, now_unix_ms);
+        return (None, Vec::new());
+    };
+    let plan = match VoiceGatewayLaunchPlan::new(
+        node_path,
+        admission.entry_path(),
+        port,
+        &token,
+        true,
+        preference.persona.as_deref(),
+        preference.selected_output_device(),
+    ) {
+        Ok(plan) => plan,
+        Err(_) => {
+            write_voice_launch_refused(
+                operational_root,
+                VOICE_GATEWAY_PLAN_INVALID_CODE,
+                now_unix_ms,
+            );
+            return (None, Vec::new());
+        }
+    };
+    let voice_environment = match plan.environment_with(environment) {
+        Ok(environment) => environment,
+        Err(_) => {
+            write_voice_launch_refused(
+                operational_root,
+                VOICE_GATEWAY_ENVIRONMENT_INVALID_CODE,
+                now_unix_ms,
+            );
+            return (None, Vec::new());
+        }
+    };
+    let supervision = match spawn_voice_gateway(&plan, &voice_environment) {
+        Ok(supervision) => supervision,
+        Err(_) => {
+            write_voice_launch_start_failed(operational_root, now_unix_ms);
+            return (None, Vec::new());
+        }
+    };
+    let voice_token = voice_environment
+        .get(GAMEBUDDY_VOICE_TOKEN_ENV)
+        .cloned()
+        .unwrap_or_default();
+    let host_environment = vec![
+        (GAMEBUDDY_VOICE_PORT_ENV.to_owned(), plan.port().to_string()),
+        (GAMEBUDDY_VOICE_TOKEN_ENV.to_owned(), voice_token),
+    ];
+    eprintln!(
+        "{{\"event\":\"voice_gateway_started\",\"cloudTtsAdmitted\":{},\"persona\":{},\"outputDevice\":\"{}\",\"protocol\":\"{}\",\"entry\":\"{}\"}}",
+        plan.cloud_tts_admitted(),
+        plan.persona()
+            .map(|value| format!("\"{value}\""))
+            .unwrap_or_else(|| "null".to_owned()),
+        plan.output_device(),
+        admission.protocol_path().file_name().and_then(|name| name.to_str()).unwrap_or(""),
+        plan.entry_path().file_name().and_then(|name| name.to_str()).unwrap_or("")
+    );
+    (Some(supervision), host_environment)
 }
 
 #[cfg(test)]

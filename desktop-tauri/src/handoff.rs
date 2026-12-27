@@ -1,5 +1,3 @@
-#![cfg_attr(not(test), allow(dead_code))]
-
 use crate::bootstrap::{parse_launch_url, LaunchUrl};
 use serde::de::{Deserializer, MapAccess, Visitor};
 use serde_json::Value;
@@ -9,6 +7,12 @@ pub const PIPE_NAME_PREFIX: &str = "GameBuddy.DesktopPresentationHandoff.";
 pub const FRAME_SCHEMA: &str = "gamebuddy-desktop-presentation-handoff/v1";
 pub const MAX_FRAME_BYTES: usize = 2_048;
 pub const MAX_ENTRY_LENGTH: usize = 1_024;
+
+pub const RENEWAL_REQUEST_SCHEMA: &str = "gamebuddy-desktop-bootstrap-renewal/v1";
+pub const RENEWAL_RESPONSE_SCHEMA: &str = "gamebuddy-desktop-bootstrap-renewal-response/v1";
+pub const MAX_RENEWAL_FRAME_BYTES: usize = 2_048;
+pub const RENEWAL_REQUEST_ID_MIN_LENGTH: usize = 16;
+pub const RENEWAL_REQUEST_ID_MAX_LENGTH: usize = 64;
 
 pub const OUTCOME_ACCEPTED: &str = "presentation_entry_accepted";
 pub const OUTCOME_ABSENT: &str = "presentation_entry_absent";
@@ -152,6 +156,225 @@ pub fn evaluate_frame(bootstrap_id: &str, frame: &[u8]) -> HandoffOutcome {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RenewalError {
+    pub code: &'static str,
+    pub detail: String,
+}
+
+impl RenewalError {
+    pub fn new(code: &'static str, detail: impl Into<String>) -> Self {
+        Self {
+            code,
+            detail: detail.into(),
+        }
+    }
+}
+
+impl fmt::Display for RenewalError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "{}: {}", self.code, self.detail)
+    }
+}
+
+impl std::error::Error for RenewalError {}
+
+fn is_valid_renewal_request_id(value: &str) -> bool {
+    (RENEWAL_REQUEST_ID_MIN_LENGTH..=RENEWAL_REQUEST_ID_MAX_LENGTH).contains(&value.len())
+        && value
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-')
+}
+
+fn is_bounded_status_code(value: &str) -> bool {
+    (1..=64).contains(&value.len())
+        && value
+            .bytes()
+            .next()
+            .map(|byte| byte.is_ascii_lowercase())
+            .unwrap_or(false)
+        && value.bytes().all(|byte| {
+            byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-' || byte == b'_'
+        })
+}
+
+pub fn new_renewal_request_id() -> String {
+    format!("renew-{}", crate::update::unique_token_hex())
+}
+
+pub fn compose_renewal_request(request_id: &str) -> Result<Vec<u8>, RenewalError> {
+    if !is_valid_renewal_request_id(request_id) {
+        return Err(RenewalError::new(
+            "renewal_request_id_invalid",
+            "renewal request id must be 16..=64 bounded characters",
+        ));
+    }
+    let frame = format!(
+        "{{\"schema\":\"{}\",\"protocolVersion\":1,\"requestId\":\"{}\"}}\n",
+        RENEWAL_REQUEST_SCHEMA, request_id
+    )
+    .into_bytes();
+    if frame.len() > MAX_RENEWAL_FRAME_BYTES {
+        return Err(RenewalError::new(
+            "renewal_request_oversize",
+            "renewal request frame exceeds the frame bound",
+        ));
+    }
+    crate::runtime_supervisor::validate_one_wire_document(&frame).map_err(|_| {
+        RenewalError::new("renewal_request_invalid", "renewal request wire is invalid")
+    })?;
+    Ok(frame)
+}
+
+pub fn evaluate_renewal_response(
+    request_id: &str,
+    expected_origin: &str,
+    frame: &[u8],
+) -> Result<LaunchUrl, RenewalError> {
+    if !is_valid_renewal_request_id(request_id) {
+        return Err(RenewalError::new(
+            "renewal_request_id_invalid",
+            "renewal request id must be 16..=64 bounded characters",
+        ));
+    }
+    if frame.len() > MAX_RENEWAL_FRAME_BYTES {
+        return Err(RenewalError::new(
+            "renewal_response_oversize",
+            "renewal response frame exceeds the frame bound",
+        ));
+    }
+    let text = crate::runtime_supervisor::validate_one_wire_document(frame).map_err(|_| {
+        RenewalError::new(
+            "renewal_response_invalid",
+            "renewal response wire is invalid",
+        )
+    })?;
+    let mut deserializer = serde_json::Deserializer::from_str(text);
+    let entries = deserializer
+        .deserialize_map(OrderedEntriesVisitor)
+        .map_err(|_| {
+            RenewalError::new(
+                "renewal_response_invalid",
+                "renewal response is not a JSON object",
+            )
+        })?;
+    deserializer.end().map_err(|_| {
+        RenewalError::new(
+            "renewal_response_invalid",
+            "renewal response has trailing data",
+        )
+    })?;
+    if entries.len() != 5
+        || entries[0].0 != "schema"
+        || entries[1].0 != "protocolVersion"
+        || entries[2].0 != "requestId"
+        || entries[3].0 != "status"
+    {
+        return Err(RenewalError::new(
+            "renewal_response_invalid",
+            "renewal response does not have the exact field order",
+        ));
+    }
+    if entries[0].1.as_str() != Some(RENEWAL_RESPONSE_SCHEMA) {
+        return Err(RenewalError::new(
+            "renewal_response_invalid",
+            "renewal response schema is unsupported",
+        ));
+    }
+    if entries[1].1.as_i64() != Some(1) {
+        return Err(RenewalError::new(
+            "renewal_response_invalid",
+            "renewal response protocolVersion is unsupported",
+        ));
+    }
+    if entries[2].1.as_str() != Some(request_id) {
+        return Err(RenewalError::new(
+            "renewal_response_mismatch",
+            "renewal response requestId does not match the request",
+        ));
+    }
+    match entries[3].1.as_str() {
+        Some("refused") => {
+            let code = entries[4]
+                .1
+                .as_str()
+                .filter(|value| is_bounded_status_code(value))
+                .unwrap_or("renewal_refused_unspecified");
+            let code = if entries[4].0 != "code" {
+                "renewal_response_invalid"
+            } else {
+                code
+            };
+            Err(RenewalError::new("renewal_refused", code))
+        }
+        Some("accepted") => {
+            if entries[4].0 != "launchUrl" {
+                return Err(RenewalError::new(
+                    "renewal_response_invalid",
+                    "accepted renewal response is missing launchUrl",
+                ));
+            }
+            let entry = entries[4]
+                .1
+                .as_str()
+                .filter(|value| !value.is_empty() && value.len() <= MAX_ENTRY_LENGTH)
+                .ok_or_else(|| {
+                    RenewalError::new(
+                        "renewal_response_invalid",
+                        "accepted renewal launchUrl is invalid",
+                    )
+                })?;
+            let launch_url = parse_launch_url(entry).map_err(|_| {
+                RenewalError::new(
+                    "renewal_response_invalid",
+                    "renewal launchUrl is not a strict loopback bootstrap entry",
+                )
+            })?;
+            if launch_url.origin() != expected_origin {
+                return Err(RenewalError::new(
+                    "renewal_origin_mismatch",
+                    "renewal launchUrl origin does not match the active loopback origin",
+                ));
+            }
+            if launch_url.profile() != crate::bootstrap::COMPOSED_PROFILE {
+                return Err(RenewalError::new(
+                    "renewal_profile_mismatch",
+                    "renewal launchUrl profile is not the composed profile",
+                ));
+            }
+            Ok(launch_url)
+        }
+        _ => Err(RenewalError::new(
+            "renewal_response_invalid",
+            "renewal response status is invalid",
+        )),
+    }
+}
+
+pub fn renew_bootstrap_session(
+    pipe_path: &str,
+    expected_server_pid: u32,
+    expected_origin: &str,
+    request_id: &str,
+    timeout: std::time::Duration,
+) -> Result<crate::bootstrap::BootstrapSession, RenewalError> {
+    let launch_url = request_renewal_bootstrap_token(
+        pipe_path,
+        expected_server_pid,
+        expected_origin,
+        request_id,
+        timeout,
+    )?;
+    crate::bootstrap::BootstrapClient::no_proxy()
+        .bootstrap(&launch_url)
+        .map_err(|error| {
+            RenewalError::new("renewal_bootstrap_failed", {
+                let message = error.to_string();
+                message.chars().take(256).collect::<String>()
+            })
+        })
+}
+
 struct OrderedEntriesVisitor;
 
 impl<'de> Visitor<'de> for OrderedEntriesVisitor {
@@ -206,6 +429,384 @@ pub fn verify_pipe_client_is_child(
 #[cfg(not(windows))]
 pub fn verify_pipe_client_is_child(_pipe_handle: usize, _expected_child_pid: u32) -> bool {
     false
+}
+
+#[cfg(windows)]
+pub fn verify_pipe_server_owner_is_current_user(
+    pipe_handle: windows_sys::Win32::Foundation::HANDLE,
+) -> bool {
+    use std::ffi::c_void;
+    use windows_sys::Win32::Foundation::{CloseHandle, LocalFree};
+    use windows_sys::Win32::Security::Authorization::{GetSecurityInfo, SE_KERNEL_OBJECT};
+    use windows_sys::Win32::Security::{
+        EqualSid, GetTokenInformation, TokenUser, OWNER_SECURITY_INFORMATION, TOKEN_QUERY,
+        TOKEN_USER,
+    };
+    use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
+
+    if pipe_handle.is_null() {
+        return false;
+    }
+    unsafe {
+        let mut token = std::ptr::null_mut();
+        if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) == 0 {
+            return false;
+        }
+        let mut needed = 0_u32;
+        let _ = GetTokenInformation(token, TokenUser, std::ptr::null_mut(), 0, &mut needed);
+        if needed == 0 {
+            let _ = CloseHandle(token);
+            return false;
+        }
+        let mut buffer = vec![0_u8; needed as usize];
+        if GetTokenInformation(
+            token,
+            TokenUser,
+            buffer.as_mut_ptr() as *mut c_void,
+            needed,
+            &mut needed,
+        ) == 0
+        {
+            let _ = CloseHandle(token);
+            return false;
+        }
+        let user = &*(buffer.as_ptr() as *const TOKEN_USER);
+        let mut owner = std::ptr::null_mut();
+        let mut descriptor = std::ptr::null_mut();
+        let status = GetSecurityInfo(
+            pipe_handle,
+            SE_KERNEL_OBJECT,
+            OWNER_SECURITY_INFORMATION,
+            &mut owner,
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            &mut descriptor,
+        );
+        let same_owner = status == 0 && !owner.is_null() && EqualSid(owner, user.User.Sid) != 0;
+        if !descriptor.is_null() {
+            let _ = LocalFree(descriptor as _);
+        }
+        let _ = CloseHandle(token);
+        same_owner
+    }
+}
+
+#[cfg(windows)]
+pub fn verify_pipe_server_is_child(
+    pipe_handle: windows_sys::Win32::Foundation::HANDLE,
+    expected_pid: u32,
+) -> bool {
+    use windows_sys::Win32::System::Pipes::GetNamedPipeServerProcessId;
+    use windows_sys::Win32::System::RemoteDesktop::ProcessIdToSessionId;
+    use windows_sys::Win32::System::Threading::GetCurrentProcessId;
+
+    unsafe {
+        let mut server_pid = 0_u32;
+        if GetNamedPipeServerProcessId(pipe_handle, &mut server_pid) == 0 {
+            return false;
+        }
+        if expected_pid == 0 || server_pid != expected_pid {
+            return false;
+        }
+        let mut server_session = 0_u32;
+        if ProcessIdToSessionId(server_pid, &mut server_session) == 0 {
+            return false;
+        }
+        let mut current_session = 0_u32;
+        if ProcessIdToSessionId(GetCurrentProcessId(), &mut current_session) == 0 {
+            return false;
+        }
+        server_session == current_session
+    }
+}
+
+#[cfg(windows)]
+pub fn request_renewal_bootstrap_token(
+    pipe_path: &str,
+    expected_server_pid: u32,
+    expected_origin: &str,
+    request_id: &str,
+    timeout: std::time::Duration,
+) -> Result<LaunchUrl, RenewalError> {
+    use std::ptr::null_mut;
+    use std::time::Instant;
+
+    use windows_sys::Win32::Foundation::{
+        CloseHandle, GetLastError, ERROR_BROKEN_PIPE, ERROR_FILE_NOT_FOUND, ERROR_IO_PENDING,
+        ERROR_PIPE_BUSY, ERROR_PIPE_CONNECTED, HANDLE, INVALID_HANDLE_VALUE, WAIT_OBJECT_0,
+        WAIT_TIMEOUT,
+    };
+    use windows_sys::Win32::Storage::FileSystem::{
+        CreateFileW, ReadFile, WriteFile, FILE_FLAG_OVERLAPPED, FILE_GENERIC_READ,
+        FILE_GENERIC_WRITE, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING,
+    };
+    use windows_sys::Win32::System::Pipes::WaitNamedPipeW;
+    use windows_sys::Win32::System::Threading::{CreateEventW, ResetEvent, WaitForSingleObject};
+    use windows_sys::Win32::System::IO::{CancelIoEx, GetOverlappedResult, OVERLAPPED};
+
+    if !crate::instance::is_valid_control_pipe_path(pipe_path) {
+        return Err(RenewalError::new(
+            "renewal_invalid_pipe_path",
+            "renewal control pipe path is not a strict local named pipe",
+        ));
+    }
+    if expected_origin.is_empty() || expected_server_pid == 0 {
+        return Err(RenewalError::new(
+            "renewal_context_invalid",
+            "renewal context requires an active loopback origin and spawned host pid",
+        ));
+    }
+    let request = compose_renewal_request(request_id)?;
+    if timeout.is_zero() {
+        return Err(RenewalError::new(
+            "renewal_timeout",
+            "renewal timeout must be positive",
+        ));
+    }
+    let deadline = Instant::now() + timeout;
+    let remaining_ms = |deadline: Instant| -> u32 {
+        let now = Instant::now();
+        if now >= deadline {
+            0
+        } else {
+            deadline
+                .duration_since(now)
+                .as_millis()
+                .min(u128::from(u32::MAX)) as u32
+        }
+    };
+    let wide: Vec<u16> = pipe_path.encode_utf16().chain(std::iter::once(0)).collect();
+    let handle: HANDLE = loop {
+        let handle = unsafe {
+            CreateFileW(
+                wide.as_ptr(),
+                FILE_GENERIC_READ | FILE_GENERIC_WRITE,
+                FILE_SHARE_READ | FILE_SHARE_WRITE,
+                std::ptr::null(),
+                OPEN_EXISTING,
+                FILE_FLAG_OVERLAPPED,
+                null_mut(),
+            )
+        };
+        if !handle.is_null() && handle != INVALID_HANDLE_VALUE {
+            break handle;
+        }
+        let error = unsafe { GetLastError() };
+        if error == ERROR_PIPE_BUSY {
+            let wait = remaining_ms(deadline);
+            if wait == 0 || unsafe { WaitNamedPipeW(wide.as_ptr(), wait) } == 0 {
+                return Err(RenewalError::new(
+                    "renewal_timeout",
+                    "renewal control pipe did not become ready inside the timeout",
+                ));
+            }
+            continue;
+        }
+        if error == ERROR_FILE_NOT_FOUND || error == ERROR_PIPE_CONNECTED {
+            return Err(RenewalError::new(
+                "renewal_pipe_unavailable",
+                "renewal control pipe is not available",
+            ));
+        }
+        return Err(RenewalError::new(
+            "renewal_connect_failed",
+            format!("renewal control pipe connect failed with error {error}"),
+        ));
+    };
+    struct HandleGuard(HANDLE);
+    impl Drop for HandleGuard {
+        fn drop(&mut self) {
+            unsafe {
+                let _ = CloseHandle(self.0);
+            }
+        }
+    }
+    let handle_guard = HandleGuard(handle);
+    let event = unsafe { CreateEventW(std::ptr::null(), 0, 0, std::ptr::null()) };
+    if event.is_null() {
+        return Err(RenewalError::new(
+            "renewal_connect_failed",
+            "renewal wait event could not be created",
+        ));
+    }
+    struct EventGuard(HANDLE);
+    impl Drop for EventGuard {
+        fn drop(&mut self) {
+            unsafe {
+                let _ = CloseHandle(self.0);
+            }
+        }
+    }
+    let _event_guard = EventGuard(event);
+    if !verify_pipe_server_is_child(handle_guard.0, expected_server_pid) {
+        return Err(RenewalError::new(
+            "renewal_server_identity_mismatch",
+            "renewal control pipe server is not the active spawned host process",
+        ));
+    }
+    if !verify_pipe_server_owner_is_current_user(handle_guard.0) {
+        return Err(RenewalError::new(
+            "renewal_server_owner_mismatch",
+            "renewal control pipe server is not owned by the current user",
+        ));
+    }
+
+    let wait_overlapped = |overlapped: &mut OVERLAPPED,
+                           deadline: Instant|
+     -> Result<u32, RenewalError> {
+        let wait = remaining_ms(deadline);
+        if wait == 0 {
+            unsafe {
+                let _ = CancelIoEx(handle_guard.0, overlapped as *const _);
+            }
+            return Err(RenewalError::new(
+                "renewal_timeout",
+                "renewal control pipe operation timed out",
+            ));
+        }
+        let waited = unsafe { WaitForSingleObject(event, wait) };
+        if waited == WAIT_TIMEOUT || waited != WAIT_OBJECT_0 {
+            unsafe {
+                let _ = CancelIoEx(handle_guard.0, overlapped as *const _);
+            }
+            return Err(RenewalError::new(
+                "renewal_timeout",
+                "renewal control pipe operation timed out",
+            ));
+        }
+        let mut transferred = 0_u32;
+        let ok = unsafe { GetOverlappedResult(handle_guard.0, overlapped, &mut transferred, 0) };
+        if ok == 0 {
+            let error = std::io::Error::last_os_error();
+            let code = error.raw_os_error().map(|value| value as u32);
+            if code == Some(ERROR_BROKEN_PIPE) || code == Some(ERROR_PIPE_CONNECTED) {
+                return Ok(0);
+            }
+            return Err(RenewalError::new(
+                "renewal_io_failed",
+                "renewal control pipe overlapped operation failed",
+            ));
+        }
+        Ok(transferred)
+    };
+
+    let mut offset = 0_usize;
+    while offset < request.len() {
+        unsafe {
+            ResetEvent(event);
+        }
+        let mut overlapped: OVERLAPPED = unsafe { std::mem::zeroed() };
+        overlapped.hEvent = event;
+        let mut written = 0_u32;
+        let ok = unsafe {
+            WriteFile(
+                handle_guard.0,
+                request[offset..].as_ptr(),
+                (request.len() - offset) as u32,
+                &mut written,
+                &mut overlapped,
+            )
+        };
+        let wrote = if ok != 0 {
+            written
+        } else {
+            let error = std::io::Error::last_os_error();
+            let code = error.raw_os_error().map(|value| value as u32);
+            if code == Some(ERROR_IO_PENDING) {
+                wait_overlapped(&mut overlapped, deadline)?
+            } else {
+                return Err(RenewalError::new(
+                    "renewal_io_failed",
+                    "renewal request write failed",
+                ));
+            }
+        };
+        if wrote == 0 {
+            return Err(RenewalError::new(
+                "renewal_io_failed",
+                "renewal request write made no progress",
+            ));
+        }
+        offset += wrote as usize;
+    }
+
+    let mut frame = Vec::new();
+    let mut chunk = [0_u8; 512];
+    loop {
+        if Instant::now() >= deadline {
+            return Err(RenewalError::new(
+                "renewal_timeout",
+                "renewal response deadline elapsed",
+            ));
+        }
+        let want = (MAX_RENEWAL_FRAME_BYTES + 1 - frame.len()).min(chunk.len()) as u32;
+        unsafe {
+            ResetEvent(event);
+        }
+        let mut overlapped: OVERLAPPED = unsafe { std::mem::zeroed() };
+        overlapped.hEvent = event;
+        let mut read = 0_u32;
+        let ok = unsafe {
+            ReadFile(
+                handle_guard.0,
+                chunk.as_mut_ptr(),
+                want,
+                &mut read,
+                &mut overlapped,
+            )
+        };
+        let got = if ok != 0 {
+            read
+        } else {
+            let error = std::io::Error::last_os_error();
+            let code = error.raw_os_error().map(|value| value as u32);
+            if code == Some(ERROR_IO_PENDING) {
+                wait_overlapped(&mut overlapped, deadline)?
+            } else if code == Some(ERROR_BROKEN_PIPE) {
+                0
+            } else {
+                return Err(RenewalError::new(
+                    "renewal_io_failed",
+                    "renewal response read failed",
+                ));
+            }
+        };
+        if got == 0 {
+            break;
+        }
+        frame.extend_from_slice(&chunk[..got as usize]);
+        if frame.len() > MAX_RENEWAL_FRAME_BYTES {
+            return Err(RenewalError::new(
+                "renewal_response_oversize",
+                "renewal response frame exceeds the frame bound",
+            ));
+        }
+        if frame.contains(&b'\n') {
+            break;
+        }
+    }
+    if frame.is_empty() {
+        return Err(RenewalError::new(
+            "renewal_response_invalid",
+            "renewal response frame is empty",
+        ));
+    }
+    evaluate_renewal_response(request_id, expected_origin, &frame)
+}
+
+#[cfg(not(windows))]
+pub fn request_renewal_bootstrap_token(
+    _pipe_path: &str,
+    _expected_server_pid: u32,
+    _expected_origin: &str,
+    _request_id: &str,
+    _timeout: std::time::Duration,
+) -> Result<LaunchUrl, RenewalError> {
+    Err(RenewalError::new(
+        "renewal_unsupported",
+        "named pipe renewal is only supported on Windows",
+    ))
 }
 
 #[cfg(test)]
@@ -515,5 +1116,218 @@ mod tests {
         unsafe {
             let _ = CloseHandle(server);
         }
+    }
+
+    fn renewal_response_frame(
+        request_id: &str,
+        status: &str,
+        tail_key: &str,
+        tail: &str,
+    ) -> Vec<u8> {
+        format!(
+            "{{\"schema\":\"{RENEWAL_RESPONSE_SCHEMA}\",\"protocolVersion\":1,\"requestId\":\"{request_id}\",\"status\":\"{status}\",\"{tail_key}\":\"{tail}\"}}\n"
+        )
+        .into_bytes()
+    }
+
+    #[test]
+    fn renewal_frames_require_exact_loopback_entry_and_named_refusal() {
+        let request_id = "renew-0123456789abcdef0123456789abcdef";
+        let request = compose_renewal_request(request_id).expect("renewal request");
+        assert_eq!(
+            String::from_utf8(request).unwrap(),
+            format!(
+                "{{\"schema\":\"{RENEWAL_REQUEST_SCHEMA}\",\"protocolVersion\":1,\"requestId\":\"{request_id}\"}}\n"
+            )
+        );
+        assert_eq!(
+            compose_renewal_request("short").unwrap_err().code,
+            "renewal_request_id_invalid"
+        );
+        assert_eq!(
+            compose_renewal_request("bad id with spaces")
+                .unwrap_err()
+                .code,
+            "renewal_request_id_invalid"
+        );
+        let origin = "http://127.0.0.1:41234";
+        let entry = "http://127.0.0.1:41234/#profile=composed-reference-game&boot=test-bootstrap-token-0123456789";
+        let accepted = renewal_response_frame(request_id, "accepted", "launchUrl", entry);
+        let launch_url = evaluate_renewal_response(request_id, origin, &accepted)
+            .expect("accepted renewal response");
+        assert_eq!(launch_url.origin(), origin);
+        assert_eq!(launch_url.profile(), crate::bootstrap::COMPOSED_PROFILE);
+
+        let refused = renewal_response_frame(request_id, "refused", "code", "host_refused");
+        let error = evaluate_renewal_response(request_id, origin, &refused).unwrap_err();
+        assert_eq!(error.code, "renewal_refused");
+        assert_eq!(error.detail, "host_refused");
+
+        for malformed in [
+            renewal_response_frame("renew-other", "accepted", "launchUrl", entry),
+            renewal_response_frame(request_id, "accepted", "launchUrl", "http://127.0.0.1:41235/#profile=composed-reference-game&boot=test-bootstrap-token-0123456789"),
+            renewal_response_frame(request_id, "accepted", "launchUrl", "http://example.com/#profile=composed-reference-game&boot=test-bootstrap-token-0123456789"),
+            renewal_response_frame(request_id, "accepted", "launchUrl", "http://127.0.0.1:41234/#profile=other&boot=test-bootstrap-token-0123456789"),
+            renewal_response_frame(request_id, "accepted", "wrongKey", entry),
+            renewal_response_frame(request_id, "refused", "code", "Bad Code"),
+            b"not json\n".to_vec(),
+            b"{\"schema\":\"wrong\"}\n".to_vec(),
+        ] {
+            assert!(
+                evaluate_renewal_response(request_id, origin, &malformed).is_err(),
+                "malformed renewal response must be rejected: {}",
+                String::from_utf8_lossy(&malformed)
+            );
+        }
+        let mut oversized = accepted.clone();
+        while oversized.len() <= MAX_RENEWAL_FRAME_BYTES {
+            oversized.insert(1, b' ');
+        }
+        assert_eq!(
+            evaluate_renewal_response(request_id, origin, &oversized)
+                .unwrap_err()
+                .code,
+            "renewal_response_oversize"
+        );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn renewal_pipe_client_reports_refusal_timeout_and_server_identity_mismatch() {
+        use std::thread;
+        use std::time::Duration;
+
+        use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
+        use windows_sys::Win32::Storage::FileSystem::{ReadFile, WriteFile, PIPE_ACCESS_DUPLEX};
+        use windows_sys::Win32::System::Pipes::{
+            ConnectNamedPipe, CreateNamedPipeW, PIPE_READMODE_BYTE, PIPE_TYPE_BYTE, PIPE_WAIT,
+        };
+        use windows_sys::Win32::System::Threading::GetCurrentProcessId;
+
+        fn wide(value: &str) -> Vec<u16> {
+            value.encode_utf16().chain(std::iter::once(0)).collect()
+        }
+
+        fn spawn_server(
+            mode: &'static str,
+            request_id: &'static str,
+        ) -> (String, thread::JoinHandle<()>) {
+            let name = format!(
+                r"\\.\pipe\GameBuddy.Renewal.Test.{}.{}",
+                std::process::id(),
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .unwrap()
+                    .as_nanos()
+            );
+            let wide_name = wide(&name);
+            let server = unsafe {
+                CreateNamedPipeW(
+                    wide_name.as_ptr(),
+                    PIPE_ACCESS_DUPLEX,
+                    PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT,
+                    1,
+                    4_096,
+                    4_096,
+                    0,
+                    std::ptr::null(),
+                )
+            };
+            assert!(
+                !server.is_null() && server != INVALID_HANDLE_VALUE,
+                "create mock renewal pipe"
+            );
+            let server_raw = server as usize;
+            let handle = thread::spawn(move || {
+                let server = server_raw as windows_sys::Win32::Foundation::HANDLE;
+                let _ = unsafe { ConnectNamedPipe(server, std::ptr::null_mut()) };
+                let mut buffer = [0_u8; 512];
+                let mut read = 0_u32;
+                let _ = unsafe {
+                    ReadFile(
+                        server,
+                        buffer.as_mut_ptr(),
+                        buffer.len() as u32,
+                        &mut read,
+                        std::ptr::null_mut(),
+                    )
+                };
+                if mode == "refused" {
+                    let response =
+                        renewal_response_frame(request_id, "refused", "code", "host_refused");
+                    let mut written = 0_u32;
+                    let _ = unsafe {
+                        WriteFile(
+                            server,
+                            response.as_ptr(),
+                            response.len() as u32,
+                            &mut written,
+                            std::ptr::null_mut(),
+                        )
+                    };
+                } else if mode == "timeout" {
+                    thread::sleep(Duration::from_millis(400));
+                }
+                unsafe {
+                    let _ = CloseHandle(server);
+                }
+            });
+            (name, handle)
+        }
+
+        let current_pid = unsafe { GetCurrentProcessId() };
+        let request_id = "renew-0123456789abcdef0123456789abcdef";
+        let origin = "http://127.0.0.1:41234";
+
+        let (name, server) = spawn_server("refused", request_id);
+        let error = request_renewal_bootstrap_token(
+            &name,
+            current_pid,
+            origin,
+            request_id,
+            Duration::from_secs(2),
+        )
+        .expect_err("refused renewal must fail closed");
+        assert_eq!(error.code, "renewal_refused");
+        assert_eq!(error.detail, "host_refused");
+        server.join().expect("refused server join");
+
+        let (name, server) = spawn_server("timeout", request_id);
+        let error = request_renewal_bootstrap_token(
+            &name,
+            current_pid,
+            origin,
+            request_id,
+            Duration::from_millis(150),
+        )
+        .expect_err("stalled renewal must time out");
+        assert_eq!(error.code, "renewal_timeout");
+        server.join().expect("timeout server join");
+
+        let (name, server) = spawn_server("refused", request_id);
+        let wrong_pid = if current_pid == 4 { 8 } else { current_pid + 1 };
+        let error = request_renewal_bootstrap_token(
+            &name,
+            wrong_pid,
+            origin,
+            request_id,
+            Duration::from_secs(2),
+        )
+        .expect_err("wrong server pid must fail closed");
+        assert_eq!(error.code, "renewal_server_identity_mismatch");
+        server.join().expect("identity server join");
+
+        let error = request_renewal_bootstrap_token(
+            r"\\server\pipe\GameBuddy.Desktop.Handoff.v1.test",
+            current_pid,
+            origin,
+            request_id,
+            Duration::from_secs(1),
+        )
+        .expect_err("non-local pipe path must fail closed");
+        assert_eq!(error.code, "renewal_invalid_pipe_path");
+        assert!(!verify_pipe_server_owner_is_current_user(
+            std::ptr::null_mut()
+        ));
     }
 }

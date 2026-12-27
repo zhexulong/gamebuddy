@@ -1,5 +1,3 @@
-#![cfg_attr(not(test), allow(dead_code))]
-
 use std::fs::{self, File};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -174,6 +172,7 @@ impl RefusalLifetime {
         self == Self::Permanent
     }
 
+    #[cfg(test)]
     pub fn keeps_request(self) -> bool {
         self == Self::Transient
     }
@@ -544,6 +543,379 @@ pub(crate) fn prune_verdict_files(operational_root: &Path, prefix: &str, retaine
     for path in verdicts.into_iter().take(remove_count) {
         let _ = fs::remove_file(path);
     }
+}
+
+fn parked_directory_name(unix_ms: i64, companion_id: &str) -> String {
+    let days = unix_ms.div_euclid(86_400_000);
+    let millis_of_day = unix_ms.rem_euclid(86_400_000);
+    let (year, month, day) = civil_from_days(days);
+    let total_seconds = millis_of_day / 1_000;
+    let hour = total_seconds / 3_600;
+    let minute = (total_seconds % 3_600) / 60;
+    let second = total_seconds % 60;
+    format!("{year:04}{month:02}{day:02}T{hour:02}{minute:02}{second:02}Z-{companion_id}")
+}
+
+fn remove_request(data_root: &Path) {
+    let _ = fs::remove_file(switch_request_path(data_root));
+}
+
+fn parked_root_contents(parked_root: &Path) -> Vec<String> {
+    let mut names = Vec::new();
+    if let Ok(entries) = fs::read_dir(parked_root) {
+        for entry in entries.flatten() {
+            if entry
+                .file_type()
+                .map(|kind| kind.is_file())
+                .unwrap_or(false)
+            {
+                if let Some(name) = entry.file_name().to_str() {
+                    names.push(name.to_owned());
+                }
+            }
+        }
+    }
+    names.sort();
+    names
+}
+
+fn authority_files_are_free(authority_root: &Path) -> bool {
+    let entries = match fs::read_dir(authority_root) {
+        Ok(entries) => entries,
+        Err(_) => return false,
+    };
+    for entry in entries.flatten() {
+        if !entry
+            .file_type()
+            .map(|kind| kind.is_file())
+            .unwrap_or(false)
+        {
+            continue;
+        }
+        let path = entry.path();
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::OpenOptionsExt;
+            if fs::OpenOptions::new()
+                .read(true)
+                .write(true)
+                .share_mode(0)
+                .open(&path)
+                .is_err()
+            {
+                return false;
+            }
+        }
+        #[cfg(not(windows))]
+        {
+            if fs::OpenOptions::new()
+                .read(true)
+                .write(true)
+                .open(&path)
+                .is_err()
+            {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+fn authority_is_released(authority_root: &Path, ceiling: std::time::Duration) -> bool {
+    let deadline = std::time::Instant::now() + ceiling;
+    loop {
+        if authority_files_are_free(authority_root) {
+            return true;
+        }
+        if std::time::Instant::now() >= deadline {
+            return false;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+}
+
+fn identity_json(values: &DeploymentIdentityValues) -> String {
+    json!({
+        "schemaVersion": IDENTITY_SCHEMA,
+        "continuityId": values.continuity_id,
+        "companionId": values.companion_id,
+        "playerId": values.player_id,
+        "bootstrapOperationId": values.bootstrap_operation_id,
+        "authorityGeneration": values.authority_generation,
+    })
+    .to_string()
+}
+
+fn projection_json(data_root: &Path, values: &DeploymentIdentityValues) -> String {
+    json!({
+        "schemaVersion": 2,
+        "topology": "independent_chat_and_game_surfaces",
+        "runtimeRoot": data_root.to_string_lossy(),
+        "principal": {
+            "continuityId": values.continuity_id,
+            "companionId": values.companion_id,
+            "playerId": values.player_id,
+        },
+        "bootstrapOperationId": values.bootstrap_operation_id,
+        "authorityGeneration": values.authority_generation,
+    })
+    .to_string()
+}
+
+fn write_identity(data_root: &Path, values: &DeploymentIdentityValues) -> io::Result<()> {
+    write_atomically(&data_root.join(IDENTITY_FILE_NAME), &identity_json(values))
+}
+
+fn write_projection(
+    operational_root: &Path,
+    data_root: &Path,
+    values: &DeploymentIdentityValues,
+) -> io::Result<()> {
+    write_atomically(
+        &operational_root.join(crate::sidecar_launch::DEPLOYMENT_MANIFEST_FILE_NAME),
+        &projection_json(data_root, values),
+    )
+}
+
+fn entry_for(values: &DeploymentIdentityValues, directory_name: &str) -> ParkedCompanion {
+    ParkedCompanion {
+        companion_id: values.companion_id.clone(),
+        continuity_id: values.continuity_id.clone(),
+        player_id: values.player_id.clone(),
+        bootstrap_operation_id: values.bootstrap_operation_id.clone(),
+        authority_generation: values.authority_generation,
+        directory_name: directory_name.to_owned(),
+    }
+}
+
+fn apply_switch(
+    data_root: &Path,
+    operational_root: &Path,
+    active: &DeploymentIdentityValues,
+    request: &SwitchRequest,
+    parked: &[ParkedCompanion],
+    target: Option<&ParkedCompanion>,
+    now_unix_ms: i64,
+) -> Result<CompanionSwitchOutcome, ReconcileError> {
+    let active_root = production_authority_directory(data_root);
+    let active_root_exists = active_root.is_dir();
+    let parked_name = parked_directory_name(now_unix_ms, &active.companion_id);
+    let next = match target {
+        Some(target) => DeploymentIdentityValues {
+            continuity_id: target.continuity_id.clone(),
+            companion_id: target.companion_id.clone(),
+            player_id: target.player_id.clone(),
+            bootstrap_operation_id: target.bootstrap_operation_id.clone(),
+            authority_generation: target.authority_generation,
+        },
+        None => DeploymentIdentityValues {
+            continuity_id: request.target_continuity_id.clone(),
+            companion_id: request.target_companion_id.clone(),
+            player_id: active.player_id.clone(),
+            bootstrap_operation_id: format!("bootstrap-{}", crate::update::unique_token_hex()),
+            authority_generation: 1,
+        },
+    };
+    let parked_root = parked_root_path(data_root, &parked_name);
+    let target_root = target.map(|entry| parked_root_path(data_root, &entry.directory_name));
+    let manifest_path = operational_root.join(crate::sidecar_launch::DEPLOYMENT_MANIFEST_FILE_NAME);
+    let manifest_existed = manifest_path.is_file();
+    let mut moved_active = false;
+    let mut wrote_projection = false;
+    let mut identity_replaced = false;
+    let mut moved_target = false;
+    let mut index_updated_for_target = false;
+
+    let result = (|| -> io::Result<()> {
+        fs::create_dir_all(parked_directory_path(data_root))?;
+        if active_root_exists {
+            let mut entries = parked.to_vec();
+            entries.push(entry_for(active, &parked_name));
+            write_parked_index(data_root, &entries)?;
+        }
+        if manifest_path.exists() {
+            fs::remove_file(&manifest_path)?;
+            wrote_projection = true;
+        }
+        if active_root_exists {
+            fs::rename(&active_root, &parked_root)?;
+            moved_active = true;
+        }
+        write_identity(data_root, &next)?;
+        identity_replaced = true;
+        if let (Some(target), Some(target_root)) = (target, &target_root) {
+            fs::rename(target_root, &active_root)?;
+            moved_target = true;
+            let remaining: Vec<ParkedCompanion> = parked
+                .iter()
+                .filter(|entry| entry.companion_id != target.companion_id)
+                .cloned()
+                .collect();
+            write_parked_index(data_root, &remaining)?;
+            index_updated_for_target = true;
+        }
+        remove_request(data_root);
+        Ok(())
+    })();
+
+    if result.is_err() {
+        if index_updated_for_target {
+            let mut entries: Vec<ParkedCompanion> = parked
+                .iter()
+                .filter(|entry| {
+                    entry.companion_id
+                        != target
+                            .map(|value| value.companion_id.as_str())
+                            .unwrap_or("")
+                })
+                .cloned()
+                .collect();
+            entries.push(entry_for(active, &parked_name));
+            let _ = write_parked_index(data_root, &entries);
+        }
+        if moved_target {
+            if let Some(target_root) = &target_root {
+                let _ = fs::rename(&active_root, target_root);
+            }
+        }
+        if identity_replaced {
+            let _ = write_identity(data_root, active);
+        }
+        if moved_active {
+            let _ = fs::rename(&parked_root, &active_root);
+        }
+        if wrote_projection || manifest_existed {
+            let _ = write_projection(operational_root, data_root, active);
+        } else {
+            let _ = fs::remove_file(&manifest_path);
+        }
+        return Err(ReconcileError::Io);
+    }
+    Ok(CompanionSwitchOutcome {
+        status: CompanionSwitchStatus::Switched,
+        code: None,
+        active_companion_id: Some(next.companion_id.clone()),
+        target_companion_id: Some(next.companion_id),
+        lifetime: None,
+        parked_root: None,
+    })
+}
+
+pub fn preflight_before_sidecar_spawn(
+    data_root: &Path,
+    operational_root: &Path,
+    now_unix_ms: i64,
+    host_reclaim_ceiling: std::time::Duration,
+) -> Result<CompanionSwitchOutcome, ReconcileError> {
+    reconcile_startup(data_root)?;
+    let request = match read_switch_request(data_root) {
+        Ok(Some(request)) => request,
+        Ok(None) => {
+            return Ok(CompanionSwitchOutcome {
+                status: CompanionSwitchStatus::None,
+                code: None,
+                active_companion_id: None,
+                target_companion_id: None,
+                lifetime: None,
+                parked_root: None,
+            })
+        }
+        Err(_) => {
+            return Ok(refuse_request(
+                data_root,
+                None,
+                None,
+                RefusalReason::RecordUnreadable,
+                None,
+            ))
+        }
+    };
+    let active = match read_active_identity(data_root) {
+        Ok(active) => active,
+        Err(error) => return Err(error),
+    };
+    if active.companion_id == request.target_companion_id {
+        remove_request(data_root);
+        return Ok(CompanionSwitchOutcome {
+            status: CompanionSwitchStatus::Switched,
+            code: None,
+            active_companion_id: Some(active.companion_id.clone()),
+            target_companion_id: Some(active.companion_id),
+            lifetime: None,
+            parked_root: None,
+        });
+    }
+    if active.companion_id != request.expected_active_companion_id {
+        return Ok(refuse_request(
+            data_root,
+            Some(&active.companion_id),
+            Some(&request),
+            RefusalReason::RequestStale,
+            None,
+        ));
+    }
+    let parked = match read_parked_index(data_root) {
+        Ok(parked) => parked,
+        Err(error) => return Err(error),
+    };
+    let target = parked
+        .iter()
+        .find(|entry| entry.companion_id == request.target_companion_id);
+    let active_root = production_authority_directory(data_root);
+    let active_root_exists = active_root.is_dir();
+    if let Some(target) = target {
+        let target_root = parked_root_path(data_root, &target.directory_name);
+        if !target_root.is_dir() {
+            return Ok(refuse_request(
+                data_root,
+                Some(&active.companion_id),
+                Some(&request),
+                RefusalReason::TargetRootMissing,
+                None,
+            ));
+        }
+        if !is_production_authority_complete_in(&target_root) {
+            let parked_root = CompanionSwitchParkedRoot {
+                directory: target_root.to_string_lossy().into_owned(),
+                contents: parked_root_contents(&target_root),
+            };
+            return Ok(refuse_request(
+                data_root,
+                Some(&active.companion_id),
+                Some(&request),
+                RefusalReason::TargetAuthorityIncomplete,
+                Some(parked_root),
+            ));
+        }
+    }
+    let parked_name = parked_directory_name(now_unix_ms, &active.companion_id);
+    if parked_root_path(data_root, &parked_name).exists() {
+        return Ok(refuse_request(
+            data_root,
+            Some(&active.companion_id),
+            Some(&request),
+            RefusalReason::ParkedDirectoryCollision,
+            None,
+        ));
+    }
+    if active_root_exists && !authority_is_released(&active_root, host_reclaim_ceiling) {
+        return Ok(refuse_request(
+            data_root,
+            Some(&active.companion_id),
+            Some(&request),
+            RefusalReason::HostStillRunning,
+            None,
+        ));
+    }
+    apply_switch(
+        data_root,
+        operational_root,
+        &active,
+        &request,
+        &parked,
+        target,
+        now_unix_ms,
+    )
 }
 
 pub(crate) fn format_utc_stamp_ms(unix_ms: i64) -> String {

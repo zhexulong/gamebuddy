@@ -1,5 +1,3 @@
-#![cfg_attr(not(test), allow(dead_code))]
-
 use serde::de::{Deserializer, MapAccess, Visitor};
 use serde_json::Value;
 use std::cmp::Ordering;

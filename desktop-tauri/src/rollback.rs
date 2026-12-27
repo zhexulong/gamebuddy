@@ -1,5 +1,3 @@
-#![cfg_attr(not(test), allow(dead_code))]
-
 use crate::update::{
     is_ordinary_directory, is_ordinary_file, is_reparse, sha256_hex, top_level_entries,
     unique_token_hex, valid_digest, valid_generation,
@@ -38,6 +36,7 @@ struct GenerationPointer {
     runtime_admission_sha256: String,
 }
 
+#[cfg(test)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum FaultPoint {
     AfterCurrentWriteBeforeRollbackWrite,
@@ -213,11 +212,93 @@ fn canonical_root(program_root: &Path) -> Result<PathBuf, RollbackResult> {
     }
 }
 
-pub fn restore(program_root: &Path) -> RollbackResult {
-    restore_with_fault(program_root, None)
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RollbackTargetHealth {
+    Absent,
+    Healthy,
+    Invalid,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StartupRollbackHealth {
+    pub recovered_journal: bool,
+    pub rollback_target: RollbackTargetHealth,
+}
+
+pub fn verify_startup_pointer_health(
+    program_root: &Path,
+) -> Result<StartupRollbackHealth, RollbackResult> {
+    let root = canonical_root(program_root)?;
+    let journal_path = root.join(SWAP_JOURNAL_FILE_NAME);
+    let mut recovered_journal = false;
+    match fs::symlink_metadata(&journal_path) {
+        Ok(_) => match restore_inner(&root, None) {
+            RollbackResult::Restored => recovered_journal = true,
+            other => return Err(other),
+        },
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+        Err(_) => return Err(RollbackResult::Unreadable),
+    }
+    let current_path = root.join(CURRENT_POINTER_FILE_NAME);
+    let current_metadata = match fs::symlink_metadata(&current_path) {
+        Ok(metadata) => metadata,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {
+            return Err(RollbackResult::TargetUnavailable)
+        }
+        Err(_) => return Err(RollbackResult::Unreadable),
+    };
+    if current_metadata.is_dir() || is_reparse(&current_metadata) {
+        return Err(RollbackResult::TargetUnavailable);
+    }
+    let current_bytes = fs::read(&current_path).map_err(|_| RollbackResult::Unreadable)?;
+    if parse_pointer(&current_bytes).is_none()
+        || !pointer_selects_installed_generation(&root, &current_bytes)
+    {
+        return Err(RollbackResult::TargetUnavailable);
+    }
+    let rollback_path = root.join(ROLLBACK_POINTER_FILE_NAME);
+    let rollback_target = match fs::symlink_metadata(&rollback_path) {
+        Ok(metadata) => {
+            if metadata.is_dir() || is_reparse(&metadata) {
+                RollbackTargetHealth::Invalid
+            } else {
+                match fs::read(&rollback_path) {
+                    Ok(bytes)
+                        if parse_pointer(&bytes).is_some()
+                            && pointer_selects_installed_generation(&root, &bytes) =>
+                    {
+                        RollbackTargetHealth::Healthy
+                    }
+                    _ => RollbackTargetHealth::Invalid,
+                }
+            }
+        }
+        Err(error) if error.kind() == io::ErrorKind::NotFound => RollbackTargetHealth::Absent,
+        Err(_) => RollbackTargetHealth::Invalid,
+    };
+    Ok(StartupRollbackHealth {
+        recovered_journal,
+        rollback_target,
+    })
+}
+
+#[cfg(test)]
+pub fn restore(program_root: &Path) -> RollbackResult {
+    restore_inner(program_root, None)
+}
+
+#[cfg(test)]
 fn restore_with_fault(program_root: &Path, fault: Option<FaultPoint>) -> RollbackResult {
+    restore_inner(
+        program_root,
+        fault.map(|point| match point {
+            FaultPoint::AfterCurrentWriteBeforeRollbackWrite => 1_u8,
+            FaultPoint::AfterRollbackWriteBeforeJournalCleanup => 2_u8,
+        }),
+    )
+}
+
+fn restore_inner(program_root: &Path, fault: Option<u8>) -> RollbackResult {
     let root = match canonical_root(program_root) {
         Ok(root) => root,
         Err(result) => return result,
@@ -322,14 +403,14 @@ fn swap_pointers(
     journal_path: &Path,
     current_bytes: &[u8],
     rollback_bytes: &[u8],
-    fault: Option<FaultPoint>,
+    fault: Option<u8>,
 ) -> io::Result<()> {
     write_through_temporary(current_path, rollback_bytes)?;
-    if fault == Some(FaultPoint::AfterCurrentWriteBeforeRollbackWrite) {
+    if fault == Some(1) {
         return Err(io::Error::other("injected half-swap failure"));
     }
     write_through_temporary(rollback_path, current_bytes)?;
-    if fault == Some(FaultPoint::AfterRollbackWriteBeforeJournalCleanup) {
+    if fault == Some(2) {
         return Err(io::Error::other("injected journal cleanup failure"));
     }
     fs::remove_file(journal_path)?;

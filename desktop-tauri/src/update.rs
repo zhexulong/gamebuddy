@@ -1,30 +1,42 @@
-#![cfg_attr(not(test), allow(dead_code, unused_imports))]
-
+#[cfg(test)]
+pub(crate) use crate::release_manifest::parse_https_url_parts;
 pub use crate::release_manifest::{
-    compare_release_versions, parse_release_manifest, parse_release_version, ReleaseManifest,
-    INSTALLER_FILE_NAME, RELEASE_MANIFEST_SCHEMA,
+    compare_release_versions, parse_release_manifest, parse_release_version,
 };
 pub(crate) use crate::release_manifest::{
-    parse_https_url_parts, top_level_entries, valid_digest, valid_generation, JsonRootError,
+    top_level_entries, valid_digest, valid_generation, JsonRootError,
 };
-#[allow(unused_imports)]
-pub use crate::sha256::{sha256, sha256_hex};
+#[cfg(test)]
+pub use crate::release_manifest::{ReleaseManifest, INSTALLER_FILE_NAME, RELEASE_MANIFEST_SCHEMA};
+pub use crate::sha256::sha256_hex;
 
 use serde_json::Value;
 use std::cmp::Ordering;
-use std::fs::{self, OpenOptions};
-use std::io::{self, Write};
-use std::path::{Path, PathBuf};
+use std::fs;
+#[cfg(test)]
+use std::fs::OpenOptions;
+#[cfg(test)]
+use std::io;
+#[cfg(test)]
+use std::io::Write;
+use std::path::Path;
+#[cfg(test)]
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering as AtomicOrdering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 pub const RELEASE_RECORD_SCHEMA: &str = "gamebuddy-release-record/v1";
 pub const RELEASE_RECORD_FILE_NAME: &str = "release.json";
+#[cfg(test)]
 pub const STAGING_DIRECTORY_NAME: &str = ".updates";
+#[cfg(test)]
 pub const ACTIVE_MARKER_FILE_NAME: &str = ".update-active";
+#[cfg(test)]
 pub const ACTIVE_MARKER_SCHEMA: &str = "gamebuddy-update-active/v1";
+#[cfg(test)]
 pub const ALLOWED_DOWNLOAD_HOSTS: [&str; 2] =
     ["github.com", "release-assets.githubusercontent.com"];
+#[cfg(test)]
 pub const MAX_DOWNLOAD_REDIRECTS: usize = 3;
 
 pub(crate) fn is_reparse(metadata: &fs::Metadata) -> bool {
@@ -145,10 +157,35 @@ pub fn check_local_manifest(program_root: &Path, manifest_source: &Path) -> Upda
     check_manifest_bytes(&installed, &manifest_bytes)
 }
 
+pub fn inspect_startup_update(program_root: &Path, operational_root: &Path) -> UpdateCheckResult {
+    let manifest_source = operational_root.join("release-manifest.json");
+    if is_ordinary_file(&manifest_source) {
+        return check_local_manifest(program_root, &manifest_source);
+    }
+    match read_installed_version(program_root) {
+        Some(installed) => UpdateCheckResult {
+            verdict: UpdateVerdict::SourceUnavailable,
+            installed_version: Some(installed),
+            available_version: None,
+            download_url: None,
+            reason: Some("release_manifest_absent".to_owned()),
+        },
+        None => UpdateCheckResult {
+            verdict: UpdateVerdict::InstalledVersionUnknown,
+            installed_version: None,
+            available_version: None,
+            download_url: None,
+            reason: None,
+        },
+    }
+}
+
+#[cfg(test)]
 pub fn is_redirect_status(status: u16) -> bool {
     (300..400).contains(&status)
 }
 
+#[cfg(test)]
 pub fn allowed_download_host(url: &str) -> bool {
     let Some((host, _)) = parse_https_url_parts(url) else {
         return false;
@@ -158,6 +195,7 @@ pub fn allowed_download_host(url: &str) -> bool {
         .any(|allowed| host.eq_ignore_ascii_case(allowed))
 }
 
+#[cfg(test)]
 pub fn next_allowed_redirect_url(
     current_url: &str,
     location: Option<&str>,
@@ -204,6 +242,7 @@ pub fn next_allowed_redirect_url(
     }
 }
 
+#[cfg(test)]
 pub fn matches_installer(
     body: &[u8],
     expected_bytes: i64,
@@ -233,26 +272,31 @@ pub(crate) fn unique_token_hex() -> String {
     format!("{:032x}", mixed)
 }
 
+#[cfg(test)]
 pub fn active_marker_path(program_root: &Path) -> PathBuf {
     program_root.join(ACTIVE_MARKER_FILE_NAME)
 }
 
+#[cfg(test)]
 pub struct ActiveUpdateMarker {
     path: PathBuf,
 }
 
+#[cfg(test)]
 impl ActiveUpdateMarker {
     pub fn path(&self) -> &Path {
         &self.path
     }
 }
 
+#[cfg(test)]
 impl Drop for ActiveUpdateMarker {
     fn drop(&mut self) {
         let _ = fs::remove_file(&self.path);
     }
 }
 
+#[cfg(test)]
 pub fn acquire_active_update_marker(
     program_root: &Path,
 ) -> Result<ActiveUpdateMarker, &'static str> {
@@ -281,6 +325,7 @@ pub fn acquire_active_update_marker(
     Ok(ActiveUpdateMarker { path })
 }
 
+#[cfg(test)]
 pub fn stage_installer(program_root: &Path, body: &[u8]) -> io::Result<PathBuf> {
     let staging_root = program_root.join(STAGING_DIRECTORY_NAME);
     fs::create_dir_all(&staging_root)?;
@@ -306,6 +351,7 @@ pub fn stage_installer(program_root: &Path, body: &[u8]) -> io::Result<PathBuf> 
     write_result.map(|_| final_path)
 }
 
+#[cfg(test)]
 fn absolutize(path: &Path) -> PathBuf {
     if path.is_absolute() {
         path.to_path_buf()
@@ -316,6 +362,7 @@ fn absolutize(path: &Path) -> PathBuf {
     }
 }
 
+#[cfg(test)]
 pub fn handoff_result_path(staged_path: &Path) -> Result<PathBuf, &'static str> {
     let absolute = std::path::absolute(staged_path).unwrap_or_else(|_| absolutize(staged_path));
     let attempt = absolute
@@ -334,6 +381,7 @@ pub fn handoff_result_path(staged_path: &Path) -> Result<PathBuf, &'static str> 
     Ok(staging.join("last-handoff.txt"))
 }
 
+#[cfg(test)]
 pub fn write_handoff_result(result_path: &Path, outcome: &str) {
     if let Some(directory) = result_path.parent() {
         if !directory.as_os_str().is_empty() {
@@ -343,6 +391,7 @@ pub fn write_handoff_result(result_path: &Path, outcome: &str) {
     let _ = fs::write(result_path, outcome);
 }
 
+#[cfg(test)]
 pub fn verify_installer_signature(
     manifest: &ReleaseManifest,
     installer_path: &Path,
@@ -365,7 +414,7 @@ pub fn verify_installer_signature(
     }
 }
 
-#[cfg(windows)]
+#[cfg(all(test, windows))]
 fn win_verify_trust(path: &Path) -> bool {
     use std::ffi::c_void;
     use std::mem::size_of;
@@ -416,6 +465,7 @@ fn win_verify_trust(path: &Path) -> bool {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg(test)]
 pub enum UpdateOutcome {
     Staged,
     NotNewer,
@@ -426,6 +476,7 @@ pub enum UpdateOutcome {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg(test)]
 pub struct UpdateInstallResult {
     pub outcome: UpdateOutcome,
     pub staged_path: Option<PathBuf>,
@@ -433,6 +484,7 @@ pub struct UpdateInstallResult {
     pub reason: Option<String>,
 }
 
+#[cfg(test)]
 fn install_result(
     outcome: UpdateOutcome,
     staged_path: Option<PathBuf>,
@@ -447,6 +499,7 @@ fn install_result(
     }
 }
 
+#[cfg(test)]
 pub fn apply_update<F, H>(
     program_root: &Path,
     manifest_source: &Path,

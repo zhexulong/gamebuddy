@@ -1,5 +1,3 @@
-#![cfg_attr(not(test), allow(dead_code))]
-
 #[cfg(windows)]
 mod windows_job {
     use std::ffi::{c_void, OsStr};
@@ -11,6 +9,7 @@ mod windows_job {
     use std::process::Child;
 
     use windows_sys::Win32::Foundation::{CloseHandle, HANDLE, WAIT_OBJECT_0, WAIT_TIMEOUT};
+    #[cfg(test)]
     use windows_sys::Win32::System::Console::{
         GetStdHandle, STD_ERROR_HANDLE, STD_INPUT_HANDLE, STD_OUTPUT_HANDLE,
     };
@@ -22,10 +21,12 @@ mod windows_job {
     use windows_sys::Win32::System::Threading::{
         CreateProcessW, DeleteProcThreadAttributeList, GetExitCodeProcess,
         InitializeProcThreadAttributeList, ResumeThread, TerminateProcess,
-        UpdateProcThreadAttribute, WaitForSingleObject, CREATE_NO_WINDOW, CREATE_SUSPENDED,
-        CREATE_UNICODE_ENVIRONMENT, EXTENDED_STARTUPINFO_PRESENT, INFINITE, PROCESS_INFORMATION,
+        UpdateProcThreadAttribute, WaitForSingleObject, CREATE_SUSPENDED,
+        CREATE_UNICODE_ENVIRONMENT, EXTENDED_STARTUPINFO_PRESENT, PROCESS_INFORMATION,
         PROC_THREAD_ATTRIBUTE_HANDLE_LIST, STARTF_USESTDHANDLES, STARTUPINFOEXW, STARTUPINFOW,
     };
+    #[cfg(test)]
+    use windows_sys::Win32::System::Threading::{CREATE_NO_WINDOW, INFINITE};
 
     pub struct JobObject {
         handle: HANDLE,
@@ -70,6 +71,7 @@ mod windows_job {
             }
         }
 
+        #[cfg(test)]
         pub fn wait_exit(&self) -> io::Result<u32> {
             self.wait(INFINITE)?.ok_or_else(|| {
                 io::Error::other("WaitForSingleObject returned WAIT_TIMEOUT for INFINITE")
@@ -135,6 +137,7 @@ mod windows_job {
             Ok(())
         }
 
+        #[cfg(test)]
         pub fn spawn_in_job_suspended(
             &self,
             exe: &Path,
@@ -439,7 +442,6 @@ mod windows_job {
 pub use windows_job::JobObject;
 
 #[cfg(windows)]
-#[cfg_attr(not(test), allow(unused_imports))]
 pub use windows_job::{ChildStdio, JobChild};
 
 #[cfg(not(windows))]
