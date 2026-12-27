@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -131,4 +131,31 @@ test("the --candidates CLI flag prints replay candidates and keeps the existing 
     /^replay-candidate mine_ladder_direction · exit_mine · mine_ladder_descends · csharp_execution · run=multiplayer-loop-synthetic$/mu,
   );
   assert.match(run.stdout, /^friction harvest candidates 6 in 1 run\(s\)$/mu);
+});
+
+test("the default run selector chooses the newest directory by mtime, not by lexicographic name", (t) => {
+  const parent = mkdtempSync(join(tmpdir(), "harvest-friction-default-"));
+  t.after(() => rmSync(parent, { recursive: true, force: true }));
+  const base = join(parent, "GameBuddy");
+  const older = join(base, "multiplayer-loop-zzz-older");
+  const newer = join(base, "multiplayer-loop-aaa-newer");
+  for (const root of [older, newer]) {
+    mkdirSync(join(root, "trace"), { recursive: true });
+    writeFileSync(join(root, "trace", "timeline.jsonl"), `${JSON.stringify({ type: "snapshot", payload: {} })}\n`);
+  }
+  const olderTime = new Date("2026-12-17T12:00:00Z");
+  const newerTime = new Date("2026-12-27T12:00:00Z");
+  utimesSync(join(older, "trace", "timeline.jsonl"), olderTime, olderTime);
+  utimesSync(join(newer, "trace", "timeline.jsonl"), newerTime, newerTime);
+  utimesSync(older, olderTime, olderTime);
+  utimesSync(newer, newerTime, newerTime);
+
+  const run = spawnSync(process.execPath, [CLI, "--json"], {
+    encoding: "utf8",
+    env: { ...process.env, LOCALAPPDATA: parent, APPDATA: parent },
+  });
+  assert.equal(run.status, 0, run.stderr);
+  const parsed = JSON.parse(run.stdout.slice(run.stdout.indexOf("\n{") + 1));
+  assert.equal(parsed.examinedRuns, 1);
+  assert.equal(parsed.runs[0].run, "multiplayer-loop-aaa-newer");
 });

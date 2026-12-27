@@ -123,15 +123,15 @@ function assertArgsAgreeWithDeclaration(args, facts, fail) {
   const declared = facts.argumentSchema;
   const declaredNames = Object.keys(declared).sort();
   const parts = [];
-  const missing = declaredNames.filter((name) => args[name] === undefined);
+  const missing = declaredNames.filter((name) => !Object.hasOwn(args, name) || args[name] === undefined);
   if (missing.length > 0) parts.push(`missing:${missing.join(",")}`);
   const extra = Object.keys(args)
-    .filter((name) => declared[name] === undefined)
+    .filter((name) => !Object.hasOwn(declared, name))
     .sort();
   if (extra.length > 0) parts.push(`extra:${extra.join(",")}`);
   const wrongType = [];
   for (const [name, value] of Object.entries(args)) {
-    if (declared[name] === undefined || isBindingPlaceholder(value)) continue;
+    if (!Object.hasOwn(declared, name) || isBindingPlaceholder(value)) continue;
     const type = declared[name].type;
     const agrees = DECLARED_TYPE_AGREES[type]?.(value) ?? true;
     if (!agrees) wrongType.push(`${name}(expected_${type}:actual=${JSON.stringify(value)})`);

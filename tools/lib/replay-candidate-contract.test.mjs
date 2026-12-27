@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -12,6 +13,21 @@ import {
   normalizeTimelineReceipt,
   replayCandidatesFromDialogueGateRows,
 } from "./replay-candidate-contract.mjs";
+import { parseReceiptEvidence } from "./multiday-baseline.mjs";
+
+function hasLoneSurrogate(text) {
+  for (let index = 0; index < text.length; index += 1) {
+    const code = text.charCodeAt(index);
+    if (code >= 0xd800 && code <= 0xdbff) {
+      const next = text.charCodeAt(index + 1);
+      if (!(next >= 0xdc00 && next <= 0xdfff)) return true;
+    } else if (code >= 0xdc00 && code <= 0xdfff) {
+      const prev = text.charCodeAt(index - 1);
+      if (!(prev >= 0xd800 && prev <= 0xdbff)) return true;
+    }
+  }
+  return false;
+}
 
 const CANDIDATE_KEYS = [
   "schema",
@@ -414,3 +430,146 @@ test(
     assert.equal(split.reasonCode, "companion_never_answered:240000");
   },
 );
+
+test("harvested candidate evidence never splits a UTF-16 surrogate pair at the detail bound", (t) => {
+  const parent = mkdtempSync(join(tmpdir(), "replay-contract-surrogate-"));
+  const root = join(parent, "surrogate-run");
+  t.after(() => rmSync(parent, { recursive: true, force: true }));
+  mkdirSync(join(root, "trace"), { recursive: true });
+  const rows = [];
+  for (let filler = 505; filler <= 515; filler += 1) {
+    const detail = `${"d".repeat(filler)}😀tail`;
+    rows.push(
+      JSON.stringify({
+        type: "execution_receipt",
+        atMs: filler,
+        payload: {
+          actionId: "cut_weeds",
+          state: "failed",
+          reasonCode: "tile_target_absent",
+          evidence: { detail },
+        },
+      }),
+    );
+  }
+  writeFileSync(join(root, "trace", "timeline.jsonl"), `${rows.join("\n")}\n`);
+  const result = harvestReplayCandidatesFromRun(root);
+  assert.ok(result.candidates.length > 0);
+  for (const candidate of result.candidates) {
+    const detail = candidate.evidence.detail;
+    assert.ok(detail.length <= 512, `bounded detail length ${String(detail.length)}`);
+    assert.equal(
+      hasLoneSurrogate(detail),
+      false,
+      `detail carries a lone surrogate: ${JSON.stringify(detail.slice(-8))}`,
+    );
+  }
+  assert.ok(
+    result.candidates.some((candidate) => candidate.evidence.detail === `${"d".repeat(510)}…`),
+    "the boundary case that used to cut the emoji in half now drops the pair and keeps the ellipsis",
+  );
+});
+
+test("normalizeTimelineReceipt aligns duplicate detail-key order with parseReceiptEvidence", () => {
+  const detail = "tile=1,1;tile=2,2;slot=3;slot=4";
+  const normalized = normalizeTimelineReceipt({
+    type: "execution_receipt",
+    payload: {
+      actionId: "cut_weeds",
+      state: "failed",
+      reasonCode: "tile_target_absent",
+      evidence: { detail },
+    },
+  });
+  const facts = parseReceiptEvidence({ detail });
+  assert.equal(normalized.tile, facts.tile);
+  assert.equal(normalized.slot, facts.slot);
+  assert.equal(normalized.tile, "2,2");
+  assert.equal(normalized.slot, "4");
+
+  const unique = normalizeTimelineReceipt({
+    type: "execution_receipt",
+    payload: {
+      actionId: "cut_weeds",
+      state: "failed",
+      reasonCode: "tile_target_absent",
+      evidence: { detail: "tile=56,21;slot=25" },
+    },
+  });
+  assert.equal(unique.tile, "56,21");
+  assert.equal(unique.slot, "25");
+});
+
+test("plan-refusal coordinates follow the producer's @x,y spelling without reading prose", (t) => {
+  const parent = mkdtempSync(join(tmpdir(), "replay-contract-coordinate-"));
+  const root = join(parent, "coordinate-run");
+  t.after(() => rmSync(parent, { recursive: true, force: true }));
+  mkdirSync(join(root, "sessions"), { recursive: true });
+  const plan = (subject, reasonCode) =>
+    JSON.stringify({
+      planStatus: "refused",
+      accepted: false,
+      reasonCode,
+      refusal: { code: reasonCode, subject, remedy: { token: "reobserve_the_target_family" } },
+      actionId: "plant_seed",
+      rejected: [{ call: 1, actionId: "plant_seed", reasonCode }],
+    });
+  const lines = [
+    sessionToolResult(
+      "stardew_plan_work",
+      plan("n01:plant_seed@46,23:plan_script_tile_sown_twice", "plan_script_tile_sown_twice"),
+      "call_at",
+    ),
+    sessionToolResult("stardew_plan_work", plan("位置在 46,23 附近", "plan_script_tile_sown_twice"), "call_prose"),
+    sessionToolResult(
+      "stardew_plan_work",
+      plan(
+        "(O)472:sold_here_by=shop_d1821b85749a947f@4,17",
+        "plan_script_item_sold_by_another_counter:(O)472:sold_here_by=shop_d1821b85749a947f@4,17",
+      ),
+      "call_sold",
+    ),
+  ];
+  writeFileSync(join(root, "sessions", "plans.jsonl"), `${lines.join("\n")}\n`);
+  const result = harvestReplayCandidatesFromRun(root);
+  const plans = result.candidates.filter((candidate) => candidate.kind === "plan_refusal");
+  assert.equal(plans.length, 3);
+  const at = plans.find(
+    (candidate) => candidate.reasonCode === "plan_script_tile_sown_twice" && candidate.tile !== null,
+  );
+  assert.equal(at?.tile, "46,23");
+  assert.deepEqual(at?.missingContext, []);
+  const prose = plans.find((candidate) => candidate.tile === null);
+  assert.equal(prose?.reasonCode, "plan_script_tile_sown_twice");
+  assert.deepEqual(prose?.missingContext, ["tile"]);
+  const sold = plans.find((candidate) => candidate.reasonCode.includes("sold_by_another_counter"));
+  assert.equal(sold?.tile, "4,17");
+  assert.deepEqual(sold?.missingContext, []);
+});
+
+test("the default run selector shared by the CLIs chooses by directory mtime, not lexicographic name", (t) => {
+  const parent = mkdtempSync(join(tmpdir(), "replay-contract-default-"));
+  t.after(() => rmSync(parent, { recursive: true, force: true }));
+  const base = join(parent, "GameBuddy");
+  const older = join(base, "multiplayer-loop-zzz-older");
+  const newer = join(base, "multiplayer-loop-aaa-newer");
+  for (const root of [older, newer]) {
+    mkdirSync(join(root, "trace"), { recursive: true });
+    writeFileSync(join(root, "trace", "timeline.jsonl"), `${JSON.stringify({ type: "snapshot", payload: {} })}\n`);
+  }
+  const olderTime = new Date("2026-12-17T12:00:00Z");
+  const newerTime = new Date("2026-12-27T12:00:00Z");
+  utimesSync(join(older, "trace", "timeline.jsonl"), olderTime, olderTime);
+  utimesSync(join(newer, "trace", "timeline.jsonl"), newerTime, newerTime);
+  utimesSync(older, olderTime, olderTime);
+  utimesSync(newer, newerTime, newerTime);
+  const cli = join(import.meta.dirname, "replay-candidate-contract.mjs");
+  const run = spawnSync(process.execPath, [cli], {
+    encoding: "utf8",
+    env: { ...process.env, LOCALAPPDATA: parent, APPDATA: parent },
+  });
+  assert.equal(run.status, 0, run.stderr);
+  const parsed = JSON.parse(run.stdout);
+  assert.equal(parsed.examinedRuns, 1);
+  assert.equal(parsed.runs[0].runId, "multiplayer-loop-aaa-newer");
+});

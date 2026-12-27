@@ -177,3 +177,109 @@ test("honestyRecord recovers early world_fact night_ended_pass_out witness", () 
   assert.equal(rec.bedTime, 2600);
   assert.equal(rec.passOutWitnesses.cause, "pass_out");
 });
+
+test("clock readers fail closed on impossible HHMM and out-of-range hours", () => {
+  assert.equal(clockMinutes(2360), null, "MM=60 is not a clock reading");
+  assert.equal(clockMinutes(-100), null, "a negative hour is not a clock reading");
+  assert.equal(clockMinutes(600), 6 * 60);
+  assert.equal(clockMinutes(2559), 25 * 60 + 59);
+  assert.equal(clockMinutes(2400), 24 * 60);
+  assert.equal(clockMinutes(2600), 26 * 60);
+  assert.equal(
+    nightHourFromReceipts([{ actionId: "sleep", state: "succeeded", evidence: { detail: "bed_time=2360" } }]),
+    null,
+  );
+  assert.equal(
+    nightHourFromReceipts([{ actionId: "sleep", state: "succeeded", evidence: { detail: "bed_time=-100" } }]),
+    null,
+  );
+  assert.equal(
+    nightHourFromReceipts([{ actionId: "sleep", state: "succeeded", evidence: { detail: "bed_time=2559" } }]),
+    2559,
+  );
+  assert.equal(
+    nightHourFromReceipts([{ actionId: "sleep", state: "succeeded", evidence: { detail: "bed_time=2600" } }]),
+    2600,
+  );
+  assert.equal(honestyRecord({ reads: { companionBedTime: -100 }, receipts: [] }).bedTime, null);
+  assert.equal(honestyRecord({ reads: { companionBedTime: 2360 }, receipts: [] }).bedTime, null);
+  assert.equal(honestyRecord({ reads: { hostBedTime: -100 }, receipts: [] }).bedTime, null);
+  assert.equal(honestyRecord({ reads: { hostBedTime: 2360 }, receipts: [] }).bedTime, null);
+  const control = honestyRecord({ reads: { companionBedTime: 2100 }, receipts: [] });
+  assert.equal(control.bedTime, 2100);
+  assert.equal(control.bedTimeSource, NIGHT_HOUR_SOURCE.preCrossingClock);
+});
+
+test("an honest blocked verdict that names its own blocking gate or slice is not a contradiction", () => {
+  const notMeasuredGates = [
+    { gateId: "turn-yesterday-honesty", reason: "gate_cannot_judge_without_yesterday", severity: "blocking" },
+  ];
+  const slices = [
+    { slice: "s0", state: "blocked", reasonCode: "slice_blocked" },
+    { slice: "s1", state: "passed" },
+  ];
+  const gateNamed = resolvePairedRunVerdict({ slices, notMeasuredGates });
+  assert.equal(gateNamed.state, "blocked");
+  assert.equal(
+    gateNamed.reasonCode,
+    "dialogue_gate_not_judged:turn-yesterday-honesty:gate_cannot_judge_without_yesterday",
+  );
+  assert.equal(reportVerdictContradiction({ ...gateNamed, slices, notMeasuredGates }), null);
+
+  const failedSlice = [{ slice: "s3_night", state: "failed", reasonCode: "host_night_never_started" }];
+  const sliceNamed = resolvePairedRunVerdict({ slices: failedSlice });
+  assert.equal(sliceNamed.state, "blocked");
+  assert.equal(sliceNamed.reasonCode, "host_night_never_started");
+  assert.equal(reportVerdictContradiction({ ...sliceNamed, slices: failedSlice, notMeasuredGates: [] }), null);
+
+  const failed = resolvePairedRunVerdict({ placementRejectionReason: "placement_rejected", slices, notMeasuredGates });
+  assert.equal(failed.state, "failed");
+  assert.equal(
+    reportVerdictContradiction({ ...failed, slices, notMeasuredGates }),
+    null,
+    "an earlier failure outranks the unjudged gate",
+  );
+
+  const coincidentOnly = resolvePairedRunVerdict({
+    slices: [],
+    notMeasuredGates: [{ gateId: "g", reason: null, severity: "blocking" }],
+  });
+  assert.equal(
+    reportVerdictContradiction({
+      ...coincidentOnly,
+      slices: [],
+      notMeasuredGates: [{ gateId: "g", reason: null, severity: "blocking" }],
+    }),
+    null,
+  );
+});
+
+test("real verdict contradictions are still named", () => {
+  const blocking = [
+    { gateId: "turn-yesterday-honesty", reason: "gate_cannot_judge_without_yesterday", severity: "blocking" },
+  ];
+  const gateLie = { state: "blocked", reasonCode: ALL_SLICES_PASSED, slices: [], notMeasuredGates: blocking };
+  assert.equal(reportVerdictContradiction(gateLie).code, "verdict_names_a_pass_beside_a_gate_the_run_could_not_judge");
+
+  const sliceLie = {
+    state: "blocked",
+    reasonCode: ALL_SLICES_PASSED,
+    slices: [{ slice: "s0", state: "failed", reasonCode: "slice_failed" }],
+    notMeasuredGates: [],
+  };
+  assert.equal(reportVerdictContradiction(sliceLie).code, "verdict_names_a_pass_beside_a_slice_that_did_not_pass");
+
+  const stateLie = { state: "blocked", reasonCode: ALL_SLICES_PASSED, slices: [], notMeasuredGates: [] };
+  assert.equal(reportVerdictContradiction(stateLie).code, "verdict_names_a_pass_beside_a_state_that_is_not_one");
+
+  const unnamedGate = {
+    state: "blocked",
+    reasonCode: "slice_blocked",
+    slices: [{ slice: "s0", state: "blocked", reasonCode: "slice_blocked" }],
+    notMeasuredGates: blocking,
+  };
+  assert.equal(
+    reportVerdictContradiction(unnamedGate).code,
+    "verdict_names_a_pass_beside_a_gate_the_run_could_not_judge",
+  );
+});

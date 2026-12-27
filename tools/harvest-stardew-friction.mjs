@@ -12,6 +12,7 @@ import { basename, join } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import {
+  defaultLocalRunRoots,
   formatCandidateSummary,
   harvestReplayCandidatesFromRun,
   normalizeTimelineReceipt,
@@ -160,20 +161,9 @@ export function harvestFrictionFromRuns(runRoots) {
   };
 }
 
-function defaultRunRoots() {
-  const base = join(process.env.LOCALAPPDATA ?? process.env.APPDATA ?? "", "GameBuddy");
-  if (!existsSync(base)) return [];
-  return readdirSync(base, { withFileTypes: true })
-    .filter((entry) => entry.isDirectory() && entry.name.startsWith("multiplayer-loop-"))
-    .map((entry) => join(base, entry.name))
-    .sort()
-    .reverse()
-    .slice(0, 1);
-}
-
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   const explicit = process.argv.slice(2).filter((arg) => !arg.startsWith("--"));
-  const roots = explicit.length > 0 ? explicit : defaultRunRoots();
+  const roots = explicit.length > 0 ? explicit : defaultLocalRunRoots();
   if (roots.length === 0) {
     console.log(JSON.stringify({ examinedRuns: 0, findings: [], reason: "no_live_run_found" }));
     process.exit(2);

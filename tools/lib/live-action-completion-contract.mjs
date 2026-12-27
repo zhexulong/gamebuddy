@@ -35,7 +35,14 @@ export function completionContractBlocker({ action, receipt, judgeCompletion }) 
 
 export function bound(text, limit) {
   if (typeof text !== "string") return null;
-  return text.length <= limit ? text : `${text.slice(0, limit)}…`;
+  return text.length <= limit ? text : `${text.slice(0, safeSliceEnd(text, limit))}…`;
+}
+
+function safeSliceEnd(text, end) {
+  if (end <= 0) return 0;
+  if (end >= text.length) return text.length;
+  const last = text.charCodeAt(end - 1);
+  return last >= 0xd800 && last <= 0xdbff ? end - 1 : end;
 }
 
 export function summarizeReceipt(receipt, parseReceiptFields) {
@@ -86,7 +93,11 @@ export function firstGroup(text, pattern) {
 }
 
 export function numberOrNull(value) {
-  const number = Number(value);
+  if (typeof value === "number") return Number.isInteger(value) ? value : null;
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  if (!/^[+-]?\d+$/u.test(trimmed)) return null;
+  const number = Number(trimmed);
   return Number.isInteger(number) ? number : null;
 }
 

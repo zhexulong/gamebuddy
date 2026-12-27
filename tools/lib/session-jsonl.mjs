@@ -36,9 +36,16 @@ export function readSessionEntries(path) {
  * about the run: 51 accepted and 7 refused answers, not 50 and 6. The reminder is stripped and nothing else is guessed.
  */
 export function toolResultPayload(message) {
-  const text = stripSystemReminder(
-    (message.content ?? []).map((part) => (typeof part?.text === "string" ? part.text : "")).join(""),
-  );
+  const text = (message.content ?? [])
+    .map((part) => (typeof part?.text === "string" ? part.text : ""))
+    .join("")
+    .trim();
+  const direct = parsePayloadObject(text);
+  if (direct !== null) return direct;
+  return payloadBeforeTrailingReminder(text);
+}
+
+function parsePayloadObject(text) {
   if (!text.startsWith("{")) return null;
   try {
     const value = JSON.parse(text);
@@ -48,7 +55,12 @@ export function toolResultPayload(message) {
   }
 }
 
-function stripSystemReminder(text) {
-  const at = text.indexOf("<system-reminder");
-  return (at < 0 ? text : text.slice(0, at)).trim();
+function payloadBeforeTrailingReminder(text) {
+  let at = text.lastIndexOf("<system-reminder");
+  while (at >= 0) {
+    const parsed = parsePayloadObject(text.slice(0, at).trim());
+    if (parsed !== null) return parsed;
+    at = at === 0 ? -1 : text.lastIndexOf("<system-reminder", at - 1);
+  }
+  return null;
 }

@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
+import { parseReceiptEvidence } from "./multiday-baseline.mjs";
 
 export const REPLAY_CANDIDATE_SCHEMA = "gamebuddy-replay-candidate/v1";
 export const REPLAY_CANDIDATE_KINDS = Object.freeze([
@@ -56,23 +57,17 @@ function textOrNull(value) {
   return null;
 }
 
+function safeSliceEnd(text, end) {
+  if (end <= 0) return 0;
+  if (end >= text.length) return text.length;
+  const last = text.charCodeAt(end - 1);
+  return last >= 0xd800 && last <= 0xdbff ? end - 1 : end;
+}
+
 function boundText(value, limit = DETAIL_LIMIT) {
   const text = textOrNull(value);
   if (text === null) return null;
-  return text.length <= limit ? text : `${text.slice(0, limit - 1)}…`;
-}
-
-function detailTokens(detail) {
-  const tokens = Object.create(null);
-  if (typeof detail !== "string") return tokens;
-  for (const segment of detail.split(";")) {
-    const eq = segment.indexOf("=");
-    if (eq <= 0) continue;
-    const key = segment.slice(0, eq).trim();
-    if (!key || tokens[key] !== undefined) continue;
-    tokens[key] = segment.slice(eq + 1).trim();
-  }
-  return tokens;
+  return text.length <= limit ? text : `${text.slice(0, safeSliceEnd(text, limit - 1))}…`;
 }
 
 function countMatches(text, pattern) {
@@ -83,7 +78,7 @@ function countMatches(text, pattern) {
 
 function coordinateInText(text) {
   if (typeof text !== "string") return null;
-  const match = /(?:^|[:=,;(])(\d+,\d+)(?=$|[;:,。)\s])/u.exec(text);
+  const match = /(?:^|[:=,;(@])(\d+,\d+)(?=$|[;:,。)\s])/u.exec(text);
   return match ? match[1] : null;
 }
 
@@ -183,7 +178,7 @@ export function normalizeTimelineReceipt(row) {
     payloadValue !== null && typeof payloadValue === "object" && !Array.isArray(payloadValue) ? payloadValue : null;
   const evidence = payload?.evidence ?? row.evidence ?? null;
   const detail = typeof evidence?.detail === "string" ? evidence.detail : null;
-  const tokens = detailTokens(detail);
+  const tokens = parseReceiptEvidence(detail);
   return {
     atMs: typeof row.atMs === "number" ? row.atMs : null,
     source: textOrNull(row.source),
@@ -609,15 +604,25 @@ export function formatCandidateSummary(candidate) {
   return `${candidate.kind} · ${candidate.actionId ?? "-"} · ${candidate.reasonCode ?? "-"} · ${candidate.replayRoute} · run=${candidate.runId}`;
 }
 
-function defaultLocalRunRoots() {
-  const base = join(process.env.LOCALAPPDATA ?? process.env.APPDATA ?? "", "GameBuddy");
+export function defaultLocalRunRoots({
+  base = join(process.env.LOCALAPPDATA ?? process.env.APPDATA ?? "", "GameBuddy"),
+  limit = 1,
+} = {}) {
   if (!existsSync(base)) return [];
-  return readdirSync(base, { withFileTypes: true })
-    .filter((entry) => entry.isDirectory() && entry.name.startsWith("multiplayer-loop-"))
-    .map((entry) => join(base, entry.name))
-    .sort()
-    .reverse()
-    .slice(0, 1);
+  const candidates = [];
+  for (const entry of readdirSync(base, { withFileTypes: true })) {
+    if (!entry.isDirectory() || !entry.name.startsWith("multiplayer-loop-")) continue;
+    const path = join(base, entry.name);
+    let mtimeMs;
+    try {
+      mtimeMs = statSync(path).mtimeMs;
+    } catch {
+      continue;
+    }
+    candidates.push({ path, name: entry.name, mtimeMs });
+  }
+  candidates.sort((left, right) => right.mtimeMs - left.mtimeMs || right.name.localeCompare(left.name));
+  return candidates.slice(0, Math.max(0, limit)).map((entry) => entry.path);
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {

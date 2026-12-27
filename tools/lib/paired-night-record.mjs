@@ -57,6 +57,28 @@ export const ALL_SLICES_PASSED = "all_four_slices_passed";
 const isSleepAction = (receipt) =>
   String(receipt?.actionId ?? receipt?.action ?? receipt?.stepId ?? "").includes("sleep");
 
+const MIN_GAME_CLOCK_HHMM = 600;
+const MAX_GAME_CLOCK_HHMM = 2600;
+
+function validClockNumber(hhmm) {
+  return (
+    typeof hhmm === "number" &&
+    Number.isInteger(hhmm) &&
+    hhmm >= MIN_GAME_CLOCK_HHMM &&
+    hhmm <= MAX_GAME_CLOCK_HHMM &&
+    hhmm % 100 < 60
+  );
+}
+
+function parseClockHhmmField(raw) {
+  if (validClockNumber(raw)) return raw;
+  if (typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  if (!/^\d{3,4}$/u.test(trimmed)) return null;
+  const n = Number(trimmed);
+  return validClockNumber(n) ? n : null;
+}
+
 /**
  * THE HOUR THE NIGHT'S OWN RECEIPT NAMES, whatever terminal that receipt reached.
  *
@@ -73,10 +95,9 @@ export function nightHourFromReceipts(receipts) {
   for (const receipt of Array.isArray(receipts) ? receipts : []) {
     if (!isSleepAction(receipt)) continue;
     const facts = parseReceiptEvidence(receipt?.evidence);
-    const raw = facts.bedTime ?? facts.bed_time;
-    const hhmm = typeof raw === "string" && raw.trim().length > 0 ? Number(raw.trim()) : Number.NaN;
+    const parsed = parseClockHhmmField(facts.bedTime ?? facts.bed_time);
     // The engine's own day runs to 26:00 (a 02:00 pass-out), and 06:00 is the first hour the clock can show.
-    if (Number.isInteger(hhmm) && hhmm >= 600 && hhmm <= 2600) hour = hhmm;
+    if (parsed !== null) hour = parsed;
   }
   return hour;
 }
@@ -105,7 +126,8 @@ export function passOutEvidence(receipts) {
  * day runs past it and a night that ended at 25:40 must not sort before the one that ended at 22:00.
  */
 export function clockMinutes(hhmm) {
-  return Math.floor(hhmm / 100) * 60 + (hhmm % 100);
+  const clock = parseClockHhmmField(hhmm);
+  return clock === null ? null : Math.floor(clock / 100) * 60 + (clock % 100);
 }
 
 /**
@@ -122,12 +144,9 @@ export function clockMinutes(hhmm) {
 export function honestyRecord({ reads = null, receipts = [] } = {}) {
   const earlyPassOut = reads?.semanticKind === "night_ended_pass_out";
   const recordedHour = nightHourFromReceipts(receipts);
-  const companionBedTime = Number.isFinite(reads?.companionBedTime)
-    ? reads.companionBedTime
-    : earlyPassOut
-      ? 2600
-      : null;
-  const hostBedTime = Number.isFinite(reads?.hostBedTime) ? reads.hostBedTime : null;
+  const readCompanionBedTime = validClockNumber(reads?.companionBedTime) ? reads.companionBedTime : null;
+  const companionBedTime = readCompanionBedTime ?? (earlyPassOut ? MAX_GAME_CLOCK_HHMM : null);
+  const hostBedTime = validClockNumber(reads?.hostBedTime) ? reads.hostBedTime : null;
   const passOut = passOutEvidence(receipts);
   const effectiveCause = reads?.companionCause ?? (earlyPassOut ? NIGHT_CAUSE_PASS_OUT : null);
   const passedOut =
@@ -232,24 +251,41 @@ export function reportVerdictContradiction(report) {
   const slices = Array.isArray(report?.slices) ? report.slices : [];
   const unpasedSlice = slices.find((entry) => entry?.state !== "passed") ?? null;
   if (state === "passed") return null;
-  if (blockingUnjudged.length > 0)
-    return Object.freeze({
+  const gateContradiction = () =>
+    Object.freeze({
       code: "verdict_names_a_pass_beside_a_gate_the_run_could_not_judge",
       detail:
         `state=${String(state)} reasonCode=${String(reasonCode)} but gate(s) ` +
         `${blockingUnjudged.map((entry) => `${String(entry.gateId)}:${String(entry.reason)}`).join(",")} ` +
         "could not be judged; the reason must name that gate and the slices must be reported as `allSlicesPassed`",
     });
-  if (unpasedSlice !== null)
-    return Object.freeze({
+  const sliceContradiction = () =>
+    Object.freeze({
       code: "verdict_names_a_pass_beside_a_slice_that_did_not_pass",
       detail: `state=${String(state)} reasonCode=${String(reasonCode)} but slice ${String(unpasedSlice.slice)} is ${String(unpasedSlice.state)}`,
     });
-  if (reasonCode === ALL_SLICES_PASSED)
-    return Object.freeze({
+  const stateContradiction = () =>
+    Object.freeze({
       code: "verdict_names_a_pass_beside_a_state_that_is_not_one",
       detail: `state=${String(state)} with reasonCode=${String(reasonCode)}`,
     });
+  if (reasonCode === ALL_SLICES_PASSED) {
+    if (blockingUnjudged.length > 0) return gateContradiction();
+    if (unpasedSlice !== null) return sliceContradiction();
+    return stateContradiction();
+  }
+  if (state === "blocked") {
+    if (blockingUnjudged.length > 0) {
+      const gate = blockingUnjudged[0];
+      const namedReason = `dialogue_gate_not_judged:${String(gate.gateId)}:${String(gate.reason ?? "no_reason")}`;
+      return reasonCode === namedReason ? null : gateContradiction();
+    }
+    if (unpasedSlice !== null) {
+      const namedReason = unpasedSlice.reasonCode ?? `slice_not_passed:${String(unpasedSlice.slice)}`;
+      return reasonCode === namedReason ? null : sliceContradiction();
+    }
+    return stateContradiction();
+  }
   return null;
 }
 
@@ -274,15 +310,6 @@ export function recordPassOutContradiction({ record, receipts } = {}) {
       "the field must be derived from them, never written",
     witnesses: watched,
   });
-}
-
-function parseClockHhmmField(raw) {
-  if (typeof raw === "number" && Number.isInteger(raw) && raw >= 600 && raw <= 2600) return raw;
-  if (typeof raw !== "string") return null;
-  const trimmed = raw.trim();
-  if (!/^\d{3,4}$/u.test(trimmed)) return null;
-  const n = Number(trimmed);
-  return Number.isInteger(n) && n >= 600 && n <= 2600 ? n : null;
 }
 
 /** Reconstructs a settled co-op night from ReadyCheckDialog + day_started rollover when an interrupted sleep plan lost its receipt. */
