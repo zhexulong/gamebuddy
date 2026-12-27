@@ -1,8 +1,6 @@
 import { type Static, type TSchema, Type } from "typebox";
 import { Compile, type Validator } from "typebox/compile";
-import { Format } from "typebox/format";
 import {
-  buildMemoryMutationCommandSchema,
   TavernMemoryCollectionConsentV1Schema,
   TavernMemoryCollectionPreferenceCommandV1Schema,
   TavernMemoryCollectionPreferenceV1Schema,
@@ -14,14 +12,7 @@ import {
 } from "./memory-curate-contract.js";
 export * from "./memory-curate-contract.js";
 
-import { ST_CARD_DECODER_LIMITS_V1 } from "../compatibility-manifest.v1.js";
-import { BEHAVIOUR_HOOK_LIMITS } from "../../behaviour-hooks.js";
 import { PROVIDER_FAILURE_CLASSES, type ProviderFailureClass } from "../../provider-failure-classification.js";
-import { PROFILE_BACKUP_RESTORE_REFUSAL_REASONS } from "../../profile-backup-restore-refusal-reasons.generated.js";
-import {
-  MAX_PROFILE_BACKUP_IMPORT_BODY_BYTES,
-  MAX_PROFILE_BACKUP_IMPORT_DOCUMENT_BYTES,
-} from "../../profile-backup/profile-backup-limits.js";
 import { COMPANION_THINKING_LEVELS, type CompanionThinkingLevel } from "../../model-thinking-levels.generated.js";
 import {
   TavernAppearanceChoiceV1Schema,
@@ -85,128 +76,270 @@ import { BrowserTurnProblemCodeV1Schema } from "./turn-terminal-failure-reasons.
 import { NavigationItemId, type TavernBrowserNavigationItemIdV1 } from "./tavern-navigation-item-ids.generated.js";
 export { TavernAppearanceChoiceV1Schema, type TavernAppearanceChoiceV1, type TavernBrowserNavigationItemIdV1 };
 
-export const TAVERN_BROWSER_API_V1 = "tavern_browser_api/v1" as const;
-export const TAVERN_BROWSER_API_VERSION = 1 as const;
+import {
+  ApiVersion,
+  BoundedText,
+  IDENTITY_PROFILE_TEXT_MAX_LENGTH,
+  IdempotencyKey,
+  MAX_BEHAVIOUR_HOOKS,
+  MODEL_ID_MAX_LENGTH,
+  MODEL_ID_PATTERN,
+  OpaqueHandle,
+  PositiveGeneration,
+  Revision,
+  TAVERN_BROWSER_API_V1,
+  type TAVERN_BROWSER_API_VERSION,
+  THINKING_LEVEL_PATTERN,
+  strictObject,
+} from "./schema-primitives.js";
+export {
+  TAVERN_BROWSER_API_V1,
+  TAVERN_BROWSER_API_VERSION,
+  MAX_TEXT_UTF8_BYTES,
+  MAX_GAME_PROMPT_ADDITION_CHARS,
+  IDENTITY_PROFILE_TEXT_MAX_LENGTH,
+} from "./schema-primitives.js";
 
-/**
- * Ceiling for NFC UTF-8 text the browser may send (message text and other player-authored
- * strings). Exported because a transport body limit has to be derived from it rather than
- * guessed: the check runs on the DECODED string, so a valid body can be up to six times this
- * (JSON escapes one character as `\uXXXX`).
- */
-export const MAX_TEXT_UTF8_BYTES = 16_384;
-/**
- * The most characters the player's own Game prompt addition may hold.
- *
- * ONE bound, and this is its authority. A free-text field the player types into needs a ceiling
- * for two concrete reasons, neither of them theoretical:
- *
- *  - it is written into the system prompt of every Game session that follows, so an unbounded
- *    field would let a settings control displace the Host floor by sheer length - the floor is
- *    an addition's surroundings, not a competing one, and the prompt has a real token bill;
- *  - it is stored in a JSON record read at every Game session start, so the ceiling is also the
- *    size of that read.
- *
- * 2000 characters is roughly the length of the floor and the interaction conduct together, so a
- * player can say what they want at least as fully as the Host says what it requires, and no
- * further. It is counted in UTF-16 code units, which is what the browser's own `maxLength` and
- * `String.length` count, so the textarea, the counter the player reads and this wire all refuse
- * the same input at the same point.
- *
- * `dialogue-web/src/management-pipeline-api.ts` mirrors the number as
- * `MAX_GAME_PROMPT_ADDITION_CHARS`; a test there pins the two to one value.
- */
-export const MAX_GAME_PROMPT_ADDITION_CHARS = 2000;
-const BASE64URL_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
-const OPAQUE_HANDLE_PATTERN = "^[A-Za-z0-9_-]{22,128}$";
-// A model id and a thinking level are the player's own input (design/28 §2.3.1):
-// a general bounded string, never a closed union and never a catalog membership
-// test. The recommended catalog is guidance only.
-const MODEL_ID_PATTERN = "^[A-Za-z0-9][A-Za-z0-9._:/\\-]{0,127}$";
-/**
- * The model id ceiling this contract uses wherever a model id appears. The pattern above already
- * enforces it (`{0,127}` after one leading character), and it is the same ceiling
- * `PLAYER_MODEL_ID_PATTERN` in `host/src/runtime-identity.ts` enforces, so a listing id that the
- * product would refuse as a model id can never reach the wire.
- */
-const MODEL_ID_MAX_LENGTH = 128;
-const THINKING_LEVEL_PATTERN = "^[A-Za-z][A-Za-z0-9_-]{0,31}$";
-const IDEMPOTENCY_KEY_PATTERN = "^[A-Za-z0-9_-]{22}$";
+import {
+  type MemoryChapterV1Schema,
+  MemoryItemV1Schema,
+  MemoryMutationCommandV1Schema,
+  type MemoryNoteV1Schema,
+  MemoryReadV1Schema,
+  MemorySharedPremiseV1Schema,
+  MemoryStateSnapshotV1Schema,
+} from "./memory-schemas.js";
+export {
+  MemoryChapterV1Schema,
+  MemoryItemV1Schema,
+  MemoryMutationCommandV1Schema,
+  MemoryNoteV1Schema,
+  MemoryReadV1Schema,
+  MemorySharedPremiseV1Schema,
+} from "./memory-schemas.js";
 
-/** Pure validators registered once for schemas compiled by this module. */
-const hasUnpairedUtf16Surrogate = (value: string): boolean => {
-  for (let index = 0; index < value.length; index += 1) {
-    const codeUnit = value.charCodeAt(index);
-    if (codeUnit >= 0xd800 && codeUnit <= 0xdbff) {
-      if (index + 1 >= value.length) return true;
-      const nextCodeUnit = value.charCodeAt(index + 1);
-      if (nextCodeUnit < 0xdc00 || nextCodeUnit > 0xdfff) return true;
-      index += 1;
-    } else if (codeUnit >= 0xdc00 && codeUnit <= 0xdfff) {
-      return true;
-    }
-  }
-  return false;
-};
-const isNfcUtf8Text = (value: string): boolean =>
-  !hasUnpairedUtf16Surrogate(value) &&
-  value === value.normalize("NFC") &&
-  new TextEncoder().encode(value).byteLength <= MAX_TEXT_UTF8_BYTES;
-const isMemoryText = (value: string): boolean =>
-  !hasUnpairedUtf16Surrogate(value) &&
-  value === value.normalize("NFC") &&
-  new TextEncoder().encode(value).byteLength <= 4096;
-/**
- * The player's Game prompt addition, bounded in the SAME unit the browser counts.
- *
- * `Type.String({ maxLength })` counts Unicode code points, while the textarea's `maxLength` and
- * the player-facing counter count UTF-16 code units. A field holding 2000 astral characters is
- * 2000 code points and 4000 code units, so a `maxLength` schema would accept text the browser's
- * own control refuses to produce, and the two halves of one bound would disagree about the same
- * string. This format is the bound spelled once, in the unit the player types in.
- *
- * A lone surrogate is refused here rather than downstream: the value is written into a prompt and
- * into a JSON record, and half a code point is not text either one can carry.
- */
-const isGamePromptAdditionText = (value: string): boolean =>
-  !hasUnpairedUtf16Surrogate(value) && value.length <= MAX_GAME_PROMPT_ADDITION_CHARS;
-export const IDENTITY_PROFILE_TEXT_MAX_LENGTH = 262_144;
-const isIdentityProfileText = (value: string): boolean =>
-  !hasUnpairedUtf16Surrogate(value) &&
-  value === value.normalize("NFC") &&
-  value.length <= IDENTITY_PROFILE_TEXT_MAX_LENGTH;
-const isCanonicalUnpaddedBase64Url = (value: string): boolean => {
-  if (!/^[A-Za-z0-9_-]+$/.test(value) || value.length % 4 === 1) return false;
-  const finalValue = BASE64URL_ALPHABET.indexOf(value.at(-1)!);
-  return value.length % 4 === 0 || (value.length % 4 === 2 ? finalValue % 16 === 0 : finalValue % 4 === 0);
-};
-Format.Set("tavern-browser-nfc-utf8-text-v1", isNfcUtf8Text);
-Format.Set("tavern-browser-memory-text-v1", isMemoryText);
-Format.Set("tavern-browser-game-prompt-addition-v1", isGamePromptAdditionText);
-Format.Set("tavern-browser-identity-profile-text-v1", isIdentityProfileText);
-Format.Set("tavern-browser-canonical-base64url-v1", isCanonicalUnpaddedBase64Url);
+import {
+  ConfirmStCardImportCommandV1Schema,
+  ReviewStCardImportCommandV1Schema,
+  StCardImportConfirmResultV1Schema,
+  StCardImportDispositionCountsV1Schema,
+  StCardImportDispositionV1Schema,
+  StCardImportFieldSummaryV1Schema,
+  StCardImportHistoryEntryV1Schema,
+  StCardImportHistoryV1Schema,
+  StCardImportLossV1Schema,
+  StCardImportReadResultV1Schema,
+  StCardImportReviewResultV1Schema,
+  StCardImportStageResultV1Schema,
+  StageStCardImportCommandV1Schema,
+} from "./st-card-import-schemas.js";
+export {
+  ConfirmStCardImportCommandV1Schema,
+  MAX_ST_CARD_IMPORT_BODY_BYTES,
+  ReviewStCardImportCommandV1Schema,
+  StCardImportConfirmResultV1Schema,
+  StCardImportDispositionCountsV1Schema,
+  StCardImportDispositionV1Schema,
+  StCardImportFieldSummaryV1Schema,
+  StCardImportHistoryEntryV1Schema,
+  StCardImportHistoryV1Schema,
+  StCardImportLossV1Schema,
+  StCardImportOmittedEntryV1Schema,
+  StCardImportOmittedMacroV1Schema,
+  StCardImportReadResultV1Schema,
+  StCardImportReviewResultV1Schema,
+  StCardImportStageResultV1Schema,
+  StageStCardImportCommandV1Schema,
+} from "./st-card-import-schemas.js";
 
-const strictObject = <T extends Record<string, TSchema>>(properties: T) =>
-  Type.Object(properties, { additionalProperties: false });
-const ApiVersion = Type.Literal(TAVERN_BROWSER_API_VERSION);
-const OpaqueHandle = Type.String({
-  minLength: 22,
-  maxLength: 128,
-  pattern: OPAQUE_HANDLE_PATTERN,
-  format: "tavern-browser-canonical-base64url-v1",
-});
-const IdempotencyKey = Type.String({
-  minLength: 22,
-  maxLength: 22,
-  pattern: IDEMPOTENCY_KEY_PATTERN,
-  format: "tavern-browser-canonical-base64url-v1",
-});
-const Revision = Type.Integer({ minimum: 0, maximum: Number.MAX_SAFE_INTEGER });
-const PositiveGeneration = Type.Integer({ minimum: 1, maximum: Number.MAX_SAFE_INTEGER });
-const BoundedText = Type.String({ minLength: 1, format: "tavern-browser-nfc-utf8-text-v1" });
-const MemoryText = Type.String({ minLength: 1, format: "tavern-browser-memory-text-v1" });
-/** Player display title: NFC bounded text, 1..120 chars (exact store ceiling). */
-const TitleText = Type.String({ minLength: 1, maxLength: 120, format: "tavern-browser-nfc-utf8-text-v1" });
+import {
+  SetWorldInfoBindingCommandV1Schema,
+  WorldInfoCreateCommandV1Schema,
+  WorldInfoEntryV1Schema,
+  WorldInfoExportV1Schema,
+  WorldInfoImportCommandV1Schema,
+  WorldInfoItemCommandV1Schema,
+  WorldInfoItemV1Schema,
+  WorldInfoUpdateCommandV1Schema,
+} from "./world-info-schemas.js";
+export {
+  MAX_WORLD_INFO_IMPORT_BODY_BYTES,
+  SetWorldInfoBindingCommandV1Schema,
+  TAVERN_LOREBOOK_EXPORT_FORMAT,
+  WorldInfoCreateCommandV1Schema,
+  WorldInfoEntryV1Schema,
+  WorldInfoExportV1Schema,
+  WorldInfoImportCommandV1Schema,
+  WorldInfoItemCommandV1Schema,
+  WorldInfoItemV1Schema,
+  WorldInfoUpdateCommandV1Schema,
+} from "./world-info-schemas.js";
+
+import {
+  ActivateCompanionCommandV1Schema,
+  CompanionActivationV1Schema,
+  CompanionAvatarUploadCommandV1Schema,
+  CompanionAvatarV1Schema,
+  CompanionCardExportV1Schema,
+  CompanionCharacterVoiceV1Schema,
+  CompanionDeletionV1Schema,
+  CompanionExamplePairV1Schema,
+  CompanionExamplesV1Schema,
+  CompanionVoiceV1Schema,
+  CreateCompanionCommandV1Schema,
+  DeleteCompanionCommandV1Schema,
+  GreetingUpdateCommandV1Schema,
+  GreetingV1Schema,
+  PersonaUpdateCommandV1Schema,
+  PersonaV1Schema,
+  ScenarioUpdateCommandV1Schema,
+  ScenarioV1Schema,
+  UpdateCompanionExamplesCommandV1Schema,
+  UpdateCompanionHabitsCommandV1Schema,
+  UpdateCompanionVoiceCommandV1Schema,
+} from "./companion-schemas.js";
+export {
+  ActivateCompanionCommandV1Schema,
+  CompanionActivationV1Schema,
+  CompanionAvatarUploadCommandV1Schema,
+  CompanionAvatarV1Schema,
+  CompanionCardExportV1Schema,
+  CompanionCharacterVoiceV1Schema,
+  CompanionDeletionV1Schema,
+  CompanionExamplePairV1Schema,
+  CompanionExamplesV1Schema,
+  CompanionVoiceV1Schema,
+  CreateCompanionCommandV1Schema,
+  DeleteCompanionCommandV1Schema,
+  GreetingUpdateCommandV1Schema,
+  GreetingV1Schema,
+  MAX_COMPANION_AVATAR_BASE64_CHARS,
+  MAX_COMPANION_AVATAR_UPLOAD_BODY_BYTES,
+  MAX_COMPANION_EXAMPLES,
+  PersonaUpdateCommandV1Schema,
+  PersonaV1Schema,
+  ScenarioUpdateCommandV1Schema,
+  ScenarioV1Schema,
+  UpdateCompanionExamplesCommandV1Schema,
+  UpdateCompanionHabitsCommandV1Schema,
+  UpdateCompanionVoiceCommandV1Schema,
+} from "./companion-schemas.js";
+
+import {
+  ProfileBackupExportV1Schema,
+  ProfileBackupImportCommandV1Schema,
+  ProfileBackupImportResultV1Schema,
+  TavernAppearancePreferenceCommandV1Schema,
+  TavernAppearancePreferenceV1Schema,
+  TavernDeliveryPreferenceCommandV1Schema,
+  TavernDeliveryPreferenceV1Schema,
+  TavernEmbeddingPreferenceCommandV1Schema,
+  TavernEmbeddingPreferenceV1Schema,
+  TavernGamePromptAdditionCommandV1Schema,
+  TavernGamePromptAdditionV1Schema,
+  TavernLanguagePreferenceCommandV1Schema,
+  TavernLanguagePreferenceV1Schema,
+  TavernSamplerPreferenceCommandV1Schema,
+  TavernSamplerPreferenceV1Schema,
+  TavernUiLanguagePreferenceCommandV1Schema,
+  TavernUiLanguagePreferenceV1Schema,
+  type TavernUiLocaleV1Schema,
+  TavernVoiceDevicesV1Schema,
+  TavernVoicePreferenceConsentCommandV1Schema,
+  TavernVoicePreferenceV1Schema,
+} from "./settings-schemas.js";
+export {
+  MAX_PROFILE_BACKUP_IMPORT_BODY_BYTES,
+  MAX_PROFILE_BACKUP_IMPORT_DOCUMENT_BYTES,
+  ProfileBackupExportV1Schema,
+  ProfileBackupImportCommandV1Schema,
+  ProfileBackupImportResultV1Schema,
+  TavernAppearancePreferenceCommandV1Schema,
+  TavernAppearancePreferenceV1Schema,
+  TavernCompanionLocaleV1Schema,
+  TavernDeliveryPreferenceCommandV1Schema,
+  TavernDeliveryPreferenceV1Schema,
+  TavernEmbeddingPreferenceCommandV1Schema,
+  TavernEmbeddingPreferenceV1Schema,
+  TavernGamePromptAdditionCommandV1Schema,
+  TavernGamePromptAdditionV1Schema,
+  TavernLanguagePreferenceCommandV1Schema,
+  TavernLanguagePreferenceV1Schema,
+  TavernSamplerPreferenceCommandV1Schema,
+  TavernSamplerPreferenceV1Schema,
+  TavernUiLanguagePreferenceCommandV1Schema,
+  TavernUiLanguagePreferenceV1Schema,
+  TavernUiLocaleV1Schema,
+  TavernVoiceDevicesV1Schema,
+  TavernVoicePersonaV1Schema,
+  TavernVoicePreferenceConsentCommandV1Schema,
+  TavernVoicePreferenceV1Schema,
+} from "./settings-schemas.js";
+
+import {
+  CancelTurnCommandV1Schema,
+  ChatCreateResultV1Schema,
+  ChatExportDispositionV1Schema,
+  ChatExportQueryV1Schema,
+  ChatExportV1Schema,
+  ChatListEntryV1Schema,
+  ChatListQueryV1Schema,
+  ChatListV1Schema,
+  ChatOpeningCommandV1Schema,
+  ChatRetentionCommandV1Schema,
+  ChatRetentionResultV1Schema,
+  ChatSelectResultV1Schema,
+  ChatTitleV1Schema,
+  CreateChatCommandV1Schema,
+  DeleteMessageCommandV1Schema,
+  DeleteMessageResultV1Schema,
+  DiscardDraftCommandV1Schema,
+  EditMessageCommandV1Schema,
+  ForkChatCommandV1Schema,
+  ForkChatResultV1Schema,
+  MessageSubmissionStatusQueryV1Schema,
+  RegenerateMessageCommandV1Schema,
+  RenameChatTitleCommandV1Schema,
+  RewindChatCommandV1Schema,
+  SaveDraftCommandV1Schema,
+  SelectChatCommandV1Schema,
+  SwipeRemoveCommandV1Schema,
+  SwipeSelectCommandV1Schema,
+} from "./chat-schemas.js";
+export {
+  CHAT_EXPORT_JSONL_MAX_LENGTH,
+  CHAT_LIST_PREVIEW_MAX_LENGTH,
+  CancelTurnCommandV1Schema,
+  ChatCreateResultV1Schema,
+  ChatExportDispositionV1Schema,
+  ChatExportQueryV1Schema,
+  ChatExportV1Schema,
+  ChatListEntryV1Schema,
+  ChatListQueryV1Schema,
+  ChatListV1Schema,
+  ChatOpeningCommandV1Schema,
+  ChatRetentionCommandV1Schema,
+  ChatRetentionResultV1Schema,
+  ChatSelectResultV1Schema,
+  ChatTitleV1Schema,
+  CreateChatCommandV1Schema,
+  DeleteMessageCommandV1Schema,
+  DeleteMessageResultV1Schema,
+  DiscardDraftCommandV1Schema,
+  EditMessageCommandV1Schema,
+  ForkChatCommandV1Schema,
+  ForkChatResultV1Schema,
+  MessageSubmissionStatusQueryV1Schema,
+  RegenerateMessageCommandV1Schema,
+  RenameChatTitleCommandV1Schema,
+  RewindChatCommandV1Schema,
+  SaveDraftCommandV1Schema,
+  SelectChatCommandV1Schema,
+  SwipeRemoveCommandV1Schema,
+  SwipeSelectCommandV1Schema,
+  chatListPreviewText,
+} from "./chat-schemas.js";
+
 const ProblemCode = Type.Union([
   Type.Literal("unauthorized"),
   Type.Literal("csrf_failed"),
@@ -488,294 +621,6 @@ export function projectSnapshotDraftV1(draft: Readonly<{ revision: number; text:
 } {
   return { revision: draft.revision, present: draft.text !== null, text: draft.text };
 }
-/**
- * One safe bounded Memory row the browser may see. The handle is an opaque
- * projected handle (never the vendor CAS `stateToken`, which exceeds the
- * frozen handle bound); the title is a fixed category label and never derives
- * from stored content. `sourceRefs` and the raw state token never leave the Host.
- */
-export const MemoryItemV1Schema = strictObject({
-  handle: OpaqueHandle,
-  title: Type.String({ minLength: 1, maxLength: 256 }),
-  content: MemoryText,
-  category: Type.Union([Type.Literal("semantic"), Type.Literal("interaction")]),
-  status: Type.Union([Type.Literal("active"), Type.Literal("permanent"), Type.Literal("archived")]),
-  /**
-   * Whose memory this is: the player's own writing, or the companion's. The management surface has
-   * always let a player edit or archive either kind, but it could not TELL THEM APART - and a memory
-   * list where "I told her this" and "she remembers this" look identical is one a player cannot
-   * audit. The store's finer vocabulary (historian/agent/dreamer) is mapped in the Host; the browser
-   * only needs the distinction that changes what a player does next.
-   */
-  origin: Type.Union([Type.Literal("player"), Type.Literal("companion")]),
-  pinned: Type.Boolean(),
-});
-/**
- * One narrative chapter of the companion's long-term memory: the stretch of time it covers, the body,
- * and whether the player has touched it.
- *
- * A chapter is the same kind of thing as a Memory row - Magic Context produced it, the player reads it
- * here - so it follows the same rule: the player may correct it or remove it.
- *
- * The two facts about a chapter are carried SEPARATELY, because they answer different questions and a
- * chapter can carry both at once:
- *  - `status` is the chapter's LIFECYCLE: `sealed` while it stands in her long story (the fold wrote it,
- *    and a player's correction keeps the chapter and the span exactly where the fold put them), and
- *    `deleted` for a tombstone the panel still lists, so a removal stays visible instead of quietly
- *    vanishing from a history the player is auditing.
- *  - `editedByPlayer` is PROVENANCE: whether the player's own text stands where the fold's did.
- *
- * These briefly shared one field (`status: sealed | edited | deleted`), and that was a defect a client
- * could not see past: a correction became a lifecycle state, so an edited chapter could no longer report
- * that it had been sealed, and every reader of `status === "sealed"` got a wrong answer about a chapter
- * that plainly exists. A row can be sealed AND corrected, so the panel can show both.
- */
-export const MemoryChapterV1Schema = strictObject({
-  handle: OpaqueHandle,
-  title: Type.String({ minLength: 1, maxLength: 256 }),
-  /** The covered span, already rendered ("2026-10-01→2026-10-03") so no client formats dates. */
-  span: Type.String({ minLength: 1, maxLength: 128 }),
-  content: MemoryText,
-  status: Type.Union([Type.Literal("sealed"), Type.Literal("deleted")]),
-  /** True when the player's own text or removal is what stands, so the panel can say whose words these are. */
-  editedByPlayer: Type.Boolean(),
-});
-/**
- * One ongoing note the companion's own reflection wrote, as the player's Memory panel shows it.
- *
- * `aftermath` is the residue of a day that just ended; `personal_thought` is a thought that outlives
- * one day. `saveId` names the Stardew save the note belongs to; null is the continuity-wide pool.
- * `locked` is the player's own lock, which exempts the note from the day-count drain.
- */
-export const MemoryNoteV1Schema = strictObject({
-  handle: OpaqueHandle,
-  content: MemoryText,
-  kind: Type.Union([Type.Literal("aftermath"), Type.Literal("personal_thought"), Type.Literal("unclassified")]),
-  saveId: Type.Union([Type.String({ minLength: 1, maxLength: 128 }), Type.Null()]),
-  locked: Type.Boolean(),
-});
-/**
- * Read-only Memory projection for the exact mounted continuity (design/40 P8
- * item 4 / design/78 Task 6). `projectionRevision` is an opaque content
- * fingerprint of the projected rows so a client can detect a changed set;
- * it is not a storage revision and never carries a durable identifier.
- */
-export const MemorySharedPremiseV1Schema = strictObject({
-  saveId: Type.String({ minLength: 1, maxLength: 256 }),
-  premisesText: Type.Union([MemoryText, Type.Null()]),
-  origin: Type.Union([Type.Literal("player"), Type.Literal("historian")]),
-  playerLocked: Type.Boolean(),
-  autoUpdatePaused: Type.Boolean(),
-  revision: Type.Integer({ minimum: 0 }),
-});
-export const MemoryReadV1Schema = strictObject({
-  apiVersion: ApiVersion,
-  projectionRevision: OpaqueHandle,
-  memories: Type.Array(MemoryItemV1Schema),
-  /** The continuity's narrative chapters, oldest first. Continuity-scoped, like every other panel read. */
-  chapters: Type.Array(MemoryChapterV1Schema),
-  /** Per-save shared premises bound to this continuity; optional so older readers of the projection stay valid. */
-  sharedPremises: Type.Optional(Type.Array(MemorySharedPremiseV1Schema)),
-  /** The companion's ongoing notes (aftermath / personal_thought), across save partitions. */
-  notes: Type.Array(MemoryNoteV1Schema),
-});
-/**
- * Player-authored ordinary Memory CRUD. The browser provides only opaque
- * projection facts; the Host resolves them to a current vendor row before a
- * vendor-owned state-token CAS. No provider, Pi session, receipt or evidence
- * fact is expressible by this command.
- */
-export const MemoryMutationCommandV1Schema = buildMemoryMutationCommandSchema(ApiVersion, OpaqueHandle, MemoryText);
-/**
- * Reviewed ST-card import pipeline (design/28 Import/export row).
- *
- * One Host-minted opaque importId per card submission; four operations:
- *   stage   POST /imports                — submit a character card JSON (bounded)
- *   read    GET  /imports/:importId      — safe review data (fields + dispositions)
- *   review  POST /imports/:importId/review  — record explicit eligible-field review
- *   confirm POST /imports/:importId/confirm— provision the reviewed companion
- *
- * The card body is the ONLY input the player submits. Everything read back is a
- * derived, player-readable projection: candidate field summaries (field,
- * eligibility, char count — never body text), inert disposition rows, and the
- * confirmed companion name. Unsupported card content is shown as not included
- * and never executed.
- */
-export const StCardImportFieldSummaryV1Schema = strictObject({
-  field: Type.String({ minLength: 1, maxLength: 64 }),
-  eligibility: Type.Union([
-    Type.Literal("candidate_only"),
-    Type.Literal("profile_eligible_after_explicit_review"),
-    Type.Literal("never_runtime"),
-  ]),
-  chars: Revision,
-});
-export const StCardImportDispositionV1Schema = strictObject({
-  field: Type.String({ minLength: 1, maxLength: 128 }),
-  classification: Type.Union([
-    Type.Literal("accepted_typed"),
-    Type.Literal("preserved_opaque"),
-    Type.Literal("dropped_unsupported"),
-    Type.Literal("rejected_invalid"),
-  ]),
-  reason: Type.String({ minLength: 1, maxLength: 128 }),
-});
-/**
- * One macro that kept authored material out of the imported companion: a field-level loss such as a closing direction
- * the catalog will omit whole.
- *
- * `standard` is whether SillyTavern itself defines the macro - rendered by the reader, or deliberately left literal. It
- * is only ever a statement about the macros this importer knows, which is why `false` reads as "unrecognised" rather
- * than as "not a SillyTavern macro".
- */
-export const StCardImportOmittedMacroV1Schema = strictObject({
-  token: Type.String({ minLength: 1, maxLength: 64 }),
-  standard: Type.Boolean(),
-});
-/**
- * One world-book entry an OLDER build dropped, named the way the card named it.
- *
- * Declared because the member is accepted on read: an import record written by that build still carries one, and a
- * reader with an exact key set must keep reading it. This build produces none - a world-book entry is carried whatever
- * macros it holds (`st-card-import.ts`).
- */
-export const StCardImportOmittedEntryV1Schema = strictObject({
-  title: Type.String({ minLength: 1, maxLength: 256 }),
-  macros: Type.Array(StCardImportOmittedMacroV1Schema, { maxItems: 8 }),
-});
-/**
- * One counted loss inside an accepted field (a card's own directive beyond the
- * voice bound is `system_prompt` / `character_voice_too_long`). It is the
- * decoder's own loss ledger, surfaced so a review never has to infer a loss.
- *
- * `omitted` names the lost items where the player can act on them. It is capped, so it can be shorter than `count` - the
- * count is the truth and the list is the sample the player is shown. Older records only (see
- * `StCardImportOmittedEntryV1Schema`); this build never sends it.
- */
-export const StCardImportLossV1Schema = strictObject({
-  field: Type.String({ minLength: 1, maxLength: 128 }),
-  reason: Type.String({ minLength: 1, maxLength: 128 }),
-  count: Revision,
-  omitted: Type.Optional(Type.Array(StCardImportOmittedEntryV1Schema, { maxItems: 32 })),
-  /**
-   * The macros behind a field-level loss. Declared-optional and additive, and a DIFFERENT member from
-   * `omitted` on purpose: that one names a dropped world-book entry (with its own `title`), while a field
-   * has no title of its own - `field` already names it.
-   */
-  macros: Type.Optional(Type.Array(StCardImportOmittedMacroV1Schema, { maxItems: 8 })),
-});
-/**
- * The card-file ceiling, base64-inflated: `ST_CARD_DECODER_LIMITS_V1.inputBytesPng`
- * is the decoder's own limit on a PNG card's bytes, and base64 costs 4 characters
- * per 3 bytes. Computed from that one number rather than spelled again, so the
- * wire and the decoder can never disagree about what a card file may be.
- */
-const MAX_PNG_CARD_BASE64_CHARS = Math.ceil(ST_CARD_DECODER_LIMITS_V1.inputBytesPng / 3) * 4;
-/**
- * The stage route's request-body ceiling: the union's larger arm plus a small
- * JSON envelope. Base64 uses no character JSON escapes, so the margin only has
- * to cover the field names - unlike a decoded-text limit, which a `\uXXXX`
- * escape can inflate sixfold (`MAX_TEXT_UTF8_BYTES`).
- */
-export const MAX_ST_CARD_IMPORT_BODY_BYTES = MAX_PNG_CARD_BASE64_CHARS + 8_192;
-/**
- * `character.import.stage`'s body: a bounded tagged union, because a card on
- * disk is one of exactly two things and the Host must know which without
- * guessing.
- *
- *  - `json`: the card's own text - a `.json` file, or text the player pasted.
- *  - `png`: the WHOLE picked file, base64. A PNG card's picture and the `tEXt`
- *    chunk carrying its card are the same object, so a browser that sent the
- *    card's fields and its picture as two fields would be asserting a pairing no
- *    Host could check. Sending the file makes the pairing structural: the Host's
- *    own decoder reads the card's fields and its picture out of the one byte
- *    string the Host itself read.
- */
-export const StageStCardImportCommandV1Schema = Type.Union([
-  strictObject({
-    apiVersion: ApiVersion,
-    cardSource: Type.Literal("json"),
-    card: Type.String({ minLength: 1, maxLength: ST_CARD_DECODER_LIMITS_V1.inputBytesJson }),
-  }),
-  strictObject({
-    apiVersion: ApiVersion,
-    cardSource: Type.Literal("png"),
-    cardFileBase64: Type.String({ minLength: 1, maxLength: MAX_PNG_CARD_BASE64_CHARS }),
-  }),
-]);
-/**
- * The reviewed import's own report of what it read and what it will keep.
- *
- * None of these arrays carries a `maxItems`, and that is deliberate: every one of them is DERIVED
- * from the card (`st-card-import-service.ts:candidateFromReport`), whose size the stage route has
- * already bounded (`MAX_ST_CARD_IMPORT_BODY_BYTES`). A fixed row cap therefore cannot bound the
- * Host's work - it can only refuse a projection the Host itself just built. One did: `32` was
- * smaller than the rows the product's own shipped companion produces (her 17 examples and 12
- * world-book entries are 39 rows), so exporting her card and importing it back answered
- * `503 runtime_unavailable` and the player was told "无法导入该角色卡。" for a card this Host wrote.
- */
-export const StCardImportStageResultV1Schema = strictObject({
-  apiVersion: ApiVersion,
-  importId: OpaqueHandle,
-  name: Type.String({ minLength: 1, maxLength: 128 }),
-  candidateRevision: Revision,
-  fields: Type.Array(StCardImportFieldSummaryV1Schema),
-  dispositions: Type.Array(StCardImportDispositionV1Schema),
-  losses: Type.Optional(Type.Array(StCardImportLossV1Schema)),
-});
-export const StCardImportReadResultV1Schema = strictObject({
-  apiVersion: ApiVersion,
-  importId: OpaqueHandle,
-  name: Type.String({ minLength: 1, maxLength: 128 }),
-  candidateRevision: Revision,
-  reviewed: Type.Boolean(),
-  reviewedFields: Type.Array(Type.String({ minLength: 1, maxLength: 64 })),
-  fields: Type.Array(StCardImportFieldSummaryV1Schema),
-  dispositions: Type.Array(StCardImportDispositionV1Schema),
-  losses: Type.Optional(Type.Array(StCardImportLossV1Schema)),
-});
-export const ReviewStCardImportCommandV1Schema = strictObject({
-  apiVersion: ApiVersion,
-  reviewedFields: Type.Array(Type.String({ minLength: 1, maxLength: 64 })),
-  approvedAtMs: Revision,
-});
-export const StCardImportReviewResultV1Schema = strictObject({
-  apiVersion: ApiVersion,
-  importId: OpaqueHandle,
-  reviewedFields: Type.Array(Type.String({ minLength: 1, maxLength: 64 })),
-  approvedAtMs: Revision,
-});
-export const ConfirmStCardImportCommandV1Schema = strictObject({ apiVersion: ApiVersion });
-/** The confirmed result is the same safe companion name projection as create. */
-export const StCardImportConfirmResultV1Schema = strictObject({
-  apiVersion: ApiVersion,
-  name: Type.String({ minLength: 1, maxLength: 128 }),
-});
-/**
- * Player-readable loss report per disposition class (design/28 Import/export
- * row): how many raw card fields the decoder kept or dropped, by class.
- */
-export const StCardImportDispositionCountsV1Schema = strictObject({
-  accepted_typed: Revision,
-  preserved_opaque: Revision,
-  dropped_unsupported: Revision,
-  rejected_invalid: Revision,
-});
-/**
- * One durable evidence row for a confirmed import: when, which card it came
- * from, and what it kept or dropped by class. It carries no card body text and
- * grants no capability — it can never change what an import did.
- */
-export const StCardImportHistoryEntryV1Schema = strictObject({
-  importId: OpaqueHandle,
-  occurredAtMs: Revision,
-  cardName: Type.String({ minLength: 1, maxLength: 128 }),
-  counts: StCardImportDispositionCountsV1Schema,
-});
-export const StCardImportHistoryV1Schema = strictObject({
-  apiVersion: ApiVersion,
-  entries: Type.Array(StCardImportHistoryEntryV1Schema, {}),
-});
 
 /**
  * Player-facing connection and model catalog (design/28 §1, §5.1).
@@ -1280,156 +1125,6 @@ export const WorldInfoStateV1Schema = strictObject({
     }),
   ),
 });
-/**
- * Exact bind/unbind command. `expectedRevision` and `sourceHandle` are the
- * opaque handles from the last validated state projection; a raw title,
- * timestamp, storage handle or canonical hash is never expressible here.
- */
-export const SetWorldInfoBindingCommandV1Schema = strictObject({
-  apiVersion: ApiVersion,
-  selectionGeneration: PositiveGeneration,
-  expectedRevision: OpaqueHandle,
-  sourceHandle: Type.Union([OpaqueHandle, Type.Null()]),
-});
-/**
- * One authored entry of a managed World Info item. `scope`, the entry's own trigger words and the
- * always-on flag are the entry's facts; nothing durable about the library (storage handle, path,
- * canonical hash) is expressible here.
- *
- * `enabled` is optional for the same reason `constant` is: the library stores the flag only when it is
- * `false` (absent means enabled), and both the authored command and the `world-info.detail` reply carry
- * the stored entry whole. Declaring it here is what makes a switched-off entry readable at all - an
- * undeclared key on a `strictObject` refuses the reply of any item that holds one, and refuses every
- * create and edit the panel sends, because the panel names the switch on every entry.
- */
-export const WorldInfoEntryV1Schema = strictObject({
-  scope: Type.Union([Type.Literal("companion"), Type.Literal("setting")]),
-  publicTitle: Type.String({ minLength: 1, maxLength: 128 }),
-  summary: Type.String({ minLength: 1, maxLength: 4_000 }),
-  keys: Type.Optional(Type.Array(Type.String({ minLength: 1, maxLength: 128 }), { minItems: 1, maxItems: 128 })),
-  secondaryKeys: Type.Optional(
-    Type.Array(Type.String({ minLength: 1, maxLength: 128 }), { minItems: 1, maxItems: 128 }),
-  ),
-  selectiveLogic: Type.Optional(Type.Union([Type.Literal(0), Type.Literal(1), Type.Literal(2), Type.Literal(3)])),
-  constant: Type.Optional(Type.Boolean()),
-  enabled: Type.Optional(Type.Boolean()),
-});
-/**
- * One library item's own content at one exact revision: what `world-info.detail` returns and what
- * `world-info.create`/`update` carry. `revision` is the library's own optimistic revision - an
- * integer the library mints - because an edit CASes on it directly; the opaque projection handle
- * that guards *which* library the browser is looking at travels separately, on the command.
- *
- * `entries` is deliberately uncapped. The managed store bounds an item by its own revision
- * envelope, and a smaller contract cap would refuse an artifact the library legitimately holds -
- * the same reason `MemoryReadV1.memories` carries no cap.
- */
-export const WorldInfoItemV1Schema = strictObject({
-  revision: Type.Integer({ minimum: 1, maximum: Number.MAX_SAFE_INTEGER }),
-  publicTitle: Type.String({ minLength: 1, maxLength: 128 }),
-  summary: Type.String({ minLength: 1, maxLength: 4_000 }),
-  entries: Type.Array(WorldInfoEntryV1Schema),
-});
-/**
- * `world-info.detail`'s addressing command: the exact opaque library projection the browser last
- * read, plus one item's opaque handle inside it. A raw title, a storage revision number or a
- * handle from any other projection is never expressible.
- */
-export const WorldInfoItemCommandV1Schema = strictObject({
-  apiVersion: ApiVersion,
-  selectionGeneration: PositiveGeneration,
-  expectedRevision: OpaqueHandle,
-  itemHandle: OpaqueHandle,
-});
-/**
- * `world-info.create`: the new item's content, addressed in the exact opaque projection the browser
- * read. The library refuses a title an item already carries and reports `world_info_already_exists`.
- */
-export const WorldInfoCreateCommandV1Schema = strictObject({
-  apiVersion: ApiVersion,
-  selectionGeneration: PositiveGeneration,
-  expectedRevision: OpaqueHandle,
-  item: strictObject({
-    publicTitle: Type.String({ minLength: 1, maxLength: 128 }),
-    summary: Type.String({ minLength: 1, maxLength: 4_000 }),
-    entries: Type.Array(WorldInfoEntryV1Schema),
-  }),
-});
-/**
- * `world-info.update`: one item's new content. The top-level `expectedRevision` is the opaque
- * projection handle; `item.expectedRevision` is the library's own revision the edit CASes on, so a
- * stale edit is refused with `world_info_revision_conflict` rather than overwriting a newer one.
- */
-export const WorldInfoUpdateCommandV1Schema = strictObject({
-  apiVersion: ApiVersion,
-  selectionGeneration: PositiveGeneration,
-  expectedRevision: OpaqueHandle,
-  itemHandle: OpaqueHandle,
-  item: strictObject({
-    publicTitle: Type.String({ minLength: 1, maxLength: 128 }),
-    summary: Type.String({ minLength: 1, maxLength: 4_000 }),
-    entries: Type.Array(WorldInfoEntryV1Schema),
-    expectedRevision: Type.Integer({ minimum: 1, maximum: Number.MAX_SAFE_INTEGER }),
-  }),
-});
-/**
- * `world-info.import`: one external SillyTavern/Chub lorebook file, carried whole.
- *
- * The file is the player's own artifact, so its interior is the importer's business, not this
- * contract's: `lorebook` admits any JSON object and the managed library's one importer
- * (`tavern-lorebook-importer.ts`) decides what each entry becomes. Writing that translation a
- * second time as a wire schema is exactly what left this capability with no player path - the
- * authored `world-info.create` shape refuses every real lorebook file, so the importer could only
- * be reached from a test.
- */
-export const WorldInfoImportCommandV1Schema = strictObject({
-  apiVersion: ApiVersion,
-  selectionGeneration: PositiveGeneration,
-  expectedRevision: OpaqueHandle,
-  lorebook: Type.Object({}, { additionalProperties: true }),
-});
-/**
- * The import route's request-body ceiling. A lorebook is one JSON file, so the card JSON input
- * ceiling (`ST_CARD_DECODER_LIMITS_V1.inputBytesJson`, 2 MiB) is the right magnitude - a bound that
- * refuses every real lorebook (the dispatcher's generic 24 KiB body) makes the route a dead end,
- * and one with no bound is not a contract. The margin covers the JSON envelope's field names; the
- * file's own content is bounded by the strict JSON reader behind the importer.
- */
-export const MAX_WORLD_INFO_IMPORT_BODY_BYTES = ST_CARD_DECODER_LIMITS_V1.inputBytesJson + 8_192;
-
-/**
- * The external lorebook shape `world-info.export` writes and `world-info.import` reads back.
- *
- * The format is named because a file is the one artifact that leaves this product: the player
- * needs to know what they are holding, and a reader other than this one needs a fact to key on.
- */
-export const TAVERN_LOREBOOK_EXPORT_FORMAT = "sillytavern-lorebook/v1" as const;
-/**
- * `world-info.export`: one library item as an external lorebook file.
- *
- * `document` is the file itself - the Host's own bytes, in the flat SillyTavern shape its own
- * importer reads - so the browser saves exactly what the Host exported and never re-serializes a
- * book it did not author. `entryCount` is the number of entries the document carries, so the
- * surface can say what it saved without parsing the file.
- *
- * `document` carries no ceiling on purpose, for the reason `ProfileBackupExportV1` does not: the
- * library's own revision envelope bounds an item, and a contract bound below it would refuse to
- * export a book the player legally holds - exactly when they wanted a copy most.
- */
-export const WorldInfoExportV1Schema = strictObject({
-  apiVersion: ApiVersion,
-  format: Type.Literal(TAVERN_LOREBOOK_EXPORT_FORMAT),
-  itemHandle: OpaqueHandle,
-  entryCount: Type.Integer({ minimum: 0, maximum: Number.MAX_SAFE_INTEGER }),
-  /**
-   * The name the download carries. The Host names the file - as it does for the card export and
-   * the backup - so one rule decides it rather than one per surface. The pattern is exactly what
-   * no filesystem accepts: path separators, the Windows-reserved characters and control
-   * characters.
-   */
-  fileName: Type.String({ minLength: 1, maxLength: 128, pattern: '^[^\\\\/:*?"<>|\\u0000-\\u001F]+$' }),
-  document: Type.String({ minLength: 1 }),
-});
 
 /**
  * Companion library entry: opaque handle plus display metadata only. No
@@ -1673,7 +1368,6 @@ const CompanionProfileGreetingsV1Schema = strictObject({
   variants: Type.Array(CompanionProfileOpeningVariantV1Schema, { maxItems: 16 }),
 });
 /** Read-only inspector projection for any roster companion handle. */
-const MAX_BEHAVIOUR_HOOKS = BEHAVIOUR_HOOK_LIMITS.maxHooks;
 export const CompanionHabitsV1Schema = strictObject({
   apiVersion: ApiVersion,
   profileRevision: Revision,
@@ -1711,428 +1405,6 @@ export const CompanionProfileV1Schema = strictObject({
     staleDisabledIds: CompanionHabitsV1Schema.properties.staleDisabledIds,
   }),
 });
-/** The PNG card ceiling, base64-inflated - the decoder's own PNG input bound. */
-const CARD_FILE_BASE64_MAX_CHARS = Math.ceil(ST_CARD_DECODER_LIMITS_V1.inputBytesPng / 3) * 4;
-/**
- * One companion's own records exported as a standard Tavern V3 character card,
- * in the form the caller asked for.
- *
- * The JSON arm carries `card`, the card's own JSON TEXT - exactly the bytes the
- * browser saves - bounded by the decoder's own JSON input ceiling. The PNG arm
- * carries `cardFileBase64`, the WHOLE card file (her picture with the card inside
- * it) base64-encoded, bounded by the decoder's PNG input ceiling. Either way the
- * Host stays the one authority on how a card is built and the browser saves what
- * it was handed rather than re-serializing it. `fileName` is what the save dialog
- * offers, and `spec` is the card format's own declared version.
- *
- * `format` names which arm this is, so the browser never infers the file's kind
- * from anything as weak as an extension.
- */
-export const CompanionCardExportV1Schema = Type.Union([
-  strictObject({
-    apiVersion: ApiVersion,
-    format: Type.Literal("json"),
-    spec: Type.Literal("chara_card_v3"),
-    fileName: Type.String({ minLength: 1, maxLength: 200 }),
-    card: Type.String({ minLength: 2, maxLength: ST_CARD_DECODER_LIMITS_V1.inputBytesJson }),
-  }),
-  // The PNG form: her picture with the card inside it, as the WHOLE card file,
-  // base64. `cardFileBase64` is the same spelling `character.import.stage` uses
-  // for a PNG card on the way in, so one format has one name in both directions.
-  strictObject({
-    apiVersion: ApiVersion,
-    format: Type.Literal("png"),
-    spec: Type.Literal("chara_card_v3"),
-    fileName: Type.String({ minLength: 1, maxLength: 200 }),
-    cardFileBase64: Type.String({ minLength: 2, maxLength: CARD_FILE_BASE64_MAX_CHARS }),
-  }),
-]);
-/**
- * `companion.avatar.update`: the player's own picture for one roster companion.
- *
- * The payload is the WHOLE picture, base64 - the same spelling `character.import.stage`
- * uses for a PNG card, because it is the same thing arriving the same way: bytes the
- * browser read from the player's own disk. `avatarBase64` is bounded by the avatar
- * module's own ceiling, base64-inflated (`ceil(N/3)*4`), and that ceiling is the card
- * decoder's own `inputBytesPng` - the avatar IS the card's picture, so the number that
- * bounds an importable card is the number that bounds its picture. This module cannot
- * import that one (`host/src/tavern/companion-avatar/index.ts` reaches `node:fs`), so
- * `browser-contract/index.private.test.ts` holds `MAX_COMPANION_AVATAR_BYTES` and this bound to
- * the same number.
- *
- * The bound is enforced twice before any picture is written: the transport reads at most
- * `MAX_COMPANION_AVATAR_UPLOAD_BODY_BYTES`, and this schema refuses an encoded string
- * longer than a whole-ceiling picture encodes to. Neither is a check on a body that was
- * already buffered without a limit.
- */
-export const MAX_COMPANION_AVATAR_BASE64_CHARS = Math.ceil(ST_CARD_DECODER_LIMITS_V1.inputBytesPng / 3) * 4;
-/** The avatar upload's whole request ceiling: an at-ceiling base64 picture plus its JSON envelope. */
-export const MAX_COMPANION_AVATAR_UPLOAD_BODY_BYTES = MAX_COMPANION_AVATAR_BASE64_CHARS + 8_192;
-export const CompanionAvatarUploadCommandV1Schema = strictObject({
-  apiVersion: ApiVersion,
-  avatarBase64: Type.String({ minLength: 1, maxLength: MAX_COMPANION_AVATAR_BASE64_CHARS }),
-});
-/**
- * The read-back of one stored picture: which companion it belongs to, and the digest of
- * the bytes now on disk.
- *
- * The digest is the fact both directions share: it is the `ETag` the runtime asset face
- * publishes for `/assets/companions/<handle>/avatar.png`, so a browser holding the
- * previous picture revalidates against the same value an upload answered with, and "she
- * has a new picture" is never something the client has to guess. There is deliberately
- * no `expectedRevision`: a picture is not a conflict-prone document, so a replacement is
- * unconditional and this digest is the honest record of what replaced what.
- */
-export const CompanionAvatarV1Schema = strictObject({
-  apiVersion: ApiVersion,
-  handle: OpaqueHandle,
-  digest: Type.String({ minLength: 64, maxLength: 64, pattern: "^[0-9a-f]{64}$" }),
-});
-/**
- * `companion.delete`: remove one roster companion for good.
- *
- * Two things are named and nothing else: the opaque handle the roster projected
- * (`companion.list`), and the revision of her own `companion.json` record that the
- * roster read carried. The revision is a compare-and-set, not a version to bump: a
- * delete armed against a record that has moved on is refused, so the player never
- * destroys a companion from a screen that was showing a stale copy of her.
- *
- * The handle is the ONLY companion identity the request can name - a `companionId`, a
- * continuity, a path or a title is not expressible, exactly like the inspector, the card
- * export and the avatar upload.
- */
-export const DeleteCompanionCommandV1Schema = strictObject({
-  apiVersion: ApiVersion,
-  expectedRevision: Revision,
-});
-/**
- * What a completed `companion.delete` answers: the handle that no longer resolves, so the
- * surface can say which row went and drop exactly it.
- *
- * There is no revision to answer with and none to keep: the record is gone, and a
- * tombstone would be a second authority claiming she existed.
- */
-export const CompanionDeletionV1Schema = strictObject({
-  apiVersion: ApiVersion,
-  handle: OpaqueHandle,
-});
-/**
- * Choosing which companion this installation plays.
- *
- * The body carries no identity beyond the opaque handle: a `companionId`, a continuity, a
- * path or a title is not expressible, exactly like the deletion, the inspector and the
- * avatar upload. Whatever the request has to record durably is derived by the Host from the
- * roster entry that handle already names.
- *
- * There is deliberately no revision here. Deleting and editing CAS on the record's revision
- * because they name a record; activating names the INSTALLATION's choice, whose compare-and-
- * set is the companion the surface read as in play - a fact the Host already holds and the
- * launcher re-checks, not something the browser could assert.
- */
-export const ActivateCompanionCommandV1Schema = strictObject({
-  apiVersion: ApiVersion,
-});
-/**
- * What a completed `companion.activate` answers: the handle whose choice was recorded.
- *
- * `status` is `recorded` and there is no other value, because the Host only RECORDS the
- * choice. The switch itself belongs to the launcher: the companion in play is the deployment
- * identity's `companionId`, the semantic authority's database is bound to that one principal,
- * and `desktop/GameBuddy.Desktop/DeploymentIdentity.cs` is that identity's one authority. A
- * boolean `switched` here would claim an operation this Host cannot perform.
- */
-export const CompanionActivationV1Schema = strictObject({
-  apiVersion: ApiVersion,
-  handle: OpaqueHandle,
-  status: Type.Literal("recorded"),
-});
-/**
- * The mounted companion's own performance directive, as the durable identity
- * profile holds it (the imported card's `system_prompt`).
- *
- * `source` is provenance for the review surface: `card` while the text is
- * exactly what the imported card supplied, `player` once the player has edited
- * it. The member is absent (projected as null) when the card wrote none or the
- * player cleared it, so a cleared field reads as absent rather than as empty
- * text - the same shape the prompt renders.
- */
-export const CompanionCharacterVoiceV1Schema = strictObject({
-  text: Type.String({
-    minLength: 1,
-    maxLength: IDENTITY_PROFILE_TEXT_MAX_LENGTH,
-    format: "tavern-browser-identity-profile-text-v1",
-  }),
-  source: Type.Union([Type.Literal("card"), Type.Literal("player")]),
-});
-/**
- * The companion voice read-back: the durable profile revision the browser must
- * CAS against plus the effective directive (null when absent).
- */
-export const CompanionVoiceV1Schema = strictObject({
-  apiVersion: ApiVersion,
-  profileRevision: Revision,
-  characterVoice: Type.Union([CompanionCharacterVoiceV1Schema, Type.Null()]),
-});
-/**
- * One edit or one clear of the mounted companion's performance directive. An
- * edit always re-authors the text as the player's (`source: "player"`); a clear
- * removes the field entirely rather than storing empty text.
- */
-export const UpdateCompanionVoiceCommandV1Schema = Type.Union([
-  strictObject({
-    apiVersion: ApiVersion,
-    expectedProfileRevision: Revision,
-    text: Type.String({
-      minLength: 1,
-      maxLength: IDENTITY_PROFILE_TEXT_MAX_LENGTH,
-      format: "tavern-browser-identity-profile-text-v1",
-    }),
-  }),
-  strictObject({
-    apiVersion: ApiVersion,
-    expectedProfileRevision: Revision,
-    clear: Type.Literal(true),
-  }),
-]);
-/**
- * The most example dialogues the browser may send or receive: the identity profile's own
- * few-shot ceiling (`MAX_EXAMPLES`), so a set this surface accepted is a set the durable
- * validator accepts.
- */
-export const MAX_COMPANION_EXAMPLES = 64;
-/**
- * One few-shot example: a player turn and her reply, as the durable profile holds them.
- *
- * The pair is two fields and not one block of text: the prompt renders each half on its own
- * line (`renderIdentityProfile`), and a single field would make the browser parse two
- * speakers back out of prose the player typed.
- */
-export const CompanionExamplePairV1Schema = strictObject({
-  user: Type.String({
-    minLength: 1,
-    maxLength: IDENTITY_PROFILE_TEXT_MAX_LENGTH,
-    format: "tavern-browser-identity-profile-text-v1",
-  }),
-  companion: Type.String({
-    minLength: 1,
-    maxLength: IDENTITY_PROFILE_TEXT_MAX_LENGTH,
-    format: "tavern-browser-identity-profile-text-v1",
-  }),
-});
-/**
- * Her example dialogues as the durable identity profile holds them (the reviewed card's
- * `mes_example`), plus the profile revision the browser CASes against.
- *
- * An empty list is an empty list: the profile does not carry the member at all, which is the
- * state the card export writes no `mes_example` for and the state the prompt renders nothing
- * for. The read is not the place to tell those apart - there is nothing to show either way.
- */
-/** The most rules a card may carry, mirrored from `BEHAVIOUR_HOOK_LIMITS.maxHooks`. */
-export const CompanionExamplesV1Schema = strictObject({
-  apiVersion: ApiVersion,
-  profileRevision: Revision,
-  examples: Type.Array(CompanionExamplePairV1Schema, { maxItems: MAX_COMPANION_EXAMPLES }),
-});
-/**
- * One save of her example dialogues: the whole set, CASed on the profile revision the browser
- * read. An empty array clears them, which removes the profile member rather than storing an
- * empty list - the shape the prompt and the card export both read as "she has none".
- */
-export const UpdateCompanionExamplesCommandV1Schema = strictObject({
-  apiVersion: ApiVersion,
-  expectedProfileRevision: Revision,
-  examples: Type.Array(CompanionExamplePairV1Schema, { maxItems: MAX_COMPANION_EXAMPLES }),
-});
-/**
- * The habit list as the panel reads it: one readable line per rule, the player's switches marked, and the ids that no
- * longer name a rule (what a re-imported card leaves behind).
- */
-/**
- * One save of her switches: the whole disabled set, CASed on the profile revision the browser read. An empty array
- * restores the card's own set, which removes the profile member rather than storing an empty list - the shape every
- * reader treats as "the card decides".
- */
-export const UpdateCompanionHabitsCommandV1Schema = strictObject({
-  apiVersion: ApiVersion,
-  expectedProfileRevision: Revision,
-  disabledHookIds: Type.Array(Type.String({ minLength: 1, maxLength: 200 }), { maxItems: MAX_BEHAVIOUR_HOOKS }),
-});
-/** Create companion from a player-supplied display name; Host mints all IDs. */
-export const CreateCompanionCommandV1Schema = strictObject({
-  apiVersion: ApiVersion,
-  name: Type.String({ minLength: 1, maxLength: 128 }),
-});
-/** Player persona projection: revision and safe display fields only. */
-export const PersonaV1Schema = strictObject({
-  apiVersion: ApiVersion,
-  present: Type.Boolean(),
-  revision: Type.Union([Revision, Type.Null()]),
-  name: Type.Union([Type.String({ minLength: 1, maxLength: 128 }), Type.Null()]),
-  description: Type.Union([Type.String({ minLength: 1, maxLength: 4096 }), Type.Null()]),
-});
-export const PersonaUpdateCommandV1Schema = strictObject({
-  apiVersion: ApiVersion,
-  expectedRevision: Type.Union([Revision, Type.Literal(0)]),
-  name: Type.String({ minLength: 1, maxLength: 128 }),
-  description: Type.Optional(Type.String({ minLength: 1, maxLength: 4096 })),
-});
-/** Player scenario projection: safe display fields plus a bounded preview. */
-export const ScenarioV1Schema = strictObject({
-  apiVersion: ApiVersion,
-  present: Type.Boolean(),
-  revision: Type.Union([Revision, Type.Null()]),
-  name: Type.Union([Type.String({ minLength: 1, maxLength: 128 }), Type.Null()]),
-  description: Type.Union([Type.String({ minLength: 1, maxLength: 8192 }), Type.Null()]),
-  preview: Type.Union([Type.String({ minLength: 1, maxLength: 512 }), Type.Null()]),
-});
-export const ScenarioUpdateCommandV1Schema = strictObject({
-  apiVersion: ApiVersion,
-  expectedRevision: Type.Union([Revision, Type.Literal(0)]),
-  name: Type.String({ minLength: 1, maxLength: 128 }),
-  description: Type.String({ minLength: 1, maxLength: 8192 }),
-});
-/** Player greeting set projection: variants with bounded label + verbatim text. */
-export const GreetingV1Schema = strictObject({
-  apiVersion: ApiVersion,
-  present: Type.Boolean(),
-  revision: Type.Union([Revision, Type.Null()]),
-  label: Type.Union([Type.String({ minLength: 1, maxLength: 128 }), Type.Null()]),
-  variants: Type.Array(
-    strictObject({
-      label: Type.Union([Type.String({ minLength: 1, maxLength: 128 }), Type.Null()]),
-      text: Type.String({ minLength: 1, maxLength: 8192 }),
-    }),
-    { maxItems: 16 },
-  ),
-});
-export const GreetingUpdateCommandV1Schema = strictObject({
-  apiVersion: ApiVersion,
-  expectedRevision: Type.Union([Revision, Type.Literal(0)]),
-  label: Type.Optional(Type.String({ minLength: 1, maxLength: 128 })),
-  variants: Type.Array(
-    strictObject({
-      label: Type.Optional(Type.String({ minLength: 1, maxLength: 128 })),
-      text: Type.String({ minLength: 1, maxLength: 8192 }),
-    }),
-    { minItems: 1, maxItems: 16 },
-  ),
-});
-/**
- * Chat lifecycle retention body. The exact Chat is named by the route path
- * handle and the operation by the route suffix (mirroring the connection
- * routes); the body carries only the CAS facts a browser can legitimately hold.
- * There is no selection generation: the target is named by its own handle, which
- * may be any Chat of the mounted companion/continuity - not only the mounted one.
- */
-export const ChatRetentionCommandV1Schema = strictObject({
-  apiVersion: ApiVersion,
-  expectedManagementRevision: Revision,
-});
-export const ChatRetentionResultV1Schema = strictObject({
-  apiVersion: ApiVersion,
-  handle: OpaqueHandle,
-  status: Type.Union([Type.Literal("active"), Type.Literal("archived"), Type.Literal("trashed")]),
-  managementRevision: Revision,
-});
-/** The whole exported chat file as text: 256 bubbles of at most 4 000 bytes, plus their JSON. */
-export const CHAT_EXPORT_JSONL_MAX_LENGTH = 1_048_576;
-/**
- * One fact the export dropped, in the interchange's own disposition vocabulary.
- *
- * An exported file is a subset of the conversation - only the selected variant of each turn, no
- * durable message identifiers - so the loss is reported beside the file rather than left for the
- * player to discover in SillyTavern.
- */
-export const ChatExportDispositionV1Schema = strictObject({
-  field: Type.String({ minLength: 1, maxLength: 128 }),
-  classification: Type.Union([
-    Type.Literal("accepted_typed"),
-    Type.Literal("dropped_unsupported"),
-    Type.Literal("rejected_invalid"),
-  ]),
-  reason: Type.String({ minLength: 1, maxLength: 128 }),
-});
-/**
- * `chat.export`: one Chat's transcript as a SillyTavern chat file.
- *
- * `jsonl` is the file itself - the header line plus one bubble per message - so the browser saves
- * exactly the bytes the Host's own exporter produced and never re-serializes the transcript.
- * `canonicalHash` is that exporter's hash over the unsigned content, and `dispositions` says what
- * the file does not carry. No durable thread/surface identifier, variant set or binding is
- * expressible here.
- */
-export const ChatExportV1Schema = strictObject({
-  apiVersion: ApiVersion,
-  format: Type.Literal("tavern-interchange/v1"),
-  chatHandle: OpaqueHandle,
-  messageCount: Revision,
-  dispositions: Type.Array(ChatExportDispositionV1Schema, { maxItems: 8 }),
-  canonicalHash: Type.String({ minLength: 64, maxLength: 64, pattern: "^[0-9a-f]{64}$" }),
-  jsonl: Type.String({ minLength: 1, maxLength: CHAT_EXPORT_JSONL_MAX_LENGTH }),
-});
-/** `chat.export`'s own query: the exact Chat the browser's list handed out. */
-export const ChatExportQueryV1Schema = strictObject({ chatHandle: OpaqueHandle });
-
-/**
- * `profile.backup.export`: the whole profile as one archive, or a refusal that names what it could
- * not read.
- *
- * `document` is the archive itself - the Host's own bytes - so the browser saves exactly what the
- * Host produced and never re-serialises it. It carries no ceiling on purpose: a profile's size is
- * the player's data, and a contract bound below the largest legitimate profile would refuse a
- * backup exactly when the player needed one most (the defect the Chat list already paid for with
- * its own removed count cap).
- *
- * A refusal is a bounded list of authority ids rather than a sentence: the ids are members of the
- * Host's own `PROFILE_BACKUP_AUTHORITIES` declaration, and the surface turns each into the player's
- * language. "The backup failed" tells a player nothing about which of their chats, companions or
- * Memory is unreadable, so the id is the fact this wire has to carry.
- */
-export const ProfileBackupExportV1Schema = Type.Union([
-  strictObject({
-    status: Type.Literal("saved"),
-    fileName: Type.String({ minLength: 1, maxLength: 128, pattern: "^[A-Za-z0-9._-]+$" }),
-    document: Type.String({ minLength: 1 }),
-  }),
-  strictObject({
-    status: Type.Literal("refused"),
-    unreadable: Type.Array(Type.String({ minLength: 1, maxLength: 64, pattern: "^[a-z][a-z0-9-]*$" }), {
-      minItems: 1,
-      maxItems: 16,
-    }),
-  }),
-]);
-
-export { MAX_PROFILE_BACKUP_IMPORT_BODY_BYTES, MAX_PROFILE_BACKUP_IMPORT_DOCUMENT_BYTES };
-
-/**
- * `profile.backup.import`: one whole-profile backup document, carried whole, to be restored by the next Host start.
- *
- * `document` is the archive's own JSON text, exactly as `profile.backup.export` saved it; the Host validates and
- * stages it, and the next start swaps the declared authorities in before mounting any store.
- */
-export const ProfileBackupImportCommandV1Schema = strictObject({
-  apiVersion: ApiVersion,
-  document: Type.String({ minLength: 1, maxLength: MAX_PROFILE_BACKUP_IMPORT_DOCUMENT_BYTES }),
-});
-
-/**
- * The refusal vocabulary of an import: which validation step the archive failed, and the authority it names where
- * the step addresses one. The surface turns each reason into the player's language.
- */
-export const ProfileBackupImportResultV1Schema = Type.Union([
-  strictObject({
-    status: Type.Literal("staged"),
-    authorities: Type.Integer({ minimum: 0, maximum: 16 }),
-    entries: Type.Integer({ minimum: 0, maximum: Number.MAX_SAFE_INTEGER }),
-    restartRequired: Type.Literal(true),
-  }),
-  strictObject({
-    status: Type.Literal("refused"),
-    reason: Type.Union(PROFILE_BACKUP_RESTORE_REFUSAL_REASONS.map((reason) => Type.Literal(reason))),
-    authority: Type.Union([Type.String({ minLength: 1, maxLength: 64, pattern: "^[a-z][a-z0-9-]*$" }), Type.Null()]),
-  }),
-]);
 
 /**
  * The `presets.read` readout: the assembly's own truth about every preset the store holds
@@ -2176,203 +1448,6 @@ export const TavernStateEventStreamV1Schema = strictObject({ epoch: OpaqueHandle
 export const TavernVoiceSurfaceStateV1Schema = strictObject({
   state: Type.Union([Type.Literal("unavailable"), Type.Literal("ready"), Type.Literal("speaking")]),
 });
-
-/**
- * The bounded MIMO voice persona id (`null` = no persona selected). The set of
- * ids is the extension's (`MIMO_TTS_PERSONAS`); this contract binds only the
- * shape, so the catalogue can grow without a Host edit.
- */
-export const TavernVoicePersonaV1Schema = Type.Union([
-  Type.Null(),
-  Type.String({ pattern: "^[a-z][a-z0-9_]{0,31}$", maxLength: 32 }),
-]);
-/** Host-owned cloud TTS disclosure and consent projection. No credentials or provider facts are expressible. */
-export const TavernVoicePreferenceV1Schema = strictObject({
-  revision: Revision,
-  disclosureVersion: Type.Union([Type.Literal("mimo-cloud-tts-v1"), Type.Null()]),
-  consent: Type.Union([Type.Literal("undecided"), Type.Literal("accepted"), Type.Literal("revoked")]),
-  decidedAtMs: Type.Union([Revision, Type.Null()]),
-  /** `null` = Windows default output; `waveout:N` pins one enumerated endpoint. */
-  outputDevice: Type.Union([Type.Null(), Type.String({ pattern: "^waveout:[0-9]{1,4}$", maxLength: 16 })]),
-  // The selected MIMO voice persona (`GAMEBUDDY_MIMO_PERSONA`): null means no
-  // persona chosen; the desktop entry then resolves the product's default persona
-  // (and clamps an unlisted id) so a consented player hears the companion by
-  // default. Same bounded lowercase-snake shape the store enforces.
-  persona: TavernVoicePersonaV1Schema,
-});
-export const TavernVoicePreferenceConsentCommandV1Schema = Type.Union([
-  strictObject({
-    expectedRevision: Revision,
-    action: Type.Literal("accept"),
-    disclosureVersion: Type.Literal("mimo-cloud-tts-v1"),
-  }),
-  strictObject({
-    expectedRevision: Revision,
-    action: Type.Literal("revoke"),
-  }),
-  strictObject({
-    expectedRevision: Revision,
-    action: Type.Literal("setOutputDevice"),
-    outputDevice: Type.Union([Type.Null(), Type.String({ pattern: "^waveout:[0-9]{1,4}$", maxLength: 16 })]),
-  }),
-  strictObject({
-    expectedRevision: Revision,
-    action: Type.Literal("setPersona"),
-    persona: TavernVoicePersonaV1Schema,
-  }),
-]);
-
-/**
- * Read-only enumeration of the output endpoints the Voice Gateway can render
- * to. `id` is the frozen `waveout:N` selection stored by the preference; `name`
- * is the driver's bounded display label. An empty list means no enumerable
- * endpoint is available (gateway absent, non-Windows, or headless).
- */
-export const TavernVoiceDevicesV1Schema = strictObject({
-  devices: Type.Array(
-    strictObject({
-      id: Type.String({ pattern: "^waveout:[0-9]{1,4}$", maxLength: 16 }),
-      name: Type.String({ minLength: 1, maxLength: 128 }),
-    }),
-    { maxItems: 32 },
-  ),
-  /** The Windows default endpoint is always selectable and is not enumerated. */
-  defaultSelectable: Type.Literal(true),
-});
-
-/**
- * Host-owned companion language preference. The Tavern (frontend) is the
- * single configuration point for the companion language: Agent session
- * language, companion presentation locale and fixture required-live-locale all
- * derive from it instead of each side hard-coding its own.
- */
-export const TavernCompanionLocaleV1Schema = Type.String({
-  minLength: 2,
-  maxLength: 64,
-  pattern: "^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{2,16}){0,3}$",
-});
-
-export const TavernLanguagePreferenceV1Schema = strictObject({
-  revision: Revision,
-  locale: Type.Union([TavernCompanionLocaleV1Schema, Type.Null()]),
-});
-export const TavernLanguagePreferenceCommandV1Schema = strictObject({
-  expectedRevision: Revision,
-  locale: TavernCompanionLocaleV1Schema,
-});
-
-/**
- * Host-owned delivery preference: whether Chat replies arrive as short paced
- * pieces instead of one whole message.
- *
- * It reads exactly what the player chose; which surfaces honour it, and how an
- * un-chosen record falls for each of them, belongs to the delivery path rather
- * than to this wire.
- */
-export const TavernDeliveryPreferenceV1Schema = strictObject({
-  revision: Revision,
-  paced: Type.Boolean(),
-});
-export const TavernDeliveryPreferenceCommandV1Schema = strictObject({
-  expectedRevision: Revision,
-  paced: Type.Boolean(),
-});
-
-/**
- * The sampler temperature this installation sends instead of the bound preset's.
- *
- * ONE field, because one field is what the product carries (`preset-sampling.ts` `withPlayerSamplingTemperature`): the
- * other seven sampler keys stay the preset's, and a wire that offered them would be offering control that does not
- * reach the request. `null` is "follow the preset" - a real choice, not an absence - and a number is the player's own,
- * bounded by the range the store and this schema state once.
- */
-export const TavernSamplerPreferenceV1Schema = strictObject({
-  revision: Revision,
-  temperature: Type.Union([Type.Number({ minimum: 0, maximum: 2 }), Type.Null()]),
-});
-export const TavernSamplerPreferenceCommandV1Schema = strictObject({
-  expectedRevision: Revision,
-  temperature: Type.Union([Type.Number({ minimum: 0, maximum: 2 }), Type.Null()]),
-});
-
-/**
- * The player's own addition to the Game companion's starting instructions.
- *
- * The addition is an ADDITION, and the wire says so by carrying only the addition: it is
- * rendered AFTER the Host floor (observation honesty, the emote channel, the player's
- * language), which is what makes those rules un-editable from a settings field. `revision`
- * is the shared record's, so a write here cannot silently discard a concurrent language or
- * voice write.
- *
- * An empty `addition` is the player having added nothing, which is a different fact from a
- * never-written record at `revision: 0`.
- */
-export const TavernGamePromptAdditionV1Schema = strictObject({
-  revision: Revision,
-  addition: Type.String({
-    maxLength: MAX_GAME_PROMPT_ADDITION_CHARS,
-    format: "tavern-browser-game-prompt-addition-v1",
-  }),
-});
-
-export const TavernGamePromptAdditionCommandV1Schema = strictObject({
-  expectedRevision: Revision,
-  addition: Type.String({
-    maxLength: MAX_GAME_PROMPT_ADDITION_CHARS,
-    format: "tavern-browser-game-prompt-addition-v1",
-  }),
-});
-
-export const TavernAppearancePreferenceV1Schema = strictObject({
-  revision: Revision,
-  appearance: TavernAppearanceChoiceV1Schema,
-});
-export const TavernAppearancePreferenceCommandV1Schema = strictObject({
-  expectedRevision: Revision,
-  appearance: TavernAppearanceChoiceV1Schema,
-});
-
-export const TavernEmbeddingPreferenceV1Schema = strictObject({
-  revision: Revision,
-  enabled: Type.Boolean(),
-});
-export const TavernEmbeddingPreferenceCommandV1Schema = strictObject({
-  expectedRevision: Revision,
-  enabled: Type.Boolean(),
-});
-
-/**
- * The interface's own display language: one of the catalogues this product ships.
- *
- * Not the companion language (`TavernCompanionLocaleV1Schema`, an open bounded BCP-47 tag): the two
- * are separate choices and one never rewrites the other. This one is CLOSED, because a UI language
- * the browser has no catalogue for cannot be painted at all - the wire refuses a third value rather
- * than storing one. `locale` is null when the player has never chosen, and the page then follows the
- * browser's own language.
- */
-export const TavernUiLocaleV1Schema = Type.Union([Type.Literal("en"), Type.Literal("zh-CN")]);
-
-export const TavernUiLanguagePreferenceV1Schema = strictObject({
-  revision: Revision,
-  locale: Type.Union([TavernUiLocaleV1Schema, Type.Null()]),
-});
-export const TavernUiLanguagePreferenceCommandV1Schema = strictObject({
-  expectedRevision: Revision,
-  locale: TavernUiLocaleV1Schema,
-});
-
-const MemoryStateSnapshotV1Schema = Type.Union([
-  strictObject({
-    readAvailable: Type.Literal(true),
-    mutationAvailable: Type.Boolean(),
-    projectionRevision: OpaqueHandle,
-  }),
-  strictObject({
-    readAvailable: Type.Literal(false),
-    mutationAvailable: Type.Literal(false),
-    projectionRevision: Type.Null(),
-  }),
-]);
 
 export const TavernStateSnapshotV1Schema = strictObject({
   apiVersion: ApiVersion,
@@ -2438,321 +1513,23 @@ export const SubmitMessageCommandV1Schema = strictObject({
   locale: Type.Union([Type.Literal("en"), Type.Literal("zh-CN")]),
   expectedDraftRevision: Type.Optional(Revision),
 });
-export const SaveDraftCommandV1Schema = strictObject({
-  apiVersion: ApiVersion,
-  selectionGeneration: PositiveGeneration,
-  expectedRevision: Revision,
-  text: BoundedText,
-});
-export const DiscardDraftCommandV1Schema = strictObject({
-  apiVersion: ApiVersion,
-  selectionGeneration: PositiveGeneration,
-  expectedRevision: Revision,
-});
-export const ChatListQueryV1Schema = strictObject({
-  apiVersion: ApiVersion,
-  state: Type.Optional(Type.Union([Type.Literal("active"), Type.Literal("archived"), Type.Literal("trashed")])),
-});
-/**
- * The exact ceiling the contract puts on `ChatListEntryV1.preview`. Exported so a
- * producer cannot pick its own bound and so this module's own truncation is the
- * length the schema accepts.
- */
-export const CHAT_LIST_PREVIEW_MAX_LENGTH = 160;
-
-/**
- * Turns a durable message text into the list row's plain-text preview: an action
- * marker (`*...*`) loses its delimiter, a `{{macro}}` run is removed, runs of
- * whitespace collapse, and the result is truncated to the contract's own ceiling
- * with an ellipsis. `null` in, `null` out; a message that is nothing but markup
- * previews as `null` rather than as an empty string.
- */
-export function chatListPreviewText(text: string | null): string | null {
-  if (text === null) return null;
-  const plain = text
-    .replace(/\{\{[^}]*\}\}/g, "")
-    .replace(/[{}*]/g, "")
-    .replace(/\s+/g, " ")
-    .replace(/\s+([,.!?;:])/g, "$1")
-    .trim();
-  if (plain.length === 0) return null;
-  if (plain.length <= CHAT_LIST_PREVIEW_MAX_LENGTH) return plain;
-  return `${plain.slice(0, CHAT_LIST_PREVIEW_MAX_LENGTH - 1)}…`;
-}
-/** Metadata-only Chat list entry: no durable identifier ever appears. */
-export const ChatListEntryV1Schema = strictObject({
-  handle: OpaqueHandle,
-  title: Type.Union([Type.String({ maxLength: 256 }), Type.Null()]),
-  status: Type.Union([Type.Literal("active"), Type.Literal("archived"), Type.Literal("trashed")]),
-  managementRevision: Revision,
-  isSelected: Type.Boolean(),
-  /**
-   * The thread's own durable last-activity time. It is what makes two rows that
-   * share a title (`null` for every Chat the player never renamed) distinguishable
-   * without a rename: no new durable state, the store has carried it all along.
-   */
-  updatedAtMs: Revision,
-  /**
-   * Plain-text preview of the last message, already stripped of action markers and
-   * macro residue and bounded by `CHAT_LIST_PREVIEW_MAX_LENGTH`; `null` for a Chat
-   * with no message at all (a genuinely blank opening), never "absent".
-   */
-  preview: Type.Union([Type.String({ maxLength: CHAT_LIST_PREVIEW_MAX_LENGTH }), Type.Null()]),
-});
-export const ChatListV1Schema = strictObject({
-  apiVersion: ApiVersion,
-  /**
-   * Every Chat of the partition. Unbounded on purpose: the list is the only way
-   * the surface reaches a Chat at all (no paging, no query), so a ceiling here
-   * would be a ceiling on how many Chats a player may own - the 101st would make
-   * the whole read refuse and blank a list that is otherwise perfectly legal.
-   */
-  chats: Type.Array(ChatListEntryV1Schema),
-});
-export const RenameChatTitleCommandV1Schema = strictObject({
-  apiVersion: ApiVersion,
-  chatHandle: OpaqueHandle,
-  expectedManagementRevision: Revision,
-  title: TitleText,
-});
-export const ChatTitleV1Schema = strictObject({
-  apiVersion: ApiVersion,
-  title: Type.Union([Type.String({ maxLength: 256 }), Type.Null()]),
-  managementRevision: Revision,
-});
-export const MessageSubmissionStatusQueryV1Schema = strictObject({
-  apiVersion: ApiVersion,
-  idempotencyKey: IdempotencyKey,
-  selectionGeneration: PositiveGeneration,
-});
-export const CancelTurnCommandV1Schema = strictObject({
-  apiVersion: ApiVersion,
-  selectionGeneration: PositiveGeneration,
-});
-export const SwipeSelectCommandV1Schema = strictObject({
-  apiVersion: ApiVersion,
-  selectionGeneration: PositiveGeneration,
-  messageHandle: OpaqueHandle,
-  direction: Type.Optional(Type.Union([Type.Literal("prev"), Type.Literal("next")])),
-  targetIndex: Type.Optional(Revision),
-});
 export const SwipeSelectResultV1Schema = strictObject({
   apiVersion: ApiVersion,
   message: BrowserMessageV1Schema,
-});
-/**
- * Discarding ONE variant of a reply position (`chat.swipe.remove`): the position the player is looking
- * at offers several attempts, and they throw one of them away without throwing the reply away. That is
- * the thing neither `chat.rewind` (which drops everything after a point) nor `chat.delete` (which drops
- * the whole reply, every variant with it) can do, and it is what a SillyTavern user does by deleting a
- * single swipe.
- *
- * `targetIndex` is the variant position the browser rendered, 0-based, exactly as `chat.swipe` names
- * one. The position is CASed by the same two facts that command uses - the session's own
- * `selectionGeneration` and the reply's opaque `messageHandle` - so this is the swipe family's shape, not
- * a second mutation vocabulary: it carries no idempotency key (neither does the swipe), because a
- * removal names a state the caller just read and is not a retryable request to a provider. A reply that
- * would be left with no words is refused by name (`chat_swipe_last_variant`): the reply itself is the
- * delete's job.
- */
-export const SwipeRemoveCommandV1Schema = strictObject({
-  apiVersion: ApiVersion,
-  selectionGeneration: PositiveGeneration,
-  messageHandle: OpaqueHandle,
-  targetIndex: Revision,
-});
-export const RegenerateMessageCommandV1Schema = strictObject({
-  apiVersion: ApiVersion,
-  selectionGeneration: PositiveGeneration,
-  messageHandle: OpaqueHandle,
-});
-/**
- * Rewinding a conversation (`chat.rewind`): the named message is KEPT and every message after it
- * stops being part of the conversation - in the transcript the player reads AND in the model's own
- * session, which is the invariant the whole operation exists for. That is the shape both references
- * have: SillyTavern truncates after the point and Pi moves the session leaf to that entry, so the
- * player can regenerate what followed, or answer their own kept line again. A rewind that only hid
- * rows in the projection would leave the model reading text the player can no longer see - and for the
- * words the fold has already summarised, that is what this operation does: it reaches the transcript and
- * the session and stops there, so the surface says the limit out loud rather than leaving the sentence
- * above to imply the model forgets.
- *
- * What the operation reaches, exactly: it removes `tavern_messages` rows and appends Pi context edits,
- * and those two authorities are the whole of it. Words the fold has already summarised are not among
- * them - Magic Context renders the conversation's history from its own `compartments` and replays a
- * cached m[0]/m[1] prefix every turn, this cut touches neither, and no Host path may write that store
- * (`design/tasks/active/finding-tavern-cut-leaves-folded-history.md`). So the limit is STATED rather
- * than left as a silent exception: the surface says it after every rewind, in both catalogues
- * (`removedWordsMayStillBeInMemory`, held there by
- * `dialogue-web/tests/removal-keeps-folded-memory-gate.test.mjs`), and no wording here may claim the
- * model has forgotten summarised words.
- *
- * The limit is stated unconditionally because nothing the Host can read places the boundary: the
- * fold's own line survives only as the vendor's Pi compaction marker, whose `firstKeptEntryId` is
- * absent exactly when the vendor's drain could not put the boundary on this branch - and the renderer
- * then draws m[1] from every compartment there is. `no marker` therefore means `boundary unknown`,
- * never `nothing was folded`, so a conditional answer would say `no` where it cannot know; the smaller
- * lie is the sentence the player gets either way.
- *
- * `expectedOrder` is the transcript position the browser rendered that message at. The transcript
- * is what the position means, so a message that has moved - because a turn landed between the read
- * and the click - is refused rather than used as a rewind point the player never chose.
- */
-export const RewindChatCommandV1Schema = strictObject({
-  apiVersion: ApiVersion,
-  selectionGeneration: PositiveGeneration,
-  messageHandle: OpaqueHandle,
-  expectedOrder: Revision,
 });
 export const RewindChatResultV1Schema = strictObject({
   apiVersion: ApiVersion,
   /** The row that now ends the transcript, or `null` when the rewind emptied it. */
   lastMessage: Type.Union([BrowserMessageV1Schema, Type.Null()]),
 });
-/**
- * Editing one message the player and the companion exchanged, in place (`chat.edit`): the message
- * carries different text from now on - in the durable transcript the player reads AND in the model's own
- * session, which is the invariant the whole operation exists for. An edit that only changed the bubble
- * would leave the model answering words the player no longer says.
- *
- * The two editable messages are the player's own and the companion's reply; a reply's words are also the
- * variant its row carries, and the Host rewrites both with the edit. The greeting the Chat opened on is
- * not an exchange and has its own editor.
- *
- * `expectedOrder` is the transcript position the browser rendered that message at. The transcript is
- * what the position means, so a row that has moved - because a rewind landed between the read and the
- * save - is refused rather than edited where the player never saw it.
- */
-export const EditMessageCommandV1Schema = strictObject({
-  apiVersion: ApiVersion,
-  selectionGeneration: PositiveGeneration,
-  messageHandle: OpaqueHandle,
-  expectedOrder: Revision,
-  text: BoundedText,
-});
 export const EditMessageResultV1Schema = strictObject({
   apiVersion: ApiVersion,
   /** The edited row, projected from the durable read-back rather than from the command's echo. */
   message: BrowserMessageV1Schema,
 });
-/**
- * Deleting one message out of the middle of a conversation (`chat.delete`): the named row leaves the
- * transcript, the rows after it keep their order, and the model's own session stops carrying exactly
- * that row's entry - which is the invariant the whole operation exists for, the same one a rewind and
- * an edit keep. A delete that only removed the bubble would leave the model answering words the player
- * can no longer read, and one that removed MORE than the named row would be a rewind.
- *
- * The limit above is the rewind's, and this operation is the worse half of it: the row leaves
- * `tavern_messages` and its Pi entry is omitted from the model's session, while a summary the fold has
- * already made from it stays in `compartments` and in the cached m[0]/m[1] prefix, which no Host path
- * may write. A rewind at least takes the fold's own anchor off the branch, so the vendor pauses that
- * session's fold and says so; a hole in the MIDDLE leaves the anchor where it was and the alignment
- * aligned, so nothing signals it at all. The surface therefore says the same limit after every delete
- * (`removedWordsMayStillBeInMemory`), for the same reason and with the same force.
- *
- * `expectedOrder` is the transcript position the browser rendered that message at. The transcript is
- * what the position means, so a row that has moved - because a turn landed between the read and the
- * click - is refused rather than deleted where the player never saw it.
- *
- * The answer carries nothing but the protocol version: unlike a rewind, which has to tell the browser
- * where the conversation now ends, a delete leaves a gap whose whole point is that the surface must
- * reread the transcript rather than be told what occupies it.
- */
-export const DeleteMessageCommandV1Schema = strictObject({
-  apiVersion: ApiVersion,
-  selectionGeneration: PositiveGeneration,
-  messageHandle: OpaqueHandle,
-  expectedOrder: Revision,
-});
-export const DeleteMessageResultV1Schema = strictObject({
-  apiVersion: ApiVersion,
-});
-/**
- * Branching the conversation from one message (`chat.fork`): the conversation from its start up to the
- * named row becomes a SECOND Chat, and the Chat it was cut from is left exactly as it is - not one row
- * added, moved or removed. That is what makes this a branch rather than a rewind, and it is the whole
- * reason the player wants it: the beat that could have gone two ways can be read both ways.
- *
- * The request names the row and nothing durable: no thread id, no surface session, no companion. The Host
- * mints the new Chat's identity, copies the origin's own companion, continuity, persona, scenario, stable
- * artifact bindings, both World Info slots and profile pin (a branch reads the same sources), and answers
- * with the created Chat's metadata-only list entry. No turn rows are copied: a turn is the ledger of a
- * provider run that happened in the ORIGIN, so the branch's first submission starts a fresh one with its
- * own idempotency space.
- *
- * There is deliberately no `expectedOrder`. A fork takes a PREFIX of an append-only transcript, so the row
- * the player clicked still means the same thing after a turn lands behind it - unlike a rewind, an edit or
- * a delete, which rewrite or drop rows the player may not be looking at and therefore need the position
- * they were read at. Asking for a position here would refuse a fork that is still exactly what the player
- * asked for.
- *
- * `idempotency-key` is required, and it is not decoration: this operation MINTS a durable Chat. A lost
- * response would otherwise leave the player with two identical branches and no way to tell which one they
- * are on - the duplicate a blank `chat.create` does not suffer, because an empty Chat is trivially
- * identifiable and deletable. The Host derives the new Chat's identity from the key, so a replay lands on
- * the Chat the first attempt created rather than a second one.
- */
-export const ForkChatCommandV1Schema = strictObject({
-  apiVersion: ApiVersion,
-  selectionGeneration: PositiveGeneration,
-  messageHandle: OpaqueHandle,
-});
-export const ForkChatResultV1Schema = strictObject({
-  apiVersion: ApiVersion,
-  /** The created Chat, projected exactly as a `chat.list` row is. It is not selected: that is `chat.select`. */
-  chat: ChatListEntryV1Schema,
-});
-/**
- * New-chat opening variant choice. The browser names no durable greeting id and no chat id: the
- * mounted companion's own greeting set is resolved by the Host, and the mounted Chat is the one
- * the admission already bound. `targetIndex` is 0-based; `direction` steps from the committed
- * variant. At least one of the two must be present.
- */
-export const ChatOpeningCommandV1Schema = strictObject({
-  apiVersion: ApiVersion,
-  selectionGeneration: PositiveGeneration,
-  direction: Type.Optional(Type.Union([Type.Literal("prev"), Type.Literal("next")])),
-  targetIndex: Type.Optional(Revision),
-});
 export const ChatOpeningResultV1Schema = strictObject({
   apiVersion: ApiVersion,
   openingVariant: BrowserOpeningVariantV1Schema,
-});
-/**
- * New Chat (design/26 §4.4). The browser names nothing durable - no companion, continuity,
- * greeting or Chat id: the Host mints the thread identity, resolves the mounted companion's own
- * greeting as the opening, and answers with the created Chat's metadata-only list entry. `opening`
- * is the durable message-zero text when the created Chat opened on a greeting, and null when its
- * opening is genuinely blank, so the surface can render message 0 before it claims success
- * (design/26 §4.4) without inventing one. The new Chat is NOT the mounted one: `isSelected` is
- * false, and it becomes active only through the selection a later runtime start settles.
- */
-export const CreateChatCommandV1Schema = strictObject({
-  apiVersion: ApiVersion,
-  selectionGeneration: PositiveGeneration,
-});
-export const ChatCreateResultV1Schema = strictObject({
-  apiVersion: ApiVersion,
-  chat: ChatListEntryV1Schema,
-  opening: Type.Union([Type.String({ minLength: 1, maxLength: 8192 }), Type.Null()]),
-});
-/**
- * Chat selection (ADR 0009 / ADR-0010). The browser names the exact Chat it read from `chat.list`
- * and the selection generation it read. Switching is turn-level: the runtime hot-swaps the mounted
- * conversation inside the same process and answers `switched`. Selecting another Chat is a focus
- * transfer, so a turn that is still generating is aborted first through the same cancel path an
- * explicit browser Stop uses; `turn_in_flight` is only the bounded residual answer for a durable
- * turn whose attempt has not started yet. Either way the recorded selection is durable, so a later
- * start still lands on the Chat the player chose.
- */
-export const SelectChatCommandV1Schema = strictObject({
-  apiVersion: ApiVersion,
-  selectionGeneration: PositiveGeneration,
-  chatHandle: OpaqueHandle,
-});
-export const ChatSelectResultV1Schema = strictObject({
-  apiVersion: ApiVersion,
-  status: Type.Union([Type.Literal("switched"), Type.Literal("turn_in_flight")]),
 });
 export const SubmitResultV1Schema = strictObject({
   apiVersion: ApiVersion,
