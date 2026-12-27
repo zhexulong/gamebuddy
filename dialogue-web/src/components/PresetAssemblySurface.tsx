@@ -31,8 +31,10 @@ import { assertNever } from "../assert-never";
 import type { Messages } from "../i18n";
 import {
   type PresetActiveBindingV1,
+  type PresetAssemblyBranchesV1,
   type PresetAssemblySurfaceV1,
   type PresetAssemblyReadV1,
+  type PresetBranchEntryV1,
   type PresetNotAppliedV1,
   PresetAssemblyProtocolError,
   PresetAssemblyRefusedError,
@@ -323,7 +325,7 @@ function PresetAssemblyPanel({ labels, csrfToken }: Readonly<{ labels: Messages;
             onArmDelete={(presetId) => setDeleteConfirmId(presetId)}
             onCancelDelete={() => setDeleteConfirmId(null)}
             onConfirmDelete={(presetId) => void handleDelete(presetId)}
-            onEnableEntry={(presetId, identifier) => void handleSetEntryEnabled(presetId, identifier, true)}
+            onToggleEntry={(presetId, identifier, enabled) => void handleSetEntryEnabled(presetId, identifier, enabled)}
           />
         ))}
     </div>
@@ -393,7 +395,7 @@ function PresetAssemblyRow({
   onArmDelete,
   onCancelDelete,
   onConfirmDelete,
-  onEnableEntry,
+  onToggleEntry,
 }: Readonly<{
   preset: PresetAssemblySurfaceV1;
   labels: Messages;
@@ -407,7 +409,7 @@ function PresetAssemblyRow({
   onArmDelete: (presetId: string) => void;
   onCancelDelete: () => void;
   onConfirmDelete: (presetId: string) => void;
-  onEnableEntry: (presetId: string, identifier: string) => void;
+  onToggleEntry: (presetId: string, identifier: string, enabled: boolean) => void;
 }>): ReactElement {
   const deletePair = useArmedConfirmation(deleteArmed, onCancelDelete);
   const displayName = preset.name ?? preset.presetId;
@@ -503,7 +505,7 @@ function PresetAssemblyRow({
                   className="small-button"
                   data-preset-entry-enable={identifier}
                   disabled={saving}
-                  onClick={() => onEnableEntry(preset.presetId, identifier)}
+                  onClick={() => onToggleEntry(preset.presetId, identifier, true)}
                 >
                   {labels.presetEntryEnable}
                 </button>
@@ -597,6 +599,17 @@ function PresetAssemblyRow({
           ))}
         </ul>
       )}
+
+      {preset.branches !== undefined && (
+        <PresetTreeBranches
+          presetId={preset.presetId}
+          branches={preset.branches}
+          labels={labels}
+          canManage={canManage}
+          saving={saving}
+          onToggleEntry={onToggleEntry}
+        />
+      )}
     </section>
   );
 }
@@ -621,4 +634,113 @@ function notAppliedReason(row: PresetNotAppliedV1, labels: Messages): string {
     default:
       return assertNever(row.code);
   }
+}
+
+function PresetTreeBranches({
+  presetId,
+  branches,
+  labels,
+  canManage,
+  saving,
+  onToggleEntry,
+}: Readonly<{
+  presetId: string;
+  branches: PresetAssemblyBranchesV1;
+  labels: Messages;
+  canManage: boolean;
+  saving: boolean;
+  onToggleEntry: (presetId: string, identifier: string, enabled: boolean) => void;
+}>): ReactElement {
+  return (
+    <div className="preset-tree" data-preset-tree={presetId}>
+      <div className="preset-tree-master" data-preset-branch="shared">
+        <h4>{labels.presetTreeMasterTitle}</h4>
+        <PresetBranchEntryList
+          presetId={presetId}
+          items={branches.shared}
+          labels={labels}
+          canManage={canManage}
+          saving={saving}
+          onToggleEntry={onToggleEntry}
+        />
+      </div>
+      <div className="preset-tree-children">
+        <div className="preset-tree-branch" data-preset-branch="chat">
+          <h4>{labels.presetTreeChatTitle}</h4>
+          <PresetBranchEntryList
+            presetId={presetId}
+            items={branches.chat}
+            labels={labels}
+            canManage={canManage}
+            saving={saving}
+            onToggleEntry={onToggleEntry}
+          />
+        </div>
+        <div className="preset-tree-branch" data-preset-branch="game">
+          <h4>{labels.presetTreeGameTitle}</h4>
+          <p
+            className="management-settings-hint"
+            data-preset-game-mode={branches.hasExplicitGameBranch ? "native" : "fallback"}
+          >
+            {branches.hasExplicitGameBranch ? labels.presetTreeGameActiveHint : labels.presetTreeGameFallbackHint}
+          </p>
+          <PresetBranchEntryList
+            presetId={presetId}
+            items={branches.game}
+            labels={labels}
+            canManage={canManage}
+            saving={saving}
+            onToggleEntry={onToggleEntry}
+          />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function PresetBranchEntryList({
+  presetId,
+  items,
+  labels,
+  canManage,
+  saving,
+  onToggleEntry,
+}: Readonly<{
+  presetId: string;
+  items: readonly PresetBranchEntryV1[];
+  labels: Messages;
+  canManage: boolean;
+  saving: boolean;
+  onToggleEntry: (presetId: string, identifier: string, enabled: boolean) => void;
+}>): ReactElement {
+  if (items.length === 0) {
+    return <p className="management-settings-hint">{labels.presetTreeBranchEmpty}</p>;
+  }
+  return (
+    <ul className="preset-branch-entries">
+      {items.map((item) => {
+        const displayTitle = item.name ?? item.identifier;
+        return (
+          <li key={item.identifier} data-preset-branch-entry={item.identifier} className="preset-disabled-row">
+            <span>
+              {displayTitle}
+              {item.depth !== null ? ` · @${String(item.depth)}` : ""}
+            </span>
+            {canManage && item.segment !== "unplaced" && (
+              <button
+                type="button"
+                className="small-button"
+                data-preset-branch-toggle={item.identifier}
+                aria-label={`${item.enabled ? labels.presetEntryDisable : labels.presetEntryEnable}: ${displayTitle}`}
+                disabled={saving}
+                onClick={() => onToggleEntry(presetId, item.identifier, !item.enabled)}
+              >
+                {item.enabled ? labels.presetEntryDisable : labels.presetEntryEnable}
+              </button>
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
 }

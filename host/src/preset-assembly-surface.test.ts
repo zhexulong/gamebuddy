@@ -5,6 +5,7 @@ import {
   type PresetSamplingRowV1,
   presetAssemblySurface,
 } from "./preset-assembly-surface.js";
+import { DEFAULT_COMPANION_PRESET } from "./tavern/default-companion-preset.js";
 import { assemblePreset } from "./tavern/preset-assembler.js";
 import type { MacroContext } from "./tavern/preset-macros.js";
 import { PRESET_FIELDS_NOT_APPLIED, PRESET_SAMPLING_KEYS } from "./tavern/preset-sampling.js";
@@ -397,4 +398,98 @@ test("a preset with nothing to report says so on every count, and its sampling r
   assert.deepEqual(clean.depth, { count: 0, depths: [], blocks: [] });
   assert.equal(samplingRows(clean).length, PRESET_SAMPLING_KEYS.length);
   assert.ok(samplingRows(clean).every((entry) => entry.source === "unset" && entry.value === null));
+  assert.equal(clean.branches?.hasExplicitGameBranch, false);
+  assert.deepEqual(
+    clean.branches?.shared.map((item) => item.identifier),
+    ["main"],
+  );
+  assert.deepEqual(clean.branches?.chat, []);
+  assert.deepEqual(clean.branches?.game, []);
+});
+
+test("unified companion preset reports shared, chat, and game branches in the tree readout", () => {
+  const unified = presetAssemblySurface({
+    presetId: "amber-default",
+    name: "琥珀默认预设",
+    revision: 1,
+    document: DEFAULT_COMPANION_PRESET.generationPreset,
+    macros: MACROS,
+    markers: {},
+    sampling: null,
+  });
+  assert.equal(unified.branches?.hasExplicitGameBranch, true);
+  assert.deepEqual(
+    unified.branches?.shared.map((item) => item.identifier),
+    ["main", "jailbreak"],
+  );
+  assert.deepEqual(
+    unified.branches?.chat.map((item) => item.identifier),
+    ["chat_conduct", "chat_tail"],
+  );
+  assert.deepEqual(
+    unified.branches?.game.map((item) => item.identifier),
+    ["game_conduct", "game_tail"],
+  );
+});
+
+test("branch readout normalizes empty or oversized names, negative or omitted depths, and unplaced enabled state", () => {
+  const dirty = presetAssemblySurface({
+    presetId: "dirty-third-party",
+    name: "Dirty Third-Party",
+    revision: 1,
+    document: {
+      name: "Dirty Third-Party",
+      prompts: [
+        { identifier: "main", name: "", enabled: true, role: "system", content: "Hello" },
+        {
+          identifier: "negDepth",
+          name: "A".repeat(160),
+          enabled: false,
+          role: "system",
+          content: "Neg",
+          injection_position: 1,
+          injection_depth: -2,
+        },
+        {
+          identifier: "omittedDepth",
+          name: "   ",
+          enabled: true,
+          role: "system",
+          content: "Depth default",
+          injection_position: 1,
+        },
+        {
+          identifier: "unplacedOff",
+          name: "Unplaced Off",
+          enabled: false,
+          role: "system",
+          content: "Off",
+        },
+        { identifier: "chatHistory", marker: true, enabled: true, role: "system", content: "" },
+      ],
+      prompt_order: [
+        {
+          character_id: 100000,
+          order: [
+            { identifier: "main", enabled: true },
+            { identifier: "negDepth", enabled: false },
+            { identifier: "omittedDepth", enabled: true },
+            { identifier: "chatHistory", enabled: true },
+          ],
+        },
+      ],
+    },
+    macros: MACROS,
+    markers: {},
+    sampling: null,
+  });
+
+  const byId = new Map(dirty.branches?.shared.map((item) => [item.identifier, item]) ?? []);
+  assert.equal(byId.get("main")?.name, null);
+  assert.equal(byId.get("negDepth")?.name?.length, 128);
+  assert.equal(byId.get("negDepth")?.depth, 0);
+  assert.equal(byId.get("omittedDepth")?.name, null);
+  assert.equal(byId.get("omittedDepth")?.depth, 0);
+  assert.equal(byId.get("unplacedOff")?.segment, "unplaced");
+  assert.equal(byId.get("unplacedOff")?.enabled, false);
 });

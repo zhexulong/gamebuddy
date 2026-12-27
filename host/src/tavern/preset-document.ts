@@ -35,6 +35,23 @@ export const PRESET_PROMPT_FIELDS = Object.freeze([
   "injection_trigger",
 ] as const);
 
+/**
+ * Which surface(s) a prompt entry applies to inside a unified preset (`预设总 --- chat分 | game分`).
+ * Native SillyTavern presets carry no `gamebuddy_surface` property and default to `"shared"` (Presets Master + Chat).
+ */
+export type PresetEntrySurface = "shared" | "chat" | "game";
+
+/** Reads the optional `gamebuddy_surface` scope on one prompt entry, defaulting to `"shared"`. */
+export function entrySurfaceScope(entry: Readonly<Record<string, unknown>>): PresetEntrySurface {
+  const value = entry.gamebuddy_surface;
+  return value === "chat" || value === "game" ? value : "shared";
+}
+
+/** Whether a preset document declares any explicit `"game"`-scoped entries. */
+export function hasExplicitGameBranch(document: PresetDocument): boolean {
+  return document.prompts.some((entry) => entrySurfaceScope(entry) === "game");
+}
+
 /** One `prompts[]` entry, exactly as the author wrote it. `identifier` is the one field a preset cannot omit. */
 export type PresetPrompt = Readonly<Record<string, unknown>> & Readonly<{ identifier: string }>;
 

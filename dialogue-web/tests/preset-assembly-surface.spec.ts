@@ -34,6 +34,7 @@ const token = "A".repeat(43);
 const csrfToken = `${"C".repeat(42)}A`;
 const chatHandle = `${"B".repeat(42)}A`;
 const expiresAtMs = 1_900_000_000_000;
+const catalogue = messages("en");
 
 /**
  * A realistic chat-completion preset: SillyTavern's own `Default.json` order with the two things a modern preset is
@@ -719,6 +720,7 @@ test("which preset is in force is named in every state, and an unreported bindin
     await stubPresetSurface(page, [SURFACE], activePreset);
     await page.reload();
     await expect(surface).toBeVisible();
+    await expect(surface.getByText(catalogue.loading)).toHaveCount(0);
     const shown = await readBindingLine(page);
     console.log(`[preset-binding/${what}] ${JSON.stringify(shown)}`);
     expect(shown.state, `${what}: the panel names the state it read`).toBe(state);
@@ -794,6 +796,7 @@ test("a read the Host refused and a reply this build cannot read say different t
   );
   await page.goto(`/#profile=composed-reference-game&boot=${token}&panel=presets`);
   await expect(surface).toBeVisible();
+  await expect(surface.getByText(catalogue.loading)).toHaveCount(0);
   const refused = await readFailureBanner(page);
   console.log(`[preset-read/host-refused] ${JSON.stringify(refused)}`);
 
@@ -803,6 +806,7 @@ test("a read the Host refused and a reply this build cannot read say different t
   await stubPresetSurface(page, [{ ...SURFACE, entries: { ...SURFACE.entries, total: SURFACE.entries.total + 1 } }]);
   await page.reload();
   await expect(surface).toBeVisible();
+  await expect(surface.getByText(catalogue.loading)).toHaveCount(0);
   const unreadable = await readFailureBanner(page);
   console.log(`[preset-read/reply-unreadable] ${JSON.stringify(unreadable)}`);
 
@@ -1092,4 +1096,94 @@ test("preset surface supports importing, binding, re-enabling disabled entries, 
   await expect(surface.locator(`[data-preset-delete-confirm="${SURFACE.presetId}"]`)).toBeVisible();
   await surface.locator("[data-preset-delete-confirm-yes]").click();
   await expect(surface.locator("[data-preset-none]")).toBeVisible();
+});
+
+test("preset surface renders shared master, chat branch, and game branch tree and toggles branch entries", async ({
+  page,
+}) => {
+  const { readFileSync } = await import("node:fs");
+  const { join } = await import("node:path");
+  const masterDoc = JSON.parse(
+    readFileSync(join(process.cwd(), "..", "assets", "tavern", "presets", "default-companion", "preset-master.json"), "utf8"),
+  ) as Record<string, unknown>;
+  const masterSurface = presetAssemblySurface({
+    presetId: "amber-default",
+    name: typeof masterDoc.name === "string" ? masterDoc.name : null,
+    revision: 1,
+    document: masterDoc,
+    macros: {
+      char: "琥珀",
+      user: "Player",
+      description: "",
+      personality: "",
+      scenario: "",
+      persona: "",
+      itemId: "amber-default",
+    },
+    markers: {},
+    sampling: null,
+  });
+  const requests: unknown[] = [];
+  const rootWithPlatform = {
+    ...composedRoot,
+    platform: {
+      apiVersion: 1,
+      csrfToken,
+      browserSession: { expiresAtMs },
+      preference: { revision: 0, appearance: "system", locale: null },
+      connection: "available",
+    },
+  };
+  await page.route("**/api/composed-reference-game/v1/bootstrap", (route) => route.fulfill(jsonOk(rootWithPlatform)));
+  await page.route("**/api/composed-reference-game/v1/state", (route) => route.fulfill(jsonOk(rootWithPlatform)));
+  await page.route("**/api/tavern/v1/draft", (route) =>
+    route.fulfill(jsonOk({ apiVersion: 1, revision: 0, text: null })),
+  );
+  await page.route(/\/api\/tavern\/v1\/presets(?:$|\/|\?)/, async (route) => {
+    const req = route.request();
+    const url = new URL(req.url());
+    if (req.method() === "GET" && url.pathname === "/api/tavern/v1/presets") {
+      return route.fulfill(
+        jsonOk({
+          apiVersion: 1,
+          presets: [masterSurface, SURFACE],
+          activePreset: { state: "bound", presetId: "amber-default" },
+        }),
+      );
+    }
+    if (req.method() === "PUT" && url.pathname === "/api/tavern/v1/presets/entry") {
+      requests.push(req.postDataJSON());
+      return route.fulfill(
+        jsonOk({
+          apiVersion: 1,
+          presets: [masterSurface, SURFACE],
+          activePreset: { state: "bound", presetId: "amber-default" },
+        }),
+      );
+    }
+    return route.fulfill({ status: 404, body: "{}" });
+  });
+
+  await page.goto(`/#profile=composed-reference-game&boot=${token}&panel=presets`);
+  const surface = page.getByTestId("presets-surface");
+  await expect(surface).toBeVisible();
+
+  const masterTree = surface.locator('[data-preset-tree="amber-default"]');
+  await expect(masterTree).toBeVisible();
+  await expect(masterTree.locator('[data-preset-branch="shared"] [data-preset-branch-entry="main"]')).toBeVisible();
+  await expect(masterTree.locator('[data-preset-branch="chat"] [data-preset-branch-entry="chat_conduct"]')).toBeVisible();
+  await expect(masterTree.locator('[data-preset-branch="game"] [data-preset-branch-entry="game_conduct"]')).toBeVisible();
+  await expect(masterTree.locator('[data-preset-game-mode="native"]')).toBeVisible();
+
+  const thirdPartyTree = surface.locator(`[data-preset-tree="${SURFACE.presetId}"]`);
+  await expect(thirdPartyTree.locator('[data-preset-game-mode="fallback"]')).toBeVisible();
+
+  await masterTree.locator('[data-preset-branch-toggle="chat_conduct"]').click();
+  await expect.poll(() => requests.length).toBe(1);
+  expect(requests[0]).toEqual({
+    apiVersion: 1,
+    presetId: "amber-default",
+    identifier: "chat_conduct",
+    enabled: false,
+  });
 });

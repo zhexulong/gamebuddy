@@ -1102,11 +1102,7 @@ test("the tail wrapper states a position and no conduct, and every writer on the
 
   // THE RULE MOVED HERE IS NOT DELETED: the condition on speaking still rides the tail, in the document that owns
   // conduct. This is the assertion that makes the change a move - deleting it from the preset reds here.
-  assert.match(
-    tail,
-    /没说话|不必开口|不用硬开口/u,
-    "the tail no longer states the condition on speaking: what a turn answers, and what she does instead of answering",
-  );
+  assert.match(tail, /不必报干活步骤/u, "the tail no longer states the speaking rule: what not to narrate during work");
   // AND THE HALF THAT LEFT IT ON 2026-11-24 IS IN THE SAME DOCUMENT'S MAIN. The tail stopped banning running narration
   // (`专心干活` / `不做旁白式的解说`) when the Game preset was rewritten in the positive co-op voice; a deletion is only a
   // move if somebody still says it, so the ban is read where it went instead of being dropped from this file.

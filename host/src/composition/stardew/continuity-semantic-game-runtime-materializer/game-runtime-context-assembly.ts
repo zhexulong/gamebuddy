@@ -6,7 +6,8 @@ import { TavernArtifactStore } from "../../../tavern/artifact-store.js";
 import type { GameSurfaceScenarioSource, TavernManagedWorldInfoSource } from "../../../tavern/catalog-service.js";
 import { resolveCompanionOwnScenario } from "../../../tavern/library-service.js";
 import { resolveTavernPaths } from "../../../tavern/tavern-paths.js";
-import { type GameSessionPreset, readGameSessionPreset } from "../../../tavern/preset-game-session.js";
+import { DEFAULT_COMPANION_PRESET } from "../../../tavern/default-companion-preset.js";
+import { type GameSessionPreset, resolveGameSessionPreset } from "../../../tavern/preset-game-session.js";
 import { createManagedWorldInfoBindingResolver } from "../../../tavern/world-info-binding/managed-world-info-binding.js";
 import { createWorldInfoManagementRepository } from "../../../tavern/world-info-management/world-info-management.js";
 import { readWorldBook, worldBookMetadata, type WorldBookBinding } from "../../../worldbook.js";
@@ -70,12 +71,18 @@ export async function assembleGameRuntimeContext(
   const worldBook = input.worldBook ?? (await readCanonicalWorldBook(runtimePaths.runtimeCwd));
   const scenario = await readCompanionOwnScenario(runtimePaths, input.identity, input.runtimeRoot);
   const worldInfo = await readActivatedWorldInfo(input.runtimeRoot, input.identity);
+  const tavernPaths =
+    input.identity.continuityId !== undefined ? resolveTavernPaths(runtimePaths, input.identity) : null;
   const preset =
     profile === undefined
       ? null
-      : await readGameSessionPreset(runtimePaths.runtimeCwd, {
+      : await resolveGameSessionPreset({
+          runtimeRoot: input.runtimeRoot,
+          runtimeCwd: runtimePaths.runtimeCwd,
+          ...(tavernPaths === null ? {} : { playerRoot: tavernPaths.playerRoot }),
           profile,
           ...(input.locale === undefined ? {} : { locale: input.locale }),
+          fallbackDocument: DEFAULT_COMPANION_PRESET.generationPreset,
         });
   return Object.freeze({
     ...(profile === undefined ? {} : { profile }),

@@ -30,6 +30,8 @@ import { join } from "node:path";
 
 import { identityProfileMacros, type IdentityProfile } from "../identity-profile.js";
 import { assemblePreset, type PresetAssembly, type PresetSegment } from "./preset-assembler.js";
+import { createPresetBindingStore } from "./preset-binding.js";
+import { hasExplicitGameBranch, type PresetDocument } from "./preset-document.js";
 import type { MacroContext } from "./preset-macros.js";
 import {
   type PresetNotAppliedField,
@@ -37,6 +39,7 @@ import {
   presetFieldsNotApplied,
   presetSamplingParams,
 } from "./preset-sampling.js";
+import { createPresetStore } from "./preset-store.js";
 
 /** The file provisioning places in the runtime cwd, beside `card.json` and `worldbook.json`. */
 export const GAME_SESSION_PRESET_FILE = "preset.json";
@@ -133,6 +136,7 @@ export function gameSessionPreset(
   const assembly = assemblePreset(document, {
     macros: gameSessionPresetMacros(input.profile, input.locale),
     markers: {},
+    surface: "game",
   });
   return Object.freeze({
     source: input.source,
@@ -170,6 +174,70 @@ export async function readGameSessionPreset(
     profile: input.profile,
     ...(input.locale === undefined ? {} : { locale: input.locale }),
   });
+}
+
+/**
+ * Resolves the Game surface's effective generation preset:
+ *   1. Explicit `<runtimeCwd>/preset.json` (used by live-run harnesses and targeted overrides) wins first.
+ *   2. Otherwise reads the player's bound preset from `PresetStore`: if it declares explicit Game entries
+ *      (`hasExplicitGameBranch`), uses it directly; if it is a third-party SillyTavern preset without Game
+ *      entries (or nothing is bound), falls back to the built-in `fallbackDocument` so Game keeps its
+ *      embodied tool and gameplay guardrails.
+ */
+export async function resolveGameSessionPreset(
+  input: Readonly<{
+    runtimeRoot: string;
+    runtimeCwd: string;
+    playerRoot?: string;
+    profile: IdentityProfile;
+    locale?: string;
+    fallbackDocument?: PresetDocument;
+  }>,
+): Promise<GameSessionPreset | null> {
+  const direct = await readGameSessionPreset(input.runtimeCwd, {
+    profile: input.profile,
+    ...(input.locale === undefined ? {} : { locale: input.locale }),
+  });
+  if (direct !== null) return direct;
+
+  const fallbackWithSource = (source: string): GameSessionPreset | null =>
+    input.fallbackDocument === undefined
+      ? null
+      : gameSessionPreset(input.fallbackDocument, {
+          source,
+          profile: input.profile,
+          ...(input.locale === undefined ? {} : { locale: input.locale }),
+        });
+
+  if (input.playerRoot === undefined) {
+    return fallbackWithSource("default-companion-preset:game:no-player-root-fallback");
+  }
+
+  const presets = createPresetStore({ runtimeRoot: input.runtimeRoot, playerRoot: input.playerRoot });
+  const binding = createPresetBindingStore({ runtimeRoot: input.runtimeRoot, playerRoot: input.playerRoot }, presets);
+  const bound = await binding.read();
+  if (bound === null) {
+    return fallbackWithSource("default-companion-preset:game:unbound-fallback");
+  }
+
+  let record: Awaited<ReturnType<typeof presets.read>>;
+  try {
+    record = await presets.read(bound.presetId);
+  } catch (error) {
+    if (error instanceof Error && error.message.startsWith("preset_not_found:")) {
+      return fallbackWithSource("default-companion-preset:game:missing-bound-fallback");
+    }
+    throw error;
+  }
+
+  if (hasExplicitGameBranch(record.document)) {
+    return gameSessionPreset(record.document, {
+      source: `preset-store:${record.presetId}`,
+      profile: input.profile,
+      ...(input.locale === undefined ? {} : { locale: input.locale }),
+    });
+  }
+  return fallbackWithSource(`default-companion-preset:game:fallback-for:${record.presetId}`);
 }
 
 /**
@@ -296,8 +364,33 @@ function promptReading(
   const reading = (disposition: GameSessionPresetDisposition, text: string): GameSessionPresetPrompt =>
     Object.freeze({ identifier, segment, disposition, text });
   if (assembly.disabled.includes(identifier)) return reading("disabled_by_preset", "");
-  const found = candidatesAt(assembly, segment).find((candidate) => candidate.identifier === identifier);
-  if (found !== undefined) return reading("applied", found.text);
+  const candidates = candidatesAt(assembly, segment);
+  if (segment === "system") {
+    const hasPrimary = candidates.some((candidate) => candidate.identifier === identifier);
+    if (!hasPrimary) {
+      const anywhere: readonly PresetSegment[] = [...assembly.before, ...assembly.after, ...assembly.depth];
+      if (anywhere.some((candidate) => candidate.identifier === identifier))
+        return reading("placed_inside_transcript", "");
+      return reading("absent_from_preset", "");
+    }
+    return reading(
+      "applied",
+      candidates
+        .map((candidate) => candidate.text)
+        .filter((text) => text.trim().length > 0)
+        .join("\n\n"),
+    );
+  }
+  const hasTailPrimary = candidates.some((candidate) => candidate.identifier === identifier);
+  if (hasTailPrimary) {
+    return reading(
+      "applied",
+      candidates
+        .map((candidate) => candidate.text)
+        .filter((text) => text.trim().length > 0)
+        .join("\n\n"),
+    );
+  }
   const anywhere: readonly PresetSegment[] = [...assembly.before, ...assembly.after, ...assembly.depth];
   if (anywhere.some((candidate) => candidate.identifier === identifier)) return reading("placed_inside_transcript", "");
   return reading("absent_from_preset", "");

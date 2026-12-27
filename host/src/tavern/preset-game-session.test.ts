@@ -14,7 +14,12 @@ import {
   presetOverlaps,
   readGameSessionPreset,
   renderPresetMainSegment,
+  resolveGameSessionPreset,
 } from "./preset-game-session.js";
+import { createPresetBindingStore } from "./preset-binding.js";
+import { createPresetStore } from "./preset-store.js";
+import { bindWindowsStaleLockReclaimer } from "../path-lock.js";
+import { createBuildWindowsStaleLockReclaimer } from "../windows-stale-lock-reclaimer/index.js";
 
 /**
  * THE GAME SURFACE'S VIEW OF ITS GENERATION PRESET.
@@ -240,5 +245,105 @@ test("a runtime cwd with no preset file answers null, and one with an unreadable
     assert.equal(mounted?.source, join(cwd, GAME_SESSION_PRESET_FILE));
   } finally {
     await rm(cwd, { recursive: true, force: true });
+  }
+});
+
+test("resolveGameSessionPreset reads unified master Game branch and preserves Game guardrails when a third-party ST preset is bound", async () => {
+  const { mkdir, rm } = await import("node:fs/promises");
+  const { canonicalTestRoot } = await import("../test-support/canonical-test-root.test-support.js");
+  const root = await canonicalTestRoot("gamebuddy-resolve-game-preset-");
+  const cwd = join(root, "contexts", "c1");
+  const playerRoot = join(root, "tavern", "v1", "players", "p1");
+  await mkdir(cwd, { recursive: true });
+  bindWindowsStaleLockReclaimer(await createBuildWindowsStaleLockReclaimer());
+  try {
+    const presets = createPresetStore({ runtimeRoot: root, playerRoot });
+    const binding = createPresetBindingStore({ runtimeRoot: root, playerRoot }, presets);
+
+    await presets.import({ presetId: "amber-default", document: DEFAULT_COMPANION_PRESET.generationPreset });
+    await binding.bind("amber-default");
+    const unified = await resolveGameSessionPreset({
+      runtimeRoot: root,
+      runtimeCwd: cwd,
+      playerRoot,
+      profile: DEFAULT_COMPANION_PRESET.profile,
+      locale: "zh-CN",
+      fallbackDocument: DEFAULT_COMPANION_PRESET.generationPreset,
+    });
+    assert.equal(unified?.source, "preset-store:amber-default");
+    assert.match(unified?.main.text ?? "", /stardew_express_emote/u);
+    assert.doesNotMatch(unified?.main.text ?? "", /\*动作\*/u, "Chat-only conduct must stay excluded on Game");
+
+    await presets.import({
+      presetId: "third-party-novel",
+      document: {
+        name: "Third-Party Novel Preset",
+        prompts: [
+          { identifier: "main", role: "system", enabled: true, content: "Write a dramatic 1500-word novel." },
+          { identifier: "chatHistory", marker: true, enabled: true },
+        ],
+        prompt_order: [
+          {
+            character_id: 100001,
+            order: [
+              { identifier: "main", enabled: true },
+              { identifier: "chatHistory", enabled: true },
+            ],
+          },
+        ],
+      },
+    });
+    await binding.bind("third-party-novel");
+    const thirdPartyGame = await resolveGameSessionPreset({
+      runtimeRoot: root,
+      runtimeCwd: cwd,
+      playerRoot,
+      profile: DEFAULT_COMPANION_PRESET.profile,
+      locale: "zh-CN",
+      fallbackDocument: DEFAULT_COMPANION_PRESET.generationPreset,
+    });
+    assert.match(thirdPartyGame?.source ?? "", /^default-companion-preset:game:fallback-for:third-party-novel/u);
+    assert.match(thirdPartyGame?.main.text ?? "", /stardew_express_emote/u);
+    assert.doesNotMatch(thirdPartyGame?.main.text ?? "", /dramatic 1500-word novel/u);
+
+    await binding.clear();
+    const unboundGame = await resolveGameSessionPreset({
+      runtimeRoot: root,
+      runtimeCwd: cwd,
+      playerRoot,
+      profile: DEFAULT_COMPANION_PRESET.profile,
+      locale: "zh-CN",
+      fallbackDocument: DEFAULT_COMPANION_PRESET.generationPreset,
+    });
+    assert.equal(unboundGame?.source, "default-companion-preset:game:unbound-fallback");
+    assert.match(unboundGame?.main.text ?? "", /stardew_express_emote/u);
+
+    const noPlayerRootGame = await resolveGameSessionPreset({
+      runtimeRoot: root,
+      runtimeCwd: cwd,
+      profile: DEFAULT_COMPANION_PRESET.profile,
+      locale: "zh-CN",
+      fallbackDocument: DEFAULT_COMPANION_PRESET.generationPreset,
+    });
+    assert.equal(noPlayerRootGame?.source, "default-companion-preset:game:no-player-root-fallback");
+
+    await binding.bind("third-party-novel");
+    const { writeFile } = await import("node:fs/promises");
+    await writeFile(join(playerRoot, "presets", "third-party-novel", "preset.json"), "{corrupt json", "utf8");
+    await assert.rejects(
+      () =>
+        resolveGameSessionPreset({
+          runtimeRoot: root,
+          runtimeCwd: cwd,
+          playerRoot,
+          profile: DEFAULT_COMPANION_PRESET.profile,
+          locale: "zh-CN",
+          fallbackDocument: DEFAULT_COMPANION_PRESET.generationPreset,
+        }),
+      /invalid_preset_artifact/u,
+    );
+  } finally {
+    bindWindowsStaleLockReclaimer(undefined);
+    await rm(root, { recursive: true, force: true });
   }
 });

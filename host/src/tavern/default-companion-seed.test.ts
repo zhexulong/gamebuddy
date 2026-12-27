@@ -26,11 +26,13 @@ import {
   MAX_COMPANION_AVATAR_BYTES,
 } from "./companion-avatar/index.js";
 import { DEFAULT_COMPANION_PRESET } from "./default-companion-preset.js";
-import { seedDefaultCompanionIntoFreshRuntimeRoot } from "./default-companion-seed.js";
+import { DEFAULT_GENERATION_PRESET_ID, seedDefaultCompanionIntoFreshRuntimeRoot } from "./default-companion-seed.js";
 import { createGreetingManagementService } from "./greeting-management/greeting-management.js";
 import { createTavernLibraryService, resolveCompanionOwnScenario } from "./library-service.js";
 import { macroTable, renderMacros } from "./macro-engine.js";
 import { readCompanionPostHistoryInstructions } from "./post-history-instructions.js";
+import { createPresetBindingStore } from "./preset-binding.js";
+import { createPresetStore } from "./preset-store.js";
 import {
   createScenarioManagementService,
   withScenarioSurfaceMacros,
@@ -104,6 +106,15 @@ test("a fresh runtime root presents as 琥珀 with the preset's opening and worl
     );
     assert.ok(ownScenario !== undefined, "a new Chat must resolve the seeded companion's own scenario");
     assert.equal(ownScenario.artifact.description, DEFAULT_COMPANION_PRESET.scenario);
+
+    const presets = createPresetStore({ runtimeRoot: paths.root, playerRoot: tavernPaths.playerRoot });
+    const presetBinding = createPresetBindingStore(
+      { runtimeRoot: paths.root, playerRoot: tavernPaths.playerRoot },
+      presets,
+    );
+    const storedPresets = await presets.list();
+    assert.ok(storedPresets.some((entry) => entry.presetId === DEFAULT_GENERATION_PRESET_ID));
+    assert.deepEqual(await presetBinding.read(), { presetId: DEFAULT_GENERATION_PRESET_ID });
   } finally {
     await release(root);
   }

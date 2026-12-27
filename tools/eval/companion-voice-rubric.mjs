@@ -210,10 +210,12 @@ async function runSurfaceSlices(sampleIdx, surface, slices, presetFilename, thin
     await seedDefaultCompanionIntoFreshRuntimeRoot(identity, root);
     const paths = resolveRuntimePaths(identity, root);
     await mkdir(paths.runtimeCwd, { recursive: true });
-    await copyFile(
-      join(REPO_ROOT, "assets", "tavern", "presets", presetFilename),
-      join(paths.runtimeCwd, "preset.json"),
-    );
+    if (surface === "game") {
+      await copyFile(
+        join(REPO_ROOT, "assets", "tavern", "presets", presetFilename),
+        join(paths.runtimeCwd, "preset.json"),
+      );
+    }
 
     const runtime = await createCompanionRuntime(
       identity,

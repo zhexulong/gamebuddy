@@ -22,8 +22,12 @@ import { DEFAULT_COMPANION_PRESET, type DefaultCompanionPreset } from "./default
 import { createGreetingManagementService } from "./greeting-management/greeting-management.js";
 import { createTavernLibraryService } from "./library-service.js";
 import { writeCompanionPostHistoryInstructions } from "./post-history-instructions.js";
+import { createPresetBindingStore } from "./preset-binding.js";
+import { createPresetStore } from "./preset-store.js";
 import { createScenarioManagementService } from "./scenario-management/scenario-management.js";
 import { resolveTavernPaths } from "./tavern-paths.js";
+
+export const DEFAULT_GENERATION_PRESET_ID = "amber-default";
 
 /**
  * The product-owned seed that installs the reviewed default companion — 琥珀 /
@@ -153,6 +157,22 @@ export async function seedDefaultCompanionIntoFreshRuntimeRoot(
     });
   } finally {
     threads.close?.();
+  }
+  if (preset.generationPreset !== undefined) {
+    const presets = createPresetStore({ runtimeRoot: paths.root, playerRoot: tavernPaths.playerRoot });
+    const presetBinding = createPresetBindingStore(
+      { runtimeRoot: paths.root, playerRoot: tavernPaths.playerRoot },
+      presets,
+    );
+    if ((await presets.list()).length === 0) {
+      await presets.import({ presetId: DEFAULT_GENERATION_PRESET_ID, document: preset.generationPreset });
+    }
+    if ((await presetBinding.read()) === null) {
+      const stored = await presets.list();
+      if (stored.some((item) => item.presetId === DEFAULT_GENERATION_PRESET_ID)) {
+        await presetBinding.bind(DEFAULT_GENERATION_PRESET_ID);
+      }
+    }
   }
   return outcome(true);
 }

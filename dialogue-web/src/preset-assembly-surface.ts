@@ -87,6 +87,21 @@ type PresetNotAppliedCodeV1 = (typeof PRESET_NOT_APPLIED_CODES)[number];
 /** One preset field this product recognises and does not send. */
 export type PresetNotAppliedV1 = Readonly<{ field: string; code: PresetNotAppliedCodeV1 }>;
 
+export type PresetBranchEntryV1 = Readonly<{
+  identifier: string;
+  name: string | null;
+  enabled: boolean;
+  segment: "before" | "after" | "depth" | "cut" | "disabled" | "unplaced";
+  depth: number | null;
+}>;
+
+export type PresetAssemblyBranchesV1 = Readonly<{
+  shared: readonly PresetBranchEntryV1[];
+  chat: readonly PresetBranchEntryV1[];
+  game: readonly PresetBranchEntryV1[];
+  hasExplicitGameBranch: boolean;
+}>;
+
 export type PresetAssemblySurfaceV1 = Readonly<{
   presetId: string;
   name: string | null;
@@ -110,6 +125,7 @@ export type PresetAssemblySurfaceV1 = Readonly<{
    * sampler rows reads as though those rows were everything the preset said.
    */
   notApplied: readonly PresetNotAppliedV1[];
+  branches?: PresetAssemblyBranchesV1;
 }>;
 
 export type PresetActiveBindingV1 =
@@ -309,18 +325,23 @@ function activeBindingOf(value: unknown): PresetActiveBindingV1 {
 
 function presetOf(value: unknown, path: string): PresetAssemblySurfaceV1 {
   expectRecord(value, path);
-  expectExactKeys(value, path, [
-    "presetId",
-    "name",
-    "revision",
-    "entries",
-    "disabledEntries",
-    "unfilledMarkers",
-    "macros",
-    "depth",
-    "sampling",
-    "notApplied",
-  ]);
+  expectKeys(
+    value,
+    path,
+    [
+      "presetId",
+      "name",
+      "revision",
+      "entries",
+      "disabledEntries",
+      "unfilledMarkers",
+      "macros",
+      "depth",
+      "sampling",
+      "notApplied",
+    ],
+    ["branches"],
+  );
   if (typeof value.presetId !== "string" || value.presetId.length === 0) refuse(`${path}.presetId`, "is not a name");
   if (value.name !== null && typeof value.name !== "string") refuse(`${path}.name`, "is neither a string nor null");
   const revision = expectCount(value.revision, `${path}.revision`);
@@ -360,6 +381,7 @@ function presetOf(value: unknown, path: string): PresetAssemblySurfaceV1 {
     refuse(`${path}.sampling`, "is neither rows nor the reason there are none");
   const sampling = samplingReadingOf(value.sampling, `${path}.sampling`);
   const notApplied = notAppliedList(value.notApplied, `${path}.notApplied`);
+  const branches = value.branches === undefined ? undefined : branchesOf(value.branches, `${path}.branches`);
 
   return Object.freeze({
     presetId: value.presetId,
@@ -372,7 +394,48 @@ function presetOf(value: unknown, path: string): PresetAssemblySurfaceV1 {
     depth: Object.freeze({ count, depths: Object.freeze(depths), blocks: Object.freeze(blocks) }),
     sampling: Object.freeze(sampling),
     notApplied,
+    ...(branches === undefined ? {} : { branches }),
   });
+}
+
+const PRESET_ENTRY_SEGMENTS = new Set(["before", "after", "depth", "cut", "disabled", "unplaced"]);
+
+function branchesOf(value: unknown, path: string): PresetAssemblyBranchesV1 {
+  expectRecord(value, path);
+  expectExactKeys(value, path, ["shared", "chat", "game", "hasExplicitGameBranch"]);
+  if (typeof value.hasExplicitGameBranch !== "boolean") refuse(`${path}.hasExplicitGameBranch`, "is not a boolean");
+  return Object.freeze({
+    shared: branchEntriesOf(value.shared, `${path}.shared`),
+    chat: branchEntriesOf(value.chat, `${path}.chat`),
+    game: branchEntriesOf(value.game, `${path}.game`),
+    hasExplicitGameBranch: value.hasExplicitGameBranch,
+  });
+}
+
+function branchEntriesOf(value: unknown, path: string): readonly PresetBranchEntryV1[] {
+  if (!Array.isArray(value)) refuse(path, "is not a list");
+  return Object.freeze(
+    value.map((entry, index) => {
+      const entryPath = `${path}[${index}]`;
+      expectRecord(entry, entryPath);
+      expectExactKeys(entry, entryPath, ["identifier", "name", "enabled", "segment", "depth"]);
+      if (typeof entry.identifier !== "string" || entry.identifier.length === 0)
+        refuse(`${entryPath}.identifier`, "is not an identifier");
+      if (entry.name !== null && typeof entry.name !== "string")
+        refuse(`${entryPath}.name`, "is neither a string nor null");
+      if (typeof entry.enabled !== "boolean") refuse(`${entryPath}.enabled`, "is not a boolean");
+      if (typeof entry.segment !== "string" || !PRESET_ENTRY_SEGMENTS.has(entry.segment))
+        refuse(`${entryPath}.segment`, `is ${String(entry.segment)}, not a known segment`);
+      const depth = entry.depth === null ? null : expectCount(entry.depth, `${entryPath}.depth`);
+      return Object.freeze({
+        identifier: entry.identifier,
+        name: entry.name,
+        enabled: entry.enabled,
+        segment: entry.segment as PresetBranchEntryV1["segment"],
+        depth,
+      });
+    }),
+  );
 }
 
 /**
