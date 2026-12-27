@@ -3577,6 +3577,7 @@
           "approach": {
             "relation": "self_walked"
           },
+          "targetFamily": "otherFarmers",
           "nativeBinding": "StardewBodyController",
           "effects": {
             "declared": [],

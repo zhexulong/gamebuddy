@@ -1,4 +1,4 @@
-// red-proof: inject  the pre-fix FishingRod settle branch on a76a04a97^ -> unhandled_engine_exit for isFishing, isReeling, lastCatchWasJunk; synthetic GhostSlot and stale disposition -> unmapped_async_slot and stale_exit_disposition, exit 1
+// red-proof: history  replays pre-fix a76a04a97^ fishingactions.cs and verifies the gate catches the missing junk/empty-pull exits
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import test from "node:test";

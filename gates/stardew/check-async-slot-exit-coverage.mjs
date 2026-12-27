@@ -15,6 +15,9 @@
  * Usage:
  *   node gates/stardew/check-async-slot-exit-coverage.mjs [--json]
  */
+// source-invariant: derives all 18 BodySlot<T> members from ActiveBodySlots.cs and checks every engine-backed slot against AST exit signals of the invoked Stardew engine method.
+// source-expiry: when the Mod replaces multi-tick polling with direct engine event adapters.
+// red-proof: history  replays pre-fix a76a04a97^ fishingactions.cs and catches missing junk/empty-pull exits (gates/stardew/check-async-slot-exit-coverage.test.mjs)
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";

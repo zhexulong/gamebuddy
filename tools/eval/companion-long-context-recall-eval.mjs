@@ -7,11 +7,7 @@ import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { canonicalTestRoot, removeTestRoot } from "../lib/canonical-test-root.mjs";
-import {
-  loadHostProductionModule,
-  loadSelectedHostProductionModule,
-  selectHostProductionArtifact,
-} from "../lib/host-production-module.mjs";
+import { loadHostTestModule } from "../lib/host-test-module.mjs";
 import { SOURCE_MODULE_RESOLUTION_SUFFIXES } from "../lib/module-resolution-suffixes.mjs";
 import {
   DEFAULT_SOURCE_RUN,
@@ -342,24 +338,24 @@ async function disposeRuntimeSession(runtime) {
 let lockReclaimerBound = false;
 async function bindRuntimeLockReclaimer() {
   if (lockReclaimerBound) return;
-  const selected = await selectHostProductionArtifact();
-  const pathLock = await loadSelectedHostProductionModule(selected, "path-lock.js");
-  const reclaimer = await loadSelectedHostProductionModule(selected, "windows-stale-lock-reclaimer/index.js");
+  const [pathLock, reclaimer] = await Promise.all([
+    loadHostTestModule("path-lock.js"),
+    loadHostTestModule("windows-stale-lock-reclaimer/index.js"),
+  ]);
   pathLock.bindWindowsStaleLockReclaimer(await reclaimer.createBuildWindowsStaleLockReclaimer());
   lockReclaimerBound = true;
 }
 
 async function loadRuntimeCore() {
-  return await loadHostProductionModule("runtime-core.internal.js");
+  return await loadHostTestModule("runtime-core.internal.js");
 }
 
 async function loadHostHelpers() {
-  const selected = await selectHostProductionArtifact();
   const [embeddingConfig, pathLock, reclaimer, reflection] = await Promise.all([
-    loadSelectedHostProductionModule(selected, "magic-context-embedding-config.js"),
-    loadSelectedHostProductionModule(selected, "path-lock.js"),
-    loadSelectedHostProductionModule(selected, "windows-stale-lock-reclaimer/index.js"),
-    loadSelectedHostProductionModule(selected, "composition/companion-session-reflection.js"),
+    loadHostTestModule("magic-context-embedding-config.js"),
+    loadHostTestModule("path-lock.js"),
+    loadHostTestModule("windows-stale-lock-reclaimer/index.js"),
+    loadHostTestModule("composition/companion-session-reflection.js"),
   ]);
   return Object.freeze({ embeddingConfig, pathLock, reclaimer, reflection });
 }

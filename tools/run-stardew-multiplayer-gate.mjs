@@ -59,9 +59,10 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { cp, rm } from "node:fs/promises";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 
 import { resolveStardewFixtureRoots } from "../packages/stardew-tooling/src/stardew-fixture-roots.mjs";
+import { MODULE_FILE_NAME } from "./lib/deployed-module-identity.mjs";
 import { cleanOutputLines } from "./lib/subprocess-output.mjs";
 import { lifecycleOf } from "./lib/stardew-live-action-paired.mjs";
 import { runPairedLivePlayerGate } from "./lib/stardew-paired-live-player-launch.mjs";
@@ -249,15 +250,44 @@ function profileConfigPaths(profileRoot) {
   return [join(profileRoot, "GameBuddy", "config.json"), join(profileRoot, "Mods", "GameBuddy", "config.json")];
 }
 
+const sha256Of = (path) => createHash("sha256").update(readFileSync(path)).digest("hex");
+
+/**
+ * Stamp the built Mod into one private armed profile and prove the copy holds the exact built bytes.
+ *
+ * The manifest is stamped with the DLL because the shared-world driver refreshes only the DLL bundle and would
+ * otherwise leave the profile's pre-copied manifest in place. A debug build's pdb is copied only when it exists.
+ */
+async function stampBuiltModIntoProfile({ releaseDir, profileRoot, role }) {
+  const modRoot = join(profileRoot, "Mods", "GameBuddy");
+  const builtModule = join(releaseDir, MODULE_FILE_NAME);
+  const builtDigest = sha256Of(builtModule);
+  await cp(builtModule, join(modRoot, MODULE_FILE_NAME));
+  const copiedDigest = sha256Of(join(modRoot, MODULE_FILE_NAME));
+  if (copiedDigest !== builtDigest)
+    throw new Error(`armed_mod_is_not_the_built_one:${role}:${copiedDigest.slice(0, 12)}:${builtDigest.slice(0, 12)}`);
+  await cp(join(releaseDir, "manifest.json"), join(modRoot, "manifest.json"));
+  const builtPdb = join(releaseDir, "GameBuddy.Stardew.pdb");
+  const armedPdb = join(modRoot, "GameBuddy.Stardew.pdb");
+  if (existsSync(builtPdb)) await cp(builtPdb, armedPdb);
+  else await rm(armedPdb, { force: true });
+}
+
 /**
  * Arm PRIVATE copies of the two profiles the driver will consume.
  *
  * The Host copy carries the gate's fixture scenario; the AI copy carries the
- * Experimental opt-in when the action is experimental. Both copies must already
- * be in the formal attachment shape, so a profile that would fail deep inside
- * the run fails here by name instead.
+ * Experimental opt-in when the action is experimental. When `releaseDir` is
+ * provided, both armed copies are stamped with that build's DLL and manifest so
+ * no stale pre-copied profile can decide which Mod the run measures.
  */
-export async function armGateProfiles({ fixtureRoots, runRoot, plan, expectedFarmhandId }) {
+export async function armGateProfiles({ fixtureRoots, runRoot, plan, expectedFarmhandId, releaseDir = null }) {
+  const builtModule = releaseDir === null ? null : join(releaseDir, MODULE_FILE_NAME);
+  if (builtModule !== null) {
+    if (!existsSync(builtModule)) throw new Error(`built_mod_missing:${builtModule}`);
+    const builtManifest = join(releaseDir, "manifest.json");
+    if (!existsSync(builtManifest)) throw new Error(`built_manifest_missing:${builtManifest}`);
+  }
   const profilesDir = fixtureRoots.profilesDir;
   const hostRoot = join(runRoot, "input", "host");
   const aiRoot = join(runRoot, "input", "ai");
@@ -285,6 +315,11 @@ export async function armGateProfiles({ fixtureRoots, runRoot, plan, expectedFar
 
   for (const path of hostConfigs) writeJson(path, hostConfig);
   for (const path of aiConfigs) writeJson(path, aiConfig);
+
+  if (releaseDir !== null) {
+    await stampBuiltModIntoProfile({ releaseDir, profileRoot: hostRoot, role: "A-host" });
+    await stampBuiltModIntoProfile({ releaseDir, profileRoot: aiRoot, role: "A-ai-client" });
+  }
 
   return {
     hostRoot,
@@ -319,8 +354,7 @@ async function main(argv) {
 
   if (process.platform !== "win32") throw new Error("multiplayer_gate_windows_only");
   if (!existsSync(join(request.gamePath, "StardewModdingAPI.exe"))) throw new Error("multiplayer_gate_smapi_missing");
-  if (!existsSync(join(request.releaseDir, "GameBuddy.Stardew.dll")))
-    throw new Error("multiplayer_gate_release_missing");
+  if (!existsSync(join(request.releaseDir, MODULE_FILE_NAME))) throw new Error("multiplayer_gate_release_missing");
 
   const fixtureRoots = resolveStardewFixtureRoots({ profileRoot: request.profileRoot ?? undefined });
   const runRoot = request.runRoot ?? join(fixtureRoots.profileRoot, `multiplayer-gate-${randomUUID()}`);

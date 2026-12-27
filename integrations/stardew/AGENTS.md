@@ -22,10 +22,8 @@ This directory owns the Stardew Valley SMAPI integration, native action seams, a
 
 ## Build & Fixture Deployment
 - **Never rebuild or deploy while Stardew/SMAPI is running**, and **never touch** `D:\Steam\steamapps\common\Stardew Valley\Mods`.
-- Copy `GameBuddy.Stardew.dll` + `manifest.json` from `integrations/stardew/bin/Release/net6.0/` (Release has no `.pdb`) to **all three** armed copies verified by `tools/lib/deployed-module-identity.mjs`, and confirm identical SHA256s before launching any live run:
-  - `%LOCALAPPDATA%\GameBuddy\stardew-fixtures\mods\GameBuddy`
-  - `%LOCALAPPDATA%\GameBuddy\stardew-profiles\A-host\Mods\GameBuddy`
-  - `%LOCALAPPDATA%\GameBuddy\stardew-profiles\A-ai-client\Mods\GameBuddy`
+- **The built release is the single source of the Mod**: `integrations/stardew/bin/Release/net6.0/` (Release has no `.pdb`), passed as `--release-dir`. Multiplayer runs stamp `GameBuddy.Stardew.dll` and `manifest.json` (plus `GameBuddy.Stardew.pdb` only when present) from `releaseDir` into each armed run-root profile inside `armGateProfiles`, refusing `built_mod_missing:<path>` when absent and verifying the copied DLL SHA256. Stale pre-copied DLLs under `stardew-profiles/A-host` / `A-ai-client` are not deployment authority and must not block a run.
+- `tools/lib/deployed-module-identity.mjs` guards the shared fixture copy used by single-action slices: copy `GameBuddy.Stardew.dll` + `manifest.json` from the Release directory to `%LOCALAPPDATA%\GameBuddy\stardew-fixtures\mods\GameBuddy` and confirm identical SHA256s before launching a single-action live run.
 
 ## Verification Commands
 - **Decompiled-source coverage** (zero-LLM static checks: whether Stardew engine mechanisms/fields are actually exposed by the Mod — distinct from rung-2 LLM visibility A/B and the full empirical routing table in `tools/live-run/AGENTS.md`):

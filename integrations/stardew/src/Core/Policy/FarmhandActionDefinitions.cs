@@ -1175,7 +1175,7 @@ E("enter_exit", "movement_navigation", FarmhandActionHandlerGroup.Movement, Tran
 // walked to a DIAGONAL tile one step from the player's and the postcondition correctly refused it
 // (`accompany_player_not_adjacent`, `distance_now=1.41`). The stance is read by BOTH halves of the leg - the reach test
 // and the stand-tile search - so the walk now ends on a tile the postcondition accepts.
-E("accompany_player", "expression", FarmhandActionHandlerGroup.Expression, SelfWalked(BesidePlayerA(), ApproachStance.Cardinal), FarmhandActionLifecycle.LiveVerified),
+E("accompany_player", "expression", FarmhandActionHandlerGroup.Expression, SelfWalked(BesidePlayerA(), ApproachStance.Cardinal), FarmhandActionLifecycle.LiveVerified, "otherFarmers"),
         E("chest_store", "inventory_items", FarmhandActionHandlerGroup.MachinesAndAnimals, SelfWalked(ContainerItemTarget(ChestStoreItemMeaning)), FarmhandActionLifecycle.LiveVerified, "chests"),
         E("chest_retrieve", "inventory_items", FarmhandActionHandlerGroup.MachinesAndAnimals, SelfWalked(ContainerItemTarget(ChestRetrieveItemMeaning)), FarmhandActionLifecycle.LiveVerified, "chests"),
         E("plant_sapling", "farming_crops", FarmhandActionHandlerGroup.Farming, Leaves(SelfWalked(PlantedTarget()), FarmhandChoreDeclaration.RowPairsAStackWithATile), FarmhandActionLifecycle.LiveVerified, "treeSaplingTargets"),
