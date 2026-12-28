@@ -32,6 +32,11 @@ export const WORLDBOOK_PROVENANCES = ["authored", "st-card-import", "reviewed-im
 export type WorldBookProvenance = (typeof WORLDBOOK_PROVENANCES)[number];
 export const WORLDBOOK_POSITIONS = ["before_char", "after_char", "at_depth"] as const;
 export type WorldBookPosition = (typeof WORLDBOOK_POSITIONS)[number];
+export const WORLDBOOK_SURFACES = ["chat", "game", "both"] as const;
+export type WorldBookSurface = (typeof WORLDBOOK_SURFACES)[number];
+export function isWorldBookSurfaceVisible(surface: WorldBookSurface | undefined, target: "chat" | "game"): boolean {
+  return surface === undefined || surface === "both" || surface === target;
+}
 
 export function isWorldBookProvenance(value: unknown): value is WorldBookProvenance {
   return typeof value === "string" && (WORLDBOOK_PROVENANCES as readonly string[]).includes(value);
@@ -103,6 +108,8 @@ export type WorldBookEntry = Readonly<{
   position?: WorldBookPosition;
   /** Distance from history tail when `position === "at_depth"` (`0` = current-turn tail). */
   depth?: number;
+  /** Surface this entry belongs to; absent means both surfaces. Game mechanics never leak into Chat m[0]. */
+  surface?: WorldBookSurface;
   integrationId?: string;
   saveId?: string;
   worldId?: string;
@@ -112,6 +119,8 @@ export type WorldBook = Readonly<{
   worldBookId: string;
   revision: number;
   alwaysOnPremise: string;
+  /** Surface the always-on premise belongs to; absent means both surfaces. */
+  premiseSurface?: WorldBookSurface;
   /**
    * The card's own `character_book.scan_depth`, when it declared one: how many
    * of the newest visible transcript messages the per-turn volatile selection
@@ -131,6 +140,7 @@ function canonicalWorldBook(book: WorldBook): string {
     worldBookId: book.worldBookId,
     revision: book.revision,
     alwaysOnPremise: book.alwaysOnPremise,
+    ...(book.premiseSurface === undefined ? {} : { premiseSurface: book.premiseSurface }),
     ...(book.scanDepth === undefined ? {} : { scanDepth: book.scanDepth }),
     entries: book.entries.map((entry) => ({ ...entry })),
   });
@@ -153,6 +163,7 @@ export function validateWorldBook(value: unknown): WorldBook {
     typeof value.alwaysOnPremise !== "string" ||
     value.alwaysOnPremise.length > 1_024 ||
     /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F]/u.test(value.alwaysOnPremise) ||
+    (value.premiseSurface !== undefined && !isSurface(value.premiseSurface)) ||
     (value.scanDepth !== undefined &&
       (!Number.isSafeInteger(value.scanDepth) ||
         (value.scanDepth as number) < 1 ||
@@ -168,6 +179,7 @@ export function validateWorldBook(value: unknown): WorldBook {
     worldBookId: value.worldBookId,
     revision: value.revision,
     alwaysOnPremise: value.alwaysOnPremise,
+    ...(value.premiseSurface === undefined ? {} : { premiseSurface: value.premiseSurface as WorldBookSurface }),
     ...(value.scanDepth === undefined ? {} : { scanDepth: value.scanDepth as number }),
     entries: Object.freeze(entries),
   });
@@ -264,8 +276,9 @@ function visibleEntries(book: WorldBook, scope?: WorldBookQueryScope): readonly 
   return book.entries.filter(
     (entry) =>
       // A disabled entry is background the player switched off: it stays in the book, and it
-      // reaches neither the assembled context nor a lookup tool result.
+      // reaches neither the assembled context nor a lookup tool result. Chat-only entries likewise stay hidden on Game.
       entry.enabled !== false &&
+      isWorldBookSurfaceVisible(entry.surface, "game") &&
       (entry.scope === "companion" ||
         entry.scope === "setting" ||
         (scope !== undefined &&
@@ -335,7 +348,8 @@ function validateEntry(value: unknown): WorldBookEntry {
     !hasValidEntryKeys(value.secondaryKeys) ||
     (value.selectiveLogic !== undefined &&
       (!Number.isSafeInteger(value.selectiveLogic) || value.selectiveLogic < 0 || value.selectiveLogic > 3)) ||
-    !isValidWorldBookPlacement(value.position, value.depth)
+    !isValidWorldBookPlacement(value.position, value.depth) ||
+    (value.surface !== undefined && !isSurface(value.surface))
   )
     throw new Error("invalid_worldbook");
   const worldScoped = value.scope === "world";
@@ -382,6 +396,7 @@ function validateEntry(value: unknown): WorldBookEntry {
     ...(value.selectiveLogic === undefined ? {} : { selectiveLogic: value.selectiveLogic as 0 | 1 | 2 | 3 }),
     ...(value.position === undefined ? {} : { position: value.position as WorldBookPosition }),
     ...(value.depth === undefined ? {} : { depth: value.depth as number }),
+    ...(value.surface === undefined ? {} : { surface: value.surface as WorldBookSurface }),
     ...(value.integrationId === undefined ? {} : { integrationId: value.integrationId }),
     ...(value.saveId === undefined ? {} : { saveId: value.saveId }),
     ...(value.worldId === undefined ? {} : { worldId: value.worldId }),
@@ -423,4 +438,7 @@ function isProvenance(value: unknown): value is WorldBookProvenance {
 }
 function isPosition(value: unknown): value is WorldBookPosition {
   return value === "before_char" || value === "after_char" || value === "at_depth";
+}
+function isSurface(value: unknown): value is WorldBookSurface {
+  return value === "chat" || value === "game" || value === "both";
 }

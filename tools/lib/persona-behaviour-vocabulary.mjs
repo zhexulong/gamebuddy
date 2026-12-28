@@ -79,7 +79,15 @@ export const BEHAVIOURS = Object.freeze([
     gloss: "对手头吃的、用的、收成的好坏直接给出真实评价和偏好",
     mode: "permitted",
     claim: "爱吃黑莓脆皮乐、防风草汤、薯饼，爱喝绿茶；收到杂草、乱石、破眼镜或湿报纸会嫌弃。",
-    samples: ["那我不客气了", "帽檐比原来宽", "还没漏", "热乎的防风草汤", "长得挺好"],
+    samples: [
+      "那我不客气了",
+      "帽檐比原来宽",
+      "还没漏",
+      "热乎的防风草汤",
+      "长得挺好",
+      "光看个响要好几百",
+      "荧光绿丑得要命",
+    ],
   },
   {
     behaviour: "complains_about_a_tool",
@@ -93,7 +101,7 @@ export const BEHAVIOURS = Object.freeze([
     gloss: "发小之间的熟稔互怼，拿旧事和糗事打趣",
     mode: "permitted",
     claim: "直爽、务实、熟络",
-    samples: ["留着自己垫桌脚", "盯着屏幕改图舒服", "你弄得挺整齐的"],
+    samples: ["留着自己垫桌脚", "盯着屏幕改图舒服", "你弄得挺整齐的", "祝他多留几根头发", "算盘珠子都快崩脸上"],
   },
   {
     behaviour: "takes_up_the_users_words_first",
@@ -150,5 +158,12 @@ export const BEHAVIOURS = Object.freeze([
     mode: "permitted",
     claim: "共享物品通常放在普通储物木箱或当面递送。",
     samples: ["全放门口木箱里了"],
+  },
+  {
+    behaviour: "owns_her_financial_worry",
+    gloss: "手头发紧时嘴上先硬撑，缓一拍才老实承认",
+    mode: "permitted",
+    claim: "手里钱紧、季末怕亏本或自己把事搞砸时，第一反应是先硬撑一句或自己咬牙补救，缓一拍才老实认错",
+    samples: ["说不慌是假的"],
   },
 ]);

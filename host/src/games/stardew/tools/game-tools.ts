@@ -1458,7 +1458,7 @@ export function createStardewObservationTools(
     name: STARDEW_LOOK_UP_TOOL_NAME,
     label: "Look Up Stardew",
     description:
-      "Observe live Stardew Farmhand state; entry refreshes the world and a failed refresh returns `details.refreshError` rather than a stale answer. Reads engine content tables too. Map-wide `shops`, `npcs`, `players`, `crops` need no `select`; `affordances` is in-view targets. Subjects: `affordances` (in-view target groups with `family`, `action`, `count`, nearest target, shop `counters` carrying counter `targetId` (`shop_<16 hex>`—pass as `expectedTargetId`, never `shopId`), `x`/`y`, `ownerInReach`, `stockCount`, `sells`, plus `notMeasured` missing snapshot families), `shops` (map-wide shop counters with `targetId`, `ownerName`, `at`, `opensAt`/`closesAt`/`hoursUnknown`, `stockCount`, `sells` entries with `qualifiedItemId`/`displayName`/`price`; buy with `stardew_plan_work` script `builder.shop_purchase({ expectedTargetId: row.targetId, expectedQualifiedItemId: item.qualifiedItemId, quantity: 1 })`; query by owner/shop/location), `players` (other farmers with `playerId`, `name`, `at`, `location` for `expectedPlayerId`), `crops`, `chests`, `inventory`, `npcs` (villagers with `targetId`, `location`, `at`; current map first; `here`/`elsewhere` split), `calendar`, `craftingRecipeTargets` (learned crafting recipes with `targetId`, `displayName`, `ingredientsAvailable`, `missingIngredients`, and item `description`; `query` filters name/description), `cookingRecipeTargets` (learned cooking recipes with `ingredientsAvailable`, `missingIngredients`, `description`), and `data` (pass `table`: FarmAnimals, Buildings, Shops, Machines, Crops, Objects, BigCraftables, Tools, CraftingRecipes, CookingRecipes, or LocationFish with optional `key`; `LocationFish` takes a map name or `here` for difficulty/level/`window`/`weather`/`blocked_by` MAY-catch odds; recipes return `ingredients`, output, and native `description`; omit `key` for bounded index; outcomes `data_table_unknown:<table>`, `data_row_absent:<table>:<key>`, `data_row_found:<table>:<key>`, `data_table_not_projectable:<table>:<why>`). Answers include `source.family`, `source.snapshotRevision`, and `omitted` on bounded lists.",
+      "Read live Stardew facts by subject; entry refreshes the world and a failed refresh returns `details.refreshError` rather than a stale answer. Reads engine content tables too. Map-wide `shops`, `npcs`, `players`, `crops` need no `select`; `affordances` is in-view targets. Subjects: `affordances` (in-view target groups with `family`, `action`, `count`, nearest target, shop `counters` carrying counter `targetId` (`shop_<16 hex>`—pass as `expectedTargetId`, never `shopId`), `x`/`y`, `ownerInReach`, `stockCount`, `sells`, plus `notMeasured` missing snapshot families), `shops` (map-wide shop counters with `targetId`, `ownerName`, `at`, `opensAt`/`closesAt`/`hoursUnknown`, `stockCount`, `sells` entries with `qualifiedItemId`/`displayName`/`price`; buy with `stardew_plan_work` script `builder.shop_purchase({ expectedTargetId: row.targetId, expectedQualifiedItemId: item.qualifiedItemId, quantity: 1 })`; query by owner/shop/location), `players` (other farmers with `playerId`, `name`, `at`, `location` for `expectedPlayerId`), `crops`, `chests`, `inventory`, `npcs` (villagers with `targetId`, `location`, `at`; current map first; `here`/`elsewhere` split), `calendar`, `craftingRecipeTargets` (learned crafting recipes with `targetId`, `displayName`, `ingredientsAvailable`, `missingIngredients`, and item `description`; `query` filters name/description), `cookingRecipeTargets` (learned cooking recipes with `ingredientsAvailable`, `missingIngredients`, `description`), and `data` (pass `table`: FarmAnimals, Buildings, Shops, Machines, Crops, Objects, BigCraftables, Tools, CraftingRecipes, CookingRecipes, or LocationFish with optional `key`; `LocationFish` takes a map name or `here` for difficulty/level/`window`/`weather`/`blocked_by` MAY-catch odds; recipes return `ingredients`, output, and native `description`; omit `key` for bounded index; outcomes `data_table_unknown:<table>`, `data_row_absent:<table>:<key>`, `data_row_found:<table>:<key>`, `data_table_not_projectable:<table>:<why>`). Answers include `source.family`, `source.snapshotRevision`, and `omitted` on bounded lists.",
     parameters: Type.Object(
       {
         // The subject vocabulary is the module's own table, so a subject cannot be advertised here and refused there.
@@ -1729,9 +1729,10 @@ export function createStardewObservationTools(
       name: "stardew_yield_turn",
       label: "Yield Stardew Turn",
       description:
-        "Terminate an idle background turn with no action or speech. Refused with `silent_turn_owes_the_player` on an " +
-        "unanswered player-opened turn; unnecessary while an in-flight plan is still settling or after `stardew_say` + tool " +
-        "calls complete (an empty final message terminates the turn).",
+        "Structured turn-close signal (zero game side effects): terminate the current turn quietly without writing extra " +
+        "prose or placeholder text. Use whenever no visible reply is needed — on an idle background turn, after silent " +
+        "observe/action steps, or once a `stardew_say` + tool chain completes with nothing more to add. Refused with " +
+        "`silent_turn_owes_the_player` on an unanswered player-opened or urgent turn; answer in plain text or `stardew_say` first.",
       parameters: Type.Object({}, { additionalProperties: false }),
       execute: async () => {
         // THE OPENER DECIDES, and the answer says which case this is: measured 396fd97f, this returned `terminate: true` on
@@ -1748,8 +1749,8 @@ export function createStardewObservationTools(
                   type: "text" as const,
                   text:
                     `${SILENT_TURN_REFUSED_TOO_OFTEN}: this turn was refused ${String(MAX_SILENT_TURN_REFUSALS)} times - the player ` +
-                    "opened it and is owed a line, and asking again will not change that. The turn ends here; answer in plain " +
-                    "text next time instead of calling this tool.",
+                    "opened it and is owed a line, and asking again will not change that. The turn ends here; answer the player " +
+                    "in plain text or speak with stardew_say (paired with any action/observation tools in the same turn).",
                 },
               ],
               details: { closed: false, breaker: true, reasonCode: SILENT_TURN_REFUSED_TOO_OFTEN },
@@ -1761,8 +1762,8 @@ export function createStardewObservationTools(
                 type: "text" as const,
                 text:
                   `${SILENT_TURN_OWES_THE_PLAYER}: the player opened this turn and has not been answered, so it cannot end ` +
-                  "yet. Answer in plain text (no tool call) and stop, or finish the work you started - calling this tool " +
-                  "again gets this same answer.",
+                  "yet. Answer in plain text or speak with stardew_say (paired with any action/observation tools in the same " +
+                  "turn), or finish the work you started - calling this tool again gets this same answer.",
               },
             ],
             details: { closed: false, breaker: false, reasonCode: SILENT_TURN_OWES_THE_PLAYER },
@@ -2239,6 +2240,9 @@ function declaredIntegerArgument(action: ExecutionRequest["action"], name: strin
  * mounted tool's sentence byte-equal to its row here.
  * </p>
  */
+const STANDALONE_BODY_LANGUAGE_STEP =
+  "It is one standalone body-language call, NOT a step inside `stardew_plan_work`, and can be called inline with speech or right before replying into the same player bubble.";
+
 export const DECLARED_ACTION_TOOL_DESCRIPTIONS: Readonly<Record<StardewDescriptorDerivedActionId, string>> =
   Object.freeze({
     accept_daily_quest:
@@ -2307,18 +2311,12 @@ export const DECLARED_ACTION_TOOL_DESCRIPTIONS: Readonly<Record<StardewDescripto
       "Enter the mine through the live entrance tile OR descend the ladder tile inside a shaft; x, y and expectedTargetId must be copied exactly from mineEntranceTargets in the most recent observe result. The ladder descends exactly one level, derived from the live shaft. This uses normal game progression and does not accept a level selector - to choose a floor, use stardew_select_mine_elevator_floor.",
     equip_wearable:
       "Put a wearable Farmhand inventory item into the body slot it belongs to. expectedTargetId must be copied exactly from the wearableTargets entry of the MOST RECENT observe result: it names the BODY slot (hat, shirt, pants, boots, left_ring, right_ring), so a stale id is refused. slot and expectedQualifiedItemId must be copied from the inventoryItemFacts entry of that same result: that is the pack slot holding the item to wear. A repeat of the same equip is an idempotent success, not an error.",
-    express_emote:
-      "Show a native overhead emote balloon for the companion actor. A gesture is one step by nature, so this tool is mounted on its own beside the plan builder and is NOT a step inside `stardew_plan_work`: one call is the whole gesture, it never queues behind the work in front of it, its settlement is its own, and calling it never cancels or interrupts an in-flight `stardew_plan_work` program. You can call it inline alongside your reply or right before speaking (both merge into the same player bubble). It takes exactly one `emote` word from the parameter enum.",
-    face_direction:
-      "Turn the companion actor to face a cardinal direction. Takes exactly one `direction` word (up, right, down, left), whose closed set this parameter list carries. Mounted on its own beside the plan builder for the same reason as `stardew_express_emote` - a turn is one step by nature and is NOT a step inside `stardew_plan_work`, and can be called inline with speech or right before replying into the same bubble.",
-    sit_seat:
-      "Sit the companion actor down on one already-placed seat at `x` and `y` (pass `x` and `y` from `<world-state>` `worldObjectTargets` or `observe`; omit `expectedTargetId` to resolve the live seat at execution, or copy it if present). One standalone body-language call walks you into reach and sits you down via Farmer.BeginSitting — no manual `move_to_tile` or `observe` prerequisite is needed when `x` and `y` are already visible, and it is NOT a step inside `stardew_plan_work`; it can be called inline with speech or right before replying into the same player bubble. A non-seat refuses `sit_seat_not_a_seat`, a full bench refuses `sit_seat_occupied`, and `stardew_stand_up` frees the body again.",
-    stand_up:
-      "Stand the companion actor up off the seat it is on. One standalone body-language call (takes no arguments, and is NOT a step inside `stardew_plan_work`), usable inline with speech or before replying into the same bubble; refuses by name if not sitting.",
-    hold_up_item:
-      "Raise whatever the companion actor is holding over her head. One standalone body-language call (takes no arguments, and is NOT a step inside `stardew_plan_work`), usable inline with speech or before replying into the same bubble; refuses by name if holding nothing or blocked by cutscene/horse/sitting/swimming/animation.",
-    accompany_player:
-      'Walk over beside the player in one standalone body-language call using their `x` and `y` tile from `observe` or `stardew_look_up({ subject: "players" })`. Pass optional `expectedPlayerId` (`otherFarmers[].playerId`) so the Mod resolves their LIVE tile at execution time instead of failing if they step off the snapshot tile. The Mod picks the nearest standable neighbour itself (no manual `move_to_tile` needed) and judges arrival against their live tile; is NOT a step inside `stardew_plan_work`, and can be called inline with speech or right before replying into the same bubble. Without `expectedPlayerId`, `accompany_player_no_farmer_at_tile` means the snapshot tile went stale — re-read `players` and retry.',
+    express_emote: `Show a native overhead emote balloon for the companion actor. A gesture is one step by nature: one call is the whole gesture, it never queues behind the work in front of it, its settlement is its own, and calling it never cancels or interrupts an in-flight \`stardew_plan_work\` program. ${STANDALONE_BODY_LANGUAGE_STEP} It takes exactly one \`emote\` word from the parameter enum.`,
+    face_direction: `Turn the companion actor to face a cardinal direction. Takes exactly one \`direction\` word (up, right, down, left), whose closed set this parameter list carries. ${STANDALONE_BODY_LANGUAGE_STEP}`,
+    sit_seat: `Sit the companion actor down on one already-placed seat at \`x\` and \`y\` (pass \`x\` and \`y\` from \`<world-state>\` \`worldObjectTargets\` or \`observe\`; omit \`expectedTargetId\` to resolve the live seat at execution, or copy it if present). ${STANDALONE_BODY_LANGUAGE_STEP} This call walks you into reach and sits you down via Farmer.BeginSitting — no manual \`move_to_tile\` or \`observe\` prerequisite is needed when \`x\` and \`y\` are already visible. A non-seat refuses \`sit_seat_not_a_seat\`, a full bench refuses \`sit_seat_occupied\`, and \`stardew_stand_up\` frees the body again.`,
+    stand_up: `Stand the companion actor up off the seat it is on (takes no arguments; refuses by name if not sitting). ${STANDALONE_BODY_LANGUAGE_STEP}`,
+    hold_up_item: `Raise whatever the companion actor is holding over her head (takes no arguments; refuses by name if holding nothing or blocked by cutscene/horse/sitting/swimming/animation). ${STANDALONE_BODY_LANGUAGE_STEP}`,
+    accompany_player: `Walk over beside the player using their \`x\` and \`y\` tile from \`observe\` or \`stardew_look_up({ subject: "players" })\`. Pass optional \`expectedPlayerId\` (\`otherFarmers[].playerId\`) so the Mod resolves their LIVE tile at execution time instead of failing if they step off the snapshot tile. The Mod picks the nearest standable neighbour itself (no manual \`move_to_tile\` needed) and judges arrival against their live tile. ${STANDALONE_BODY_LANGUAGE_STEP} Without \`expectedPlayerId\`, \`accompany_player_no_farmer_at_tile\` means the snapshot tile went stale — re-read \`players\` and retry.`,
     feed_animal:
       "Place one live owned Hay item in a live empty AnimalHouse trough. slot, x, y and expectedTargetId must be copied exactly from the feedTroughTargets entries of the MOST RECENT observe result for the current location (never invent or guess coordinates). This does not claim an animal has eaten.",
     fertilize_tile:
@@ -2336,7 +2334,7 @@ export const DECLARED_ACTION_TOOL_DESCRIPTIONS: Readonly<Record<StardewDescripto
     machine_collect_output:
       "Collect the ready output of a live machine through the normal native machine interaction. x, y must be copied exactly from the machineTargets entries of the MOST RECENT observe result for the current location (never invent or guess coordinates). A receipt proves native inventory delivery, the held item and the stack that moved, and a cleared ready state. expectedTargetId may be omitted; the body resolves it from the live target at execution.",
     machine_inspect:
-      "Read a live native machine state without opening a menu or changing the machine. x, y and expectedTargetId must be copied exactly from the machineTargets entries of the MOST RECENT observe result for the current location (never invent or guess coordinates, never reuse coordinates observed in a different location). requestId/idempotencyKey are optional request metadata, not ActionProgram node arguments; execution deadlines are absolute Unix epoch milliseconds, not durations.",
+      "Read a live native machine state without opening a menu or changing the machine. x, y and expectedTargetId must be copied exactly from the machineTargets entries of the MOST RECENT observe result for the current location (never invent or guess coordinates, never reuse coordinates observed in a different location).",
     mount_transport:
       "Mount an advertised named horse in range; x, y and expectedTargetId must be copied exactly from horseTargets in the most recent observe result. The Mod waits for the native mounting animation to finish before reporting success.",
     move_placed_furniture:
@@ -2595,7 +2593,7 @@ export function createStardewActionTools(
       parameters: Type.Object({
         x: TILE_COORDINATE_SCHEMA,
         y: TILE_COORDINATE_SCHEMA,
-        expectedTargetId: OPAQUE_ID_SCHEMA,
+        expectedTargetId: Type.Optional(OPAQUE_ID_SCHEMA),
         charge: declaredIntegerArgument("water_crop", "charge"),
         requestId: CALLER_REQUEST_SCHEMA,
         idempotencyKey: CALLER_REQUEST_SCHEMA,
@@ -2619,8 +2617,8 @@ export function createStardewActionTools(
       parameters: Type.Object({
         x: TILE_COORDINATE_SCHEMA,
         y: TILE_COORDINATE_SCHEMA,
-        expectedQualifiedItemId: ITEM_ID_SCHEMA,
-        expectedTargetId: OPAQUE_ID_SCHEMA,
+        expectedQualifiedItemId: Type.Optional(ITEM_ID_SCHEMA),
+        expectedTargetId: Type.Optional(OPAQUE_ID_SCHEMA),
         requestId: CALLER_REQUEST_SCHEMA,
         idempotencyKey: CALLER_REQUEST_SCHEMA,
       }),
@@ -2751,7 +2749,7 @@ export function createStardewActionTools(
       name: STARDEW_ACTION_TOOL_NAMES.machine_load,
       label: "Load Machine Input",
       description:
-        "Load a carried item into a live idle machine through the normal native machine interaction. slot, x, y, expectedQualifiedItemId must be copied exactly from the machineTargets entry of the MOST RECENT observe result for the current location (use that row's loadInputSlot/loadInputQualifiedItemId, never invent or guess coordinates, never reuse coordinates observed in a different location). Which inputs a machine takes, and how many it consumes, is that machine's own game data: the row only publishes a load when the machine accepts the stack the actor carries. A receipt proves native input consumption and the processing window the machine's data declares. requestId/idempotencyKey are optional request metadata, not ActionProgram node arguments; execution deadlines are absolute Unix epoch milliseconds, not durations. expectedTargetId may be omitted; the body resolves it from the live target at execution.",
+        "Load a carried item into a live idle machine through the normal native machine interaction. slot, x, y, expectedQualifiedItemId must be copied exactly from the machineTargets entry of the MOST RECENT observe result for the current location (use that row's loadInputSlot/loadInputQualifiedItemId, never invent or guess coordinates, never reuse coordinates observed in a different location). Which inputs a machine takes, and how many it consumes, is that machine's own game data: the row only publishes a load when the machine accepts the stack the actor carries. A receipt proves native input consumption and the processing window the machine's data declares. expectedTargetId may be omitted; the body resolves it from the live target at execution.",
       parameters: Type.Object({
         slot: TOOL_SLOT_SCHEMA,
         x: TILE_COORDINATE_SCHEMA,
@@ -2763,7 +2761,7 @@ export function createStardewActionTools(
           description:
             "The machine's own accepted input, copied from loadInputQualifiedItemId on the same machineTargets row.",
         }),
-        expectedTargetId: OPAQUE_ID_SCHEMA,
+        expectedTargetId: Type.Optional(OPAQUE_ID_SCHEMA),
         requestId: CALLER_REQUEST_SCHEMA,
         idempotencyKey: CALLER_REQUEST_SCHEMA,
       }),

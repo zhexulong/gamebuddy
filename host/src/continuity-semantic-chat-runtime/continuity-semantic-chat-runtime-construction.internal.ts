@@ -574,6 +574,7 @@ async function resolveBoundWorldBookSource(
               entryId: entry.entryId,
               title: rendered.title,
               content: rendered.content,
+              ...(entry.surface === undefined ? {} : { surface: entry.surface }),
               // The card's own trigger words ride along; without them the volatile selection can only ever match the
               // author-facing title, which a player does not say.
               ...(entry.keys === undefined || entry.keys.length === 0 ? {} : { keys: entry.keys }),
@@ -591,6 +592,7 @@ async function resolveBoundWorldBookSource(
   return Object.freeze({
     binding,
     alwaysOnPremise,
+    ...(book.premiseSurface === undefined ? {} : { premiseSurface: book.premiseSurface }),
     ...(constantEntries.length > 0 ? { constantEntries } : {}),
     ...(keywordEntries.length > 0 ? { keywordEntries: Object.freeze(keywordEntries) } : {}),
   });

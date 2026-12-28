@@ -113,11 +113,7 @@ function playerTurnLabel(locale: string | undefined): string {
  * writes back; without this pass the model would read `{{char}}` literally. `{{time}}`/`{{date}}` stay literal on
  * purpose, because this text is the cached Tier-1 prefix and a value that changes every turn would re-fold it.
  */
-export function renderIdentityProfile(
-  profile: IdentityProfile,
-  locale?: string,
-  options?: Readonly<{ omitPresetMarkerFields?: boolean }>,
-): string {
+export function renderIdentityProfile(profile: IdentityProfile, locale?: string): string {
   const macros = identityProfileMacros(profile, locale);
   const render = (text: string): string => renderMacros(text, macros);
   const templates = COMPANION_FORMAT_TEMPLATES;
@@ -128,15 +124,15 @@ export function renderIdentityProfile(
   ];
 
   if (profile.persona !== undefined) {
-    if (!options?.omitPresetMarkerFields && profile.persona.core !== undefined)
+    if (profile.persona.core !== undefined)
       lines.push(fillTemplate(templates.coreDisposition ?? "", [render(profile.persona.core)]));
-    if (!options?.omitPresetMarkerFields && profile.persona.interactionStyle !== undefined)
+    if (profile.persona.interactionStyle !== undefined)
       lines.push(fillTemplate(templates.interactionStyle ?? "", [render(profile.persona.interactionStyle)]));
     if (profile.persona.expressionStyle !== undefined)
       lines.push(fillTemplate(templates.expressionStyle ?? "", [render(profile.persona.expressionStyle)]));
   }
 
-  if (!options?.omitPresetMarkerFields && profile.examples !== undefined && profile.examples.length > 0) {
+  if (profile.examples !== undefined && profile.examples.length > 0) {
     const playerLabel = playerTurnLabel(locale);
     lines.push("");
     lines.push(templates.dialogueExamples ?? "");
@@ -215,7 +211,6 @@ export function buildChatCompanionSystemPrompt(
   profile: IdentityProfile,
   locale?: string,
   options?: Readonly<{
-    omitPresetMarkerFields?: boolean;
     relationshipTone?: string;
     relationshipToneProposal?: string;
   }>,
@@ -223,7 +218,6 @@ export function buildChatCompanionSystemPrompt(
   return buildCompanionSystemPrompt(profile, {
     surfaceBlock: CHAT_SURFACE_DIVERGENCE,
     ...(locale === undefined ? {} : { locale }),
-    ...(options?.omitPresetMarkerFields ? { omitPresetMarkerFields: true } : {}),
     ...(options?.relationshipTone === undefined ? {} : { relationshipTone: options.relationshipTone }),
     ...(options?.relationshipToneProposal === undefined
       ? {}
@@ -253,7 +247,6 @@ export function buildCompanionSystemPrompt(
     deliveryBlock?: string;
     locale?: string;
     playerAddition?: GamePromptAddition;
-    omitPresetMarkerFields?: boolean;
     /**
      * The current relationship tone, already validated and already frozen for this session (`relationship-tone.ts`).
      *
@@ -281,13 +274,7 @@ export function buildCompanionSystemPrompt(
   const lines: (string | null)[] = [];
   if (options.surfaceBlock.length > 0) lines.push(options.surfaceBlock, "");
   if (options.deliveryBlock !== undefined && options.deliveryBlock.length > 0) lines.push(options.deliveryBlock, "");
-  lines.push(
-    renderIdentityProfile(
-      profile,
-      options.locale,
-      options.omitPresetMarkerFields ? { omitPresetMarkerFields: true } : undefined,
-    ),
-  );
+  lines.push(renderIdentityProfile(profile, options.locale));
   if (profile.characterVoice !== undefined) lines.push("", renderCardDirective(profile.characterVoice, macros));
   if (options.relationshipTone !== undefined && options.relationshipTone.length > 0)
     lines.push("", renderSharedPremisesBlock(options.relationshipTone));

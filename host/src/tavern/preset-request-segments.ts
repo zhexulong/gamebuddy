@@ -141,31 +141,18 @@ export async function boundPresetSampling(
 /**
  * The markers a Chat request supplies from the bound companion profile and thread sources.
  *
- * `worldInfoBefore` / `worldInfoAfter` are intentionally omitted here because `catalog-service.ts` + `magic-context`
- * already place constant and keyword-triggered worldbook entries in `m[0]` / `m[1]` for KV prefix-cache stability;
- * `main` / `jailbreak` stay owned by the preset unless explicitly overridden.
+ * Every authored field has ONE delivery seam on Chat, so this map is empty:
+ *  - `personaDescription`, `scenario`, `dialogueExamples` come from the bound thread's stable artifacts in the
+ *    `catalog-service.ts` m[0] catalogue (`persona` / `scenario` / `dialogue_examples`);
+ *  - `charDescription`, `charPersonality`, `dialogueExamples` from the profile render in the system prompt's
+ *    identity block;
+ *  - `worldInfoBefore` / `worldInfoAfter` are placed in `m[0]` / `m[1]` by `magic-context` for KV prefix stability;
+ *  - `main` / `jailbreak` stay owned by the preset.
+ *
+ * Supplying any of these again as a marker duplicates the same authored text in the leading system message.
  */
-export function presetRequestMarkers(sources: PresetMacroSources): Readonly<Record<string, string>> {
-  const profile = sources.profile;
-  const table = macroTable({ char: profile.identity.name, user: sources.persona?.name, locale: sources.locale });
-  const render = (text: string): string => renderMacros(text, table);
-  const markers: Record<string, string> = {};
-
-  if (profile.persona?.core !== undefined) markers.charDescription = render(profile.persona.core);
-  if (profile.persona?.interactionStyle !== undefined)
-    markers.charPersonality = render(profile.persona.interactionStyle);
-  if (sources.persona?.description !== undefined && sources.persona.description.length > 0) {
-    markers.personaDescription = sources.persona.description;
-  }
-  if (sources.scenario !== undefined) markers.scenario = render(sources.scenario.text);
-  if (profile.examples !== undefined && profile.examples.length > 0) {
-    const playerLabel =
-      typeof sources.locale === "string" && sources.locale.toLowerCase().startsWith("zh") ? "你" : "You";
-    markers.dialogueExamples = profile.examples
-      .map((ex) => `<START>\n${playerLabel}: ${render(ex.user)}\n${profile.identity.name}: ${render(ex.companion)}`)
-      .join("\n");
-  }
-  return Object.freeze(markers);
+export function presetRequestMarkers(_sources: PresetMacroSources): Readonly<Record<string, string>> {
+  return Object.freeze({});
 }
 
 /**

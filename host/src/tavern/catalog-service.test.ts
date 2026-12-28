@@ -1025,8 +1025,27 @@ test("every authored source reaches the model as prose, with the durable record'
     { schemaVersion: 1 as const, revision: 1, examplesId: "examples", blocks: [EXAMPLE_TEXT] },
     validateTavernArtifact,
   );
-  // The shipped card's own book, exactly as the reviewed import binds it to a Chat.
-  const book = DEFAULT_COMPANION_PRESET.worldBook;
+  const CHAT_CONSTANT_TITLE = "CHAT-CONSTANT: 聊天常驻条目";
+  const CHAT_CONSTANT_TEXT = "SENTINEL-CHAT-CONSTANT: 两位老朋友在农场门口并肩坐着，天色慢慢暗下来。";
+  // The shipped card's own book plus one Chat-visible constant entry, so prose
+  // rendering is exercised while the Game-only premise and constants stay excluded.
+  const book = validateWorldBook({
+    ...DEFAULT_COMPANION_PRESET.worldBook,
+    entries: [
+      ...DEFAULT_COMPANION_PRESET.worldBook.entries,
+      {
+        entryId: "wb-entry-chat-probe",
+        title: CHAT_CONSTANT_TITLE,
+        content: CHAT_CONSTANT_TEXT,
+        scope: "setting",
+        provenance: "authored",
+        tokenBudget: "small",
+        constant: true,
+        keys: ["哨兵"],
+        position: "before_char",
+      },
+    ],
+  });
   const metadata = worldBookMetadata(book);
   const binding = {
     worldBookId: book.worldBookId,
@@ -1045,6 +1064,8 @@ test("every authored source reaches the model as prose, with the durable record'
     content: renderWorldBookText(entry.content, TEST_MACROS),
   });
   const constants = book.entries.filter((entry) => entry.constant === true).map(renderedEntry);
+  const gameConstants = constants.filter((entry) => entry.surface === "game");
+  assert.ok(gameConstants.length > 0, "the shipped book carries Game-surface constant entries this case isolates");
   const threads = createChatThreadStore(root, "continuity-key");
   try {
     const thread = await createProfileAwareChatThreadCreationCapability(threads, {
@@ -1077,6 +1098,7 @@ test("every authored source reaches the model as prose, with the durable record'
       companionWorldBook: {
         binding,
         alwaysOnPremise: renderWorldBookText(book.alwaysOnPremise, TEST_MACROS),
+        premiseSurface: book.premiseSurface!,
         constantEntries: constants,
         keywordEntries: book.entries.filter((entry) => entry.constant !== true).map(renderedEntry),
       },
@@ -1084,6 +1106,25 @@ test("every authored source reaches the model as prose, with the durable record'
     assert.deepEqual(
       catalog.stableSources.map((source) => source.kind),
       ["dialogue_examples", "persona", "scenario", "lorebook_constant"],
+    );
+    const stableBook = catalog.stableSources.find((source) => source.kind === "lorebook_constant")!;
+    assert.equal(stableBook.content.includes(CHAT_CONSTANT_TEXT), true, "the Chat-visible constant reaches m[0]");
+    for (const entry of gameConstants) {
+      assert.equal(
+        stableBook.content.includes(entry.title),
+        false,
+        `Game constant ${entry.entryId} leaked into Chat m[0]`,
+      );
+      assert.equal(
+        stableBook.content.includes(entry.content),
+        false,
+        `Game constant ${entry.entryId} leaked into Chat m[0]`,
+      );
+    }
+    assert.equal(
+      stableBook.content.includes(renderWorldBookText(book.alwaysOnPremise, TEST_MACROS)),
+      false,
+      "a Game-surface premise must not leak into Chat m[0]",
     );
     // No source is a JSON record any more: each one is prose the model can read.
     for (const source of catalog.stableSources) {
@@ -1117,18 +1158,26 @@ test("every authored source reaches the model as prose, with the durable record'
         "阿明",
         PERSONA_TEXT,
         renderMacros(DEFAULT_COMPANION_PRESET.scenario ?? "", TEST_MACROS),
-        renderWorldBookText(book.alwaysOnPremise, TEST_MACROS),
-        ...constants.map((entry) => entry.content),
+        CHAT_CONSTANT_TITLE,
+        CHAT_CONSTANT_TEXT,
         EXAMPLE_TEXT,
       ])
         assert.equal(readable.includes(authored), true, `the model must read the authored words verbatim: ${authored}`);
-      // ...and the entries keep ONE readable frame: their own title as a heading.
-      for (const entry of constants)
-        assert.equal(
-          readable.includes(`## ${entry.title}`),
-          true,
-          `the entry keeps its authored title as a heading: ${entry.title}`,
-        );
+      for (const entry of gameConstants) {
+        assert.equal(readable.includes(entry.title), false, `Game constant ${entry.entryId} leaked into Chat m[0]`);
+        assert.equal(readable.includes(entry.content), false, `Game constant ${entry.entryId} leaked into Chat m[0]`);
+      }
+      assert.equal(
+        readable.includes(renderWorldBookText(book.alwaysOnPremise, TEST_MACROS)),
+        false,
+        "a Game-surface premise must not leak into Chat m[0]",
+      );
+      // ...and the entry keeps ONE readable frame: its own title as a heading.
+      assert.equal(
+        readable.includes(`## ${CHAT_CONSTANT_TITLE}`),
+        true,
+        "the entry keeps its authored title as a heading",
+      );
       // The durable record's identity is bookkeeping and stays out of the prompt.
       for (const identifier of ["entryId", "worldBookId", "personaId", "examplesId", '"blocks"'])
         assert.equal(

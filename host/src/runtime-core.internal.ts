@@ -1130,7 +1130,6 @@ function assembleSurfaceCompanionSystemPrompt(
     runtimeSurface: "chat" | "game";
     profile: IdentityProfile;
     locale: string;
-    omitPresetMarkerFields: boolean;
     chatSurface: ChatSurfaceConstructionFacts | undefined;
     gamePromptAddition: import("./settings/player-preference-store.js").GamePromptAddition | undefined;
     gameRelationshipTone: Readonly<{ tone: string | null; proposal: string | null }> | null;
@@ -1139,7 +1138,6 @@ function assembleSurfaceCompanionSystemPrompt(
 ): string {
   if (input.runtimeSurface === "chat") {
     return buildChatCompanionSystemPrompt(input.profile, input.locale, {
-      omitPresetMarkerFields: input.omitPresetMarkerFields,
       ...(input.chatSurface?.relationshipTone === undefined
         ? {}
         : { relationshipTone: input.chatSurface.relationshipTone }),
@@ -1685,7 +1683,6 @@ export async function createRuntimeWithFixedToolsCore(
       runtimeSurface,
       profile,
       locale: companionLocale,
-      omitPresetMarkerFields: chatPresetSampling !== null,
       chatSurface,
       gamePromptAddition,
       gameRelationshipTone: toneOverride,

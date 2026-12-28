@@ -15,7 +15,7 @@ export { loadPresetSpec };
 const REPO_ROOT = resolve(import.meta.dirname, "../..");
 const DEFAULT_FIXTURE_PATH = join(REPO_ROOT, "tools", "fixtures", "companion-say-cadence-windows.json");
 export const EXPECTED_SCHEMA = "gamebuddy-say-cadence-windows/v1";
-export const STUB_TOOL_NAMES = "stardew_say|stardew_observe|stardew_move_to_tile".split("|");
+export const STUB_TOOL_NAMES = "stardew_say|stardew_observe|stardew_move_to_tile|stardew_yield_turn".split("|");
 const WINDOW_KINDS = new Set("trip_end,solo_routine,partner_follow".split(","));
 const CADENCE_CLASSES = new Set("routine,trip_end_share,follow_ack".split(","));
 
@@ -391,7 +391,27 @@ export function createStubTools() {
       };
     },
   };
-  return { state, sayTool, observeTool, moveTool };
+  const yieldTool = {
+    name: "stardew_yield_turn",
+    label: "Yield Stardew Turn",
+    description:
+      "Structured turn-close signal (zero game side effects): terminate the current turn quietly without writing extra prose or placeholder text. Use whenever no visible reply is needed — after silent observe/action steps or once a `stardew_say` + tool chain completes.",
+    parameters: {
+      type: "object",
+      properties: {},
+      additionalProperties: false,
+    },
+    execute: async () => {
+      if (state.activeStep) state.activeStep.yieldCalls.push({});
+      const payload = { closed: true, reasonCode: "silent_turn_closed" };
+      return {
+        content: [{ type: "text", text: "silent_turn_closed" }],
+        details: payload,
+        terminate: true,
+      };
+    },
+  };
+  return { state, sayTool, observeTool, moveTool, yieldTool };
 }
 
 export function buildStubIntegration({ identity, createIntegrationActionCatalog, tools }) {
@@ -409,7 +429,7 @@ export function buildStubIntegration({ identity, createIntegrationActionCatalog,
     },
     worldScope: () => null,
     createToolSet: () => ({
-      observation: [tools.observeTool],
+      observation: [tools.observeTool, tools.yieldTool],
       actions: [tools.sayTool, tools.moveTool],
       knowledge: [],
     }),
@@ -559,6 +579,7 @@ async function runWindow(deps, sampleIdx, armName, arm, window) {
         executedSayTexts: [],
         observeCalls: [],
         moveCalls: [],
+        yieldCalls: [],
       };
       tools.state.activeStep = stepState;
       currentStep = stepState;
@@ -583,6 +604,7 @@ async function runWindow(deps, sampleIdx, armName, arm, window) {
         toolCalls: inspected.toolCalls,
         observeCallCount: stepState.observeCalls.length,
         moveCallCount: stepState.moveCalls.length,
+        yieldCallCount: stepState.yieldCalls.length,
         thinking: inspected.thinking,
         selfCensor: inspected.selfCensor,
         selfCensorThinkingTurns: inspected.selfCensorThinkingTurns,
@@ -622,7 +644,7 @@ async function main() {
     console.log(USAGE);
     return;
   }
-  if (!opts.presetA || !opts.presetB) throw new Error("both_preset_a_and_preset_b_required");
+  if (!(opts.presetA && opts.presetB)) throw new Error("both_preset_a_and_preset_b_required");
   const { fixture, sha256: fixtureSha256 } = loadSayCadenceFixture(opts.fixture);
   const armA = loadPresetSpec(opts.presetA);
   const armB = loadPresetSpec(opts.presetB);
