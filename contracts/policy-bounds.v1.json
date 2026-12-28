@@ -390,6 +390,21 @@
       "evidence": "bounded IPC wait for one desktop renewal helper call; desktop-bootstrap-renewal.internal.test.ts covers stalled/refused renewal handling"
     },
     {
+      "key": "host/src/desktop-ptt-control-pipe.internal.ts::PTT_TYPING_COOLDOWN_MS=400",
+      "bucket": "domain_chain",
+      "evidence": "matches packages/voice/src/ptt-key-state-machine.ts TYPING_COOLDOWN_MS=400 and desktop-tauri/src/ptt_hotkey.rs typing cooldown; verified by desktop-ptt-control-pipe.internal.test.ts"
+    },
+    {
+      "key": "host/src/desktop-ptt-control-pipe.internal.ts::DESKTOP_PTT_CONTROL_IDLE_TIMEOUT_MS=30000",
+      "bucket": "safeguard_cap",
+      "evidence": "bounded idle socket lifetime for desktop PTT control named pipe; verified by desktop-ptt-control-pipe.internal.test.ts"
+    },
+    {
+      "key": "host/src/desktop-ptt-control-pipe.internal.ts::DESKTOP_PTT_CONTROL_FRAME_TIMEOUT_MS=5000",
+      "bucket": "safeguard_cap",
+      "evidence": "bounded partial-frame wait on desktop PTT control named pipe before closing socket; verified by desktop-ptt-control-pipe.internal.test.ts"
+    },
+    {
       "key": "host/src/session-broker-auth.ts::DEFAULT_RENEWAL_BOOTSTRAP_TOKEN_TTL_MS=60000",
       "bucket": "safeguard_cap",
       "evidence": "default short-lived TTL for a broker-minted renewal bootstrap token redeemed immediately on loopback; verified by desktop-bootstrap-renewal.internal.test.ts"

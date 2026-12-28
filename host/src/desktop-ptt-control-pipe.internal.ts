@@ -4,10 +4,10 @@ import { createServer, type Server, type Socket } from "node:net";
 export const PTT_CONTROL_FRAME_SCHEMA = "gamebuddy-desktop-ptt-control/v1";
 export const PTT_CONTROL_PROTOCOL_VERSION = 1 as const;
 export const MAX_PTT_FRAME_BYTES = 1_024;
-export const PTT_TYPING_COOLDOWN_MS = 400;
+export const PTT_TYPING_COOLDOWN_MS = 400; // policy-anchor: contracts/policy-bounds.v1.json PTT_TYPING_COOLDOWN_MS=400
 export const DESKTOP_PTT_CONTROL_PIPE_PREFIX = "\\\\.\\pipe\\gamebuddy-ptt-";
-export const DESKTOP_PTT_CONTROL_IDLE_TIMEOUT_MS = 30_000;
-export const DESKTOP_PTT_CONTROL_FRAME_TIMEOUT_MS = 5_000;
+export const DESKTOP_PTT_CONTROL_IDLE_TIMEOUT_MS = 30_000; // policy-anchor: contracts/policy-bounds.v1.json DESKTOP_PTT_CONTROL_IDLE_TIMEOUT_MS=30000
+export const DESKTOP_PTT_CONTROL_FRAME_TIMEOUT_MS = 5_000; // policy-anchor: contracts/policy-bounds.v1.json DESKTOP_PTT_CONTROL_FRAME_TIMEOUT_MS=5000
 
 const MAX_U64 = 18_446_744_073_709_551_615n;
 const MAX_I64 = 9_223_372_036_854_775_807n;
