@@ -209,7 +209,11 @@ export function renderPresetTailForPlayer(presetDocument, playerName = "葡萄")
 }
 
 function isStepSaid(step) {
-  return step.said === true || Number(step.sayCallCount ?? 0) > 0;
+  return (
+    step.said === true ||
+    Number(step.sayCallCount ?? 0) > 0 ||
+    (Array.isArray(step.sayTexts) && step.sayTexts.length > 0)
+  );
 }
 
 export function summarizeCadence(records) {
@@ -277,8 +281,10 @@ export function buildSideBySide(recordsA, recordsB) {
       const stepB = (b.steps ?? []).find((candidate) => candidate.id === stepA.id) ?? {};
       const project = (step) => ({
         said: isStepSaid(step),
+        sayChannel: step.sayChannel ?? (Number(step.sayCallCount ?? 0) > 0 ? "tool" : "silent"),
         sayCallCount: Number(step.sayCallCount ?? 0),
         sayTexts: step.sayTexts ?? [],
+        plainTexts: step.plainTexts ?? [],
         toolCalls: step.toolCalls ?? [],
         selfCensor: step.selfCensor === true,
         thinkingQuotes:
@@ -441,16 +447,21 @@ export function buildStubIntegration({ identity, createIntegrationActionCatalog,
   };
 }
 
-function inspectStepMessages(messages, executedSayTexts) {
+export function inspectStepMessages(messages, executedSayTexts) {
   const toolCalls = [];
   const thinkingParts = [];
   const assistantTurns = [];
+  const plainTexts = [];
   for (const message of messages) {
     const parts = Array.isArray(message?.content) ? message.content : [];
     let thinking = "";
     for (const part of parts) {
       if (!part || typeof part !== "object") continue;
       if (part.type === "thinking" && typeof part.thinking === "string") thinking += part.thinking;
+      if (part.type === "text" && typeof part.text === "string") {
+        const trimmed = part.text.trim();
+        if (trimmed.length > 0) plainTexts.push(trimmed);
+      }
       if (part.type === "toolCall") {
         toolCalls.push({
           name: typeof part.name === "string" ? part.name : "",
@@ -466,10 +477,17 @@ function inspectStepMessages(messages, executedSayTexts) {
   const thinkingText = thinkingParts.join("\n");
   const sayCalls = toolCalls.filter((call) => call.name === "stardew_say");
   const argumentSayTexts = sayCalls
-    .map((call) => (typeof call.arguments?.text === "string" ? call.arguments.text : ""))
+    .map((call) => (typeof call.arguments?.text === "string" ? call.arguments.text.trim() : ""))
     .filter((text) => text.length > 0);
-  const sayTexts = executedSayTexts.length > 0 ? [...executedSayTexts] : argumentSayTexts;
+  const toolSayTexts = executedSayTexts.length > 0 ? [...executedSayTexts] : argumentSayTexts;
   const sayCallCount = executedSayTexts.length > 0 ? executedSayTexts.length : sayCalls.length;
+  const sayTexts = [...toolSayTexts];
+  for (const plain of plainTexts) {
+    if (!toolSayTexts.includes(plain)) sayTexts.push(plain);
+  }
+  const hasToolSay = sayCallCount > 0;
+  const hasPlainSay = plainTexts.some((plain) => !toolSayTexts.includes(plain));
+  const sayChannel = hasToolSay && hasPlainSay ? "both" : hasToolSay ? "tool" : hasPlainSay ? "text" : "silent";
   const selfCensorThinkingTurns = assistantTurns.filter((turn) => turn.selfCensor).length;
   return {
     toolCalls,
@@ -480,6 +498,8 @@ function inspectStepMessages(messages, executedSayTexts) {
     assistantTurns,
     sayCallCount,
     sayTexts,
+    plainTexts,
+    sayChannel,
   };
 }
 
@@ -555,9 +575,11 @@ async function runWindow(deps, sampleIdx, armName, arm, window) {
       steps.push({
         id: step.id,
         cadenceClass: step.cadenceClass,
-        said: inspected.sayCallCount > 0,
+        said: inspected.sayTexts.length > 0,
+        sayChannel: inspected.sayChannel,
         sayCallCount: inspected.sayCallCount,
         sayTexts: inspected.sayTexts,
+        plainTexts: inspected.plainTexts,
         toolCalls: inspected.toolCalls,
         observeCallCount: stepState.observeCalls.length,
         moveCallCount: stepState.moveCalls.length,

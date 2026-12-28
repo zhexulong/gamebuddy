@@ -11,6 +11,7 @@ import {
   buildSchedule,
   buildSideBySide,
   createStubTools,
+  inspectStepMessages,
   loadCadenceCheckpoint,
   loadSayCadenceFixture,
   parseArgs,
@@ -105,6 +106,40 @@ test("loadCadenceCheckpoint resumes matching SHA records and rejects mismatched 
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("inspectStepMessages counts plain assistant text replies as valid game speech", () => {
+  const plainOnly = inspectStepMessages(
+    [
+      {
+        role: "assistant",
+        content: [
+          { type: "thinking", thinking: "说一句" },
+          { type: "text", text: "水挺清，能看见底下石头。" },
+        ],
+      },
+    ],
+    [],
+  );
+  assert.equal(plainOnly.sayChannel, "text");
+  assert.equal(plainOnly.sayCallCount, 0);
+  assert.deepEqual(plainOnly.sayTexts, ["水挺清，能看见底下石头。"]);
+  assert.deepEqual(plainOnly.plainTexts, ["水挺清，能看见底下石头。"]);
+
+  const dedupToolSay = inspectStepMessages(
+    [
+      {
+        role: "assistant",
+        content: [
+          { type: "toolCall", name: "stardew_say", arguments: { text: "先喘口气。" } },
+          { type: "text", text: "先喘口气。" },
+        ],
+      },
+    ],
+    ["先喘口气。"],
+  );
+  assert.equal(dedupToolSay.sayChannel, "tool");
+  assert.deepEqual(dedupToolSay.sayTexts, ["先喘口气。"]);
 });
 
 test("stub stardew_say enforces one bubble per step like real Host", async () => {
