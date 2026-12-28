@@ -1395,7 +1395,7 @@ function formatCarriedCanWater(world: Snapshot): string {
   if (!Array.isArray(rows) || rows.length === 0) return "";
   const can = rows.find((row) => row.slot === world.currentToolSlot) ?? (rows.length === 1 ? rows[0] : undefined);
   if (can === undefined) return "";
-  return `壶里的水: ${String(can.water)}/${String(can.max)}`;
+  return `壶里的水: 剩${String(can.water)}/${String(can.max)}`;
 }
 
 /**

@@ -565,7 +565,7 @@ test("can_water_beside_the_held_tool: the can's own water reaches the prose, and
   // THE RUN'S OWN SHAPE (2026-11-11, the 08:50 batch): the axe in hand, one can in the pack at slot 2, and the wire
   // publishing `water 40, max 40` in a family the block never read.
   const carried = block({ ...world, wateringCanFacts: [can] } as unknown as Snapshot);
-  assert.match(carried, /壶里的水: 40\/40/u, `the published water figure is in the block she reads: ${carried}`);
+  assert.match(carried, /壶里的水: 剩40\/40/u, `the published water figure is in the block she reads: ${carried}`);
   assert.match(carried, /身上带着/u, "and it is added beside the pack list rather than replacing it");
 
   // Beside the HELD tool: the figure follows the hand that is in the can, in the same reading order.
@@ -578,7 +578,7 @@ test("can_water_beside_the_held_tool: the can's own water reaches the prose, and
   } as unknown as Snapshot);
   assert.match(holding, /手持: 洒水壶/u, "the held tool is still named in words");
   assert.ok(
-    holding.indexOf("手持: 洒水壶") < holding.indexOf("壶里的水: 40/40"),
+    holding.indexOf("手持: 洒水壶") < holding.indexOf("壶里的水: 剩40/40"),
     `the water figure follows the held tool: ${holding}`,
   );
 
@@ -586,7 +586,7 @@ test("can_water_beside_the_held_tool: the can's own water reaches the prose, and
   // distinguishable from silence.
   assert.match(
     block({ ...world, wateringCanFacts: [{ ...can, water: 0 }] } as unknown as Snapshot),
-    /壶里的水: 0\/40/u,
+    /壶里的水: 剩0\/40/u,
     "a measured empty can says so",
   );
 

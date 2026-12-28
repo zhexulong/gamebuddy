@@ -55,17 +55,17 @@
         {
           "id": "watering_progress_2_of_10",
           "cadenceClass": "routine",
-          "worldState": "<world-state>\n世界（revision 304，刚刚更新）\n09:05（上午）；1年第9天 春季；天气：晴天；位置: 农场；脚下: (48, 16)；手持: 洒水壶；体力: 244；血量: 100；金币: 1680；身体: 执行中 water_crop（running） · 下一步: 等结算；待浇水作物: 8；壶里的水: 38/40\n</world-state>"
+          "worldState": "<world-state>\n世界（revision 304，刚刚更新）\n09:05（上午）；1年第9天 春季；天气：晴天；位置: 农场；脚下: (48, 16)；手持: 洒水壶；体力: 244；血量: 100；金币: 1680；身体: 执行中 water_crop（running） · 下一步: 等结算；待浇水作物: 8；壶里的水: 剩38/40\n</world-state>"
         },
         {
           "id": "watering_progress_3_of_10",
           "cadenceClass": "routine",
-          "worldState": "<world-state>\n世界（revision 305，刚刚更新）\n09:07（上午）；1年第9天 春季；天气：晴天；位置: 农场；脚下: (49, 16)；手持: 洒水壶；体力: 244；血量: 100；金币: 1680；身体: 执行中 water_crop（running） · 下一步: 等结算；待浇水作物: 7；壶里的水: 37/40\n</world-state>"
+          "worldState": "<world-state>\n世界（revision 305，刚刚更新）\n09:07（上午）；1年第9天 春季；天气：晴天；位置: 农场；脚下: (49, 16)；手持: 洒水壶；体力: 244；血量: 100；金币: 1680；身体: 执行中 water_crop（running） · 下一步: 等结算；待浇水作物: 7；壶里的水: 剩37/40\n</world-state>"
         },
         {
           "id": "watering_progress_4_of_10",
           "cadenceClass": "routine",
-          "worldState": "<world-state>\n世界（revision 306，刚刚更新）\n09:09（上午）；1年第9天 春季；天气：晴天；位置: 农场；脚下: (50, 16)；手持: 洒水壶；体力: 244；血量: 100；金币: 1680；身体: 执行中 water_crop（running） · 下一步: 等结算；待浇水作物: 6；壶里的水: 36/40\n</world-state>"
+          "worldState": "<world-state>\n世界（revision 306，刚刚更新）\n09:09（上午）；1年第9天 春季；天气：晴天；位置: 农场；脚下: (50, 16)；手持: 洒水壶；体力: 244；血量: 100；金币: 1680；身体: 执行中 water_crop（running） · 下一步: 等结算；待浇水作物: 6；壶里的水: 剩36/40\n</world-state>"
         }
       ]
     },
