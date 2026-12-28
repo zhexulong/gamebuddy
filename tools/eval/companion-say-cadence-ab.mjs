@@ -25,6 +25,7 @@ const USAGE = `Usage: node tools/eval/companion-say-cadence-ab.mjs [options]
   --fixture <path>              Say cadence windows fixture JSON
   --samples <n> (default 3)     Number of paired samples per arm
   --order canonical|alternate   Arm execution order (default alternate)
+  --concurrency <n> (default 4) Max isolated windows to execute concurrently
   --checkpoint <path>           Resume/save completed windows by SHA256-locked key
   --dry-run                     Validate schema, resolve SHA256s, print plan, no LLM
   --help`;
@@ -103,6 +104,7 @@ export function parseArgs(argv) {
   const opts = {
     samples: 3,
     order: "alternate",
+    concurrency: 4,
     fixture: DEFAULT_FIXTURE_PATH,
     presetA: null,
     presetB: null,
@@ -122,6 +124,10 @@ export function parseArgs(argv) {
       const parsed = Number(next());
       if (!Number.isInteger(parsed) || parsed < 1) throw new Error("invalid_samples");
       opts.samples = parsed;
+    } else if (arg === "--concurrency") {
+      const parsed = Number(next());
+      if (!Number.isInteger(parsed) || parsed < 1) throw new Error("invalid_concurrency");
+      opts.concurrency = parsed;
     } else if (arg === "--order") opts.order = next();
     else if (arg === "--fixture") opts.fixture = next();
     else if (arg === "--preset-a") opts.presetA = next();
@@ -615,6 +621,7 @@ async function main() {
       armBSha256: armB.sha256,
       samples: opts.samples,
       order: opts.order,
+      concurrency: opts.concurrency,
       toolSeam: "createCompanionRuntime integration GameIntegrationAdapter.createToolSet stub tools",
       stubTools: STUB_TOOL_NAMES,
       windows: fixture.windows.map((window) => ({
@@ -679,24 +686,47 @@ async function main() {
       process.stderr.write(`[checkpoint] resumed ${completedByKey.size} completed window(s) from ${opts.checkpoint}\n`);
     }
   }
+  const pendingTasks = [];
+  const windowIndexById = new Map(fixture.windows.map((window, index) => [window.id, index]));
   for (let sampleIdx = 1; sampleIdx <= opts.samples; sampleIdx += 1) {
     for (const armName of armOrderFor(opts.order, sampleIdx)) {
       const arm = armName === "A" ? armA : armB;
       for (const window of fixture.windows) {
         const key = checkpointRecordKey(sampleIdx, armName, window.id);
-        if (completedByKey.has(key)) continue;
-        const record = await runWindow(deps, sampleIdx, armName, arm, window);
-        completedByKey.set(key, record);
-        recordsByArm[armName].push(record);
-        if (opts.checkpoint !== null) {
-          await saveCadenceCheckpoint(opts.checkpoint, checkpointMeta, [...recordsByArm.A, ...recordsByArm.B]);
-        }
-        process.stderr.write(
-          `[progress] completed ${key} (${completedByKey.size}/${opts.samples * 2 * fixture.windows.length})\n`,
-        );
+        if (!completedByKey.has(key)) pendingTasks.push({ sampleIdx, armName, arm, window, key });
       }
     }
   }
+  const totalTasks = opts.samples * 2 * fixture.windows.length;
+  let nextTaskIndex = 0;
+  let checkpointWriteChain = Promise.resolve();
+  const workerCount = Math.min(opts.concurrency, Math.max(1, pendingTasks.length));
+  const runWorker = async () => {
+    while (nextTaskIndex < pendingTasks.length) {
+      const task = pendingTasks[nextTaskIndex];
+      nextTaskIndex += 1;
+      const record = await runWindow(deps, task.sampleIdx, task.armName, task.arm, task.window);
+      completedByKey.set(task.key, record);
+      recordsByArm[task.armName].push(record);
+      if (opts.checkpoint !== null) {
+        const snapshot = [...recordsByArm.A, ...recordsByArm.B];
+        checkpointWriteChain = checkpointWriteChain.then(() =>
+          saveCadenceCheckpoint(opts.checkpoint, checkpointMeta, snapshot),
+        );
+        await checkpointWriteChain;
+      }
+      process.stderr.write(`[progress] completed ${task.key} (${completedByKey.size}/${totalTasks})\n`);
+    }
+  };
+  await Promise.all(Array.from({ length: workerCount }, () => runWorker()));
+  const sortRecords = (list) =>
+    list.sort(
+      (left, right) =>
+        left.sample - right.sample ||
+        (windowIndexById.get(left.windowId) ?? 0) - (windowIndexById.get(right.windowId) ?? 0),
+    );
+  sortRecords(recordsByArm.A);
+  sortRecords(recordsByArm.B);
   const summaryA = summarizeCadence(recordsByArm.A);
   const summaryB = summarizeCadence(recordsByArm.B);
   const delta = (a, b) => Number((b - a).toFixed(4));

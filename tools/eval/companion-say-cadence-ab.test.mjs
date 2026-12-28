@@ -163,6 +163,9 @@ test("--dry-run resolves preset SHAs and prints alternating schedule without any
   assert.notEqual(plan.armASha256, plan.armBSha256);
   assert.equal(plan.samples, 3);
   assert.equal(plan.order, "alternate");
+  assert.equal(plan.concurrency, 4);
+  assert.equal(parseArgs(["--concurrency", "2"]).concurrency, 2);
+  assert.throws(() => parseArgs(["--concurrency", "0"]), /invalid_concurrency/u);
   assert.deepEqual(plan.schedule, [
     { sample: 1, arms: ["A", "B"] },
     { sample: 2, arms: ["B", "A"] },
