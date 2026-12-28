@@ -60,14 +60,12 @@ if exist "C:\GameBuddy.Setup.exe" (
 ) else (
   call :record "setup" "installer copied to guest local disk" "FAIL:copy"
 )
-REM Windows Sandbox enforces Smart App Control in the disposable guest, which blocks unsigned executables.
-REM The release is currently unsigned, so disable the policy for this guest only and ask CiTool to apply it
-REM without a reboot; the guest is discarded when the sandbox closes and nothing changes on the host.
-reg add "HKLM\SYSTEM\CurrentControlSet\Control\CI\Policy" /v VerifiedAndReputablePolicyState /t REG_DWORD /d 0 /f >nul 2>&1
-if exist C:\Windows\System32\CiTool.exe (
-  C:\Windows\System32\CiTool.exe -r < NUL >nul 2>&1
-  C:\Windows\System32\CiTool.exe -r < NUL >nul 2>&1
-)
+REM Windows Sandbox may enforce Smart App Control in the disposable guest, which blocks unsigned executables.
+REM Record the policy state read-only for the transcript: acceptance must never modify or bypass any CI/SAC policy.
+powershell -NoProfile -Command "try { $state = (Get-ItemProperty -Path 'HKLM:\SYSTEM\CurrentControlSet\Control\CI\Policy' -Name VerifiedAndReputablePolicyState -ErrorAction Stop).VerifiedAndReputablePolicyState; 'sac=' + $state } catch { 'sac=unavailable' }" > "%SHARE%\sac-state.txt" 2>&1
+set SAC_STATE=sac=unavailable
+for /f "usebackq delims=" %%L in ("%SHARE%\sac-state.txt") do set SAC_STATE=%%L
+call :record "tooling" "Smart App Control policy state read-only" "!SAC_STATE!"
 copy /y "%SHARE%\url-capture.exe" "C:\url-capture.exe" >nul 2>&1
 powershell -NoProfile -Command "try { [IO.File]::Delete('C:\url-capture.exe:Zone.Identifier') } catch { }"
 "C:\GameBuddy.Setup.exe" > "%SHARE%\setup-stdout.txt" 2> "%SHARE%\setup-stderr.txt"
@@ -135,7 +133,8 @@ if %ERRORLEVEL%==0 (
 )
 
 REM ------------------------------------------------------- 4. the desktop shortcut
-powershell -NoProfile -Command "$desktop = [Environment]::GetFolderPath('Desktop'); $link = Get-ChildItem -LiteralPath $desktop -Filter '*.lnk' -ErrorAction SilentlyContinue | Where-Object { $_.BaseName -eq ([char]0x661F + [char]0x9732 + [char]0x8C37 + 'AI' + [char]0x4F34 + [char]0x4FA3) } | Select-Object -First 1; if ($null -ne $link) { (New-Object -ComObject WScript.Shell).CreateShortcut($link.FullName).TargetPath } else { 'MISSING' }" > "%SHARE%\shortcut.txt" 2>&1
+REM Current Rust setup-rs writes GameBuddy.lnk and removes the legacy .NET shortcut; the legacy .NET installer writes the Chinese-named .lnk. Prefer the current name, then accept the legacy one explicitly.
+powershell -NoProfile -Command "$desktop = [Environment]::GetFolderPath('Desktop'); $result = 'MISSING'; foreach ($name in @('GameBuddy.lnk', ([string]([char]0x661F) + [string]([char]0x9732) + [string]([char]0x8C37) + 'AI' + [string]([char]0x4F34) + [string]([char]0x4FA3) + '.lnk'))) { $link = Join-Path $desktop $name; if (Test-Path -LiteralPath $link) { $target = (New-Object -ComObject WScript.Shell).CreateShortcut($link).TargetPath; if (-not [string]::IsNullOrWhiteSpace($target)) { $result = $target; break } } }; $result" > "%SHARE%\shortcut.txt" 2>&1
 set SHORTCUT_TARGET=
 for /f "usebackq delims=" %%T in ("%SHARE%\shortcut.txt") do set SHORTCUT_TARGET=%%T
 call :record "shortcut" "desktop shortcut target" "!SHORTCUT_TARGET!"

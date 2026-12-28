@@ -47,7 +47,8 @@ function productLocations() {
   return Object.freeze({
     programRoot: join(localAppData, "Programs", "GameBuddy"),
     productRoot: join(localAppData, "GameBuddy"),
-    shortcut: join(homedir(), "Desktop", "星露谷AI伴侣.lnk"),
+    shortcut: join(homedir(), "Desktop", "GameBuddy.lnk"),
+    legacyShortcut: join(homedir(), "Desktop", "星露谷AI伴侣.lnk"),
   });
 }
 
@@ -55,6 +56,7 @@ async function cleanProductLocations(locations) {
   await rm(locations.programRoot, { recursive: true, force: true });
   await rm(locations.productRoot, { recursive: true, force: true });
   await rm(locations.shortcut, { force: true });
+  await rm(locations.legacyShortcut, { force: true });
   spawnSync("reg", ["delete", "HKCU\\Software\\GameBuddy", "/f"], { stdio: "ignore", windowsHide: true });
   spawnSync("reg", ["delete", "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\GameBuddy", "/f"], {
     stdio: "ignore",
