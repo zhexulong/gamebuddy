@@ -128,6 +128,8 @@ export type Snapshot = Readonly<{
    */
   discoveryRadius: number;
   stamina: number;
+  /** The actor's own maximum stamina when the Mod publishes it; absent when not measured. */
+  maxStamina?: number | null;
   /**
    * The actor's wallet (`Farmer.Money`), the denomination every published price is stated in.
    *
@@ -139,6 +141,8 @@ export type Snapshot = Readonly<{
    */
   money?: number | null;
   health: number;
+  /** The actor's own maximum health when the Mod publishes it; absent when not measured. */
+  maxHealth?: number | null;
   actionable: boolean;
   /**
    * Whether the LOCATION half of the night's own eligibility admits where the actor stands.
@@ -1466,12 +1470,14 @@ export const SNAPSHOT_KEYS = [
   "tile",
   "discoveryRadius",
   "stamina",
+  "maxStamina",
   "money",
   "exhausted",
   "actorDispositionKind",
   "actorDispositionDetail",
   "actorDispositionActionOwned",
   "health",
+  "maxHealth",
   "currentTool",
   "currentToolSlot",
   "currentToolSlotItem",
@@ -1597,12 +1603,14 @@ export const SNAPSHOT_BODY_DELTA_FIELDS = [
   "tile",
   "discoveryRadius",
   "stamina",
+  "maxStamina",
   "money",
   "exhausted",
   "actorDispositionKind",
   "actorDispositionDetail",
   "actorDispositionActionOwned",
   "health",
+  "maxHealth",
   "currentTool",
   "currentToolSlot",
   "currentToolSlotItem",

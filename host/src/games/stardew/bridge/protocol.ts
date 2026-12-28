@@ -3495,6 +3495,10 @@ function isOptionalBoolean(value: unknown): boolean {
   return value === undefined || value === null || typeof value === "boolean";
 }
 
+function isOptionalPositiveFiniteNumber(value: unknown): boolean {
+  return value === undefined || value === null || (isFiniteNumber(value) && value > 0);
+}
+
 function diagnoseSnapshot(value: Record<string, unknown>): string {
   const familyVerdict = firstSnapshotFamilyVerdict(value);
   if (familyVerdict !== null) return familyVerdict;
@@ -3561,6 +3565,7 @@ function diagnoseSnapshot(value: Record<string, unknown>): string {
   if (!(isRecord(value.tile) && isFiniteNumber(value.tile.x) && isFiniteNumber(value.tile.y)))
     return "invalid_snapshot:tile";
   if (!isFiniteNumber(value.stamina)) return "invalid_snapshot:stamina";
+  if (!isOptionalPositiveFiniteNumber(value.maxStamina)) return "invalid_snapshot:maxStamina";
   // The wallet the affordability refusal reads. A balance that is a string or a negative is a number nobody can
   // subtract a price from, and `undefined` is the not-measured state the refusal must leave alone rather than refuse on.
   if (value.money !== undefined && value.money !== null && !isNonNegativeSafeInteger(value.money))
@@ -3584,6 +3589,7 @@ function diagnoseSnapshot(value: Record<string, unknown>): string {
       return "invalid_snapshot:actorDispositionActionOwned";
   }
   if (!isFiniteNumber(value.health)) return "invalid_snapshot:health";
+  if (!isOptionalPositiveFiniteNumber(value.maxHealth)) return "invalid_snapshot:maxHealth";
   if (typeof value.actionable !== "boolean") return "invalid_snapshot:actionable";
   // The night's location verdict, which the projection's Sleep line reads: a number here would be read as a verdict by
   // a `=== true` test and silently refuse a night the executor admits.
@@ -3693,6 +3699,7 @@ function snapshotDecisionScalarsAccepted(value: Record<string, unknown>): boolea
     isFiniteNumber(value.tile.x) &&
     isFiniteNumber(value.tile.y) &&
     isFiniteNumber(value.stamina) &&
+    isOptionalPositiveFiniteNumber(value.maxStamina) &&
     // The window the observation looked through. A frame without it reads as "every tile was looked at" to the selection
     // answer, which is the one direction that turns "never read" into "measured empty".
     isNonNegativeSafeInteger(value.discoveryRadius) &&
@@ -3710,6 +3717,7 @@ function snapshotDecisionScalarsAccepted(value: Record<string, unknown>): boolea
       typeof value.actorDispositionDetail === "string") &&
     (value.actorDispositionActionOwned === undefined || typeof value.actorDispositionActionOwned === "boolean") &&
     isFiniteNumber(value.health) &&
+    isOptionalPositiveFiniteNumber(value.maxHealth) &&
     typeof value.actionable === "boolean" &&
     isOptionalBoolean(value.sleepAdmitsHere) &&
     isOptionalBoolean(value.fishingAdmitsHere) &&
@@ -3790,6 +3798,8 @@ function validateSnapshot(value: Record<string, unknown>): string | null {
   if (firstSnapshotFamilyVerdict(value) !== null) return "invalid_snapshot";
   if (acceptedDailyQuestVerdict(value) !== null) return "invalid_snapshot";
   if (mineLevelVerdict(value) !== null || deepestMineLevelVerdict(value) !== null) return "invalid_snapshot";
+  if (!isOptionalPositiveFiniteNumber(value.maxStamina) || !isOptionalPositiveFiniteNumber(value.maxHealth))
+    return "invalid_snapshot";
   return snapshotDecisionScalarsAccepted(value) ? null : "invalid_snapshot";
 }
 

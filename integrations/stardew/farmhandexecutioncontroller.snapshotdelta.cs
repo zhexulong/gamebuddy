@@ -91,6 +91,7 @@ internal sealed partial class ExecutionManager
             CurrentToolSlotItem: DescribeSlotItem(player.Items, player.CurrentToolIndex),
             SleepAdmitsHere: SleepAndAdvanceDayLifecycle.HomeOf(player.currentLocation) is not null,
             FishingAdmitsHere: player.currentLocation?.canFishHere(),
-            Money: player.Money, LocationDisplayName: DeclaredLocationName(player.currentLocation), LocationId: player.currentLocation?.NameOrUniqueName);
+            Money: player.Money, LocationDisplayName: DeclaredLocationName(player.currentLocation), LocationId: player.currentLocation?.NameOrUniqueName,
+            MaxStamina: player.MaxStamina, MaxHealth: player.maxHealth);
     }
 }

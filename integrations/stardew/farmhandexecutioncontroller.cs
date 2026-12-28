@@ -1510,7 +1510,7 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
             SleepAdmitsHere: SleepAndAdvanceDayLifecycle.HomeOf(player.currentLocation) is not null, FishingAdmitsHere: player.currentLocation?.canFishHere(),
             // The wallet every price on this wire is denominated in, read where the other native player facts above are
             // read. One field, one reader: nothing derives a balance from receipts or from the pack.
-            Money: player.Money, LocationDisplayName: DeclaredLocationName(player.currentLocation), LocationId: player.currentLocation?.NameOrUniqueName
+            Money: player.Money, LocationDisplayName: DeclaredLocationName(player.currentLocation), LocationId: player.currentLocation?.NameOrUniqueName, MaxStamina: player.MaxStamina, MaxHealth: player.maxHealth
         );
         // ONE LINE PER OBSERVATION, and only when the ground was actually asked: the price of a lookup nobody used is a
         // number about nothing. `TilesMeasured` counts every tile any family asked about, cache hits included.
@@ -1887,7 +1887,7 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
         AnimalProductTargets: null, FeedTroughTargets: null, Chests: null, ChestsSummary: null, InventoryItemFacts: null, FoodTargets: null,
         ShippingBinTargets: null, CraftingRecipeTargets: null, CookingRecipeTargets: null, CookingStationTargets: null, MinecartTargets: null, ObeliskTargets: null, MineElevatorFloorTargets: null, ShopTargets: null, RaftTargets: null,
         TimeOfDay: 0, DayOfMonth: 0, SeasonIndex: 0, Year: 0, MineLevel: null, DeepestMineLevel: null,
-        Weather: "unknown", PresentationLocale: string.Empty, DiscoveryRadius: TargetDiscoveryRadius, HorseTargets: null, MineEntranceTargets: null, WorldObjectTargets: null, ActorDispositionKind: "idle", DailyQuestTargets: null, AcceptedDailyQuest: null, PendingLevelUpRecipes: null, PendingLevelUps: null, PendingLevelUpChoices: null, Professions: null);
+        Weather: "unknown", PresentationLocale: string.Empty, DiscoveryRadius: TargetDiscoveryRadius, HorseTargets: null, MineEntranceTargets: null, WorldObjectTargets: null, ActorDispositionKind: "idle", DailyQuestTargets: null, AcceptedDailyQuest: null, PendingLevelUpRecipes: null, PendingLevelUps: null, PendingLevelUpChoices: null, Professions: null, MaxStamina: null, MaxHealth: null);
     }
 
     private static StardewValley.Warp? ResolveLocationWarp(StardewValley.GameLocation location, int sourceX, int sourceY)

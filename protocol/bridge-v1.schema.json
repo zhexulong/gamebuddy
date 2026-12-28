@@ -3004,6 +3004,7 @@
         },
         "discoveryRadius": { "type": "integer", "minimum": 0, "maximum": 1000 },
         "stamina": { "type": "number" },
+        "maxStamina": { "type": ["number", "null"], "exclusiveMinimum": 0 },
         "money": { "type": "integer", "minimum": 0 },
         "exhausted": { "type": "boolean" },
         "actorDispositionKind": {
@@ -3013,6 +3014,7 @@
         "actorDispositionDetail": { "type": ["string", "null"] },
         "actorDispositionActionOwned": { "type": "boolean" },
         "health": { "type": "number" },
+        "maxHealth": { "type": ["number", "null"], "exclusiveMinimum": 0 },
         "currentTool": { "type": ["string", "null"] },
         "currentToolSlot": { "type": ["integer", "null"], "minimum": 0 },
         "currentToolSlotItem": { "type": ["string", "null"] },
@@ -3132,6 +3134,13 @@
         "stamina": {
           "type": "number"
         },
+        "maxStamina": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "exclusiveMinimum": 0
+        },
         "money": {
           "description": "The actor's wallet (Farmer.Money), the denomination every published price is stated in. Absent means NOT MEASURED (no world was ready), never zero and never 'she can afford it'.",
           "type": "integer",
@@ -3161,6 +3170,13 @@
         },
         "health": {
           "type": "number"
+        },
+        "maxHealth": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "exclusiveMinimum": 0
         },
         "currentTool": {
           "type": [

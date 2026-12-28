@@ -1498,7 +1498,9 @@ public sealed record BridgeSnapshot(
     // the family was not measured, an empty array's count being the measured zero.
     int? OtherFarmersOmitted = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? FishingAdmitsHere = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? LocationDisplayName = null, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? LocationId = null, IReadOnlyList<BridgeLevelUpRecipe>? PendingLevelUpRecipes = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? LocationDisplayName = null, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? LocationId = null, IReadOnlyList<BridgeLevelUpRecipe>? PendingLevelUpRecipes = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? MaxStamina = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? MaxHealth = null);
 
 public sealed record BridgeActiveExecution(
     string ExecutionId,
