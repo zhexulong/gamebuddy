@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -25,6 +25,7 @@ const USAGE = `Usage: node tools/eval/companion-say-cadence-ab.mjs [options]
   --fixture <path>              Say cadence windows fixture JSON
   --samples <n> (default 3)     Number of paired samples per arm
   --order canonical|alternate   Arm execution order (default alternate)
+  --checkpoint <path>           Resume/save completed windows by SHA256-locked key
   --dry-run                     Validate schema, resolve SHA256s, print plan, no LLM
   --help`;
 
@@ -105,6 +106,7 @@ export function parseArgs(argv) {
     fixture: DEFAULT_FIXTURE_PATH,
     presetA: null,
     presetB: null,
+    checkpoint: null,
     dryRun: false,
     help: false,
   };
@@ -124,6 +126,7 @@ export function parseArgs(argv) {
     else if (arg === "--fixture") opts.fixture = next();
     else if (arg === "--preset-a") opts.presetA = next();
     else if (arg === "--preset-b") opts.presetB = next();
+    else if (arg === "--checkpoint") opts.checkpoint = next();
     else if (arg === "--dry-run") opts.dryRun = true;
     else if (arg === "--help" || arg === "-h") opts.help = true;
     else throw new Error(`unknown_arg:${arg}`);
@@ -141,6 +144,28 @@ export function buildSchedule(samples, order) {
     sample: index + 1,
     arms: armOrderFor(order, index + 1),
   }));
+}
+
+function checkpointRecordKey(sample, arm, windowId) {
+  return `${sample}:${arm}:${windowId}`;
+}
+
+export function loadCadenceCheckpoint(path, expectedMeta) {
+  const full = resolve(REPO_ROOT, path);
+  if (!existsSync(full)) return [];
+  const data = JSON.parse(readFileSync(full, "utf8"));
+  for (const field of ["fixtureSha256", "armASha256", "armBSha256", "order"]) {
+    if (data?.[field] !== expectedMeta[field]) {
+      throw new Error(`checkpoint_mismatch:${field}:${String(data?.[field])}:${String(expectedMeta[field])}`);
+    }
+  }
+  return Array.isArray(data.records) ? data.records : [];
+}
+
+async function saveCadenceCheckpoint(path, meta, records) {
+  const full = resolve(REPO_ROOT, path);
+  await mkdir(resolve(full, ".."), { recursive: true });
+  await writeFile(full, JSON.stringify({ ...meta, records }, null, 2), "utf8");
 }
 
 function assertSha256(label, sha) {
@@ -634,11 +659,41 @@ async function main() {
   };
 
   const recordsByArm = { A: [], B: [] };
+  const checkpointMeta = {
+    schema: fixture.schema,
+    fixtureSha256,
+    armASha256: armA.sha256,
+    armBSha256: armB.sha256,
+    order: opts.order,
+  };
+  const completedByKey = new Map();
+  if (opts.checkpoint !== null) {
+    for (const record of loadCadenceCheckpoint(opts.checkpoint, checkpointMeta)) {
+      const key = checkpointRecordKey(record.sample, record.arm, record.windowId);
+      if (!completedByKey.has(key)) {
+        completedByKey.set(key, record);
+        if (record.arm === "A" || record.arm === "B") recordsByArm[record.arm].push(record);
+      }
+    }
+    if (completedByKey.size > 0) {
+      process.stderr.write(`[checkpoint] resumed ${completedByKey.size} completed window(s) from ${opts.checkpoint}\n`);
+    }
+  }
   for (let sampleIdx = 1; sampleIdx <= opts.samples; sampleIdx += 1) {
     for (const armName of armOrderFor(opts.order, sampleIdx)) {
       const arm = armName === "A" ? armA : armB;
       for (const window of fixture.windows) {
-        recordsByArm[armName].push(await runWindow(deps, sampleIdx, armName, arm, window));
+        const key = checkpointRecordKey(sampleIdx, armName, window.id);
+        if (completedByKey.has(key)) continue;
+        const record = await runWindow(deps, sampleIdx, armName, arm, window);
+        completedByKey.set(key, record);
+        recordsByArm[armName].push(record);
+        if (opts.checkpoint !== null) {
+          await saveCadenceCheckpoint(opts.checkpoint, checkpointMeta, [...recordsByArm.A, ...recordsByArm.B]);
+        }
+        process.stderr.write(
+          `[progress] completed ${key} (${completedByKey.size}/${opts.samples * 2 * fixture.windows.length})\n`,
+        );
       }
     }
   }

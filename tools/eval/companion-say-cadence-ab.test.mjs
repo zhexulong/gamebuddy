@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
@@ -8,6 +11,7 @@ import {
   buildSchedule,
   buildSideBySide,
   createStubTools,
+  loadCadenceCheckpoint,
   loadSayCadenceFixture,
   parseArgs,
   quotedRulesInSelfCensorFromThinking,
@@ -83,6 +87,24 @@ test("fixture has four concise real-format say-cadence windows with required bea
   const brokenStep = structuredClone(fixture);
   brokenStep.windows[0].steps[0].cadenceClass = "narrating";
   assert.throws(() => validateSayCadenceFixture(brokenStep), /step_class_invalid/u);
+});
+
+test("loadCadenceCheckpoint resumes matching SHA records and rejects mismatched presets", () => {
+  const dir = mkdtempSync(join(tmpdir(), "gb-cadence-ckpt-"));
+  try {
+    const ckpt = join(dir, "ckpt.json");
+    const meta = { fixtureSha256: "f1", armASha256: "a1", armBSha256: "b1", order: "alternate" };
+    assert.deepEqual(loadCadenceCheckpoint(ckpt, meta), []);
+    writeFileSync(
+      ckpt,
+      JSON.stringify({ ...meta, records: [{ sample: 1, arm: "A", windowId: "mine_return_to_partner", steps: [] }] }),
+      "utf8",
+    );
+    assert.equal(loadCadenceCheckpoint(ckpt, meta).length, 1);
+    assert.throws(() => loadCadenceCheckpoint(ckpt, { ...meta, armBSha256: "b2" }), /checkpoint_mismatch:armBSha256/u);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("stub stardew_say enforces one bubble per step like real Host", async () => {
