@@ -36,7 +36,11 @@ const voiceGatewayRoot = resolve(__dirname, "..");
 const require = createRequire(import.meta.url);
 
 // Same optional local operator env source as gateway main.ts (.env.local).
-for (const envPath of [resolve(voiceGatewayRoot, ".env.local"), resolve(voiceGatewayRoot, "..", ".env.local")]) {
+for (const envPath of [
+  resolve(voiceGatewayRoot, ".env.local"),
+  resolve(voiceGatewayRoot, "..", ".env.local"),
+  resolve(voiceGatewayRoot, "..", "..", ".env.local"),
+]) {
   try {
     process.loadEnvFile?.(envPath);
     break;

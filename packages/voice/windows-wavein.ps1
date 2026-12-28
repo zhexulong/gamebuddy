@@ -13,6 +13,8 @@ param(
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
+[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+$OutputEncoding = [System.Text.UTF8Encoding]::new($false)
 if ($env:OS -ne 'Windows_NT') { throw 'windows_audio_required' }
 if ($Device -eq 'default') { $deviceId = -1 }
 elseif ($Device -match '^wavein:([0-9]{1,4})$') { $deviceId = [int]$Matches[1] }
