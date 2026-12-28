@@ -7,6 +7,7 @@ import {
   STUB_TOOL_NAMES,
   buildSchedule,
   buildSideBySide,
+  createStubTools,
   loadSayCadenceFixture,
   parseArgs,
   quotedRulesInSelfCensorFromThinking,
@@ -82,6 +83,18 @@ test("fixture has four concise real-format say-cadence windows with required bea
   const brokenStep = structuredClone(fixture);
   brokenStep.windows[0].steps[0].cadenceClass = "narrating";
   assert.throws(() => validateSayCadenceFixture(brokenStep), /step_class_invalid/u);
+});
+
+test("stub stardew_say enforces one bubble per step like real Host", async () => {
+  const tools = createStubTools();
+  const step = { executedSayTexts: [] };
+  tools.state.activeStep = step;
+  const first = await tools.sayTool.execute("c1", { text: "先喘口气。" });
+  const second = await tools.sayTool.execute("c2", { text: "再来一句。" });
+  assert.equal(first.details.ok, true);
+  assert.equal(second.details.ok, false);
+  assert.equal(second.details.reasonCode, "say_bubble_already_used");
+  assert.deepEqual(step.executedSayTexts, ["先喘口气。"]);
 });
 
 test("renderPresetTailForPlayer binds player name and preserves thinking-language-rule", () => {

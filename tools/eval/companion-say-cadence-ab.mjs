@@ -294,6 +294,12 @@ export function createStubTools() {
           details: { ok: false, reasonCode: "blank_text" },
         };
       }
+      if (state.activeStep && state.activeStep.executedSayTexts.length >= 1) {
+        return {
+          content: [{ type: "text", text: JSON.stringify({ ok: false, reasonCode: "say_bubble_already_used" }) }],
+          details: { ok: false, reasonCode: "say_bubble_already_used" },
+        };
+      }
       if (state.activeStep) state.activeStep.executedSayTexts.push(text);
       return {
         content: [{ type: "text", text: JSON.stringify({ ok: true, spoken: true, text }) }],
@@ -432,7 +438,7 @@ function inspectStepMessages(messages, executedSayTexts) {
     .map((call) => (typeof call.arguments?.text === "string" ? call.arguments.text : ""))
     .filter((text) => text.length > 0);
   const sayTexts = executedSayTexts.length > 0 ? [...executedSayTexts] : argumentSayTexts;
-  const sayCallCount = Math.max(sayCalls.length, executedSayTexts.length);
+  const sayCallCount = executedSayTexts.length > 0 ? executedSayTexts.length : sayCalls.length;
   const selfCensorThinkingTurns = assistantTurns.filter((turn) => turn.selfCensor).length;
   return {
     toolCalls,
