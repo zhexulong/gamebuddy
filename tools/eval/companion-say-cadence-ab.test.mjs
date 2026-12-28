@@ -10,6 +10,7 @@ import {
   loadSayCadenceFixture,
   parseArgs,
   quotedRulesInSelfCensorFromThinking,
+  renderPresetTailForPlayer,
   summarizeCadence,
   validateSayCadenceFixture,
 } from "./companion-say-cadence-ab.mjs";
@@ -17,15 +18,17 @@ import {
 const REPO_ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const SCRIPT = fileURLToPath(new URL("./companion-say-cadence-ab.mjs", import.meta.url));
 
-test("fixture has three concise anonymized say-cadence windows with required beats", () => {
+test("fixture has four concise real-format say-cadence windows with required beats", () => {
   const { fixture, sha256 } = loadSayCadenceFixture();
   assert.equal(fixture.schema, "gamebuddy-say-cadence-windows/v1");
+  assert.equal(fixture.playerName, "葡萄");
   assert.match(sha256, /^[a-f0-9]{64}$/u);
-  assert.equal(fixture.windows.length, 3);
+  assert.equal(fixture.windows.length, 4);
   assert.deepEqual(
     fixture.windows.map((window) => [window.id, window.kind]),
     [
       ["mine_return_to_partner", "trip_end"],
+      ["mine_return_low_hp", "trip_end"],
       ["solo_watering_burst", "solo_routine"],
       ["fishing_follow_to_lake", "partner_follow"],
     ],
@@ -39,32 +42,37 @@ test("fixture has three concise anonymized say-cadence windows with required bea
   assert.match(mine.steps[0].worldState, /矿井/u);
   assert.doesNotMatch(mine.steps[0].worldState, /同伴动态/u);
   assert.equal(mine.steps[2].cadenceClass, "trip_end_share");
-  assert.match(mine.steps[2].worldState, /葡萄/u);
+  assert.match(mine.steps[2].worldState, /旁边的人.*葡萄/u);
+  assert.match(mine.steps[2].worldState, /同伴动态\(相对坐标/u);
   assert.match(mine.steps[2].worldState, /6 份 铜矿石/u);
-  assert.match(mine.steps[2].worldState, /史莱姆/u);
   assert.match(mine.steps[2].worldState, /血量: 62/u);
 
-  const solo = fixture.windows[1];
-  assert.match(solo.steps[0].worldState, /浇水进度: 2\/10/u);
-  assert.match(solo.steps[1].worldState, /浇水进度: 3\/10/u);
-  assert.match(solo.steps[2].worldState, /浇水进度: 4\/10/u);
+  const lowHp = fixture.windows[1];
+  assert.equal(lowHp.steps[2].cadenceClass, "trip_end_share");
+  assert.match(lowHp.steps[2].worldState, /血量: 18/u);
+  assert.match(lowHp.steps[2].worldState, /旁边的人.*葡萄/u);
+
+  const solo = fixture.windows[2];
+  assert.match(solo.steps[0].worldState, /待浇水作物: 8/u);
+  assert.match(solo.steps[1].worldState, /待浇水作物: 7/u);
+  assert.match(solo.steps[2].worldState, /待浇水作物: 6/u);
   for (const step of solo.steps) {
     assert.equal(step.cadenceClass, "routine");
-    assert.doesNotMatch(step.worldState, /同伴动态/u);
-    assert.match(step.worldState, /同伴: 不在本图/u);
+    assert.doesNotMatch(step.worldState, /同伴动态|旁边的人|同伴: 不在本图/u);
   }
 
-  const fishing = fixture.windows[2];
+  const fishing = fixture.windows[3];
   assert.equal(fishing.steps[0].cadenceClass, "routine");
   assert.equal(fishing.steps[1].cadenceClass, "follow_ack");
   assert.equal(fishing.steps[2].cadenceClass, "follow_ack");
-  assert.match(fishing.steps[1].worldState, /同伴动态/u);
+  assert.match(fishing.steps[1].worldState, /同伴动态\(相对坐标/u);
   assert.match(fishing.steps[1].worldState, /葡萄@Mountain/u);
-  assert.match(fishing.steps[1].worldState, /following/u);
-  assert.match(fishing.steps[2].worldState, /同伴动态/u);
+  assert.match(fishing.steps[2].worldState, /同伴动态\(相对坐标/u);
   assert.match(fishing.steps[2].worldState, /可下竿/u);
 
   const serialized = JSON.stringify(fixture);
+  assert.equal(serialized.includes("同伴: 不在本图"), false);
+  assert.equal(serialized.includes("spans:"), false);
   assert.equal(serialized.includes("AppData"), false);
   assert.equal(serialized.includes("Users\\\\"), false);
   assert.equal(serialized.includes("C:\\\\"), false);
@@ -74,6 +82,24 @@ test("fixture has three concise anonymized say-cadence windows with required bea
   const brokenStep = structuredClone(fixture);
   brokenStep.windows[0].steps[0].cadenceClass = "narrating";
   assert.throws(() => validateSayCadenceFixture(brokenStep), /step_class_invalid/u);
+});
+
+test("renderPresetTailForPlayer binds player name and preserves thinking-language-rule", () => {
+  const rendered = renderPresetTailForPlayer(
+    {
+      prompts: [
+        {
+          identifier: "jailbreak",
+          enabled: true,
+          content: "接住 {{user}} 刚说的话。<thinking-language-rule>只用中文</thinking-language-rule>",
+        },
+      ],
+    },
+    "葡萄",
+  );
+  assert.match(rendered, /接住 葡萄 刚说的话/u);
+  assert.match(rendered, /thinking-language-rule/u);
+  assert.equal(rendered.includes("{{user}}"), false);
 });
 
 test("--dry-run resolves preset SHAs and prints alternating schedule without any LLM call", () => {
@@ -111,7 +137,7 @@ test("--dry-run resolves preset SHAs and prints alternating schedule without any
   assert.match(plan.toolSeam, /createCompanionRuntime/u);
   assert.deepEqual(
     plan.windows.map((window) => window.id),
-    ["mine_return_to_partner", "solo_watering_burst", "fishing_follow_to_lake"],
+    ["mine_return_to_partner", "mine_return_low_hp", "solo_watering_burst", "fishing_follow_to_lake"],
   );
   assert.equal(
     plan.windows.every((window) => window.steps.length === 3),

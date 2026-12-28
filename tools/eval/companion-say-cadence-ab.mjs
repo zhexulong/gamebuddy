@@ -38,7 +38,7 @@ export function validateSayCadenceFixture(fixture) {
   }
   if (fixture.schema !== EXPECTED_SCHEMA) throw new Error(`say_cadence_fixture_schema_invalid:${fixture.schema}`);
   if (!Array.isArray(fixture.windows)) throw new Error("say_cadence_fixture_windows_missing");
-  if (fixture.windows.length !== 3) throw new Error(`say_cadence_fixture_windows_count:${fixture.windows.length}`);
+  if (fixture.windows.length < 3) throw new Error(`say_cadence_fixture_windows_count:${fixture.windows.length}`);
 
   const seenWindowIds = new Set();
   for (const window of fixture.windows) {
@@ -161,6 +161,22 @@ export function quotedRulesInSelfCensorFromThinking(thinkingList) {
     .sort((a, b) => b.count - a.count || a.rule.localeCompare(b.rule));
 }
 
+function isEnglishThinking(text) {
+  const source = String(text ?? "");
+  const zh = (source.match(/[\u4e00-\u9fff]/gu) ?? []).length;
+  const en = (source.match(/[A-Za-z]/gu) ?? []).length;
+  return en > zh * 2;
+}
+
+export function renderPresetTailForPlayer(presetDocument, playerName = "葡萄") {
+  const tail = presetDocument?.prompts?.find(
+    (prompt) => prompt?.identifier === "jailbreak" && prompt?.enabled !== false,
+  );
+  const content = typeof tail?.content === "string" ? tail.content.trim() : "";
+  if (content.length === 0) return "";
+  return content.replaceAll("{{user}}", playerName).replaceAll("{{char}}", "琥珀");
+}
+
 function isStepSaid(step) {
   return step.said === true || Number(step.sayCallCount ?? 0) > 0;
 }
@@ -178,6 +194,8 @@ export function summarizeCadence(records) {
   const followAckSays = followAck.filter(isStepSaid).length;
   const thinkingList = [];
   let selfCensorInThinking = 0;
+  let zhThinkingTurns = 0;
+  let enThinkingTurns = 0;
   for (const record of records) {
     const recordTurns = Number(record.selfCensorThinkingTurns ?? 0);
     let recordStepTurns = 0;
@@ -185,11 +203,17 @@ export function summarizeCadence(records) {
       const turns = Array.isArray(step.assistantTurns) ? step.assistantTurns : [];
       if (turns.length > 0) {
         for (const turn of turns) {
-          if (typeof turn.thinking === "string" && turn.thinking.length > 0) thinkingList.push(turn.thinking);
+          if (typeof turn.thinking === "string" && turn.thinking.length > 0) {
+            thinkingList.push(turn.thinking);
+            if (isEnglishThinking(turn.thinking)) enThinkingTurns += 1;
+            else zhThinkingTurns += 1;
+          }
           if (turn.selfCensor === true) recordStepTurns += 1;
         }
       } else if (typeof step.thinking === "string" && step.thinking.length > 0) {
         thinkingList.push(step.thinking);
+        if (isEnglishThinking(step.thinking)) enThinkingTurns += 1;
+        else zhThinkingTurns += 1;
         if (step.selfCensor === true) recordStepTurns += 1;
       }
     }
@@ -207,6 +231,7 @@ export function summarizeCadence(records) {
     followAckSays,
     followAckRate: rate(followAckSays, followAck.length),
     selfCensorInThinking,
+    thinkingLang: { zh: zhThinkingTurns, en: enThinkingTurns },
     quotedRulesInSelfCensor: quotedRulesInSelfCensorFromThinking(thinkingList),
   };
 }
@@ -436,7 +461,10 @@ async function runWindow(deps, sampleIdx, armName, arm, window) {
     await deps.seedDefaultCompanionIntoFreshRuntimeRoot(identity, root);
     const paths = deps.resolveRuntimePaths(identity, root);
     await mkdir(paths.runtimeCwd, { recursive: true });
-    await writeFile(join(paths.runtimeCwd, "preset.json"), arm.raw);
+    const playerName = deps.playerName ?? "葡萄";
+    const resolvedPresetRaw = arm.raw.replaceAll("{{user}}", playerName).replaceAll("{{char}}", "琥珀");
+    await writeFile(join(paths.runtimeCwd, "preset.json"), resolvedPresetRaw);
+    const tailBlock = renderPresetTailForPlayer(arm.document, playerName);
 
     const tools = createStubTools();
     const integration = buildStubIntegration({
@@ -478,7 +506,8 @@ async function runWindow(deps, sampleIdx, armName, arm, window) {
       tools.state.activeStep = stepState;
       currentStep = stepState;
       try {
-        await runtime.session.prompt(step.worldState);
+        const promptText = tailBlock.length > 0 ? `${step.worldState}\n\n${tailBlock}` : step.worldState;
+        await runtime.session.prompt(promptText);
       } catch (error) {
         runError = error instanceof Error ? error.message : String(error);
       } finally {
@@ -595,6 +624,7 @@ async function main() {
     seedDefaultCompanionIntoFreshRuntimeRoot,
     createIntegrationActionCatalog,
     thinkingLevel: DEFAULT_COMPANION_MODEL_CONFIG.thinkingLevel,
+    playerName: typeof fixture.playerName === "string" && fixture.playerName.length > 0 ? fixture.playerName : "葡萄",
   };
 
   const recordsByArm = { A: [], B: [] };
