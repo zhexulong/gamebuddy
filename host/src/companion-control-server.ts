@@ -71,7 +71,7 @@ export function readProductControlLaunch(environment: NodeJS.ProcessEnv = proces
   return Object.freeze({ pipeName, launchToken });
 }
 
-/** Starts only after the durable semantic lease has committed. The PowerShell helper owns DACL/SID verification and pipe I/O. */
+/** Starts only after the durable semantic lease has committed. The native helper (`gamebuddy-win-helper.exe control-pipe`) owns DACL/SID verification and pipe I/O. */
 export function startCompanionControlServer(
   launch: ProductControlLaunch,
   target: ProductControlTarget,
