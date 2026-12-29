@@ -36,6 +36,13 @@ const PAID_FOR_AN_UPGRADE =
   "tool_upgraded=(T)SteelHoe;days_left=2;required_tool=(T)CopperHoe;required_before=1;required_after=0;" +
   "purchase_dialogue=closed";
 
+/** A recipe purchase is paid for and consumed without entering the pack: the engine records the newly learned recipe. */
+const PAID_FOR_A_RECIPE =
+  "shop=Saloon;owner=Gus;entry=npc_owner;item=(O)210;requested=1;purchased=1;unit_price=50;" +
+  "money_before=500;money_after=450;owned_before=0;owned_after=0;gained=0;stock_before=1;stock_after=0;" +
+  "owner_tile=12,18;menu_closed=true;clicks=1[click0:row=0|cursor=0];drops=0[];" +
+  "recipe_learned=Hashbrowns;recipe_kind=cooking;recipe_before=false;recipe_after=true";
+
 /** A refusal that states no purse: counted as unjudged, never as a pass. */
 const AFFORDABILITY_REFUSAL = "shop=SeedShop;item=(O)474;price=80;currency=money;available=20;held=20;short=60";
 
@@ -90,6 +97,33 @@ test("a tool_upgraded the Mod spells none is not an upgrade", () => {
   const reading = judgeCorpus(corpus(`${PAID_WITHOUT_GOODS};tool_upgraded=none`));
 
   assert.equal(reading.violations.length, 1, "the field's absence is what matters, not its name appearing");
+});
+
+test("a paid-for recipe is a purchase whose goods are the learned recipe, not the pack", () => {
+  const reading = judgeCorpus(corpus(PAID_FOR_A_RECIPE));
+
+  assert.equal(reading.judgeable, 1);
+  assert.deepEqual(
+    reading.violations,
+    [],
+    "recipe_learned with recipe_before=false and recipe_after=true is money spent for goods",
+  );
+});
+
+test("a recipe that was not learned is still a spend without goods", () => {
+  const notLearned = PAID_FOR_A_RECIPE.replace("recipe_after=true", "recipe_after=false");
+  const alreadyKnown = PAID_FOR_A_RECIPE.replace("recipe_before=false", "recipe_before=true");
+  const unnamed = PAID_FOR_A_RECIPE.replace(";recipe_learned=Hashbrowns", ";recipe_learned=none");
+
+  for (const [because, detail] of [
+    ["recipe_after must be true", notLearned],
+    ["recipe_before must be false", alreadyKnown],
+    ["recipe_learned must name the recipe", unnamed],
+  ]) {
+    const reading = judgeCorpus(corpus(detail));
+    assert.equal(reading.violations.length, 1, because);
+    assert.equal(reading.violations[0].finding, "spent_without_goods:case_0:500->450", because);
+  }
 });
 
 test("a purchase that paid nothing did not spend, whether or not it gained", () => {
@@ -156,10 +190,13 @@ test("the gate prints its population and the finding, and exits non-zero on the 
   assert.match(lines[0], /^purchases examined 2 · spent without goods 1/u);
   assert.equal(lines[1], "  spent_without_goods:case_1:500->480");
 
-  const passed = run(rootWith(JSON.stringify(corpus(PAID_WITH_GOODS, PAID_FOR_AN_UPGRADE))), silence);
+  const passed = run(
+    rootWith(JSON.stringify(corpus(PAID_WITH_GOODS, PAID_FOR_AN_UPGRADE, PAID_FOR_A_RECIPE))),
+    silence,
+  );
   assert.equal(passed.exit, 0);
   assert.equal(passed.status, "passed");
-  assert.equal(passed.reading.examined, 2);
+  assert.equal(passed.reading.examined, 3);
 });
 
 test("the committed corpus is the suite's own receipts, and every one of them parses", () => {

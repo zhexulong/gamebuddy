@@ -566,9 +566,10 @@ export function instanceCase(property, { families = new Map(), tiles = new Map()
  */
 export function judgePublishedVerdict({ property, entry, rows, records, declaredEntities, builders }) {
   const findings = [];
-  const [family, name] = typeof entry.field === "string" ? String(entry.field).split(".") : [null, null];
-  const row = family === null ? undefined : rows.get(family);
-  if (row === undefined || name === undefined)
+  const segments = typeof entry.field === "string" ? String(entry.field).split(".") : [];
+  const [family, ...pathSegments] = segments;
+  const row = family === undefined ? undefined : rows.get(family);
+  if (row === undefined || pathSegments.length === 0)
     return [
       {
         code: "verdict_field_not_on_the_wire",
@@ -576,13 +577,29 @@ export function judgePublishedVerdict({ property, entry, rows, records, declared
         detail: `published as \`${String(entry.field)}\`, and no snapshot family carries a row by that name`,
       },
     ];
+  const path = pathSegments.join(".");
+  const pathEntry =
+    row.paths?.get(path) ??
+    (pathSegments.length === 1 && row.fields.includes(pathSegments[0])
+      ? { definition: row.definition, field: pathSegments[0], fields: row.fields }
+      : undefined);
   if (!(declaredEntities.get(property.entity) ?? []).includes(family))
     findings.push({
       code: "verdict_field_outside_entity_rows",
       property: property.key,
       detail: `published as \`${entry.field}\`, but ${property.entity} declares no \`${family}\` row - a field on another entity's row is not this property's row`,
     });
-  if (!row.fields.includes(name))
+  if (pathEntry === undefined)
+    return [
+      ...findings,
+      {
+        code: "verdict_field_not_on_the_wire",
+        property: property.key,
+        detail: `published as \`${entry.field}\`, and ${OBSERVATION_SCHEMA_PATH} gives \`${family}\` rows [${row.fields.join(", ")}] with no nested path \`${path}\``,
+      },
+    ];
+  const name = pathEntry.field;
+  if (!pathEntry.fields.includes(name))
     return [
       ...findings,
       {
@@ -591,7 +608,7 @@ export function judgePublishedVerdict({ property, entry, rows, records, declared
         detail: `published as \`${entry.field}\`, and ${OBSERVATION_SCHEMA_PATH} gives \`${family}\` rows [${row.fields.join(", ")}]`,
       },
     ];
-  const record = recordFor(records, row.definition, row.fields);
+  const record = recordFor(records, pathEntry.definition, pathEntry.fields);
   if (record.fields === null)
     findings.push({
       code: "verdict_field_not_on_the_mod_record",
@@ -650,6 +667,14 @@ export function judgeAbsentVerdict({ property, entry, rows }) {
         code: "absent_entry_without_expiry",
         property: property.key,
         detail: `\`${String(entry.expires)}\` is not an expiry this gate checks; declare \`row_field:<family>.<field>\` - the fact whose arrival ends the absence`,
+      },
+    ];
+  if (rows.get(expiry[1]) === undefined)
+    return [
+      {
+        code: "absent_entry_unknown_family",
+        property: property.key,
+        detail: `\`${entry.expires}\` names \`${expiry[1]}\`, which is not a published row family (known: ${[...rows.keys()].join(", ")}) - a renamed family would otherwise never expire its absence`,
       },
     ];
   if (rows.get(expiry[1])?.fields.includes(expiry[2]))
@@ -773,6 +798,7 @@ export function wireRows({ schema, models }) {
 }
 
 export const HOST_VOCABULARY_PATH = "host/src/game-world-vocabulary.ts";
+export const HOST_LOOKUP_PATH = "host/src/game-lookup.ts";
 export const HOST_FACT_BRIEF_PATH = "host/src/fact-brief.ts";
 
 const ADDRESS_OR_ID_ROW_FIELDS = new Set([
@@ -847,7 +873,12 @@ function braceBlockAfter(source, headerRegex) {
 //   reading answers "which family's renderer reads this field" from them.
 // source-expiry: delete this reading when the vocabulary declares its rendered fields as data (a `ROW_FAMILY_FIELDS` map the
 //   renderers are checked against by the compiler), which is the shape that replaces reading function bodies.
-export function judgePublishedRowRendering({ verdicts = [], vocabularySource = "", schemaText = null } = {}) {
+export function judgePublishedRowRendering({
+  verdicts = [],
+  vocabularySource = "",
+  schemaText = null,
+  lookupSource = "",
+} = {}) {
   const labelsBlock = braceBlockAfter(
     vocabularySource,
     /\bconst\s+TARGET_FAMILY_LABELS\b[^=]*=\s*(?:Object\.freeze\s*\(\s*)?/u,
@@ -983,7 +1014,8 @@ export function judgePublishedRowRendering({ verdicts = [], vocabularySource = "
   let rendered = 0;
   for (const entry of verdicts) {
     if (entry?.verdict !== "published" || typeof entry.field !== "string") continue;
-    const [family, field] = entry.field.split(".");
+    const [family, ...fieldPath] = entry.field.split(".");
+    const field = fieldPath.at(-1);
     if (!family || !field || isAddressOrHandleField(field)) continue;
     if (!labelFamilies.has(family) || nonRowFamilies.has(family)) continue;
     checked += 1;
@@ -991,7 +1023,11 @@ export function judgePublishedRowRendering({ verdicts = [], vocabularySource = "
     const inFamily = famFields?.has(field) ?? false;
     const inShared =
       new RegExp(`\\.${field}\\b`, "u").test(sharedRowsBody) || new RegExp(`\\.${field}\\b`, "u").test(footprintBody);
-    if (inFamily || inShared) {
+    const inLookup =
+      fieldPath.length > 1 &&
+      typeof lookupSource === "string" &&
+      new RegExp(`\\b${field}\\b`, "u").test(withoutComments(lookupSource));
+    if (inFamily || inShared || inLookup) {
       rendered += 1;
     } else {
       findings.push({
@@ -1010,7 +1046,16 @@ export function judgePublishedRowRendering({ verdicts = [], vocabularySource = "
  * Pure over its inputs, so the falsifier suite can hand it a synthetic engine tree, a synthetic wire and a synthetic
  * table instead of editing the real ones.
  */
-export function measure({ types, table, schema, models, builders = [], snapshot = null, vocabularySource = null }) {
+export function measure({
+  types,
+  table,
+  schema,
+  models,
+  builders = [],
+  snapshot = null,
+  vocabularySource = null,
+  lookupSource = null,
+}) {
   const declared = entityFamilies(table);
   const roots = (table?.entities ?? []).filter((entry) => entry?.root === true).map((entry) => entry.entity);
   const derived = instanceProperties({ types, entities: roots });
@@ -1019,7 +1064,7 @@ export function measure({ types, table, schema, models, builders = [], snapshot 
   const judged = judgeVerdicts({ population: derived.properties, table, rows, records, builders, witnesses });
   const renderCheck =
     typeof vocabularySource === "string"
-      ? judgePublishedRowRendering({ verdicts: table?.verdicts ?? [], vocabularySource })
+      ? judgePublishedRowRendering({ verdicts: table?.verdicts ?? [], vocabularySource, lookupSource })
       : { checked: 0, rendered: 0, findings: [] };
   const undeclared = [...derived.reachedTypes].filter((type) => !declared.has(type)).sort();
   return {
@@ -1077,10 +1122,14 @@ export function buildChecks(reading) {
     {
       id: "absent_verdicts_expire",
       status:
-        has("absent_entry_unexplained") + has("absent_entry_without_expiry") + has("absent_entry_expired") === 0
+        has("absent_entry_unexplained") +
+          has("absent_entry_without_expiry") +
+          has("absent_entry_expired") +
+          has("absent_entry_unknown_family") ===
+        0
           ? "passed"
           : "failed",
-      detail: `${has("absent_entry_unexplained")} unexplained, ${has("absent_entry_without_expiry")} without a checked expiry, ${has("absent_entry_expired")} expired`,
+      detail: `${has("absent_entry_unexplained")} unexplained, ${has("absent_entry_without_expiry")} without a checked expiry, ${has("absent_entry_expired")} expired, ${has("absent_entry_unknown_family")} with an unknown family`,
     },
     {
       id: "verdicts_refer_to_live_properties",
@@ -1121,10 +1170,16 @@ function main(argv) {
   }
   const vocabularyPath = resolve(ROOT, HOST_VOCABULARY_PATH);
   const vocabularySource = existsSync(vocabularyPath) ? readFileSync(vocabularyPath, "utf8") : "";
+  const lookupPath = resolve(ROOT, HOST_LOOKUP_PATH);
+  const lookupSource = existsSync(lookupPath) ? readFileSync(lookupPath, "utf8") : "";
   // THE RENDERING HALF NEEDS NO ENGINE, so it runs on every invocation and not only under `--render-only`: a published
   // field no renderer reads is a fact the companion pays for on the wire and never sees, and the mode that measured it
   // was reachable only by hand. `--render-only` stays as the way to ask that question alone.
-  const renderReading = judgePublishedRowRendering({ verdicts: reading.table.verdicts, vocabularySource });
+  const renderReading = judgePublishedRowRendering({
+    verdicts: reading.table.verdicts,
+    vocabularySource,
+    lookupSource,
+  });
   if (argv.includes("--render-only")) {
     process.stdout.write(
       `published_row_rendering examined=${renderReading.checked} rendered=${renderReading.rendered} findings=${renderReading.findings.length}\n`,
@@ -1173,6 +1228,7 @@ function main(argv) {
     builders,
     snapshot,
     vocabularySource,
+    lookupSource,
   });
   const only = argv.includes("--type") ? argv[argv.indexOf("--type") + 1] : null;
   const findings =

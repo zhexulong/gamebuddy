@@ -400,6 +400,67 @@ test("published engine state fields must reach Host sparse 物体 状态 rendere
   assert.equal(noisy.findings[0]?.code, "rendered_row_uses_boolean_noise");
 });
 
+test("a nested row field is resolved through the schema array item and its own Mod record", () => {
+  const findings = judgePublishedVerdict({
+    ...published("Item.isRecipe", "shopTargets.stockPrices.isRecipe", "isRecipe ? true : null", "Item"),
+    rows: ROWS,
+    records: RECORDS,
+    declaredEntities: new Map([["Item", ["shopTargets"]]]),
+    builders: SOURCES,
+  });
+  assert.deepEqual(
+    findings,
+    [],
+    "shopTargets.stockPrices goes to BridgeShopStockPrice.IsRecipe and the builder fills it",
+  );
+
+  const unknown = judgePublishedVerdict({
+    ...published("Item.isRecipe", "shopTargets.stockPrices.notAField", "isRecipe", "Item"),
+    rows: ROWS,
+    records: RECORDS,
+    declaredEntities: new Map([["Item", ["shopTargets"]]]),
+    builders: SOURCES,
+  });
+  assert.deepEqual(
+    unknown.map((finding) => finding.code),
+    ["verdict_field_not_on_the_wire"],
+    "a nested field the schema's item definition does not declare is red, never silently flattened",
+  );
+});
+
+test("an absence whose expiry names a non-existent row family is red instead of never expiring", () => {
+  const findings = judgeAbsentVerdict({
+    property: { key: "Item.isRecipe" },
+    entry: { verdict: "deliberately_absent", reason: "r", expires: "row_field:forageTargets.isRecipe" },
+    rows: ROWS,
+  });
+  assert.deepEqual(
+    findings.map((finding) => finding.code),
+    ["absent_entry_unknown_family"],
+    "a renamed family cannot leave an absence that never expires",
+  );
+  assert.match(findings[0].detail, /forageTargets/u);
+});
+
+test("a nested array-item field is rendered through the Host lookup source", () => {
+  const vocabulary = `
+    const TARGET_FAMILY_LABELS = Object.freeze({ shopTargets: "商店" });
+    const NON_ROW_FAMILIES = Object.freeze({});
+    const ROW_STATE_FIELDS = Object.freeze({});
+    const ROW_FAMILY_SUFFIXES = Object.freeze({});
+  `;
+  const verdicts = [{ property: "Item.isRecipe", verdict: "published", field: "shopTargets.stockPrices.isRecipe" }];
+  const rendered = judgePublishedRowRendering({
+    verdicts,
+    vocabularySource: vocabulary,
+    lookupSource: "const sells = { isRecipe: entry.isRecipe === true };",
+  });
+  assert.deepEqual(rendered.findings, []);
+  assert.equal(rendered.rendered, 1);
+  const missing = judgePublishedRowRendering({ verdicts, vocabularySource: vocabulary });
+  assert.equal(missing.findings[0]?.code, "verdict_published_field_not_rendered");
+});
+
 test("an empty population is blocked rather than green", () => {
   const checks = buildChecks({
     properties: new Map(),

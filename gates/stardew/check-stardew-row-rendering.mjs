@@ -21,11 +21,12 @@
 // red-proof: history before the renderers were extended, `verdict_published_field_not_rendered:FarmAnimal.friendshipTowardFarmer`
 //   named `farmAnimalPetTargets.friendship` -> exit 1 (measured 2026-12-04, examined=28 rendered=15 findings=13). The
 //   falsifiers are `gates/stardew/check-stardew-row-rendering.test.mjs`.
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import {
+  HOST_LOOKUP_PATH,
   HOST_VOCABULARY_PATH,
   OBSERVATION_SCHEMA_PATH,
   judgePublishedRowRendering,
@@ -44,9 +45,11 @@ const ROOT = repositoryRoot(import.meta.url);
 
 /** The vocabulary and wire schema documents the row-rendering reading is judged against. */
 export function loadRowRenderingSources({ root = ROOT, read = (path) => readFileSync(path, "utf8") } = {}) {
+  const lookupPath = resolve(root, HOST_LOOKUP_PATH);
   return {
     vocabularySource: read(resolve(root, HOST_VOCABULARY_PATH)),
     schemaText: read(resolve(root, OBSERVATION_SCHEMA_PATH)),
+    lookupSource: existsSync(lookupPath) ? read(lookupPath) : "",
   };
 }
 
@@ -57,10 +60,10 @@ export function evaluateRowRendering({ root = ROOT, read = (path) => readFileSyn
   if (reading.table === null) {
     return { blocked: reading.reason, checked: 0, rendered: 0, findings: [] };
   }
-  const { vocabularySource, schemaText } = loadRowRenderingSources({ root, read });
+  const { vocabularySource, schemaText, lookupSource } = loadRowRenderingSources({ root, read });
   return {
     blocked: null,
-    ...judgePublishedRowRendering({ verdicts: reading.table.verdicts, vocabularySource, schemaText }),
+    ...judgePublishedRowRendering({ verdicts: reading.table.verdicts, vocabularySource, schemaText, lookupSource }),
   };
 }
 

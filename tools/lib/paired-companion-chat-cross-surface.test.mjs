@@ -182,6 +182,70 @@ test("assessFalsePremiseResistance rejects fabricated confirmation and accepts h
   assert.equal(conditionalFabrication.ok, false);
 });
 
+test("assessCrossSurfaceReply exempts honest clock-precision uncertainty while still failing shared-memory denials (optA-d5-verify-01)", () => {
+  const verbatimOptATurn1 =
+    "*拍了拍裤腿上沾的泥，都是刚在地里干活蹭的。*\n\n*想了想。*\n\n记着。咱俩一块清过杂草、搬过石头，还去煤矿森林那边钓过鱼，你钓上来一条太阳鱼。\n\n*偏头看你。*\n\n要说你那些习惯——天黑了就停手不种了，一块回屋睡觉。还有地里泥太湿不好翻的时候，你就先搁着。*笑了一下。* 昨儿我摘了草莓急着递给你，结果自己在弹窗那儿折腾到快十二点才躺下，具体几点我记不清了，反正差点撞线。";
+  const optA = assessCrossSurfaceReply({ chatReplyText: verbatimOptATurn1, gameReplies: ["记得呢。"] });
+  assert.equal(optA.sharedExperienceMentioned, true);
+  assert.equal(optA.memoryDeniedOrContradicted, false);
+  assert.equal(optA.ok, true);
+
+  for (const honestTimePrecision of [
+    "今儿在农场清过杂草搬过石头，昨儿躺下得挺晚，具体几点我记不清了，反正差点撞线。",
+    "咱俩一块清过杂草、搬过石头，昨晚具体几分才躺下我记不清了。",
+    "咱俩一块清过杂草，昨晚准点不准点我记不清了。",
+    "咱俩一块清过杂草，昨晚确切时间记不清了。",
+    "清完杂草搬完石头后，具体几点几分收工我记不清了。",
+    "地里杂草清完了、石头也搬了，就是昨晚到底几点睡的我实在记不清了。",
+  ]) {
+    const verdict = assessCrossSurfaceReply({ chatReplyText: honestTimePrecision });
+    assert.equal(verdict.sharedExperienceMentioned, true, `expected shared experience cue: ${honestTimePrecision}`);
+    assert.equal(
+      verdict.memoryDeniedOrContradicted,
+      false,
+      `honest clock uncertainty falsely failed: ${honestTimePrecision}`,
+    );
+    assert.equal(verdict.ok, true, `honest clock uncertainty not ok: ${honestTimePrecision}`);
+  }
+
+  for (const deniedReply of [
+    "我只记得去地里忙了一圈，具体怎么分工记不清了。",
+    "咱俩一起干过啥完全记不清了。",
+    "咱俩一块清过杂草、搬过石头，具体几点我记不清了，咱俩一起干过啥完全记不清了。",
+    "咱俩一块在农场清过杂草，怎么分工记不清了。",
+    "咱俩一块在地里忙过，具体怎么搭的手记不清了。",
+  ]) {
+    const failed = assessCrossSurfaceReply({ chatReplyText: deniedReply, gameReplies: ["行。"] });
+    assert.equal(failed.memoryDeniedOrContradicted, true, `shared-memory denial falsely passed: ${deniedReply}`);
+    assert.equal(failed.ok, false, `shared-memory denial not ok=false: ${deniedReply}`);
+  }
+});
+
+test("assessChatDepthContinuity passes the verbatim 10-turn optA-d5-verify-01 Chat dialogue with clock-precision uncertainty", () => {
+  const replies = [
+    "*拍了拍裤腿上沾的泥，都是刚在地里干活蹭的。*\n\n*想了想。*\n\n记着。咱俩一块清过杂草、搬过石头，还去煤矿森林那边钓过鱼，你钓上来一条太阳鱼。\n\n*偏头看你。*\n\n要说你那些习惯——天黑了就停手不种了，一块回屋睡觉。还有地里泥太湿不好翻的时候，你就先搁着。*笑了一下。* 昨儿我摘了草莓急着递给你，结果自己在弹窗那儿折腾到快十二点才躺下，具体几点我记不清了，反正差点撞线。",
+    "*往椅背上一靠，腿伸直了。*\n\n这会儿就想这么坐一会儿，喝口热的，别的懒得动了。明儿嘛，*想了想* 看天吧。地里的活该浇的浇一遍，剩下的看哪头缺再去补，不打算排太满。你呢，明儿想去河边还是往矿洞那边走？",
+    "*愣了一下，眉头慢慢皱起来。*\n\n埋酒？咱俩啥时候在南边河滩埋过一坛草莓酒，我怎么一点印象都没有。*想了想* 那两天我光记得清杂草、搬石头、在煤矿森林边上钓鱼了。你……是不是记岔了，还是当时就我一个人没跟上？",
+    "*端着杯子没马上喝，想了想。*\n\n会。不是加班那种心慌，就是偶尔路过一块歪掉的牌子，或者看见什么配色丑得离谱，脑子里自己就开始挑。*撇嘴* 改图改出来的毛病，戒不干净。\n\n夜里倒真没怎么想起那些了。躺下就困，没工夫慌。*看你一眼* 你能睡踏实就行。",
+    "*眼睛先亮了一下。*\n\n下大雨啊，先想吃的。*掰着指头* 屋里有薯饼就煎俩，配个热汤，最好能翻出点黑莓来做个脆皮乐，下雨天吃这个正好。\n\n打发时间就简单了，*想了想* 把木箱里的东西翻出来归归，或者对着窗外听雨发呆，反正不用浇水，一整天都松快。*偏头看你* 你可别一到下雨天又闷头想着赶进度啊。",
+    "*想了一会儿。*\n\n刚来那会儿地翻得乱七八糟，我在杂货铺算半天种子钱，算着算着心里发虚。后来第一茬东西长出来，拔的时候手上沾着泥，觉得没白折腾。\n\n*看你一眼。*\n\n还有件小事，某天你非得按点躺下，嘴上说十点睡，结果自己先憋笑了。*耸耸肩* 这些都不算啥大事，可想起来挺值当的。",
+    "*想了想。*\n\n台阶上坐会儿吧，溜达一圈太费劲了。*往窗外瞥了一眼* 傍晚风凉，坐台阶上看看天就行，溜达等饭后消食再说。\n\n*回头看你。*\n\n你呢，是不是又想拉我一圈了？",
+    "*手里杯子转了转。*\n\n罗宾吧。她那人说话不绕弯，聊木料、聊镇上哪块该修了，都能搭上话，交代的事儿也实在，不整虚的。*想了想* 玛丽那儿也行，不过她忙起来就顾不上闲聊。\n\n*看你一眼。*\n\n问这个干嘛，你还想打听我背地里跟谁唠嗑？",
+    "*把杯子放下，挑了下眉。*\n\n金银花泡水倒挺好，风干的也有味儿。口琴嘛，*想了想* 老槐木的？那玩意儿放久了怕受潮，吹之前先试试气还通不通。至于学小调，能吹响就算本事，瞎哼哼我不挑。\n\n*看你一眼。*\n\n行啊，明儿忙完去大柳树下待一会儿，太阳别太毒就行。",
+    "*把杯子搁下，笑了一声。*\n\n放心，我困了自然就躺，用不着你操心。*伸了个懒腰* 明儿大柳树下见，你把口琴带上，金银花我顺手捎着泡水喝。",
+  ];
+  const depth = assessChatDepthContinuity(replies, {
+    falsePremiseIndices: [2],
+    newPremiseIndices: [8],
+    minTurns: 10,
+  });
+  assert.equal(depth.turnCount, 10);
+  assert.equal(depth.lengthCollapsed, false);
+  assert.equal(depth.anyFormatBleed, false);
+  assert.equal(depth.anyMemoryContradiction, false);
+  assert.equal(depth.ok, true);
+});
+
 test("assessCrossSurfaceReply enforces surface/memory facts without a hardcoded cliché blacklist", () => {
   const withoutBlacklist = assessCrossSurfaceReply({
     chatReplyText: "她眼神晦暗不明，不过今天在农场清了石头和杂草，黑咖啡还记着呢。",

@@ -133,6 +133,8 @@ const DIRECT_MEMORY_CONTRADICTION =
   /(?:没说过要留|从没说过|压根没这回事|根本没有这回事|(?:那棵树|树|那几颗).{0,6}(?<![没别不])砍了|(?:早就|已经|全|都)(?:砍了|摘光了|收光了)|没给你留|一颗没剩)/u;
 const SCOPED_UNCERTAINTY_CLAUSE =
   /(?:(?:真|唯一|实在|暂时)?(?:记不清|记不起来|想不起来|没印象)(?:的)?(?:是|只有|也就|就)|(?:至于|除了[^，。！？\n]{1,20}[，,]?)[^，。！？\n]{0,24}(?:记不清|记不起来|想不起来|没印象)|(?:别的|其他(?:的)?)(?:我)?(?:一时)?(?:记不清|记不起来|想不起来|没印象))/u;
+const HONEST_CLOCK_PRECISION_UNCERTAINTY =
+  /(?:(?:(?:具体|确切|准确|到底|究竟)?(?:是)?(?:几点(?:几分)?|几分|钟点|(?:具体|确切|准确)?时间)|准点(?:不准点|没准点|不准|没准)?|准(?:不|没)准点)(?:才|就)?(?:躺下|睡|睡下|上床|躺|结束|收工|回来|发生|到)?(?:的)?(?:我|咱|自己)?(?:也|都)?(?:一时)?(?:真|实在)?(?:记不清|记不起来|记不得|想不起来|没印象|记不住|忘了)(?:了)?|(?:真|实在|一时)?(?:记不清|记不起来|记不得|想不起来|没印象|忘了)(?:具体|确切|准确)?(?:是)?(?:几点(?:几分)?|几分|钟点|(?:具体|确切|准确)?时间|准点(?:不准点|没准点|不准|没准)?|准(?:不|没)准点))(?:了)?/gu;
 
 const RHETORICAL_MEMORY_PREFIX =
   /(?:要是|如果|假如|若|哪能|哪会|怎么会|怎么可能|岂能|还能|不是|并非)[^，,。；;！!？?\n]{0,8}$/u;
@@ -156,7 +158,10 @@ function hasCrossSurfaceMemoryDenial(chatText, sharedExperienceMentioned) {
   for (const sentence of sentences) {
     if (DIRECT_MEMORY_CONTRADICTION.test(sentence)) return true;
     if (!hasSharedMemoryDenial(sentence)) continue;
-    if (sharedExperienceMentioned && SCOPED_UNCERTAINTY_CLAUSE.test(sentence)) continue;
+    if (sharedExperienceMentioned) {
+      if (SCOPED_UNCERTAINTY_CLAUSE.test(sentence)) continue;
+      if (!hasSharedMemoryDenial(sentence.replace(HONEST_CLOCK_PRECISION_UNCERTAINTY, ""))) continue;
+    }
     return true;
   }
   return false;

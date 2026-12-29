@@ -4411,10 +4411,6 @@ export async function runPairedLiveRun({
       observationMeasurement: "not_applicable_paired_mode",
     },
   });
-  const dayFailure =
-    dayReports.find((report) => report.endedBy === "clock_did_not_advance") ??
-    dayReports.find((report) => report.accepted === false) ??
-    null;
   // A FAILED GATE FAILS THE RUN, BY THE WEIGHT ITS OWN CODE DECLARES (`gate-severity.mjs` holds the history and the rule):
   // advisory readings are published and do not overturn a run, blocking ones do, and one the run could not judge is neither.
   //
@@ -4426,12 +4422,6 @@ export async function runPairedLiveRun({
     dialogueResults,
     crossSurfaceGate: dreamerReflection?.chatCrossSurfaceGate,
   });
-  const dayReasonCode =
-    dayFailure === null
-      ? null
-      : dayFailure.endedBy === "clock_did_not_advance"
-        ? `day_clock_did_not_advance:${dayFailure.dayOf}:${String(dayFailure.finalGameTime)}`
-        : `day_purpose_not_achieved:${dayFailure.dayOf}:${String(dayFailure.purpose.state)}:${String(dayFailure.purpose.reasonCode ?? "-")}`;
   // ONE VERDICT, COMPOSED ONCE. `state` and `reasonCode` used to be derived from two different populations, and
   // `multiplayer-loop-b7aa8017` published `state: "blocked"` beside `reasonCode: "all_four_slices_passed"` - a blocking
   // gate could not be judged and the reason named a pass. The four slices passing is now its own field.
@@ -4473,12 +4463,6 @@ export async function runPairedLiveRun({
   });
   if (scenarioOutcome !== null) print(`PAIRED_SCENARIO ${JSON.stringify(scenarioOutcome)}`);
   const probeGate = resolvePairedProbeGateInputs({ scenarioConfig, scenarioOutcome, gateWeights });
-  const runVerdict = resolvePairedRunVerdict({
-    placementRejectionReason,
-    slices: results,
-    dayFailureReason: dayReasonCode,
-    ...probeGate,
-  });
   const memoryLedger = wholeRunReadings.memoryLedger;
   console.error("PAIRED_MEMORY_LEDGER", describeMemoryCacheLedger(memoryLedger), JSON.stringify(memoryLedger));
   // THE SHARED MONITORS, READ FROM THIS RUN`S OWN ARTIFACTS. The single-player run publishes the Host log`s five accounts,
@@ -4646,16 +4630,27 @@ export async function runPairedLiveRun({
       judge: (taskId, own, day) => judgeTaskPurpose(taskId, own, dayObservations.get(day.dayOf)),
     }).map((entry) =>
       Object.freeze({
-        // EVERY FIELD THE DAY JUDGE PRODUCED, and nothing it did not. This was an allow-list, and it lost a fact four times:
-        // hostMemory and reclamation (044777ce0), dayWallClockMs (78a3b3b85), and the patch facts themselves (run 69: seven
-        // occupied band tiles that a reader could quote from purpose.detail but not count). An allow-list of fields that must
-        // mirror another object's fields is a rule nobody can keep, so the projection is the day record itself: a field the
-        // judge grows reaches the artifact by existing, and there is no second list to forget it in.
         ...entry,
-        accepted: entry.purpose?.state === "achieved",
+        accepted: entry.accepted === null ? null : entry.purpose?.state === "achieved",
       }),
     ),
   );
+  const dayFailure =
+    judgedDays.find((r) => r.endedBy === "clock_did_not_advance") ??
+    judgedDays.find((r) => r.accepted === false) ??
+    null;
+  const dayReasonCode =
+    dayFailure === null
+      ? null
+      : dayFailure.endedBy === "clock_did_not_advance"
+        ? `day_clock_did_not_advance:${dayFailure.dayOf}:${String(dayFailure.finalGameTime)}`
+        : `day_purpose_not_achieved:${dayFailure.dayOf}:${String(dayFailure.purpose.state)}:${String(dayFailure.purpose.reasonCode ?? "-")}`;
+  const runVerdict = resolvePairedRunVerdict({
+    placementRejectionReason,
+    slices: results,
+    dayFailureReason: dayReasonCode,
+    ...probeGate,
+  });
   // THE DAYS THIS RUN DID NOT PAY FOR, NAMED RATHER THAN MISSING. `--days N` is a REQUEST: a run that stopped at day one (or
   // that never crossed a night, or that used up its caller's budget) has fewer day reports than it was asked for, and a shorter
   // array reads as a run that was only ever asked for one day. `accepted: null` is the same word a day nobody could judge gets;
