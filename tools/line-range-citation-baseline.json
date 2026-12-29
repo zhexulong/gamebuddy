@@ -328,10 +328,6 @@
     },
     {
       "path": "host/src/games/stardew/stardew-completion-contracts.ts",
-      "cited": "shopactions.cs:1526-1530"
-    },
-    {
-      "path": "host/src/games/stardew/stardew-completion-contracts.ts",
       "cited": "SleepAndAdvanceDayLifecycle.cs:835-853"
     },
     {
