@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
 import type { ExecutionCorrelationOwner, ExecutionDispatchObserver } from "./execution-correlation-ledger.js";
 import type { ExecutionOrigin } from "./bridge-protocol/execution-vocabulary.js";
-import type { FarmhandPolicyIdentity } from "./games/stardew/bridge/protocol.js";
+import type { FarmhandPolicyIdentity } from "./extensions/stardew/bridge/protocol.js";
 import type { GameConnection } from "./game-connection.js";
 import { PLAN_ACTION_LIFECYCLES } from "./plan-lifecycles/plan-action-lifecycles.js";
 import type { ActionExecutionCoordinator } from "./action-execution-coordinator.internal.js";

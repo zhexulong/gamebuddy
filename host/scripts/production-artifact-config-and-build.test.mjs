@@ -5,8 +5,8 @@
  * admits exactly the frozen helper descriptor, and is exact v3 over the current verification
  * roots; the publisher has no ambient runtime fallback, and an incomplete fixture fails closed
  * instead of producing a current artifact. The TypeScript invocation is shell-free and
- * repository-resolved, the declared Magic Context artifact must be the freshly built one, and
- * the emitted closure is exactly the two roots that are reachable.
+ * repository-resolved, the declared Magic Context artifact must be the freshly built one, and the
+ * entry-reachable production closure is core-only with zero extension runtime modules.
  */
 import assert from "node:assert/strict";
 import { lstat, mkdtemp, readFile, readdir, realpath, rm, writeFile } from "node:fs/promises";
@@ -23,19 +23,22 @@ import {
   runChild,
   treeDigest,
   emit,
-  windowsStaleLockReclaimerDescriptor,
+  windowsNativeHelperDescriptor,
 } from "./production-artifact-fixtures.test-support.mjs";
 import { createIncompleteRuntimeFixture } from "./production-artifact-runtime-test-support.mjs";
 import { assertCompleteTestArtifact } from "./production-artifact-test-support.mjs";
 import {
   assertCompleteProductionArtifact,
   readArtifactConfig,
+  reachableProductionModules,
   REQUIRED_VERIFICATION_ROOTS,
   publishProductionArtifact as publishProductionArtifactWithoutRuntime,
 } from "./production-artifact.mjs";
 
 test("current production config fixes the bundled Node runtime and bootstrap entry", async () => {
   const config = await readArtifactConfig(hostRoot);
+  assert.deepEqual(config.entryRoots, ["main.js"]);
+  assert.deepEqual(config.resources, []);
   assert.equal(config.schema, "gamebuddy-host-production-artifact-config/v3");
   assert.deepEqual(config.bundledRuntime, {
     kind: "verified_host_bundled_node_runtime",
@@ -61,7 +64,7 @@ test("the production config stages the generated action-surface contract the pac
   });
   // The source is the generated artifact itself; a config naming a file the repository does not hold would only
   // fail at publish time, after a long build. The destination must be the path an installed generation's
-  // `games/stardew/` module resolves through its own `../../` candidate (rc.86 exited because nothing was there).
+  // `extensions/stardew/` module resolves through its own `../../` candidate (rc.86 exited because nothing was there).
   const source = JSON.parse(
     await readFile(join(hostRoot, "..", config.stardewActionSurfaceContract.source), "utf8"),
   );
@@ -69,7 +72,7 @@ test("the production config stages the generated action-surface contract the pac
   assert.ok(Array.isArray(source.actions) && source.actions.length > 0);
   const resolved = new URL(
     `../../${config.stardewActionSurfaceContract.destination}`,
-    "file:///C:/gen/games/stardew/stardew-occupant-clearing.js",
+    "file:///C:/gen/extensions/stardew/stardew-occupant-clearing.js",
   );
   assert.equal(resolved.pathname, `/C:/gen/${config.stardewActionSurfaceContract.destination}`);
 });
@@ -126,7 +129,7 @@ test("runtime test support writes an explicit non-production marker rejected by 
 test("production config is exact v3 and retains the current Chat/reference verification roots", async () => withFixture(async (root) => {
   const valid = productionConfig({
     entryRoots: ["main.js"],
-    resources: [{ source: "resources/windows-named-mutex-broker.ps1", destination: "windows-named-mutex-broker.ps1" }],
+    resources: [],
     externalRuntimeClosure: { kind: "declared_external_runtime_closure", packages: ["typebox"] },
   });
   for (const invalid of [
@@ -151,26 +154,26 @@ test("production config is exact v3 and retains the current Chat/reference verif
 }));
 
 
-test("production config admits exactly the frozen Windows stale-lock reclaimer descriptor and rejects drift", async () => withFixture(async (root) => {
+test("production config admits exactly the frozen Windows native helper descriptor and rejects drift", async () => withFixture(async (root) => {
   const valid = productionConfig({
     entryRoots: ["main.js"],
-    resources: [{ source: "resources/windows-named-mutex-broker.ps1", destination: "windows-named-mutex-broker.ps1" }],
-    windowsStaleLockReclaimer: windowsStaleLockReclaimerDescriptor,
+    resources: [],
+    windowsNativeHelper: windowsNativeHelperDescriptor,
     externalRuntimeClosure: { kind: "declared_external_runtime_closure", packages: ["typebox"] },
   });
   for (const invalid of [
-    { ...valid, windowsStaleLockReclaimer: { ...windowsStaleLockReclaimerDescriptor, kind: "verified_windows_stale_lock_cleaner" } },
-    { ...valid, windowsStaleLockReclaimer: { ...windowsStaleLockReclaimerDescriptor, destination: "native/other/win-x64" } },
-    { ...valid, windowsStaleLockReclaimer: { ...windowsStaleLockReclaimerDescriptor, helper: "Other.exe" } },
-    { ...valid, windowsStaleLockReclaimer: { ...windowsStaleLockReclaimerDescriptor, manifest: "other.manifest.json" } },
-    { ...valid, windowsStaleLockReclaimer: { ...windowsStaleLockReclaimerDescriptor, probeEvidence: "extra.json" } },
-    { ...valid, windowsStaleLockReclaimer: { ...windowsStaleLockReclaimerDescriptor, arbitrary: true } },
+    { ...valid, windowsNativeHelper: { ...windowsNativeHelperDescriptor, kind: "verified_windows_native_helper_v2" } },
+    { ...valid, windowsNativeHelper: { ...windowsNativeHelperDescriptor, destination: "native/other/win-x64" } },
+    { ...valid, windowsNativeHelper: { ...windowsNativeHelperDescriptor, helper: "Other.exe" } },
+    { ...valid, windowsNativeHelper: { ...windowsNativeHelperDescriptor, manifest: "other.manifest.json" } },
+    { ...valid, windowsNativeHelper: { ...windowsNativeHelperDescriptor, probeEvidence: "extra.json" } },
+    { ...valid, windowsNativeHelper: { ...windowsNativeHelperDescriptor, arbitrary: true } },
   ]) {
     await writeFile(join(root, "production-artifact.config.json"), JSON.stringify(invalid));
-    await assert.rejects(readArtifactConfig(root), /invalid_windows_stale_lock_reclaimer_descriptor/);
+    await assert.rejects(readArtifactConfig(root), /invalid_windows_native_helper_descriptor/);
   }
   await writeFile(join(root, "production-artifact.config.json"), JSON.stringify(valid));
-  assert.deepEqual((await readArtifactConfig(root)).windowsStaleLockReclaimer, windowsStaleLockReclaimerDescriptor);
+  assert.deepEqual((await readArtifactConfig(root)).windowsNativeHelper, windowsNativeHelperDescriptor);
 }));
 
 
@@ -219,7 +222,7 @@ test("default TypeScript project typechecks without emitting into an isolated ou
 });
 
 
-test("production TypeScript emits exactly the two roots' reachable closure", async () => {
+test("production TypeScript emits the core closure without extension entry roots", async () => {
   const emittedRoot = await mkdtemp(join(tmpdir(), "gamebuddy-production-tsc-"));
   try {
     const invocation = await resolveTypeScriptInvocation({ project: "tsconfig.production.json" });
@@ -229,7 +232,17 @@ test("production TypeScript emits exactly the two roots' reachable closure", asy
     });
     assert.equal(result.code, 0, result.stderr.toString("utf8"));
     const emitted = (await readdir(emittedRoot, { recursive: true })).map((path) => path.replaceAll("\\", "/"));
-    for (const root of ["main.js", "games/stardew/stardew-attachment.js", "composition/stardew/farmhand-companion-preview.js", ...REQUIRED_VERIFICATION_ROOTS]) assert.ok(emitted.includes(root));
+    for (const root of ["main.js", ...REQUIRED_VERIFICATION_ROOTS]) assert.ok(emitted.includes(root));
+    const reachable = await reachableProductionModules({
+      artifactRoot: emittedRoot,
+      artifactFiles: emitted.filter((path) => path.endsWith(".js")),
+      entryRoots: ["main.js", ...REQUIRED_VERIFICATION_ROOTS, BUNDLED_RUNTIME.bootstrapPath],
+    });
+    assert.equal(
+      [...reachable].some((path) => path.startsWith("extensions/")),
+      false,
+      "core production closure must carry zero extension runtime modules",
+    );
     assert.ok(!emitted.includes("dialogue-web-main.js"), "removed entry must not be emitted");
     for (const required of [
       "tavern/player-turn-acceptance.internal.js",

@@ -20,11 +20,14 @@
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { ActionRegistration } from "./games/stardew/bridge/protocol.js";
-import { STARDEW_ACTION_POLICY_CATALOGUE, STARDEW_ACTION_TOOL_NAMES } from "./games/stardew/tools/action-registry.js";
-import { STARDEW_LOOK_UP_TOOL_NAME } from "./games/stardew/tools/game-tools.js";
-import { planActionsFromRegistrations } from "./games/stardew/tools/body-program-script.js";
-import { createStardewObservationTools } from "./games/stardew/tools/game-tools.js";
+import type { ActionRegistration } from "./extensions/stardew/bridge/protocol.js";
+import {
+  STARDEW_ACTION_POLICY_CATALOGUE,
+  STARDEW_ACTION_TOOL_NAMES,
+} from "./extensions/stardew/tools/action-registry.js";
+import { STARDEW_LOOK_UP_TOOL_NAME } from "./extensions/stardew/tools/game-tools.js";
+import { planActionsFromRegistrations } from "./extensions/stardew/tools/body-program-script.js";
+import { createStardewObservationTools } from "./extensions/stardew/tools/game-tools.js";
 import { createStardewSayTool, STARDEW_SAY_TOOL_NAME } from "./companion-speech-tool.js";
 
 type PromptFloorRow = Readonly<{

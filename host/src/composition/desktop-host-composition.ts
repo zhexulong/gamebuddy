@@ -18,7 +18,7 @@ import {
   createSharedSemanticProductionAuthorityFromDeploymentManifest,
 } from "../continuity-semantic-production-coordinator/continuity-semantic-production-coordinator.js";
 import type { HostDeploymentManifest } from "../deployment-manifest.js";
-import { installStardewActionPolicyCatalogue } from "./stardew/stardew-action-policy-install.js";
+import { requireGameExtensionHostBinding, type GameExtensionHostBinding } from "../extension-host.js";
 import { createChatEventStream } from "../tavern/chat-event-stream.js";
 import type { VoiceSurfaceReader } from "../tavern/reference-pipeline-state.js";
 import {
@@ -42,10 +42,6 @@ import {
   playerLaunchedDiscoveryPath,
   startPlayerLaunchedCompanionPipeServer,
 } from "../player-launched-companion-pipe-server.js";
-import { createPlayerLaunchedCompanionTarget } from "./stardew/player-launched-companion-target.js";
-import { createPlayerLaunchedGamePresentation } from "./stardew/player-launched-game-presentation.js";
-import { createStardewBrowserSettings } from "./stardew/browser/settings.js";
-import { readPlayerLaunchedInstallationLocator } from "./stardew/player-launched-installation-registration.js";
 
 declare const desktopRootLayoutCapabilityBrand: unique symbol;
 /** Opaque capability minted only after bootstrap root/layout validation. */
@@ -84,6 +80,8 @@ export type DesktopHostSurface = "composed-reference-game" | "chat-only" | "mana
 /** Explicit product input supplied by the Host-owned formal entry seam. */
 export type DesktopHostAssemblyInput = Readonly<{
   manifest: HostDeploymentManifest;
+  /** Optional extension-supplied game binding; defaults to the installed extension binding. */
+  extensionHostBinding?: GameExtensionHostBinding;
   /** Composed surface selection; defaults to the composed reference-game surface. */
   surface?: DesktopHostSurface;
   /**
@@ -143,17 +141,6 @@ export type DesktopHostLaunchPreparation = Readonly<{
  */
 const COMPANION_MOD_STAGE = "companion-mod";
 
-// THE KERNEL'S ACTION-POLICY SLOT IS FILLED HERE, once, before any surface is assembled. The QUESTIONS - which actions
-// this build can mount, which of them are expression rather than work, whether a plan-builder surface keeps a flat tool
-// for one - belong to the kernel (`host/src/action-policy/`), and the ANSWERS belong to the game this generation
-// selects. The install itself lives in `composition/stardew/stardew-action-policy-install.ts`, the one layer allowed to
-// bind both sides; this file states it because every surface it assembles reaches the kernel's questions and none of
-// them resolves the slot itself.
-//
-// It is stated at module scope because every surface this file assembles - Chat-only and management included - reaches
-// the kernel's questions through the mounted Chat lane or the Game adapter.
-installStardewActionPolicyCatalogue();
-
 /**
  * What a launch of this generation performs before the Host composition is built: the
  * player's own installation is brought to the content this generation ships, and the step
@@ -169,11 +156,13 @@ installStardewActionPolicyCatalogue();
 export async function prepareDesktopHostLaunch(
   artifactRoot: string,
   manifest: HostDeploymentManifest,
+  extensionHostBinding?: GameExtensionHostBinding,
 ): Promise<DesktopHostLaunchPreparation> {
+  const extension = extensionHostBinding ?? requireGameExtensionHostBinding();
   return Object.freeze({
     stage: COMPANION_MOD_STAGE,
     outcome: await ensureCompanionGameModDeployed(artifactRoot, {
-      readRegisteredLocator: () => readPlayerLaunchedInstallationLocator(manifest.runtimeRoot),
+      readRegisteredLocator: () => extension.readPlayerLaunchedInstallationLocator(manifest.runtimeRoot),
     }),
   });
 }
@@ -198,13 +187,14 @@ function publishPresentationAdmissionRenewal(
 }
 
 function bindStardewGameSettings(
-  presentation: ReturnType<typeof createPlayerLaunchedGamePresentation>,
-): ReturnType<typeof createStardewBrowserSettings> {
+  extension: GameExtensionHostBinding,
+  presentation: ReturnType<GameExtensionHostBinding["createPlayerLaunchedGamePresentation"]>,
+): ReturnType<GameExtensionHostBinding["createGameBrowserSettings"]> {
   const settingsSink = presentation.lifecycleActivationBindingSink;
   if (settingsSink.readPlayerSettings === undefined || settingsSink.updatePlayerSettings === undefined) {
     throw new Error("stardew_browser_settings_seam_missing");
   }
-  return createStardewBrowserSettings({
+  return extension.createGameBrowserSettings({
     readPlayerSettings: settingsSink.readPlayerSettings.bind(settingsSink),
     updatePlayerSettings: settingsSink.updatePlayerSettings.bind(settingsSink),
   });
@@ -220,14 +210,15 @@ export async function createDesktopProductComposition(
   let presentationAdmission: DesktopPresentationAdmission | undefined;
   let playerLaunchedServiceClose: (() => Promise<void>) | undefined;
   try {
-    const mountOptions =
-      input.tavernNarrativeGateNonceSha256 === undefined
-        ? undefined
-        : Object.freeze({ tavernNarrativeGateNonceSha256: input.tavernNarrativeGateNonceSha256 });
-    shared = await createSharedSemanticProductionAuthorityFromDeploymentManifest(
-      input.manifest,
-      ...(mountOptions === undefined ? [] : [mountOptions]),
-    );
+    const extension = input.extensionHostBinding ?? requireGameExtensionHostBinding();
+    extension.installActionPolicyCatalogue();
+    const mountOptions = Object.freeze({
+      ...(input.tavernNarrativeGateNonceSha256 === undefined
+        ? {}
+        : { tavernNarrativeGateNonceSha256: input.tavernNarrativeGateNonceSha256 }),
+      defaultCompanionPreset: extension.defaultCompanionPreset,
+    });
+    shared = await createSharedSemanticProductionAuthorityFromDeploymentManifest(input.manifest, mountOptions);
     // The mounted Chat runtime is a sibling composition child of the Stardew
     // lifecycle owner over the same shared semantic authority. The reference
     // facade entry keeps the lease after the coordinator; here it starts before
@@ -334,7 +325,7 @@ export async function createDesktopProductComposition(
       mountedLease.chatSurfaceSessionId,
     );
     const sessionRoot = join(input.manifest.runtimeRoot, "player-launched-sessions");
-    const target = createPlayerLaunchedCompanionTarget({
+    const target = extension.createPlayerLaunchedCompanionTarget({
       manifest: input.manifest,
       artifactRoot: hostArtifactRoot,
       agentDir: runtimePaths.agentDir,
@@ -343,13 +334,13 @@ export async function createDesktopProductComposition(
       sessionRoot,
       game: shared.game,
     });
-    const presentation = createPlayerLaunchedGamePresentation({
+    const presentation = extension.createPlayerLaunchedGamePresentation({
       manifest: input.manifest,
       artifactRoot: hostArtifactRoot,
       readState: target.readPresentationState,
       pushActionPolicy: target.pushPlayerActionPolicy,
     });
-    const stardewGameSettings = bindStardewGameSettings(presentation);
+    const stardewGameSettings = bindStardewGameSettings(extension, presentation);
     // The presentation admission child is the last sibling: it serves the
     // composed reference-game surface over the mounted Chat lane and the Game
     // projection, so it must drain before both of them close.

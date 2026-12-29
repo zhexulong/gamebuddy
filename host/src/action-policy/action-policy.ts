@@ -5,7 +5,7 @@
  * The Host kernel asks three kinds of question that only a game can answer: which of its actions this build can
  * actually mount (`visibleActionsFromCatalogue`), which of them are EXPRESSION rather than work
  * (`isExpressionOnlyAction`), and whether a plan-builder surface should keep a flat tool for one
- * (`keepsOwnToolOnPlanSurface`). Those answers used to be imports of `games/stardew/tools/action-registry.ts`, which
+ * (`keepsOwnToolOnPlanSurface`). Those answers used to be imports of `extensions/stardew/tools/action-registry.ts`, which
  * is the seam `check-host-game-physical-seam` and the depcruise `generic-non-composition-must-not-import-games` rule
  * exist to stop: the kernel compiled only for as long as exactly one game existed, and a second game would have had
  * to edit it.

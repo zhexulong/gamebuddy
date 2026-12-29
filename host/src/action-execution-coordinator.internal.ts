@@ -13,14 +13,14 @@ import type {
   BodyNodeAdmissionChallenge,
   BodyNodeAdmissionGrant,
   ExecutionReceipt,
-} from "./games/stardew/bridge/protocol.js";
+} from "./extensions/stardew/bridge/protocol.js";
 import { ReceiptReplayLedger } from "./receipt-replay.js";
 import { AdmissionRecordConflict } from "./receipt-recovery/admission-record-conflict.js";
 import { RUN_SPAN_NAMES, type RunTrace, type RunTraceSpanHandle } from "./run-trace.js";
 import type {
   HostNodeAdmissionRecord,
   StardewLogicalActionRecoveryJournal,
-} from "./games/stardew/stardew-logical-action-recovery-journal.js";
+} from "./extensions/stardew/stardew-logical-action-recovery-journal.js";
 
 /**
  * Private, single-internal-owner action execution coordinator. It merges the

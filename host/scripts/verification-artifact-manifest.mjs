@@ -181,21 +181,18 @@ async function sourceSnapshot(root) {
     configEntries.push({ path, sha256: digest(await readFile(absolute)) });
   }
   // `dist-test` contains emitted TypeScript plus a small explicit set of
-  // copied PowerShell fixtures/resources. Snapshot every regular Host source
+  // copied PowerShell test-fixture assets. Snapshot every regular Host source
   // input, not merely `.ts`, so a source asset cannot silently outlive its
   // manifest-bound test output.
   const sourceRoot = resolve(root, "src");
   const sources = (await collectRegularFiles(sourceRoot, "source_tree_invalid"))
     .map((entry) => ({ path: `src/${entry.path}`, sha256: entry.sha256 }));
-  const resourceRoot = resolve(root, "resources");
-  const resources = (await collectRegularFiles(resourceRoot, "resource_tree_invalid"))
-    .map((entry) => ({ path: `resources/${entry.path}`, sha256: entry.sha256 }));
   const scriptRoot = resolve(root, "scripts");
   const runnerScripts = (await collectRegularFiles(scriptRoot, "runner_tree_invalid"))
     .filter((entry) => entry.path.endsWith(".mjs"))
     .map((entry) => ({ path: `scripts/${entry.path}`, sha256: entry.sha256 }));
-  if (sources.length === 0 || resources.length === 0 || runnerScripts.length === 0) throw manifestError("source_tree_empty");
-  const entries = [...configEntries, ...sources, ...resources, ...runnerScripts];
+  if (sources.length === 0 || runnerScripts.length === 0) throw manifestError("source_tree_empty");
+  const entries = [...configEntries, ...sources, ...runnerScripts];
   const dependencies = await dependencySnapshot(root);
   return Object.freeze({ digest: digest(JSON.stringify({ entries, dependencies })), entries, dependencies });
 }

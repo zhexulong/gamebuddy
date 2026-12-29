@@ -5,7 +5,7 @@
  * brief formatter, and field-budget table form a strict DAG without circular imports.
  */
 
-import type { FactKind } from "./games/stardew/bridge/protocol.js";
+import type { FactKind } from "./extensions/stardew/bridge/protocol.js";
 import { lobbyChatInputText } from "./lobby-line-anchor.js";
 
 const WORLD_FACT_SOURCE_LABEL = /^[a-z][a-z0-9_-]{0,63}$/u;

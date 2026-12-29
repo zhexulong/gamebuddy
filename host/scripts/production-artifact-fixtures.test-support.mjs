@@ -43,20 +43,15 @@ export function productionConfig(config) {
 
 export async function fixture() {
   const root = await mkdtemp(join(tmpdir(), "gamebuddy-production-artifact-"));
-  await mkdir(join(root, "resources"), { recursive: true });
   await mkdir(join(root, "node_modules", "typebox"), { recursive: true });
   await writeFile(join(root, "package.json"), JSON.stringify({ dependencies: { typebox: "1.1.38" } }));
   await writeFile(join(root, "node_modules", "typebox", "package.json"), JSON.stringify({ name: "typebox", main: "index.js" }));
   await writeFile(join(root, "node_modules", "typebox", "index.js"), "export {};\n");
-  await writeFile(join(root, "production-artifact.config.json"), JSON.stringify(productionConfig({ entryRoots: ["main.js"], resources: [{ source: "resources/windows-named-mutex-broker.ps1", destination: "windows-named-mutex-broker.ps1" }], externalRuntimeClosure: { kind: "declared_external_runtime_closure", packages: ["typebox"] } })));
-  await writeFile(join(root, "resources/windows-named-mutex-broker.ps1"), "broker");
+  await writeFile(join(root, "production-artifact.config.json"), JSON.stringify(productionConfig({ entryRoots: ["main.js"], resources: [], externalRuntimeClosure: { kind: "declared_external_runtime_closure", packages: ["typebox"] } })));
   if (process.platform === "win32") {
-    const pairRoot = join(root, "native/windows-reparse-inspector/win-x64");
-    const helper = "GameBuddy.WindowsReparseInspector.exe"; const binary = Buffer.from("test-only reparse inspector");
-    await mkdir(pairRoot, { recursive: true }); await writeFile(join(pairRoot, helper), binary);
-    await writeFile(join(pairRoot, "windows-reparse-inspector.manifest.json"), `{"schemaVersion":1,"protocolVersion":1,"rid":"win-x64","helperFileName":"${helper}","sha256":"${createHash("sha256").update(binary).digest("hex")}"}\n`);
+    await addCanonicalWindowsNativeHelper(root);
     const config = JSON.parse(await readFile(join(root, "production-artifact.config.json"), "utf8"));
-    config.windowsReparseInspector = { kind: "verified_windows_reparse_inspector", destination: "native/windows-reparse-inspector/win-x64", helper, manifest: "windows-reparse-inspector.manifest.json", probeEvidence: "windows-reparse-inspector.probe-evidence.json" };
+    config.windowsNativeHelper = windowsNativeHelperDescriptor;
     config.browserArtifact = { kind: "verified_tavern_browser_artifact", destination: "browser/tavern/v1", browserContract: "tavern_browser_api/v1", profileId: "gamebuddy.tavern.browser.v1", manifest: "tavern-browser-artifact-manifest.json" };
     await writeFile(join(root, "production-artifact.config.json"), JSON.stringify(config));
   }
@@ -182,11 +177,6 @@ export async function emit(root, content = "export {};\n") {
   }
   if (process.platform === "win32") {
     const config = JSON.parse(await readFile(join(root, "production-artifact.config.json"), "utf8"));
-    if (config.windowsReparseInspector !== undefined) {
-      const pair = "native/windows-reparse-inspector/win-x64";
-      await mkdir(join(emitted, pair), { recursive: true });
-      await cp(join(root, pair), join(emitted, pair), { recursive: true });
-    }
     if (config.browserArtifact !== undefined) {
       const browserRoot = join(emitted, "browser/tavern/v1"); const asset = "assets/app-abcdef12.js"; const assetBytes = Buffer.from("export {};\n");
       await mkdir(join(browserRoot, "assets"), { recursive: true }); await writeFile(join(browserRoot, "index.html"), "<!doctype html>"); await writeFile(join(browserRoot, asset), assetBytes);
@@ -194,57 +184,6 @@ export async function emit(root, content = "export {};\n") {
     }
   }
   return emitted;
-}
-
-export const windowsReparseInspectorDescriptor = {
-  kind: "verified_windows_reparse_inspector",
-  destination: "native/windows-reparse-inspector/win-x64",
-  helper: "GameBuddy.WindowsReparseInspector.exe",
-  manifest: "windows-reparse-inspector.manifest.json",
-  probeEvidence: "windows-reparse-inspector.probe-evidence.json",
-};
-export async function addCanonicalWindowsReparseInspector(emitted) {
-  const pairRoot = join(emitted, "native", "windows-reparse-inspector", "win-x64");
-  const helper = Buffer.from("canonical Windows reparse inspector");
-  const helperSha256 = createHash("sha256").update(helper).digest("hex");
-  await mkdir(pairRoot, { recursive: true });
-  await writeFile(join(pairRoot, windowsReparseInspectorDescriptor.helper), helper);
-  await writeFile(join(pairRoot, windowsReparseInspectorDescriptor.manifest), `{"schemaVersion":1,"protocolVersion":1,"rid":"win-x64","helperFileName":"GameBuddy.WindowsReparseInspector.exe","sha256":"${helperSha256}"}\n`);
-  // Handwritten all-passed data is deliberately indistinguishable from any
-  // audit file here because it is not evidence authority.
-  await writeFile(join(pairRoot, windowsReparseInspectorDescriptor.probeEvidence), `{"schemaVersion":1,"probes":{"regular":"passed","junction":"passed","directorySymlink":"passed","nonLinkReparse":"passed"}}\n`);
-}
-
-export const windowsStaleLockReclaimerDescriptor = {
-  kind: "verified_windows_stale_lock_reclaimer",
-  destination: "native/windows-stale-lock-reclaimer/win-x64",
-  helper: "GameBuddy.WindowsStaleLockReclaimer.exe",
-  manifest: "windows-stale-lock-reclaimer.manifest.json",
-};
-// The artifact pipeline copies the reclaimer pair from the fixture's fixed
-// build-publication root, so a fixture must provide that exact source layout.
-export async function addCanonicalWindowsStaleLockReclaimer(fixtureRoot) {
-  const pairRoot = join(fixtureRoot, "native", "windows-stale-lock-reclaimer", ".dist", "win-x64");
-  const helper = Buffer.from("canonical Windows stale-lock reclaimer");
-  const helperSha256 = createHash("sha256").update(helper).digest("hex");
-  await mkdir(pairRoot, { recursive: true });
-  await writeFile(join(pairRoot, windowsStaleLockReclaimerDescriptor.helper), helper);
-  await writeFile(join(pairRoot, windowsStaleLockReclaimerDescriptor.manifest), `{"schemaVersion":1,"protocolVersion":1,"rid":"win-x64","helperFileName":"GameBuddy.WindowsStaleLockReclaimer.exe","sha256":"${helperSha256}"}\n`);
-}
-
-export const windowsStardewFolderPickerDescriptor = {
-  kind: "verified_windows_stardew_folder_picker",
-  destination: "native/windows-stardew-folder-picker/win-x64",
-  helper: "GameBuddy.WindowsStardewFolderPicker.exe",
-  manifest: "windows-stardew-folder-picker.manifest.json",
-};
-export async function addCanonicalWindowsStardewFolderPicker(fixtureRoot) {
-  const pairRoot = join(fixtureRoot, "native", "windows-stardew-folder-picker", ".dist", "win-x64");
-  const helper = Buffer.from("canonical Windows Stardew folder picker");
-  const helperSha256 = createHash("sha256").update(helper).digest("hex");
-  await mkdir(pairRoot, { recursive: true });
-  await writeFile(join(pairRoot, windowsStardewFolderPickerDescriptor.helper), helper);
-  await writeFile(join(pairRoot, windowsStardewFolderPickerDescriptor.manifest), `{"schemaVersion":1,"protocolVersion":1,"rid":"win-x64","helperFileName":"GameBuddy.WindowsStardewFolderPicker.exe","sha256":"${helperSha256}"}\n`);
 }
 
 export const windowsNativeHelperDescriptor = {
@@ -298,7 +237,7 @@ export const browserArtifactDescriptor = {
 export async function configureBrowserArtifact(root, descriptor = browserArtifactDescriptor) {
   await writeFile(join(root, "production-artifact.config.json"), JSON.stringify(productionConfig({
     entryRoots: ["main.js"],
-    resources: [{ source: "resources/windows-named-mutex-broker.ps1", destination: "windows-named-mutex-broker.ps1" }],
+    resources: [],
     browserArtifact: descriptor,
     externalRuntimeClosure: { kind: "declared_external_runtime_closure", packages: ["typebox"] },
   })));

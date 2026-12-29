@@ -35,14 +35,14 @@ const OVERLAY_IMPORT = "./continuity-semantic-game-runtime-materializer.test-sup
 
 export const testArtifactOverlayRequirement = Object.freeze({
   code: "test_artifact_built_without_overlay",
-  requirement: `dist-test/composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.js imports ${OVERLAY_IMPORT} (the test-only overlay's own edge; no compiler emits it)`,
+  requirement: `dist-test/extensions/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.js imports ${OVERLAY_IMPORT} (the test-only overlay's own edge; no compiler emits it)`,
   publish: "pnpm --filter @gamebuddy/companion-host build:test (the overlay is applied by build-test-artifact-locked.mjs, which also holds the artifact lock)",
 });
 
 export function assertTestArtifactCarriesOverlay(root = resolve(dirname(fileURLToPath(import.meta.url)), "..", "dist-test")) {
   const module = resolve(
     root,
-    "composition",
+    "extensions",
     "stardew",
     "continuity-semantic-game-runtime-materializer",
     "continuity-semantic-game-runtime-materializer.js",

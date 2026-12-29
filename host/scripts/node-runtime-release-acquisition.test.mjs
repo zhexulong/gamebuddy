@@ -258,14 +258,14 @@ test("cleanup failure terminally rejects after an admitted callback failure with
 });
 test("Windows release bootstrap scratch admits a fresh exact helper pair and removes both roots on close", async (t) => {
   if (process.platform !== "win32") {
-    t.skip("not measured on a POSIX host: the builder resolves the pinned C:\\Program Files\\dotnet\\dotnet.exe and its locked SDK to compile the native helper, so only a Windows host can build the pair these cases drive; CI's windows-latest `pnpm test` job is where it runs.");
+    t.skip("not measured on a POSIX host: the builder compiles the native Rust helper with cargo, so only a Windows host can build the pair these cases drive; CI's windows-latest `pnpm test` job is where it runs.");
     return;
   }
-  const [{ createWindowsReleaseBootstrapScratch }, { projectRoot, helperFileName, manifestFileName }] = await Promise.all([
+  const [{ createWindowsReleaseBootstrapScratch }, { releaseBootstrapParent }] = await Promise.all([
     import("./windows-release-bootstrap-scratch.internal.mjs"),
-    import("./build-windows-reparse-inspector.mjs"),
+    import("./build-windows-native-helper-rs.mjs"),
   ]);
-  const pairParent = join(projectRoot, ".release-bootstrap-inspector");
+  const pairParent = releaseBootstrapParent;
   // The root this composition creates is the run's own `runId-attempt`, so a fixed identity collides with whatever
   // an earlier run left behind: a crashed run left `.release-owned-scratch/123456-1` in this checkout, and every
   // later run failed closed on `EEXIST` before it could admit anything. A per-process identity keeps the property -
@@ -284,15 +284,12 @@ test("Windows release bootstrap scratch admits a fresh exact helper pair and rem
     );
   } catch (error) {
     const blocked = new Set([
-      "windows_reparse_dotnet_missing",
-      "windows_reparse_dotnet_sdk_lock_invalid",
-      "windows_reparse_dotnet_sdk_drift",
-      "windows_reparse_dotnet_spawn_failed",
-      "windows_reparse_dotnet_timeout",
-      "windows_reparse_dotnet_output_overflow",
-      "windows_reparse_dotnet_failed",
-      "windows_reparse_helper_missing",
-      "windows_reparse_helper_pair_invalid",
+      "windows_native_helper_build_requires_windows",
+      "windows_native_helper_build_failed",
+      "windows_native_helper_cargo_spawn_failed",
+      "windows_native_helper_build_output_missing",
+      "windows_native_helper_pair_invalid",
+      "windows_native_helper_manifest_invalid",
       "runtime_acquisition_windows_reparse_inspection_unavailable",
     ]);
     if (error instanceof Error && blocked.has(error.message)) {
@@ -314,14 +311,14 @@ test("Windows release bootstrap scratch admits a fresh exact helper pair and rem
 });
 test("Windows release scratch admission removes its fresh exact helper pair and scratch root after publisher callback failure", async (t) => {
   if (process.platform !== "win32") {
-    t.skip("not measured on a POSIX host: the builder resolves the pinned C:\\Program Files\\dotnet\\dotnet.exe and its locked SDK to compile the native helper, so only a Windows host can build the pair these cases drive; CI's windows-latest `pnpm test` job is where it runs.");
+    t.skip("not measured on a POSIX host: the builder compiles the native Rust helper with cargo, so only a Windows host can build the pair these cases drive; CI's windows-latest `pnpm test` job is where it runs.");
     return;
   }
-  const [{ createWindowsReleaseBootstrapScratch }, { projectRoot, helperFileName, manifestFileName }] = await Promise.all([
+  const [{ createWindowsReleaseBootstrapScratch }, { releaseBootstrapParent }] = await Promise.all([
     import("./windows-release-bootstrap-scratch.internal.mjs"),
-    import("./build-windows-reparse-inspector.mjs"),
+    import("./build-windows-native-helper-rs.mjs"),
   ]);
-  const pairParent = join(projectRoot, ".release-bootstrap-inspector");
+  const pairParent = releaseBootstrapParent;
   const bytes = zip([{ name: "node-v24.20.0-win-x64/node.exe", content: Buffer.from("node") }]);
   let scratchRoot;
   let pairRoot;
@@ -349,15 +346,12 @@ test("Windows release scratch admission removes its fresh exact helper pair and 
   }
   if (scratchRoot === undefined) {
     const blocked = new Set([
-      "windows_reparse_dotnet_missing",
-      "windows_reparse_dotnet_sdk_lock_invalid",
-      "windows_reparse_dotnet_sdk_drift",
-      "windows_reparse_dotnet_spawn_failed",
-      "windows_reparse_dotnet_timeout",
-      "windows_reparse_dotnet_output_overflow",
-      "windows_reparse_dotnet_failed",
-      "windows_reparse_helper_missing",
-      "windows_reparse_helper_pair_invalid",
+      "windows_native_helper_build_requires_windows",
+      "windows_native_helper_build_failed",
+      "windows_native_helper_cargo_spawn_failed",
+      "windows_native_helper_build_output_missing",
+      "windows_native_helper_pair_invalid",
+      "windows_native_helper_manifest_invalid",
       "runtime_acquisition_windows_reparse_inspection_unavailable",
     ]);
     if (failure instanceof Error && blocked.has(failure.message)) {

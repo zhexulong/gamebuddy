@@ -4,7 +4,7 @@
  * <p>
  * Every module here is a fact both sides of the bridge name - the frame's bounds, the execution vocabulary, the
  * observation snapshot, the ActionProgram node states, and the answer to a content-table query. A kernel module imports
- * this barrel instead of reaching into `games/stardew/bridge/`; the game's protocol re-exports the same declarations, so
+ * this barrel instead of reaching into `extensions/stardew/bridge/`; the game's protocol re-exports the same declarations, so
  * the Stardew schema is still one module from the game side.
  * </p>
  */

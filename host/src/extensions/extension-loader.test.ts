@@ -9,8 +9,8 @@ import {
   discoverInstalledExtensions,
   MAX_EXTENSION_SCAN_ENTRIES,
   MAX_REJECTED_EXTENSIONS,
-} from "./extension-loader.js";
-import { EXTENSION_MANIFEST_MAX_BYTES, EXTENSION_MANIFEST_SCHEMA } from "./extension-manifest.js";
+} from "../extension-loader.js";
+import { EXTENSION_MANIFEST_MAX_BYTES, EXTENSION_MANIFEST_SCHEMA } from "../extension-manifest.js";
 
 type ManifestOverrides = Readonly<Record<string, unknown>>;
 

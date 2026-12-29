@@ -1,0 +1,8 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true
+  },
+  "include": ["src/extensions/stardew/**/*.ts"],
+  "files": ["src/magic-context-dreamer-subpath.d.ts"]
+}

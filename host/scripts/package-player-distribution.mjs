@@ -17,16 +17,16 @@ import {
  * the bundled runtime, the Host/browser/native build and the verified Stardew Mod
  * package under `native/stardew-mod/GameBuddy`. What it does NOT carry, and what this
  * step therefore adds, is the launcher entry the player double-clicks
- * (`GameBuddy.Desktop.exe`, a separate .NET build artifact) laid beside `current.json`
- * at the payload root - the exact tree `GameBuddy.Setup` lays into
- * `%LOCALAPPDATA%\Programs\GameBuddy` (`desktop/installer/GameBuddy.Setup`).
+ * (`GameBuddy.Desktop.exe`, staged from the Rust `desktop-tauri` shell)
+ * laid beside `current.json` at the payload root - the exact tree the Rust
+ * `desktop/setup-rs` installer lays into `%LOCALAPPDATA%\Programs\GameBuddy`.
  *
  * The static leak gate is the EXISTING one: this script imports the scanner from
  * `verify-self-contained-generation.mjs` and refuses to seal an archive whose blocking
  * categories (repository_path / machine_profile_path / launch_surface_interpreter) hit.
  * It never re-walks the closure itself.
  *
- * The sealed archive IS the installer's `payload.zip`: `GameBuddy.Setup` embeds the
+ * The sealed archive IS the installer's trailing payload: `desktop/setup-rs` embeds the
  * artifact this step produces instead of re-archiving a tree of its own, so the
  * completeness and leak verdicts recorded here are the ones the installed payload has.
  * Windows' own `tar -a` does the archiving, so this step adds no archive library.
@@ -38,7 +38,7 @@ const repositoryRoot = resolve(hostRoot, "..");
 const DEFAULT_LAUNCHER_BUNDLE = resolve(repositoryRoot, "desktop", "dist", "launcher");
 /**
  * The launcher directory the packaging step reads, exported so the gate that holds it equal
- * to `build:desktop-launcher`'s publish directory reads the value rather than restating it.
+ * to the release staging directory reads the value rather than restating it.
  */
 export const launcherBundleDefaultForTesting = DEFAULT_LAUNCHER_BUNDLE;
 const LAUNCHER_ENTRY = "GameBuddy.Desktop.exe";

@@ -3,6 +3,7 @@ import { mock } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import type { HostDeploymentManifest } from "../deployment-manifest.js";
+import type { GameExtensionHostBinding } from "../extension-host.js";
 import type { DesktopRootLayoutCapability } from "./desktop-host-composition.js";
 
 /**
@@ -97,10 +98,35 @@ const composedManifest = Object.freeze({
   }),
 });
 
+const extensionHostBinding = Object.freeze({
+  installActionPolicyCatalogue: () => undefined,
+  defaultCompanionPreset: Object.freeze({}),
+  readPlayerLaunchedInstallationLocator: async () => null,
+  createPlayerLaunchedCompanionTarget: () => {
+    if (scenario === "coordinator-failure") throw constructionFailure;
+    counts.target += 1;
+    return target;
+  },
+  createPlayerLaunchedGamePresentation: () =>
+    Object.freeze({
+      close: () => undefined,
+      lifecycleActivationBindingSink: Object.freeze({
+        bindBrowserAdmissionIssuer: () => undefined,
+        readPlayerSettings: async () => undefined,
+        updatePlayerSettings: async () => undefined,
+      }),
+    }),
+  createGameBrowserSettings: () => Object.freeze({}),
+  createPlayerLaunchedOperationalGate: async () => {
+    throw new Error("fixture_operational_gate_unused");
+  },
+}) as unknown as GameExtensionHostBinding;
+
 const input = Object.freeze(
   scenario === "chat-only-surface" || scenario === "management-surface" || scenario === "gate-chat-only-surface"
     ? {
         manifest: Object.freeze({}) as unknown as HostDeploymentManifest,
+        extensionHostBinding,
         surface: (scenario === "management-surface" ? "management" : "chat-only") as "chat-only" | "management",
         ...(scenario === "gate-chat-only-surface"
           ? {
@@ -114,6 +140,7 @@ const input = Object.freeze(
       }
     : {
         manifest: composedManifest as unknown as HostDeploymentManifest,
+        extensionHostBinding,
       },
 );
 const rootLayoutCapability = Object.freeze({}) as DesktopRootLayoutCapability;
@@ -159,28 +186,6 @@ async function main(): Promise<void> {
       },
     },
   );
-  await mock.module(pathToFileURL(join(moduleDirectory, "stardew", "player-launched-companion-target.js")).href, {
-    namedExports: {
-      createPlayerLaunchedCompanionTarget: () => {
-        if (scenario === "coordinator-failure") throw constructionFailure;
-        counts.target += 1;
-        return target;
-      },
-    },
-  });
-  await mock.module(pathToFileURL(join(moduleDirectory, "stardew", "player-launched-game-presentation.js")).href, {
-    namedExports: {
-      createPlayerLaunchedGamePresentation: () =>
-        Object.freeze({
-          close: () => undefined,
-          lifecycleActivationBindingSink: Object.freeze({
-            bindBrowserAdmissionIssuer: () => undefined,
-            readPlayerSettings: async () => undefined,
-            updatePlayerSettings: async () => undefined,
-          }),
-        }),
-    },
-  });
   await mock.module(pathToFileURL(join(moduleDirectory, "..", "player-launched-companion-session.js")).href, {
     namedExports: {
       PlayerLaunchedCompanionSessionService: class {

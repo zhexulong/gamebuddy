@@ -1,4 +1,4 @@
-import { type Static, Type } from "typebox";
+import { Type } from "typebox";
 import { PROFILE_BACKUP_RESTORE_REFUSAL_REASONS } from "../../profile-backup-restore-refusal-reasons.generated.js";
 import {
   MAX_PROFILE_BACKUP_IMPORT_BODY_BYTES,
@@ -84,7 +84,6 @@ export const TavernVoiceInputDeviceV1Schema = strictObject({
   name: Type.String({ minLength: 1, maxLength: 128 }),
   isLoopback: Type.Optional(Type.Boolean()),
 });
-export type TavernVoiceInputDeviceV1 = Static<typeof TavernVoiceInputDeviceV1Schema>;
 /** Host-owned cloud TTS disclosure/consent and independent microphone consent projection. No credentials or provider facts are expressible. */
 export const TavernVoicePreferenceV1Schema = strictObject({
   revision: Revision,

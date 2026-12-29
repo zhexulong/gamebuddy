@@ -35,7 +35,7 @@ import {
   type GameEventV1,
 } from "./game-browser-contract/index.js";
 import type { GameEventStream, GameResyncReason } from "./game-browser/game-event-stream.js";
-import { discoverInstalledExtensions, type DiscoveredExtension } from "./extensions/extension-loader.js";
+import { discoverInstalledExtensions, type DiscoveredExtension } from "./extension-loader.js";
 import { handleShellControlRequest, type ShellControlPort } from "./shell-control-routes.js";
 
 export type ComposedReferenceGameBrowserReadContext = Readonly<{
@@ -161,10 +161,7 @@ const DISCOVERY_CONFIRM_PATH = `${DISCOVERY_PATH}/confirm`;
 const DISCOVERY_RETRY_PATH = `${DISCOVERY_PATH}/retry`;
 const DISCOVERY_CANCEL_PATH = `${DISCOVERY_PATH}/cancel`;
 const DISCOVERY_PICKER_PATH = `${DISCOVERY_PATH}/manual-picker`;
-// source-expiry: wave3-settings-extension-split
-const COMPAT_SETTINGS_OPERATION_IDS = ["game.stardew.settings.read", "game.stardew.settings.update"] as const;
-// source-expiry: wave3-settings-extension-split
-const COMPAT_SETTINGS_ROUTE_PATH = "/api/composed-reference-game/v1/game/stardew/settings";
+const DEFAULT_SETTINGS_ROUTE_PATH = "/api/composed-reference-game/v1/game/settings";
 const SESSION_COOKIE_NAME = "gb_composed_reference_game_session";
 const SESSION_DURATION_MS = 7_200_000;
 const MAX_BOOTSTRAP_BODY_BYTES = 4_096;
@@ -1042,8 +1039,8 @@ export function createComposedReferenceGameBrowserRequestHandler(
   ) {
     throw new Error("Composed reference-game discovery operations are mismounted");
   }
-  const settingsOperationIds = options.gameSettings?.operationIds ?? COMPAT_SETTINGS_OPERATION_IDS;
-  const settingsRoutePath = options.gameSettings?.routePath ?? COMPAT_SETTINGS_ROUTE_PATH;
+  const settingsOperationIds: readonly string[] = options.gameSettings?.operationIds ?? [];
+  const settingsRoutePath = options.gameSettings?.routePath ?? DEFAULT_SETTINGS_ROUTE_PATH;
   const settingsOperationsMounted = settingsOperationIds.map(
     (id) => (options.profile.gameProfile?.operationIds as readonly string[] | undefined)?.includes(id) === true,
   );

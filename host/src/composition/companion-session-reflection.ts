@@ -33,7 +33,7 @@ import {
   resolveMemoryCollectionEnabled,
 } from "../settings/player-preference-store.js";
 import type { TavernMemoryCurateStatusV1 } from "../tavern/browser-contract/memory-curate-contract.js";
-import { readPhysicalFrictionSummary } from "./stardew/physical-friction-ledger.js";
+import { readPhysicalFrictionSummary } from "../physical-friction-ledger.js";
 
 /**
  * The shape this module relies on from the vendored package's `./dreamer` entry.

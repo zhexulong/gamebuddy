@@ -14,7 +14,6 @@ async function fixture() {
   const root = await mkdtemp(join(tmpdir(), "gamebuddy-verification-artifact-"));
   await mkdir(join(root, "src"), { recursive: true });
   await mkdir(join(root, "scripts"), { recursive: true });
-  await mkdir(join(root, "resources"), { recursive: true });
   await mkdir(join(root, "dist-test"), { recursive: true });
   await writeFile(join(root, "package.json"), JSON.stringify({ name: "verification-artifact-fixture", private: true, type: "module" }));
   await writeFile(join(root, "pnpm-lock.yaml"), "lockfileVersion: '9.0'\n");
@@ -22,7 +21,6 @@ async function fixture() {
   await writeFile(join(root, "tsconfig.test.json"), JSON.stringify({ extends: "./tsconfig.json", compilerOptions: { outDir: "dist-test", noEmit: false }, include: ["src/**/*.ts"] }));
   await writeFile(join(root, "src", "fixture.ts"), "export const fixture = 1;\n");
   await writeFile(join(root, "scripts", "runner.mjs"), "export const runner = 1;\n");
-  await writeFile(join(root, "resources", "fixture.ps1"), "fixture\n");
   await writeFile(join(root, "dist-test", "fixture.js"), "export const fixture = 1;\n");
   return root;
 }
@@ -59,11 +57,6 @@ test("verification artifact manifest rejects an output mutation and a current so
   await assert.rejects(assertHostVerificationArtifactManifest({ root }), /host_verification_artifact_source_snapshot_mismatch/);
 
   await writeFile(join(root, "scripts", "runner.mjs"), "export const runner = 1;\n");
-  await writeHostVerificationArtifactManifest({ root });
-  await writeFile(join(root, "resources", "fixture.ps1"), "changed\n");
-  await assert.rejects(assertHostVerificationArtifactManifest({ root }), /host_verification_artifact_source_snapshot_mismatch/);
-
-  await writeFile(join(root, "resources", "fixture.ps1"), "fixture\n");
   await writeHostVerificationArtifactManifest({ root });
   await writeFile(join(root, "tsconfig.test.json"), JSON.stringify({ extends: "./tsconfig.json", compilerOptions: { outDir: "dist-test", noEmit: false, strict: true }, include: ["src/**/*.ts"] }));
   await assert.rejects(assertHostVerificationArtifactManifest({ root }), /host_verification_artifact_source_snapshot_mismatch|host_verification_artifact_toolchain_mismatch/);
@@ -111,7 +104,6 @@ test("verification artifact manifest rejects an invalid dependency tree before m
   try {
     await mkdir(join(root, "src"), { recursive: true });
     await mkdir(join(root, "scripts"), { recursive: true });
-    await mkdir(join(root, "resources"), { recursive: true });
     await mkdir(join(root, "dist-test"), { recursive: true });
     await writeFile(join(root, "package.json"), JSON.stringify({ name: "verification-artifact-fixture", private: true, type: "module", dependencies: { "tree-dep": "1.0.0" } }));
     await writeFile(join(root, "pnpm-lock.yaml"), "lockfileVersion: '9.0'\n");
@@ -119,7 +111,6 @@ test("verification artifact manifest rejects an invalid dependency tree before m
     await writeFile(join(root, "tsconfig.test.json"), JSON.stringify({ extends: "./tsconfig.json", compilerOptions: { outDir: "dist-test", noEmit: false }, include: ["src/**/*.ts"] }));
     await writeFile(join(root, "src", "fixture.ts"), "export const fixture = 1;\n");
     await writeFile(join(root, "scripts", "runner.mjs"), "export const runner = 1;\n");
-    await writeFile(join(root, "resources", "fixture.ps1"), "fixture\n");
     await writeFile(join(root, "dist-test", "fixture.js"), "export const fixture = 1;\n");
     // A non-regular target (a file named as a package) is a distinct invalid
     // dependency tree failure, not outside_repository and not dependency_missing.
@@ -140,7 +131,6 @@ test("verification artifact manifest rejects a malformed dependency package.json
   try {
     await mkdir(join(root, "src"), { recursive: true });
     await mkdir(join(root, "scripts"), { recursive: true });
-    await mkdir(join(root, "resources"), { recursive: true });
     await mkdir(join(root, "dist-test"), { recursive: true });
     await writeFile(join(root, "package.json"), JSON.stringify({ name: "verification-artifact-fixture", private: true, type: "module", dependencies: { "broken-pkg": "1.0.0" } }));
     await writeFile(join(root, "pnpm-lock.yaml"), "lockfileVersion: '9.0'\n");
@@ -148,7 +138,6 @@ test("verification artifact manifest rejects a malformed dependency package.json
     await writeFile(join(root, "tsconfig.test.json"), JSON.stringify({ extends: "./tsconfig.json", compilerOptions: { outDir: "dist-test", noEmit: false }, include: ["src/**/*.ts"] }));
     await writeFile(join(root, "src", "fixture.ts"), "export const fixture = 1;\n");
     await writeFile(join(root, "scripts", "runner.mjs"), "export const runner = 1;\n");
-    await writeFile(join(root, "resources", "fixture.ps1"), "fixture\n");
     await writeFile(join(root, "dist-test", "fixture.js"), "export const fixture = 1;\n");
     const brokenPkg = join(root, "node_modules", "broken-pkg");
     await mkdir(brokenPkg, { recursive: true });

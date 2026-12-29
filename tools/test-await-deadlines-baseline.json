@@ -1,16 +1,12 @@
 {
   "schema": "gamebuddy-test-quality-ledger/v1",
-  "dated": "2026-12-20",
+  "dated": "2026-12-28",
   "note": "Listener awaits with no deadline, measured at this commit. A record of debt, not an acceptance of it: delete an entry by racing the promise against a timer, never by recording more.",
   "reasons": {
     "await_without_deadline": "a listener promise awaited with no deadline: the runner's own budget is then the only ceiling, and a hang reports nothing. Held for the file's owner to race against a timer; the row goes when it does"
   },
   "recorded": [
     "await_without_deadline::dialogue-web/tests/reference-pipeline-composed-browser.test.mjs::new Promise((resolve, reject) => { server.once(\"error\", reject); server.listen(0, \"127.0.0.1\", resolve); })",
-    "await_without_deadline::host/scripts/build-windows-reparse-inspector.test.mjs::new Promise((resolveRun, rejectRun) => { const script = \"& { param($link, $target) New-Item -ItemType Junction -Path $link -Target $target -ErrorAction Stop | Out-Null }\"; const child = spawn(\"powersh",
-    "await_without_deadline::host/scripts/build-windows-stale-lock-reclaimer.test.mjs::done",
-    "await_without_deadline::host/scripts/build-windows-stale-lock-reclaimer.test.mjs::secondDone",
-    "await_without_deadline::host/scripts/build-windows-stardew-folder-picker.test.mjs::new Promise((resolve) => child.once(\"close\", resolve))",
     "await_without_deadline::host/scripts/production-artifact-starter-protocol.test.mjs::new Promise((resolve, reject) => { child.once(\"error\", reject); child.once(\"exit\", (code) => resolve(code)); })",
     "await_without_deadline::host/scripts/production-artifact-starter-protocol.test.mjs::new Promise((resolve, reject) => { child.once(\"error\", reject); child.once(\"exit\", (value) => resolve(value)); })",
     "await_without_deadline::host/scripts/production-artifact-starter-protocol.test.mjs::new Promise((resolve, reject) => { child.once(\"error\", reject); child.once(\"exit\", resolve); })",
@@ -34,7 +30,7 @@
     "await_without_deadline::host/src/continuity-semantic-store/continuity-semantic-store-lock-budget.test.ts::once(holder, \"exit\")",
     "await_without_deadline::host/src/desktop-presentation-handoff.internal.test.ts::new Promise<void>((resolve, reject) => { server.once(\"error\", reject); server.listen(name, () => resolve()); })",
     "await_without_deadline::host/src/gameplay-task-subagent.private.test.ts::new Promise<void>((resolve, reject) => server.listen(`\\\\\\\\.\\\\pipe\\\\${pipeName}`, () => resolve()).once(\"error\", reject), )",
-    "await_without_deadline::host/src/games/stardew/lifecycle/stardew-installation-registration-lock.test.ts::exited",
+    "await_without_deadline::host/src/extensions/stardew/lifecycle/stardew-installation-registration-lock.test.ts::exited",
     "await_without_deadline::host/src/local-stardew-bridge-attestation.test.ts::new Promise<void>((resolve, reject) => server.listen(`\\\\\\\\.\\\\pipe\\\\${pipeName}`, resolve).once(\"error\", reject), )",
     "await_without_deadline::host/src/local-stardew-bridge-stale-retry.test.ts::new Promise<void>((resolvePromise, reject) => server.listen(`\\\\\\\\.\\\\pipe\\\\${pipeName}`, () => resolvePromise()).once(\"error\", reject), )",
     "await_without_deadline::host/src/local-stardew-bridge.test.ts::new Promise<void>((resolvePromise, reject) => server.listen(`\\\\\\\\.\\\\pipe\\\\${pipeName}`, () => resolvePromise()).once(\"error\", reject), )",

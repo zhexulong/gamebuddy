@@ -25,11 +25,11 @@ import { createInventory, parseEsmResolutionProbeResult } from "./production-art
 test("rejects unlisted, unused, unresolvable, and undocumented dynamic external closure ingress", async () => withFixture(async (root) => {
   const dist = join(root, "dist");
   await assert.rejects(publishTestArtifactForFixture({ hostRoot: root, emittedRoot: await emit(root, 'import "unlisted";'), outputRoot: dist }), /external_package_unlisted/);
-  await writeFile(join(root, "production-artifact.config.json"), JSON.stringify(productionConfig({ entryRoots: ["main.js"], resources: [{ source: "resources/windows-named-mutex-broker.ps1", destination: "windows-named-mutex-broker.ps1" }], externalRuntimeClosure: { kind: "declared_external_runtime_closure", packages: ["typebox", "unused"] } })));
+  await writeFile(join(root, "production-artifact.config.json"), JSON.stringify(productionConfig({ entryRoots: ["main.js"], resources: [], externalRuntimeClosure: { kind: "declared_external_runtime_closure", packages: ["typebox", "unused"] } })));
   await assert.rejects(publishTestArtifactForFixture({ hostRoot: root, emittedRoot: await emit(root), outputRoot: dist }), /external_package_unused/);
-  await writeFile(join(root, "production-artifact.config.json"), JSON.stringify(productionConfig({ entryRoots: ["main.js"], resources: [{ source: "resources/windows-named-mutex-broker.ps1", destination: "windows-named-mutex-broker.ps1" }], externalRuntimeClosure: { kind: "declared_external_runtime_closure", packages: ["missing"] } })));
+  await writeFile(join(root, "production-artifact.config.json"), JSON.stringify(productionConfig({ entryRoots: ["main.js"], resources: [], externalRuntimeClosure: { kind: "declared_external_runtime_closure", packages: ["missing"] } })));
   await assert.rejects(publishTestArtifactForFixture({ hostRoot: root, emittedRoot: await emit(root, 'import "missing";').then(async (emitted) => { await writeFile(join(emitted, "main.js"), 'import "missing";'); return emitted; }), outputRoot: dist }), /external_package_unresolvable/);
-  await writeFile(join(root, "production-artifact.config.json"), JSON.stringify(productionConfig({ entryRoots: ["main.js"], resources: [{ source: "resources/windows-named-mutex-broker.ps1", destination: "windows-named-mutex-broker.ps1" }], externalRuntimeClosure: { kind: "declared_external_runtime_closure", packages: ["typebox"] } })));
+  await writeFile(join(root, "production-artifact.config.json"), JSON.stringify(productionConfig({ entryRoots: ["main.js"], resources: [], externalRuntimeClosure: { kind: "declared_external_runtime_closure", packages: ["typebox"] } })));
   await assert.rejects(publishTestArtifactForFixture({ hostRoot: root, emittedRoot: await emit(root, "await import(process.env.MODULE);"), outputRoot: dist }), /dynamic_module_ingress_forbidden/);
 }));
 
@@ -39,7 +39,7 @@ test("resolves declared external runtime packages with Host-root-contained ESM i
   const voiceProtocolRoot = join(root, "node_modules", "@gamebuddy", "voice-protocol");
   const importOnlyRoot = join(root, "node_modules", "@cortexkit", "pi-magic-context");
   await writeFile(join(root, "package.json"), JSON.stringify({ dependencies: { typebox: "1.1.38", "@gamebuddy/voice-protocol": "workspace:*", "@cortexkit/pi-magic-context": "file:../vendor/magic-context/packages/pi-plugin" } }));
-  await writeFile(join(root, "production-artifact.config.json"), JSON.stringify(productionConfig({ entryRoots: ["main.js"], resources: [{ source: "resources/windows-named-mutex-broker.ps1", destination: "windows-named-mutex-broker.ps1" }], externalRuntimeClosure: { kind: "declared_external_runtime_closure", packages: ["@cortexkit/pi-magic-context", "@gamebuddy/voice-protocol", "typebox"] } })));
+  await writeFile(join(root, "production-artifact.config.json"), JSON.stringify(productionConfig({ entryRoots: ["main.js"], resources: [], externalRuntimeClosure: { kind: "declared_external_runtime_closure", packages: ["@cortexkit/pi-magic-context", "@gamebuddy/voice-protocol", "typebox"] } })));
   await mkdir(voiceProtocolRoot, { recursive: true });
   await writeFile(join(voiceProtocolRoot, "package.json"), JSON.stringify({ name: "@gamebuddy/voice-protocol", exports: "./index.js" }));
   await writeFile(join(voiceProtocolRoot, "index.js"), "export {};\n");
@@ -49,12 +49,12 @@ test("resolves declared external runtime packages with Host-root-contained ESM i
   const published = await publishTestArtifactForFixture({ hostRoot: root, emittedRoot: await emit(root, 'import "@gamebuddy/voice-protocol"; import "@cortexkit/pi-magic-context";'), outputRoot: dist });
   assert.deepEqual(published.externalRuntimeClosure.verifiedPackages, ["@cortexkit/pi-magic-context", "@gamebuddy/voice-protocol", "typebox"]);
   await rm(importOnlyRoot, { recursive: true });
-  await writeFile(join(root, "production-artifact.config.json"), JSON.stringify(productionConfig({ entryRoots: ["main.js"], resources: [{ source: "resources/windows-named-mutex-broker.ps1", destination: "windows-named-mutex-broker.ps1" }], externalRuntimeClosure: { kind: "declared_external_runtime_closure", packages: ["@cortexkit/pi-magic-context", "typebox"] } })));
+  await writeFile(join(root, "production-artifact.config.json"), JSON.stringify(productionConfig({ entryRoots: ["main.js"], resources: [], externalRuntimeClosure: { kind: "declared_external_runtime_closure", packages: ["@cortexkit/pi-magic-context", "typebox"] } })));
   await assert.rejects(
     publishTestArtifactForFixture({ hostRoot: root, emittedRoot: await emit(root, 'import "@cortexkit/pi-magic-context";'), outputRoot: dist }),
     /production_external_package_unresolvable:@cortexkit\/pi-magic-context/,
   );
-  await writeFile(join(root, "production-artifact.config.json"), JSON.stringify(productionConfig({ entryRoots: ["main.js"], resources: [{ source: "resources/windows-named-mutex-broker.ps1", destination: "windows-named-mutex-broker.ps1" }], externalRuntimeClosure: { kind: "declared_external_runtime_closure", packages: ["@gamebuddy/voice-protocol", "typebox"] } })));
+  await writeFile(join(root, "production-artifact.config.json"), JSON.stringify(productionConfig({ entryRoots: ["main.js"], resources: [], externalRuntimeClosure: { kind: "declared_external_runtime_closure", packages: ["@gamebuddy/voice-protocol", "typebox"] } })));
   await rm(voiceProtocolRoot, { recursive: true });
   await assert.rejects(
     publishTestArtifactForFixture({ hostRoot: root, emittedRoot: await emit(root, 'import "@gamebuddy/voice-protocol";'), outputRoot: dist }),
@@ -65,17 +65,16 @@ test("resolves declared external runtime packages with Host-root-contained ESM i
   await writeFile(join(requireOnlyRoot, "package.json"), JSON.stringify({ name: "require-only-esm", exports: { ".": { require: "./require.cjs" } } }));
   await writeFile(join(requireOnlyRoot, "require.cjs"), "module.exports = {};\n");
   await writeFile(join(root, "package.json"), JSON.stringify({ dependencies: { "require-only-esm": "1.0.0", typebox: "1.1.38" } }));
-  await writeFile(join(root, "production-artifact.config.json"), JSON.stringify(productionConfig({ entryRoots: ["main.js"], resources: [{ source: "resources/windows-named-mutex-broker.ps1", destination: "windows-named-mutex-broker.ps1" }], externalRuntimeClosure: { kind: "declared_external_runtime_closure", packages: ["require-only-esm", "typebox"] } })));
+  await writeFile(join(root, "production-artifact.config.json"), JSON.stringify(productionConfig({ entryRoots: ["main.js"], resources: [], externalRuntimeClosure: { kind: "declared_external_runtime_closure", packages: ["require-only-esm", "typebox"] } })));
   await assert.rejects(
     publishTestArtifactForFixture({ hostRoot: root, emittedRoot: await emit(root, 'import "require-only-esm";'), outputRoot: dist }),
     /production_external_package_unresolvable:require-only-esm/,
   );
   const nestedHostRoot = join(root, "nested-host");
-  await mkdir(join(nestedHostRoot, "resources"), { recursive: true });
+  await mkdir(nestedHostRoot, { recursive: true });
   await mkdir(join(nestedHostRoot, "node_modules"));
   await writeFile(join(nestedHostRoot, "package.json"), JSON.stringify({ dependencies: { typebox: "1.1.38" } }));
-  await writeFile(join(nestedHostRoot, "production-artifact.config.json"), JSON.stringify(productionConfig({ entryRoots: ["main.js"], resources: [{ source: "resources/windows-named-mutex-broker.ps1", destination: "windows-named-mutex-broker.ps1" }], externalRuntimeClosure: { kind: "declared_external_runtime_closure", packages: ["typebox"] } })));
-  await writeFile(join(nestedHostRoot, "resources", "windows-named-mutex-broker.ps1"), "broker");
+  await writeFile(join(nestedHostRoot, "production-artifact.config.json"), JSON.stringify(productionConfig({ entryRoots: ["main.js"], resources: [], externalRuntimeClosure: { kind: "declared_external_runtime_closure", packages: ["typebox"] } })));
   await createIncompleteRuntimeFixture(nestedHostRoot);
   await assert.rejects(
     publishTestArtifactForFixture({ hostRoot: nestedHostRoot, emittedRoot: await emit(nestedHostRoot, "export {};"), outputRoot: join(nestedHostRoot, "dist") }),
@@ -97,7 +96,7 @@ test("resolver rejects a scoped namespace symlink before package manifest reads"
     await writeFile(join(outside, "pkg", "package.json"), JSON.stringify({ name: "@scope/pkg", exports: "./index.js" }));
     await writeFile(join(outside, "pkg", "index.js"), "export {};\n");
     await writeFile(join(root, "package.json"), JSON.stringify({ dependencies: { typebox: "1.1.38", "@scope/pkg": "1.0.0" } }));
-    await writeFile(join(root, "production-artifact.config.json"), JSON.stringify(productionConfig({ entryRoots: ["main.js"], resources: [{ source: "resources/windows-named-mutex-broker.ps1", destination: "windows-named-mutex-broker.ps1" }], externalRuntimeClosure: { kind: "declared_external_runtime_closure", packages: ["@scope/pkg", "typebox"] } })));
+    await writeFile(join(root, "production-artifact.config.json"), JSON.stringify(productionConfig({ entryRoots: ["main.js"], resources: [], externalRuntimeClosure: { kind: "declared_external_runtime_closure", packages: ["@scope/pkg", "typebox"] } })));
     try { await symlink(outside, scope, process.platform === "win32" ? "junction" : "dir"); }
     catch (error) { if (process.platform === "win32" && error?.code === "EPERM") { t.skip("Windows junction unavailable: EPERM"); return; } throw error; }
     await assert.rejects(
@@ -212,27 +211,27 @@ test("rejects every dynamic import or require without an exact module, package, 
   await assert.rejects(publishTestArtifactForFixture({ hostRoot: root, emittedRoot: await emit(root, "await import(process.env.MODULE);"), outputRoot: dist }), /dynamic_module_ingress_forbidden/);
   await assert.rejects(publishTestArtifactForFixture({ hostRoot: root, emittedRoot: await emit(root, "require(process.env.MODULE);"), outputRoot: dist }), /dynamic_module_ingress_forbidden/);
   await publishTestArtifactForFixture({ hostRoot: root, emittedRoot: await emit(root, '/* import(process.env.MODULE) */ const text = "require(\\\"typebox\\\")";'), outputRoot: dist });
-  await writeFile(join(root, "production-artifact.config.json"), JSON.stringify(productionConfig({ entryRoots: ["main.js"], resources: [{ source: "resources/windows-named-mutex-broker.ps1", destination: "windows-named-mutex-broker.ps1" }], externalRuntimeClosure: { kind: "declared_external_runtime_closure", packages: ["typebox"], dynamicExternalImports: [{ package: "typebox", module: "wrong.js", expression: "process.env.MODULE" }] } })));
+  await writeFile(join(root, "production-artifact.config.json"), JSON.stringify(productionConfig({ entryRoots: ["main.js"], resources: [], externalRuntimeClosure: { kind: "declared_external_runtime_closure", packages: ["typebox"], dynamicExternalImports: [{ package: "typebox", module: "wrong.js", expression: "process.env.MODULE" }] } })));
   await assert.rejects(publishTestArtifactForFixture({ hostRoot: root, emittedRoot: await emit(root, "await import(process.env.MODULE);"), outputRoot: dist }), /invalid_declared_external_runtime_closure/);
   const missingModuleRule = { package: "typebox", module: "missing.js", expression: "pathToFileURL(magicContextEntry).href", occurrence: 0 };
-  await writeFile(join(root, "production-artifact.config.json"), JSON.stringify(productionConfig({ entryRoots: ["main.js"], resources: [{ source: "resources/windows-named-mutex-broker.ps1", destination: "windows-named-mutex-broker.ps1" }], externalRuntimeClosure: { kind: "declared_external_runtime_closure", packages: ["typebox"], dynamicExternalImports: [missingModuleRule] } })));
+  await writeFile(join(root, "production-artifact.config.json"), JSON.stringify(productionConfig({ entryRoots: ["main.js"], resources: [], externalRuntimeClosure: { kind: "declared_external_runtime_closure", packages: ["typebox"], dynamicExternalImports: [missingModuleRule] } })));
   await assert.rejects(publishTestArtifactForFixture({ hostRoot: root, emittedRoot: await emit(root), outputRoot: dist }), /dynamic_external_module_missing/);
   const duplicateRule = { package: "typebox", module: "main.js", expression: "pathToFileURL(magicContextEntry).href" };
-  await writeFile(join(root, "production-artifact.config.json"), JSON.stringify(productionConfig({ entryRoots: ["main.js"], resources: [{ source: "resources/windows-named-mutex-broker.ps1", destination: "windows-named-mutex-broker.ps1" }], externalRuntimeClosure: { kind: "declared_external_runtime_closure", packages: ["typebox"], dynamicExternalImports: [duplicateRule, duplicateRule] } })));
+  await writeFile(join(root, "production-artifact.config.json"), JSON.stringify(productionConfig({ entryRoots: ["main.js"], resources: [], externalRuntimeClosure: { kind: "declared_external_runtime_closure", packages: ["typebox"], dynamicExternalImports: [duplicateRule, duplicateRule] } })));
   await assert.rejects(publishTestArtifactForFixture({ hostRoot: root, emittedRoot: await emit(root), outputRoot: dist }), /invalid_declared_external_runtime_closure/);
   const duplicateModule = { package: "typebox", module: "main.js", expression: "pathToFileURL(magicContextEntry).href", occurrence: 0 };
-  await writeFile(join(root, "production-artifact.config.json"), JSON.stringify(productionConfig({ entryRoots: ["main.js"], resources: [{ source: "resources/windows-named-mutex-broker.ps1", destination: "windows-named-mutex-broker.ps1" }], externalRuntimeClosure: { kind: "declared_external_runtime_closure", packages: ["typebox", "@cortexkit/pi-magic-context"], dynamicExternalImports: [duplicateModule, { ...duplicateModule, package: "@cortexkit/pi-magic-context" }] } })));
+  await writeFile(join(root, "production-artifact.config.json"), JSON.stringify(productionConfig({ entryRoots: ["main.js"], resources: [], externalRuntimeClosure: { kind: "declared_external_runtime_closure", packages: ["typebox", "@cortexkit/pi-magic-context"], dynamicExternalImports: [duplicateModule, { ...duplicateModule, package: "@cortexkit/pi-magic-context" }] } })));
   await assert.rejects(publishTestArtifactForFixture({ hostRoot: root, emittedRoot: await emit(root), outputRoot: dist }), /invalid_declared_external_runtime_closure/);
   const exactRule = { package: "typebox", module: "main.js", expression: "pathToFileURL(magicContextEntry).href", occurrence: 0 };
-  await writeFile(join(root, "production-artifact.config.json"), JSON.stringify(productionConfig({ entryRoots: ["main.js"], resources: [{ source: "resources/windows-named-mutex-broker.ps1", destination: "windows-named-mutex-broker.ps1" }], externalRuntimeClosure: { kind: "declared_external_runtime_closure", packages: ["typebox"], dynamicExternalImports: [exactRule] } })));
+  await writeFile(join(root, "production-artifact.config.json"), JSON.stringify(productionConfig({ entryRoots: ["main.js"], resources: [], externalRuntimeClosure: { kind: "declared_external_runtime_closure", packages: ["typebox"], dynamicExternalImports: [exactRule] } })));
   await assert.rejects(publishTestArtifactForFixture({ hostRoot: root, emittedRoot: await emit(root, "await import(pathToFileURL(magicContextEntry).href);\nawait import(pathToFileURL(magicContextEntry).href);"), outputRoot: dist }), /rule_bijection_failed/);
   const outOfRangeRule = { ...exactRule, occurrence: 2 };
-  await writeFile(join(root, "production-artifact.config.json"), JSON.stringify(productionConfig({ entryRoots: ["main.js"], resources: [{ source: "resources/windows-named-mutex-broker.ps1", destination: "windows-named-mutex-broker.ps1" }], externalRuntimeClosure: { kind: "declared_external_runtime_closure", packages: ["typebox"], dynamicExternalImports: [outOfRangeRule] } })));
+  await writeFile(join(root, "production-artifact.config.json"), JSON.stringify(productionConfig({ entryRoots: ["main.js"], resources: [], externalRuntimeClosure: { kind: "declared_external_runtime_closure", packages: ["typebox"], dynamicExternalImports: [outOfRangeRule] } })));
   await assert.rejects(publishTestArtifactForFixture({ hostRoot: root, emittedRoot: await emit(root, "await import(pathToFileURL(magicContextEntry).href);"), outputRoot: dist }), /dynamic_module_ingress_forbidden/);
   const orderedRules = [{ ...exactRule, occurrence: 0 }, { ...exactRule, occurrence: 1 }];
-  await writeFile(join(root, "production-artifact.config.json"), JSON.stringify(productionConfig({ entryRoots: ["main.js"], resources: [{ source: "resources/windows-named-mutex-broker.ps1", destination: "windows-named-mutex-broker.ps1" }], externalRuntimeClosure: { kind: "declared_external_runtime_closure", packages: ["typebox"], dynamicExternalImports: orderedRules } })));
+  await writeFile(join(root, "production-artifact.config.json"), JSON.stringify(productionConfig({ entryRoots: ["main.js"], resources: [], externalRuntimeClosure: { kind: "declared_external_runtime_closure", packages: ["typebox"], dynamicExternalImports: orderedRules } })));
   await publishTestArtifactForFixture({ hostRoot: root, emittedRoot: await emit(root, "await import(pathToFileURL(magicContextEntry).href);\nawait import(pathToFileURL(magicContextEntry).href);"), outputRoot: dist });
-  await writeFile(join(root, "production-artifact.config.json"), JSON.stringify(productionConfig({ entryRoots: ["main.js"], resources: [{ source: "resources/windows-named-mutex-broker.ps1", destination: "windows-named-mutex-broker.ps1" }], externalRuntimeClosure: { kind: "declared_external_runtime_closure", packages: ["typebox"], dynamicExternalImports: [exactRule] } })));
+  await writeFile(join(root, "production-artifact.config.json"), JSON.stringify(productionConfig({ entryRoots: ["main.js"], resources: [], externalRuntimeClosure: { kind: "declared_external_runtime_closure", packages: ["typebox"], dynamicExternalImports: [exactRule] } })));
    await publishTestArtifactForFixture({ hostRoot: root, emittedRoot: await emit(root, "await import(pathToFileURL(magicContextEntry).href);"), outputRoot: dist });
 }));
 
@@ -240,13 +239,13 @@ test("rejects every dynamic import or require without an exact module, package, 
 test("accepts emitted string-literal dynamic imports declared in canonical JSON form with exact occurrences", async () => withFixture(async (root) => {
   const dist = join(root, "dist");
   const literalRule = { package: "typebox", module: "main.js", expression: '"typebox"', occurrence: 0 };
-  await writeFile(join(root, "production-artifact.config.json"), JSON.stringify(productionConfig({ entryRoots: ["main.js"], resources: [{ source: "resources/windows-named-mutex-broker.ps1", destination: "windows-named-mutex-broker.ps1" }], externalRuntimeClosure: { kind: "declared_external_runtime_closure", packages: ["typebox"], dynamicExternalImports: [literalRule] } })));
+  await writeFile(join(root, "production-artifact.config.json"), JSON.stringify(productionConfig({ entryRoots: ["main.js"], resources: [], externalRuntimeClosure: { kind: "declared_external_runtime_closure", packages: ["typebox"], dynamicExternalImports: [literalRule] } })));
   await publishTestArtifactForFixture({ hostRoot: root, emittedRoot: await emit(root, 'await import("typebox");'), outputRoot: dist });
   const orderedRules = [{ ...literalRule, occurrence: 0 }, { ...literalRule, occurrence: 1 }];
-  await writeFile(join(root, "production-artifact.config.json"), JSON.stringify(productionConfig({ entryRoots: ["main.js"], resources: [{ source: "resources/windows-named-mutex-broker.ps1", destination: "windows-named-mutex-broker.ps1" }], externalRuntimeClosure: { kind: "declared_external_runtime_closure", packages: ["typebox"], dynamicExternalImports: orderedRules } })));
+  await writeFile(join(root, "production-artifact.config.json"), JSON.stringify(productionConfig({ entryRoots: ["main.js"], resources: [], externalRuntimeClosure: { kind: "declared_external_runtime_closure", packages: ["typebox"], dynamicExternalImports: orderedRules } })));
   await publishTestArtifactForFixture({ hostRoot: root, emittedRoot: await emit(root, 'await import("typebox");\nawait import("typebox");'), outputRoot: dist });
   for (const expression of ['', '"typebox', '"typebox"x', 'typebox', '"', '"typebox" ']) {
-    await writeFile(join(root, "production-artifact.config.json"), JSON.stringify(productionConfig({ entryRoots: ["main.js"], resources: [{ source: "resources/windows-named-mutex-broker.ps1", destination: "windows-named-mutex-broker.ps1" }], externalRuntimeClosure: { kind: "declared_external_runtime_closure", packages: ["typebox"], dynamicExternalImports: [{ package: "typebox", module: "main.js", expression, occurrence: 0 }] } })));
+    await writeFile(join(root, "production-artifact.config.json"), JSON.stringify(productionConfig({ entryRoots: ["main.js"], resources: [], externalRuntimeClosure: { kind: "declared_external_runtime_closure", packages: ["typebox"], dynamicExternalImports: [{ package: "typebox", module: "main.js", expression, occurrence: 0 }] } })));
     await assert.rejects(publishTestArtifactForFixture({ hostRoot: root, emittedRoot: await emit(root, 'await import("typebox");'), outputRoot: dist }), /invalid_declared_external_runtime_closure/);
   }
 }));
@@ -258,7 +257,7 @@ test("accepts declared static external imports while rejecting the same module t
   await writeFile(join(packageRoot, "index.js"), "export const marker = 1;\\n");
   await writeFile(join(root, "production-artifact.config.json"), JSON.stringify(productionConfig({
     entryRoots: ["main.js"],
-    resources: [{ source: "resources/windows-named-mutex-broker.ps1", destination: "windows-named-mutex-broker.ps1" }],
+    resources: [],
     externalRuntimeClosure: { kind: "declared_external_runtime_closure", packages: ["typebox"] },
   })));
   await publishTestArtifactForFixture({ hostRoot: root, emittedRoot: await emit(root, 'import { marker } from "typebox"; console.log(marker);'), outputRoot: dist });
@@ -296,7 +295,7 @@ test("rejects concrete process.getBuiltinModule loader ingress forms without tre
       /production_process_get_builtin_module_ingress_forbidden:main\.js/,
     );
   }
-  await writeFile(join(root, "production-artifact.config.json"), JSON.stringify(productionConfig({ entryRoots: ["main.js"], resources: [{ source: "resources/windows-named-mutex-broker.ps1", destination: "windows-named-mutex-broker.ps1" }], externalRuntimeClosure: { kind: "declared_external_runtime_closure", packages: ["typebox"], dynamicExternalImports: [{ package: "typebox", module: "main.js", expression: "pathToFileURL(magicContextEntry).href", occurrence: 0 }] } })));
+  await writeFile(join(root, "production-artifact.config.json"), JSON.stringify(productionConfig({ entryRoots: ["main.js"], resources: [], externalRuntimeClosure: { kind: "declared_external_runtime_closure", packages: ["typebox"], dynamicExternalImports: [{ package: "typebox", module: "main.js", expression: "pathToFileURL(magicContextEntry).href", occurrence: 0 }] } })));
   await publishTestArtifactForFixture({
     hostRoot: root,
     emittedRoot: await emit(root, 'import "node:fs"; await import(pathToFileURL(magicContextEntry).href); /* process.getBuiltinModule("module") */ const text = "process.getBuiltinModule(\\\"module\\\")"; Reflect.get(process, "getBuiltinModuleName"); Object.getOwnPropertyDescriptor(process, "getBuiltinModuleName"); Reflect["get"]?.(process, "getBuiltinModuleName"); Object["getOwnPropertyDescriptor"]?.(process, "getBuiltinModuleName");'),
@@ -307,7 +306,7 @@ test("rejects concrete process.getBuiltinModule loader ingress forms without tre
 
 test("accepts a literal builtin id that cannot carry a package ingress, and still rejects a computed one", async () => withFixture(async (root) => {
   const dist = join(root, "dist");
-  await writeFile(join(root, "production-artifact.config.json"), JSON.stringify(productionConfig({ entryRoots: ["main.js"], resources: [{ source: "resources/windows-named-mutex-broker.ps1", destination: "windows-named-mutex-broker.ps1" }], externalRuntimeClosure: { kind: "declared_external_runtime_closure", packages: ["typebox"], dynamicExternalImports: [] } })));
+  await writeFile(join(root, "production-artifact.config.json"), JSON.stringify(productionConfig({ entryRoots: ["main.js"], resources: [], externalRuntimeClosure: { kind: "declared_external_runtime_closure", packages: ["typebox"], dynamicExternalImports: [] } })));
   // The declared dependencies reach for Node builtins this way to stay browser-compatible; a literal id
   // names something the admitted runtime already carries, so it cannot introduce a package ingress.
   await publishTestArtifactForFixture({

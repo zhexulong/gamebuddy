@@ -40,7 +40,7 @@
  */
 
 import { discoveryDistance, footprintDistance, gameLocationName } from "./game-world-vocabulary.js";
-import type { Snapshot } from "./games/stardew/bridge/protocol.js";
+import type { Snapshot } from "./extensions/stardew/bridge/protocol.js";
 
 /**
  * The eight compass words plus the tile she is standing on, as this line says them.

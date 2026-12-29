@@ -43,7 +43,7 @@ import type {
   CompanionStatusRequest,
   CompanionStatusState,
   ExecutionReceipt,
-} from "./games/stardew/bridge/protocol.js";
+} from "./extensions/stardew/bridge/protocol.js";
 import type { IntegrationEventSource, IntegrationLifecycleEvent } from "./integration-launcher.js";
 import { NativeNoticeLedger } from "./native-notice-fact.js";
 import type {

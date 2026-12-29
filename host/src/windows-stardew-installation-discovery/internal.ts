@@ -29,7 +29,7 @@ export const INSTALLATION_LOCATION_MAX_LENGTH = 64;
  * How a candidate is told apart from another installation of the same game, without
  * publishing a path.
  *
- * `games/stardew/provider.ts` redacts the install root and the contract says paths
+ * `extensions/stardew/provider.ts` redacts the install root and the contract says paths
  * never cross the browser boundary, yet two Steam libraries both resolve to
  * `<library>\steamapps\common\Stardew Valley` - so two candidates rendered the same
  * words and a player had nothing to choose by. The drive and the library's own folder

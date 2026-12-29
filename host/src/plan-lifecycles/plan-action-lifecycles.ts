@@ -6,7 +6,7 @@
  * <p>
  * WHY IT IS THE HOST'S AND NOT THE PLAN COMPILER'S. Two layers ask this question about an authenticated registration -
  * the generic integration catalog decides which actions a surface OFFERS (`game-integration-adapter.ts`) and the game's
- * plan compiler decides which of those a plan may CARRY (`games/stardew/tools/body-program-script.ts`). They must give
+ * plan compiler decides which of those a plan may CARRY (`extensions/stardew/tools/body-program-script.ts`). They must give
  * the same answer: measured, a catalog narrower than the compiler refused plans one layer above had already approved,
  * which cost a full reasoning round per refused plan. One declaration, read by both, is the only shape in which they
  * cannot drift.

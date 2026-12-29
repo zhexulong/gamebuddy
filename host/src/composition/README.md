@@ -34,7 +34,7 @@ games/**       → no generic layer import
 So `composition` is the one generic layer that may reach a game adapter (it is the composition root that binds the player-launched companion and its selected game adapter), while `bootstrap` must stay game-free. The game side may not import bootstrap, Desktop, Windows or native modules.
 
 ## Placement and move rule
-Put generic Host lifetime assembly and the platform-binding modules here (for example `composition/stardew/player-launched-companion-target.ts`, which binds the player's own game to the companion's AI client). Do not place reusable protocol or game policy in this directory: a module belongs here only when its job is binding generic infrastructure to a selected adapter.
+Put generic Host lifetime assembly and the platform-binding modules here (for example `extensions/stardew/player-launched-companion-target.ts`, which binds the player's own game to the companion's AI client). Do not place reusable protocol or game policy in this directory: a module belongs here only when its job is binding generic infrastructure to a selected adapter.
 
 The launch preparation is one of those bindings: `prepareDesktopHostLaunch` brings the player's installation to what this generation ships, and it lives here because this layer is the one that knows which adapter a launch selects. Bootstrap wire publishes the stage and the outcome it returns as two opaque tokens (`bootstrap/** ─/→ any game, Mod, action or game recipe` above), so the wire that must stay game-free never names the game it prepares.
 

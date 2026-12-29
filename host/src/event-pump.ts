@@ -10,7 +10,7 @@ import {
 export { factContentIdentity, readingClockOrdinal, readingContentIdentity, readingIsOlderThan };
 
 // THE KERNEL SPEAKS THE WIRE, NOT ONE GAME'S SCHEMA. These nine names are generic - execution states, the look vocabulary,
-// the snapshot's shape - and they live in `bridge-protocol/` so the pump does not depend on `games/stardew/bridge/protocol.ts`.
+// the snapshot's shape - and they live in `bridge-protocol/` so the pump does not depend on `extensions/stardew/bridge/protocol.ts`.
 import {
   BODY_PROGRAM_PROOF_NODE_STATES,
   EXECUTION_STATES,

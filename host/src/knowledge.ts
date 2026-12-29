@@ -10,7 +10,7 @@ import {
 } from "./action-policy/action-policy.js";
 import { visibleActionsFromCatalogue } from "./action-policy/visible-actions.js";
 import type { StardewBridgeConnection } from "./game-connection.js";
-import type { ActionRegistration, ExecutionReceipt, Snapshot } from "./games/stardew/bridge/protocol.js";
+import type { ActionRegistration, ExecutionReceipt, Snapshot } from "./extensions/stardew/bridge/protocol.js";
 
 type KnowledgeRule = Readonly<{
   id: string;

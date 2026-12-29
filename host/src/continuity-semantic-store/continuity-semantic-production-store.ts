@@ -5,7 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 import {
   readWindowsOwnerDeathVerification,
   type WindowsOwnerDeathVerification,
-} from "../composition/stardew/continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.windows-owner-death.internal.js";
+} from "../game-owner-death/production-game-owner-death.internal.js";
 
 /**
  * Production-only, fresh-only S4a substrate. It intentionally has no adoption or legacy imports.

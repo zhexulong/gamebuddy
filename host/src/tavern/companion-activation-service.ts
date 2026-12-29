@@ -14,7 +14,7 @@ import type { CompanionDeletionTarget } from "./companion-deletion-service.js";
  *
  * **What a switch is not.** It is not a reload. The companion in play is the deployment
  * identity's `companionId`, the semantic authority's database is bound to that one principal,
- * and the launcher owns that identity (`desktop/GameBuddy.Desktop/DeploymentIdentity.cs`).
+ * and the launcher owns that identity (`desktop-tauri/src/companion_switch.rs`).
  * This service therefore does the one thing the Host may do: record the player's choice and
  * say honestly that it takes effect at the next start.
  *

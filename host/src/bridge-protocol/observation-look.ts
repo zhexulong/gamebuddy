@@ -3,7 +3,7 @@
  *
  * <p>
  * Both are wire vocabulary the Host speaks regardless of which game is attached: `full` is a census and `light` is a body
- * sync, and the asker is one of six billing labels. They lived in `games/stardew/bridge/protocol.ts`, which made the pump
+ * sync, and the asker is one of six billing labels. They lived in `extensions/stardew/bridge/protocol.ts`, which made the pump
  * depend on one game's schema to name its own observation.
  * </p>
  */

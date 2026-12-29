@@ -28,7 +28,7 @@ import {
  * the filesystem replacement window around a durable write.
  *
  * Lock deletion is handle-bound: both stale reclaim and ordinary owner release
- * run fixed operations in the Windows-only `GameBuddy.WindowsStaleLockReclaimer`
+ * run fixed operations in the Windows-only `gamebuddy-win-helper.exe` stale-lock reclaimer
  * helper through an opaque capability. This module never pathname-deletes a
  * lock file, never falls back to `rm`, and fails closed whenever the capability
  * is unavailable (including every non-Windows runtime).

@@ -54,8 +54,7 @@ const GameProblemCode = Type.Union([
   Type.Literal("malformed_request"),
   Type.Literal("not_found"),
   Type.Literal("state_unavailable"),
-  // source-expiry: wave3-problem-vocabulary-split
-  Type.Literal("stardew_settings_revision_conflict"),
+  Type.Literal("settings_revision_conflict"),
 ]);
 
 export type GameProblemCode = Static<typeof GameProblemCode>;
@@ -83,7 +82,7 @@ export type GameSettingsCapabilityV1 = Readonly<{
   readonly routePath: string;
   read(admission: object): Promise<unknown>;
   update(admission: object, command: unknown): Promise<unknown>;
-  problemCode(error: unknown): GameProblemCode;
+  problemCode(error: unknown): string;
 }>;
 
 // ─── Redacted read projections ──────────────────────────────────────────────
@@ -395,51 +394,25 @@ export type { CompanionModOutcome };
 /**
  * Redacted outcomes for installation-discovery mutations.
  *
- * `mod_loader_missing` is the one refusal the player can act on: the chosen folder
- * holds Stardew Valley and no mod loader, so the Companion Mod can never load in
- * it. It is a distinct outcome because the search itself succeeded - reporting it
- * as `unavailable` read to the player as a failed search.
- *
- * `not_stardew_installation` is the other: the chosen folder holds no Stardew Valley
- * executable at all, so registering it can only fail later. It is distinct for the same
- * reason - `unavailable` says nothing about the folder the player just picked.
- *
- * `reparse_point` is the third: the chosen folder's path reaches the game through a
- * shortcut, a junction or a virtual folder, so the installation it names is not the one
- * the player will launch. It is distinct because the fix is one the player performs -
- * pick the game's real installation folder.
- *
- * `expired` is the fourth, and it is the one that says nothing about the folder: the
- * candidate the press named is no longer an offer this Host will take, because a
- * registration already spent it, because a later scan replaced the list it came from, or
- * because the five minutes its scan issued it for ran out. It is distinct because the
- * player's step is a fresh search rather than a different folder - and because reporting
- * it as `unavailable` told a player whose folder was found and registered-fresh that the
- * folder itself could not be used.
+ * The schema is game-agnostic: the core knows the mutation lifecycle (`accepted`, `registered`, `cancelled`,
+ * `unavailable`, `expired`) and a bounded extension-owned refusal (`refused` plus a bounded `reason`),
+ * while the adapter owns which game-specific refusal reasons it emits.
  */
-// source-expiry: wave3-discovery-generalization
 export const GameDiscoveryMutationResultV1Schema = Type.Union([
   strictObject({ apiVersion: ApiVersion, status: Type.Literal("accepted") }),
   strictObject({
     apiVersion: ApiVersion,
     status: Type.Literal("registered"),
-    /**
-     * What happened to the companion Mod in the folder that was just registered.
-     *
-     * Registering is the first moment the folder provably holds a mod loader, so it is also the first moment our Mod
-     * can go where the game will load it - and the last step of registering is that deployment. Reported rather than
-     * assumed, so a deployment that refused names its refusal instead of the panel implying the companion is ready
-     * while `Mods/GameBuddy` is absent. Optional so a reply from a Host that predates the field stays legal; an absent
-     * field is the only reading that means "the Host did not say", and it is never a claim that the Mod is there.
-     */
     companionMod: Type.Optional(CompanionModOutcome),
   }),
   strictObject({ apiVersion: ApiVersion, status: Type.Literal("cancelled") }),
   strictObject({ apiVersion: ApiVersion, status: Type.Literal("unavailable") }),
   strictObject({ apiVersion: ApiVersion, status: Type.Literal("expired") }),
-  strictObject({ apiVersion: ApiVersion, status: Type.Literal("mod_loader_missing") }),
-  strictObject({ apiVersion: ApiVersion, status: Type.Literal("not_stardew_installation") }),
-  strictObject({ apiVersion: ApiVersion, status: Type.Literal("reparse_point") }),
+  strictObject({
+    apiVersion: ApiVersion,
+    status: Type.Literal("refused"),
+    reason: Type.String({ minLength: 1, maxLength: 64, pattern: "^[a-z][a-z0-9_]{0,63}$" }),
+  }),
 ]);
 export type GameDiscoveryMutationResultV1 = Static<typeof GameDiscoveryMutationResultV1Schema>;
 
@@ -472,14 +445,13 @@ export const GAME_BROWSER_OPERATION_IDS_V1 = Object.freeze([
   "game.installation.discovery.cancel",
   "game.installation.discovery.manual_picker",
   /**
-   * The player's own mod settings. Declared as the pair it is: one read the settings
-   * surface mounts on, and one revision-checked save. Nothing else about the Mod's
-   * config is reachable - the fixture fields, the bridge credentials and the
-   * operator's provisioning block are not this surface's to show.
+   * The player's own game settings. Declared as the pair it is: one read the settings
+   * surface mounts on, and one revision-checked save. A game's own settings capability
+   * injected for this bundle owns the concrete route and schema behind these generic
+   * operations.
    */
-  // source-expiry: wave3-settings-extension-split
-  "game.stardew.settings.read",
-  "game.stardew.settings.update",
+  "game.settings.read",
+  "game.settings.update",
 ] as const);
 
 /**
@@ -515,6 +487,10 @@ export type ComposedGameProfile = Readonly<{
   readonly releaseTier: GameReleaseTierV1;
   readonly operationIds: readonly GameOperationId[];
   readonly navigationItemIds: readonly GameBrowserNavigationItemIdV1[];
+  /** The player-visible game title this profile publishes once the game is read. */
+  readonly gameTitle?: string;
+  /** The detected-game label this profile publishes once an installation is registered. */
+  readonly detectedGame?: string;
 }>;
 
 /**
@@ -525,6 +501,15 @@ export type ComposedGameProfile = Readonly<{
  */
 const composedGameProfiles = new WeakSet<object>();
 
+function assertOptionalProfileLabels(value: Record<string, unknown>, optionalKeys: readonly string[]): void {
+  for (const key of optionalKeys) {
+    if (!Object.hasOwn(value, key)) continue;
+    const label = value[key];
+    if (typeof label !== "string" || label.length === 0 || label.length > 256 || /[\u0000-\u001f\u007f]/u.test(label))
+      throw new TypeError("Game profile label is invalid");
+  }
+}
+
 export function composeGameProfile(input: unknown): ComposedGameProfile {
   if (
     typeof input !== "object" ||
@@ -534,12 +519,14 @@ export function composeGameProfile(input: unknown): ComposedGameProfile {
   )
     throw new TypeError("Game profile must be a plain object");
   const value = input as Record<string, unknown>;
-  const expectedKeys = ["profileId", "releaseTier", "operationIds", "navigationItemIds"] as const;
+  const requiredKeys = ["profileId", "releaseTier", "operationIds", "navigationItemIds"] as const;
+  const optionalKeys = ["gameTitle", "detectedGame"] as const;
+  const allowedKeys = new Set<string>([...requiredKeys, ...optionalKeys]);
   const keys = Reflect.ownKeys(value);
   const descriptors = Object.getOwnPropertyDescriptors(value);
   if (
-    keys.length !== expectedKeys.length ||
-    !expectedKeys.every((key) => {
+    keys.some((key) => typeof key !== "string" || !allowedKeys.has(key)) ||
+    !requiredKeys.every((key) => {
       const descriptor = descriptors[key];
       return (
         keys.includes(key) &&
@@ -549,9 +536,21 @@ export function composeGameProfile(input: unknown): ComposedGameProfile {
         descriptor.writable === true &&
         "value" in descriptor
       );
+    }) ||
+    optionalKeys.some((key) => {
+      if (!keys.includes(key)) return false;
+      const descriptor = descriptors[key];
+      return (
+        descriptor === undefined ||
+        descriptor.enumerable !== true ||
+        descriptor.configurable !== true ||
+        descriptor.writable !== true ||
+        !("value" in descriptor)
+      );
     })
   )
     throw new TypeError("Game profile input is not a capability slice");
+  assertOptionalProfileLabels(value, optionalKeys);
   if (typeof value.profileId !== "string" || !/^[a-z][a-z0-9._-]{0,127}$/.test(value.profileId))
     throw new TypeError("Game profile id is invalid");
   if (value.releaseTier !== "game_preview") throw new TypeError("Game release tier is invalid");
@@ -578,6 +577,8 @@ export function composeGameProfile(input: unknown): ComposedGameProfile {
     releaseTier: value.releaseTier,
     operationIds: Object.freeze([...value.operationIds] as GameOperationId[]),
     navigationItemIds: Object.freeze([...value.navigationItemIds] as GameBrowserNavigationItemIdV1[]),
+    ...(value.gameTitle === undefined ? {} : { gameTitle: value.gameTitle as string }),
+    ...(value.detectedGame === undefined ? {} : { detectedGame: value.detectedGame as string }),
   });
   composedGameProfiles.add(profile);
   return profile;

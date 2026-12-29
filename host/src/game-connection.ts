@@ -19,7 +19,7 @@ import type {
   TileAreaQuery,
   TileAreaResult,
   TileAreaRow,
-} from "./games/stardew/bridge/protocol.js";
+} from "./extensions/stardew/bridge/protocol.js";
 
 /**
  * Compatibility state exposed by the first Stardew bridge adapter. Other

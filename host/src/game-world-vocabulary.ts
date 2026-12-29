@@ -25,7 +25,7 @@ import type {
   Snapshot,
   TileAreaResult,
   TileAreaRow,
-} from "./games/stardew/bridge/protocol.js";
+} from "./extensions/stardew/bridge/protocol.js";
 
 const SEASON_NAMES_ZH = ["春季", "夏季", "秋季", "冬季"] as const;
 export const SEASON_NAMES_EN = ["Spring", "Summer", "Fall", "Winter"] as const;

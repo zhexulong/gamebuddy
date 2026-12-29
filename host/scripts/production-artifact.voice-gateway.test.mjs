@@ -40,13 +40,11 @@ function productionConfig(config) {
 
 async function fixture() {
   const root = await mkdtemp(join(tmpdir(), "gamebuddy-voice-publisher-"));
-  await mkdir(join(root, "resources"), { recursive: true });
   await mkdir(join(root, "node_modules", "typebox"), { recursive: true });
   await writeFile(join(root, "package.json"), JSON.stringify({ dependencies: { typebox: "1.1.38" } }));
   await writeFile(join(root, "node_modules", "typebox", "package.json"), JSON.stringify({ name: "typebox", main: "index.js" }));
   await writeFile(join(root, "node_modules", "typebox", "index.js"), "export {};\n");
-  await writeFile(join(root, "production-artifact.config.json"), JSON.stringify(productionConfig({ entryRoots: ["main.js"], resources: [{ source: "resources/windows-named-mutex-broker.ps1", destination: "windows-named-mutex-broker.ps1" }], externalRuntimeClosure: { kind: "declared_external_runtime_closure", packages: ["typebox"] } })));
-  await writeFile(join(root, "resources/windows-named-mutex-broker.ps1"), "broker");
+  await writeFile(join(root, "production-artifact.config.json"), JSON.stringify(productionConfig({ entryRoots: ["main.js"], resources: [], externalRuntimeClosure: { kind: "declared_external_runtime_closure", packages: ["typebox"] } })));
   return root;
 }
 async function enableVoiceGateway(root) {

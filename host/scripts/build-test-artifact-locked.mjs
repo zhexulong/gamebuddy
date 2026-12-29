@@ -116,22 +116,8 @@ try {
       pairAvailable = false;
     }
     if (!pairAvailable) {
-      const releaseHelper = resolve(
-        hostRoot,
-        "native-rs",
-        "gamebuddy-win-helper",
-        "target",
-        "x86_64-pc-windows-msvc",
-        "release",
-        HELPER_FILE_NAME,
-      );
-      try {
-        await access(releaseHelper);
-        await buildWindowsNativeHelperRs({ skipBuild: true, outputRoot: nativeHelperPairRoot });
-        pairAvailable = true;
-      } catch (error) {
-        if (error?.code !== "ENOENT") throw error;
-      }
+      await buildWindowsNativeHelperRs({ outputRoot: nativeHelperPairRoot });
+      pairAvailable = true;
     }
     if (pairAvailable) {
       const destinationRoot = resolve(stagingRoot, "native", "windows-native-helper", "win-x64");

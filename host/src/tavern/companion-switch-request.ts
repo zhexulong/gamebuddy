@@ -11,7 +11,7 @@ import { atomicWriteFile } from "../path-lock.js";
  * one principal: `production_bootstrap.companion_id`, `production_partition.companion_id` and
  * the authority marker all have to match, or the Host refuses the root with
  * `production_store_identity_mismatch`. That identity is therefore the launcher's to change -
- * `desktop/GameBuddy.Desktop/DeploymentIdentity.cs` is its one authority - and this Host would
+ * `desktop-tauri/src/companion_switch.rs` is its one authority - and this Host would
  * be a second one if it wrote it.
  *
  * So the division is: the Host records which companion it read as in play and which one the
@@ -31,7 +31,7 @@ export const COMPANION_SWITCH_REQUEST_SCHEMA = "gamebuddy-companion-switch-reque
  * The one file, at the durable root beside the deployment identity it is about, so the
  * launcher reads and repairs the two together.
  *
- * The name and the key set are mirrored by `desktop/GameBuddy.Desktop/CompanionSwitch.cs`.
+ * The name and the key set are mirrored by `desktop-tauri/src/companion_switch.rs`.
  * They are one fact with two readers, so a drift is a refusal on the launcher side rather than
  * a quiet degrade: `companion-switch-record-shape.test.ts` compares the two sources.
  */

@@ -1,9 +1,7 @@
 {
   "schema": "gamebuddy-host-production-artifact-config/v3",
   "entryRoots": [
-    "main.js",
-    "games/stardew/stardew-attachment.js",
-    "composition/stardew/farmhand-companion-preview.js"
+    "main.js"
   ],
   "bundledRuntime": {
     "kind": "verified_host_bundled_node_runtime",
@@ -25,49 +23,13 @@
     "tavern-management-dialogue-web.js",
     "tavern/static-artifact/index.js"
   ],
-  "resources": [
-    {
-      "source": "resources/windows-named-mutex-broker.ps1",
-      "destination": "windows-named-mutex-broker.ps1"
-    },
-    {
-      "source": "resources/windows-current-user-control-pipe.ps1",
-      "destination": "windows-current-user-control-pipe.ps1"
-    },
-    {
-      "source": "resources/windows-player-launched-ai-client-job.ps1",
-      "destination": "windows-player-launched-ai-client-job.ps1"
-    },
-    {
-      "source": "resources/windows-player-launched-ai-client-job.cs",
-      "destination": "windows-player-launched-ai-client-job.cs"
-    }
-  ],
+  "resources": [],
   "browserArtifact": {
     "kind": "verified_tavern_browser_artifact",
     "destination": "browser/tavern/v1",
     "browserContract": "tavern_browser_api/v1",
     "profileId": "gamebuddy.tavern.browser.v1",
     "manifest": "tavern-browser-artifact-manifest.json"
-  },
-  "windowsReparseInspector": {
-    "kind": "verified_windows_reparse_inspector",
-    "destination": "native/windows-reparse-inspector/win-x64",
-    "helper": "GameBuddy.WindowsReparseInspector.exe",
-    "manifest": "windows-reparse-inspector.manifest.json",
-    "probeEvidence": "windows-reparse-inspector.probe-evidence.json"
-  },
-  "windowsStaleLockReclaimer": {
-    "kind": "verified_windows_stale_lock_reclaimer",
-    "destination": "native/windows-stale-lock-reclaimer/win-x64",
-    "helper": "GameBuddy.WindowsStaleLockReclaimer.exe",
-    "manifest": "windows-stale-lock-reclaimer.manifest.json"
-  },
-  "windowsStardewFolderPicker": {
-    "kind": "verified_windows_stardew_folder_picker",
-    "destination": "native/windows-stardew-folder-picker/win-x64",
-    "helper": "GameBuddy.WindowsStardewFolderPicker.exe",
-    "manifest": "windows-stardew-folder-picker.manifest.json"
   },
   "windowsNativeHelper": {
     "kind": "verified_windows_native_helper",

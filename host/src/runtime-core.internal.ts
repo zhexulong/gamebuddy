@@ -60,7 +60,7 @@ import { protectedToolsForRun } from "./magic-context-protected-tools.js";
 import { anchorPiSessionGreeting } from "./pi-session-greeting-anchor.internal.js";
 import { alignSessionToTranscriptRows } from "./pi-session-variant-branch.internal.js";
 import type { PresentationRuntime } from "./presentation.js";
-import type { ActionRegistration, ExecutionReceipt } from "./games/stardew/bridge/protocol.js";
+import type { ActionRegistration, ExecutionReceipt } from "./extensions/stardew/bridge/protocol.js";
 import {
   createProviderTurnHeaderScope,
   PROVIDER_TURN_HEADER_EXTENSION_NAME,
@@ -819,7 +819,7 @@ export async function createChatRuntimeConstructionInternal(
 
 export type GameCompanionRuntimeAttachment = Readonly<{
   /** Production-only durable Stardew recovery composition, supplied by the materializer. */
-  recoveryJournal?: import("./games/stardew/stardew-logical-action-recovery-journal.js").StardewLogicalActionRecoveryJournal;
+  recoveryJournal?: import("./extensions/stardew/stardew-logical-action-recovery-journal.js").StardewLogicalActionRecoveryJournal;
   recoveryBinding?: Readonly<{
     scope: Readonly<Record<string, unknown>>;
     bindingIdentity: Readonly<Record<string, unknown>>;
@@ -1820,7 +1820,7 @@ export async function createRuntimeWithFixedToolsCore(
         })
       : undefined;
   // A surface that carries the plan builder does not also carry the flat per-action tools: the builder exposes a
-  // method for every action the plan form admits (host/src/games/stardew/tools/body-program-script.ts, generated from the registration
+  // method for every action the plan form admits (host/src/extensions/stardew/tools/body-program-script.ts, generated from the registration
   // vocabulary, never hand-written per action), so a one-step tool mounted beside it only invites one-step runs. A
   // tool the adapter does not publish as an action stays mounted - `stardew_stop_action` is deliberately not an
   // action. The decision is the composition's to declare, not a Stardew tool name's to imply here.

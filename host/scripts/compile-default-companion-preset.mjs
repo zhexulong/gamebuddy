@@ -2,7 +2,7 @@
 /**
  * compile-default-companion-preset.mjs
  *
- * Regenerates `host/src/tavern/default-companion-preset.ts` — the COMPILED form of
+ * Regenerates `host/src/extensions/stardew/default-companion-preset.ts` — the COMPILED form of
  * the reviewed default companion preset that ships inside a generation.
  *
  * Why this exists: the raw preset card (`assets/tavern/presets/default-companion/
@@ -47,7 +47,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const presetDirectory = join(repositoryRoot, "assets", "tavern", "presets", "default-companion");
 const compiledRoot = join(repositoryRoot, "host", ".tmp-persona-compile");
-const compiledPresetPath = join(repositoryRoot, "host", "src", "tavern", "default-companion-preset.ts");
+const compiledPresetPath = join(repositoryRoot, "host", "src", "extensions", "stardew", "default-companion-preset.ts");
 const fromCommitted = process.argv.includes("--committed");
 
 // The conversion is recompiled on EVERY run, never reused from the last one: a stale
@@ -196,9 +196,9 @@ const source = `/**
  * (\`default-companion-seed.ts\`), so a fresh root presents as 琥珀 rather than
  * the mechanical placeholder, and a player's later edits are never overwritten.
  */
-import type { IdentityProfile } from "../identity-profile.js";
-import type { WorldBook } from "../worldbook.js";
-import type { PresetDocument } from "./preset-document.js";
+import type { IdentityProfile } from "../../identity-profile.js";
+import type { WorldBook } from "../../worldbook.js";
+import type { PresetDocument } from "../../tavern/preset-document.js";
 
 export type DefaultCompanionPreset = Readonly<{
   schemaVersion: 1;
@@ -239,7 +239,7 @@ export type DefaultCompanionPreset = Readonly<{
   greetings: readonly Readonly<{ label: string; text: string }>[];
 }>;
 
-export const DEFAULT_COMPANION_PRESET: DefaultCompanionPreset = Object.freeze({
+export const STARDEW_AMBER_COMPANION_PRESET: DefaultCompanionPreset = Object.freeze({
   schemaVersion: 1,
   profile: ${json(profile)} as IdentityProfile,
   worldBook: ${json(book)} as WorldBook,
@@ -248,6 +248,7 @@ ${scenario === undefined ? "" : `  scenario: ${json(scenario)},\n`}${
   postHistoryInstructions === undefined ? "" : `  postHistoryInstructions: ${json(postHistoryInstructions)},\n`
 }${avatarBase64 === undefined ? "" : `  avatarBase64: "${avatarBase64}",\n`}  greetings: ${json(greetings)} as readonly Readonly<{ label: string; text: string }>[],
 });
+
 `;
 await writeFile(compiledPresetPath, source, "utf8");
 // The emitted source is raw JSON embedded in template literals; the repo's format

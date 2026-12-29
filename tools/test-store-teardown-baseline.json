@@ -4,8 +4,8 @@
   "files": 61,
   "openings": {
     "composition/companion-session-reflection.test.ts": 1,
-    "composition/stardew/continuity-semantic-game-runtime-materializer/game-runtime-attachment.private.test.ts": 1,
-    "composition/stardew/stardew-experience-summary.test.ts": 1,
+    "extensions/stardew/continuity-semantic-game-runtime-materializer/game-runtime-attachment.private.test.ts": 1,
+    "extensions/stardew/stardew-experience-summary.test.ts": 1,
     "continuity-semantic-chat-runtime/continuity-semantic-chat-runtime-construction.private.test.ts": 3,
     "continuity-semantic-production-coordinator/continuity-semantic-chat-runtime-startup-recovery.test.ts": 2,
     "continuity-semantic-production-coordinator/continuity-semantic-chat-select-concurrency.private.test.ts": 1,

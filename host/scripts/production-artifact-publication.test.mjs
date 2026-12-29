@@ -8,7 +8,7 @@
  * that differ, and the local-iteration seam is inert unless its root variable is set.
  */
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
@@ -29,7 +29,6 @@ import {
   resolveTestArtifactModule,
 } from "./production-artifact-test-support.mjs";
 import {
-  copyApprovedResources,
   createBrowserArtifactSnapshot,
   createInventory,
   describeInventoryDifference,
@@ -78,8 +77,6 @@ test("publishes only the entry-reachable semantic implementation closure", async
     "continuity-semantic-store/continuity-semantic-production-store.js",
     "continuity-semantic-chat-runtime/continuity-semantic-chat-runtime-binding.js",
     "continuity-semantic-chat-runtime/continuity-semantic-chat-runtime-materializer.js",
-    "composition/stardew/continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.js",
-    "composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.js",
   ];
   for (const module of required) {
     await mkdir(join(emitted, module, ".."), { recursive: true });
@@ -95,6 +92,7 @@ test("publishes only the entry-reachable semantic implementation closure", async
   await rm(join(emitted, "unreachable"), { recursive: true });
   const published = await publishTestArtifactForFixture({ hostRoot: root, emittedRoot: emitted, outputRoot: dist });
   for (const module of required) assert.ok(published.entries.some((entry) => entry.path === module));
+  assert.equal(published.entries.some((entry) => entry.path.startsWith("extensions/")), false, "core closure carries no optional extension runtime");
   await writeFile(join(emitted, "main.js"), 'import "./missing.js";');
   await assert.rejects(
     publishTestArtifactForFixture({ hostRoot: root, emittedRoot: emitted, outputRoot: dist }),
@@ -115,7 +113,7 @@ test("a failed publication preserves the previous verified current generation", 
 }));
 
 
-test("rejects fixture workers broadly, tampering, orphans, symlinks, and invalid start entry names", async (t) => withFixture(async (root) => {
+test("rejects fixture workers broadly, tampering, orphans, and invalid start entry names", async (t) => withFixture(async (root) => {
   const dist = join(root, "dist");
   const emitted = await emit(root);
   for (const forbidden of ["helper.test.js", "test-fixtures/worker.js", "continuity-physical-fixture-worker.js", "fixture-worker.js"]) {
@@ -128,9 +126,6 @@ test("rejects fixture workers broadly, tampering, orphans, symlinks, and invalid
   await writeFile(join(current.artifactRoot, "orphan.js"), 'import "typebox";'); await assert.rejects(assertCompleteTestArtifact({ hostRoot: root, outputRoot: dist }), /(?:mismatch_or_orphan|module_unreachable_from_entry_roots:orphan\.js)/);
   await rm(join(current.artifactRoot, "orphan.js")); await writeFile(current.entryPath, 'import "typebox";\ntampered'); await assert.rejects(assertCompleteTestArtifact({ hostRoot: root, outputRoot: dist }), /mismatch_or_orphan/);
   for (const invalid of ["../main.js", "nested/main.js", "/main.js", "unknown.js", "main.js/.."]) await assert.rejects(resolveTestArtifactEntry({ hostRoot: root, outputRoot: dist, entry: invalid }), /test_entry_not_configured/);
-  const target = join(root, "outside.ps1"); await writeFile(target, "outside");
-  try { await rm(join(root, "resources/windows-named-mutex-broker.ps1")); await symlink(target, join(root, "resources/windows-named-mutex-broker.ps1")); } catch (error) { t.skip(`symlink unavailable: ${error.code}`); return; }
-  await assert.rejects(copyApprovedResources({ hostRoot: root, stagingRoot: join(root, "staging"), config: await readArtifactConfig(root) }), /symbolic_link/);
 }));
 
 
@@ -271,7 +266,7 @@ test("a browser snapshot rejects mutation after its initial verification before 
 
 test("rejects test, fixture, and legacy resource declarations before source I/O", async () => withFixture(async (root) => {
   for (const source of ["resources/example.test.ps1", "src/test-fixtures/missing.ps1", "resources/legacy-writer-fixture.ps1"]) {
-    await writeFile(join(root, "production-artifact.config.json"), JSON.stringify(productionConfig({ entryRoots: ["main.js"], resources: [{ source, destination: "windows-named-mutex-broker.ps1" }], externalRuntimeClosure: { kind: "declared_external_runtime_closure", packages: ["typebox"] } })));
+    await writeFile(join(root, "production-artifact.config.json"), JSON.stringify(productionConfig({ entryRoots: ["main.js"], resources: [{ source, destination: "resource.txt" }], externalRuntimeClosure: { kind: "declared_external_runtime_closure", packages: ["typebox"] } })));
     await assert.rejects(readArtifactConfig(root), /production_resource_source_forbidden/);
   }
 }));

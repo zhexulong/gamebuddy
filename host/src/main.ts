@@ -1,10 +1,6 @@
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import {
-  createPlayerLaunchedOperationalGate,
-  type PlayerLaunchedOperationalGateLease,
-} from "./composition/stardew/player-launched-operational-gate.js";
-import { installStardewActionPolicyCatalogue } from "./composition/stardew/stardew-action-policy-install.js";
+import { requireGameExtensionHostBinding, type GameExtensionOperationalGateLease } from "./extension-host.js";
 import { createKnownSemanticGameProductionAuthorityFromDeploymentManifest } from "./continuity-semantic-production-coordinator/continuity-semantic-production-coordinator.js";
 import { loadHostDeploymentManifest } from "./deployment-manifest.js";
 import {
@@ -15,10 +11,9 @@ import {
 import { createProductionGameTaskIngressController } from "./production-game-task-ingress.internal.js";
 import { parseSemanticMainCommand } from "./semantic-main-config.js";
 
-// THE KERNEL'S ACTION-POLICY SLOT IS FILLED HERE, before the headless gate reaches any of its questions. The live
-// materializer entry also installs it, so both the Host entry and the Game runtime share the one catalogue binding
-// (`composition/stardew/stardew-action-policy-install.ts`).
-installStardewActionPolicyCatalogue();
+// THE KERNEL'S ACTION-POLICY SLOT IS FILLED BY THE OPTIONAL EXTENSION BINDING before the headless gate reaches any of
+// its questions. The live materializer entry also installs it, so both the Host entry and the Game runtime share the
+// one catalogue binding through the neutral extension boundary (`host/src/extension-host.ts`).
 
 const command = parseSemanticMainCommand(process.argv.slice(2));
 if (command.kind === "recover_dead_owner") {
@@ -65,21 +60,23 @@ async function recoverDeadOwner(deploymentManifestRef: string, operationId: stri
  *
  * The entry deliberately imports no bridge client, runtime materializer,
  * Preview, Portfolio, browser composition, or operator selection; the
- * composition root in `composition/stardew` owns the Game binding.
+ * installed optional extension binding owns the Game binding.
  */
 async function runOperationalGate(deploymentManifestRef: string, operationalNonceSha256: string): Promise<void> {
   const manifest = await loadHostDeploymentManifest(deploymentManifestRef);
+  const extension = requireGameExtensionHostBinding();
+  extension.installActionPolicyCatalogue();
   // The immutable generation root is the artifact root: main.js sits at the
   // generation root and the player-launched target reads the packaged companion
   // Mod from that same generation.
   const artifactRoot = resolve(dirname(fileURLToPath(import.meta.url)));
-  const gate = await createPlayerLaunchedOperationalGate({
+  const gate = await extension.createPlayerLaunchedOperationalGate({
     manifest,
     artifactRoot,
     operationalNonceSha256,
   });
 
-  let lease: PlayerLaunchedOperationalGateLease | undefined;
+  let lease: GameExtensionOperationalGateLease | undefined;
   let taskIngress: ReturnType<typeof createProductionGameTaskIngressController> | undefined;
   let operationalGateEvidencePromise:
     | Promise<Omit<GameOperationalGateEvidence, "nonceSha256" | "piSessionId">>

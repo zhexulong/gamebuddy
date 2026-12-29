@@ -241,7 +241,7 @@ test("publishes immutable versioned generations and an atomically replaced curre
   assert.notEqual(firstEntry.artifactRoot, secondEntry.artifactRoot);
   assert.equal(await readFile(firstEntry.entryPath, "utf8"), 'import "typebox";\nfirst');
   assert.equal(await readFile(secondEntry.entryPath, "utf8"), 'import "typebox";\nsecond');
-  assert.deepEqual(second.entries.find((entry) => entry.path === "windows-named-mutex-broker.ps1")?.origin, { kind: "allowlisted_resource", source: "resources/windows-named-mutex-broker.ps1", destination: "windows-named-mutex-broker.ps1", config: "production-artifact.config.json" });
+  assert.equal(second.entries.some((entry) => entry.origin?.kind === "allowlisted_resource"), false);
   await assertCompleteTestArtifact({ hostRoot: root, outputRoot: dist });
   const pointer = JSON.parse(await readFile(join(dist, "test-current.json"), "utf8"));
   assert.deepEqual(Object.keys(pointer), ["schema", "generation", "inventoryDigest", "testRuntimeAdmissionSha256"]);

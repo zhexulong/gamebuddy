@@ -59,7 +59,7 @@ test("Game launcher credentials are fresh, grammar-valid, child-only, and absent
   assert.notEqual(first.GAMEBUDDY_CONTROL_TOKEN, second.GAMEBUDDY_CONTROL_TOKEN);
   assert.equal(inherited.GAMEBUDDY_CONTROL_PIPE, "inherited_pipe");
   assert.equal(inherited.GAMEBUDDY_CONTROL_TOKEN, "inherited_token_value");
-  assert.deepEqual(createProductionChildEnvironment("composition/stardew/farmhand-companion-preview.js", inherited), { SAFE: "ok" });
+  assert.deepEqual(createProductionChildEnvironment("extensions/stardew/farmhand-companion-preview.js", inherited), { SAFE: "ok" });
 });
 
 
@@ -129,15 +129,15 @@ test("active STOP proof receipt is wrapper-owned and leaves the Preview child li
   await installArtifactTestDependencies(root);
   await writeFile(join(root, "package.json"), JSON.stringify({ type: "module", dependencies: { typebox: "1.1.38" } }));
   await writeFile(join(root, "production-artifact.config.json"), JSON.stringify(productionConfig({
-    entryRoots: ["composition/stardew/farmhand-companion-preview.js"],
-    resources: [{ source: "resources/windows-named-mutex-broker.ps1", destination: "windows-named-mutex-broker.ps1" }],
+    entryRoots: ["extensions/stardew/farmhand-companion-preview.js"],
+    resources: [],
     externalRuntimeClosure: { kind: "declared_external_runtime_closure", packages: ["typebox"] },
   })));
    const emitted = await emit(root);
    await rm(join(emitted, "browser"), { recursive: true, force: true });
    await rm(join(emitted, "native"), { recursive: true, force: true });
    await rm(join(emitted, "main.js"));
-  const entry = join(emitted, "composition", "stardew", "farmhand-companion-preview.js");
+  const entry = join(emitted, "extensions", "stardew", "farmhand-companion-preview.js");
   await mkdir(dirname(entry), { recursive: true });
   const runtime = "a".repeat(64);
   const batch = "b".repeat(64);
@@ -165,7 +165,7 @@ else {
   await publishTestArtifactForFixture({ hostRoot: root, emittedRoot: emitted, outputRoot: dist });
   const wrapper = spawn(process.execPath, [
     join(root, "scripts", "start-test-artifact.mjs"),
-    "composition/stardew/farmhand-companion-preview.js",
+    "extensions/stardew/farmhand-companion-preview.js",
     "--require-active-stop-proof",
   ], { cwd: root, stdio: ["ignore", "pipe", "pipe", "ipc"] });
   let stdout = "";
@@ -198,7 +198,7 @@ else {
   }
   const exited = spawn(process.execPath, [
     join(root, "scripts", "start-test-artifact.mjs"),
-    "composition/stardew/farmhand-companion-preview.js",
+    "extensions/stardew/farmhand-companion-preview.js",
     "--require-active-stop-proof",
     "--exit-after-proof",
   ], { cwd: root, stdio: ["ignore", "pipe", "pipe"] });
@@ -397,8 +397,8 @@ test("starter accepts exactly one configured root then forwards config arguments
   // Use Host-local regular package directories in this isolated fixture.
   await installArtifactTestDependencies(root);
   const start = join(root, "scripts", "start-test-artifact.mjs");
-  for (const entry of ["main.js", "composition/stardew/farmhand-companion-preview.js"]) {
-    await writeFile(join(root, "production-artifact.config.json"), JSON.stringify(productionConfig({ entryRoots: [entry], resources: [{ source: "resources/windows-named-mutex-broker.ps1", destination: "windows-named-mutex-broker.ps1" }], externalRuntimeClosure: { kind: "declared_external_runtime_closure", packages: ["typebox"] } })));
+  for (const entry of ["main.js", "extensions/stardew/farmhand-companion-preview.js"]) {
+    await writeFile(join(root, "production-artifact.config.json"), JSON.stringify(productionConfig({ entryRoots: [entry], resources: [], externalRuntimeClosure: { kind: "declared_external_runtime_closure", packages: ["typebox"] } })));
     const emitted = join(root, `emitted-${entry}`); await mkdir(join(emitted, "tavern"), { recursive: true });
     for (const verificationRoot of REQUIRED_VERIFICATION_ROOTS) {
       await mkdir(dirname(join(emitted, verificationRoot)), { recursive: true });

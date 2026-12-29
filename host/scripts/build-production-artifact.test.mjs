@@ -8,7 +8,7 @@ import test from "node:test";
 
 import { browserBuildEnvironment, browserBuildInvocation, buildProductionArtifact, retainEntrypointClosure, runBrowserBuild, verifyDeclaredMagicContextArtifact, writeBrowserViteConfig } from "./build-production-artifact.mjs";
 import { createMagicContextArtifactManifest, describeMagicContextArtifactManifestDifference, neutraliseMagicContextArtifactContent } from "./magic-context-artifact-manifest.mjs";
-import { assertApprovedProductionBundledRuntimeAvailable, assertCompleteProductionArtifact, resolveProductionEntry, verifyWindowsReparseInspectorPair } from "./production-artifact.mjs";
+import { assertApprovedProductionBundledRuntimeAvailable, assertCompleteProductionArtifact, resolveProductionEntry, verifyWindowsNativeHelperPair } from "./production-artifact.mjs";
 
 const hostRoot = fileURLToPath(new URL("..", import.meta.url));
 const approvedRuntimeAvailable = (() => {
@@ -170,7 +170,7 @@ test("builder composes one verified private browser subtree into the published H
       assets: copiedManifest.assets,
     });
     assert.deepEqual(observed.files, ["index.html", "tavern-browser-artifact-manifest.json", ...copiedManifest.assets.map((asset) => asset.path)].sort());
-    assert.equal(observed.files.some((path) => /WindowsReparseInspector|windows-reparse-inspector/i.test(path)), false, "browser tree must not serve native helper provenance");
+    assert.equal(observed.files.some((path) => /gamebuddy-win-helper|windows-native-helper/i.test(path)), false, "browser tree must not serve native helper provenance");
     assert.ok(copiedManifest.assets.length > 0);
     const complete = await assertCompleteProductionArtifact({ hostRoot, outputRoot: fixture.root });
     const browserEntries = complete.entries.filter((entry) => entry.path.startsWith("browser/"));
@@ -294,21 +294,20 @@ test("browser composition failure leaves the existing published generation untou
 });
 
 test("Windows helper pair verifier fails closed for missing or invalid helper/manifest", async () => {
-  const root = await mkdtemp(join(tmpdir(), "gamebuddy-missing-reparse-pair-"));
+  const root = await mkdtemp(join(tmpdir(), "gamebuddy-missing-native-helper-pair-"));
   const descriptor = {
-    kind: "verified_windows_reparse_inspector",
+    kind: "verified_windows_native_helper",
     destination: "win-x64",
-    helper: "GameBuddy.WindowsReparseInspector.exe",
-    manifest: "windows-reparse-inspector.manifest.json",
-    probeEvidence: "windows-reparse-inspector.probe-evidence.json",
+    helper: "gamebuddy-win-helper.exe",
+    manifest: "windows-native-helper.manifest.json",
   };
   try {
-    await assert.rejects(verifyWindowsReparseInspectorPair({ root, descriptor }), /windows_reparse_inspector_pair_invalid/);
+    await assert.rejects(verifyWindowsNativeHelperPair({ root, descriptor }), /windows_native_helper_pair_invalid/);
     const pairRoot = join(root, descriptor.destination);
     await mkdir(pairRoot);
     await writeFile(join(pairRoot, descriptor.helper), "not the fixed helper", "utf8");
     await writeFile(join(pairRoot, descriptor.manifest), "not a canonical manifest\n", "utf8");
-    await assert.rejects(verifyWindowsReparseInspectorPair({ root, descriptor }), /windows_reparse_inspector_pair_invalid/);
+    await assert.rejects(verifyWindowsNativeHelperPair({ root, descriptor }), /windows_native_helper_pair_invalid/);
   } finally {
     await rm(root, { recursive: true, force: true });
   }

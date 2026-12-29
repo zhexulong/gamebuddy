@@ -3,9 +3,7 @@ import { randomUUID } from "node:crypto";
 import { spawn } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
-import { assertApprovedProductionBundledRuntimeAvailable, publishProductionArtifact, reachableProductionModules, readArtifactConfig, verifyWindowsNativeHelperPair, verifyWindowsReparseInspectorPair, verifyWindowsStardewFolderPickerPair } from "./production-artifact.mjs";
-import { buildWindowsReparseInspector, outputRoot as windowsReparseInspectorBuildRoot } from "./build-windows-reparse-inspector.mjs";
-import { buildWindowsStardewFolderPicker, outputRoot as windowsStardewFolderPickerBuildRoot } from "./build-windows-stardew-folder-picker.mjs";
+import { assertApprovedProductionBundledRuntimeAvailable, publishProductionArtifact, reachableProductionModules, readArtifactConfig, verifyWindowsNativeHelperPair } from "./production-artifact.mjs";
 import { buildWindowsNativeHelperRs, defaultOutputRoot as windowsNativeHelperBuildRoot } from "./build-windows-native-helper-rs.mjs";
 import { runBoundedChild } from "./child-process-tool.mjs";
 import { createMagicContextArtifactManifest, describeMagicContextArtifactManifestDifference } from "./magic-context-artifact-manifest.mjs";
@@ -380,33 +378,6 @@ async function emittedHostStaticVerifier(stagingRoot) {
   return module.verifyTavernStaticArtifact;
 }
 
-function builtWindowsReparseInspectorDescriptor(descriptor) {
-  return { ...descriptor, destination: "win-x64" };
-}
-
-async function verifyBuiltWindowsReparseInspector(descriptor) {
-  return await verifyWindowsReparseInspectorPair({
-    root: resolve(windowsReparseInspectorBuildRoot, ".."),
-    descriptor: builtWindowsReparseInspectorDescriptor(descriptor),
-    requireProbeEvidence: false,
-  });
-}
-
-async function copyVerifiedWindowsReparseInspector({ closureRoot, config }) {
-  if (process.platform !== "win32") return undefined;
-  const descriptor = config.windowsReparseInspector;
-  if (descriptor === undefined) throw new Error("windows_reparse_inspector_descriptor_missing");
-  const verified = await verifyBuiltWindowsReparseInspector(descriptor);
-  const destinationRoot = resolve(closureRoot, descriptor.destination.replaceAll("/", sep));
-  for (const name of [descriptor.helper, descriptor.manifest]) {
-    const destination = resolve(destinationRoot, name);
-    await mkdir(dirname(destination), { recursive: true });
-    await copyFile(resolve(verified.pairRoot, name), destination);
-  }
-  await verifyWindowsReparseInspectorPair({ root: closureRoot, descriptor });
-  return destinationRoot;
-}
-
 async function copyVerifiedWindowsNativeHelper({ closureRoot, config }) {
   if (process.platform !== "win32") return undefined;
   const descriptor = config.windowsNativeHelper;
@@ -562,10 +533,7 @@ async function buildComposedProductionArtifact({
     // The version-locked native provenance and emitted policy adapter must exist
     // before Vite imports Lane C's manifest generator on Windows.
     if (process.platform === "win32") {
-      await buildWindowsReparseInspector();
       const config = await readArtifactConfig(hostRoot);
-      if (config.windowsReparseInspector === undefined) throw new Error("windows_reparse_inspector_descriptor_missing");
-      await verifyBuiltWindowsReparseInspector(config.windowsReparseInspector);
       if (config.windowsNativeHelper === undefined) throw new Error("windows_native_helper_descriptor_missing");
       await buildWindowsNativeHelperRs();
       const verifiedNativeHelperPair = await verifyWindowsNativeHelperPair({
@@ -581,9 +549,6 @@ async function buildComposedProductionArtifact({
       for (const name of [config.windowsNativeHelper.helper, config.windowsNativeHelper.manifest]) {
         await copyFile(resolve(verifiedNativeHelperPair.pairRoot, name), resolve(stagingInspectorMirrorRoot, name));
       }
-      await buildWindowsStardewFolderPicker();
-      if (config.windowsStardewFolderPicker === undefined) throw new Error("windows_stardew_folder_picker_descriptor_missing");
-      await verifyWindowsStardewFolderPickerPair({ root: resolve(windowsStardewFolderPickerBuildRoot, ".."), descriptor: { ...config.windowsStardewFolderPicker, destination: "win-x64" } });
     }
     const invocation = await resolveTypeScriptInvocation({ project: "tsconfig.production.json" });
     await runChild({ ...invocation, args: [...invocation.args, "--outDir", stagingRoot] });
@@ -607,7 +572,6 @@ async function buildComposedProductionArtifact({
       closureRoot,
       entryRoots: [...config.entryRoots, ...config.verificationRoots, config.bundledRuntime.bootstrapPath],
     });
-    await copyVerifiedWindowsReparseInspector({ closureRoot, config });
     await copyVerifiedWindowsNativeHelper({ closureRoot, config });
     const copiedBrowserRoot = await copyVerifiedBrowserTree({
       browserRoot: browserStagingRoot,

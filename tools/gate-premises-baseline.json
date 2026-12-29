@@ -3,8 +3,13 @@
   "recorded": [
     {
       "gate": "gates/arch/check-build-artifact-producers.mjs",
-      "path": "desktop/dist/setup/GameBuddy.Setup.exe",
-      "reason": "A BUILD OUTPUT: `pnpm build:desktop-setup` writes it into `desktop/dist/`, which no checkout carries until the installer has been built. The producers gate reads the recipe that writes it, not the artifact."
+      "path": "desktop/dist/release/GameBuddy.Setup.exe",
+      "reason": "A BUILD OUTPUT: `pnpm --dir host run build:player-release` publishes it into `desktop/dist/release`, which no checkout carries until the release lane assembles the Tauri shell and setup-rs installer. The producers gate reads the recipe that writes it, not the artifact."
+    },
+    {
+      "gate": "gates/stardew/check-stardew-action-gates-batch.mjs",
+      "path": "integrations/stardew/bin/Release/net6.0",
+      "reason": "A BUILD OUTPUT: the pinned live-run Mod build phase compiles the Stardew Mod into `integrations/stardew/bin/Release/net6.0`; a fresh checkout has no build output until that phase runs. The gate reads the published action-gate batch suite whose route sample names this compiled output."
     },
     {
       "gate": "gates/arch/check-build-artifact-producers.mjs",

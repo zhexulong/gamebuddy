@@ -136,7 +136,7 @@ export const ActivateCompanionCommandV1Schema = strictObject({
  * `status` is `recorded` and there is no other value, because the Host only RECORDS the
  * choice. The switch itself belongs to the launcher: the companion in play is the deployment
  * identity's `companionId`, the semantic authority's database is bound to that one principal,
- * and `desktop/GameBuddy.Desktop/DeploymentIdentity.cs` is that identity's one authority. A
+ * and `desktop-tauri/src/companion_switch.rs` is that identity's one authority. A
  * boolean `switched` here would claim an operation this Host cannot perform.
  */
 export const CompanionActivationV1Schema = strictObject({

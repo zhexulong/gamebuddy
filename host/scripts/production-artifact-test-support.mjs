@@ -2,7 +2,7 @@ import { closureOriginsFromInventory } from "./production-artifact-closure-stagi
 import { createHash, randomUUID } from "node:crypto";
 import { copyFile, lstat, mkdir, open, readFile, readdir, rename, rm, unlink, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
-import { copyApprovedResources, ensureStardewActionSurfaceContract, readArtifactConfig, verifyArtifact, verifiedStardewActionSurfaceContractOrigins, verifyWindowsNativeHelperPair, verifyWindowsReparseInspectorPair, verifyWindowsStaleLockReclaimerPair, verifyWindowsStardewFolderPickerPair } from "./production-artifact.mjs";
+import { copyApprovedResources, ensureStardewActionSurfaceContract, readArtifactConfig, verifyArtifact, verifiedStardewActionSurfaceContractOrigins, verifyWindowsNativeHelperPair } from "./production-artifact.mjs";
 import { publishVoiceGatewayFixture, verifyPublishedVoiceGateway } from "./voice-artifact-fixture-publisher.mjs";
 
 const MARKER = "TEST_ONLY_NOT_A_PRODUCTION_ARTIFACT.txt";
@@ -20,10 +20,7 @@ async function acquireLock(root) { const path = resolve(root, LOCK); const deadl
 function testDescriptor(source) { return { runtimePath: "runtime/node.exe", bootstrapPath: "bootstrap/entry/desktop-host-entry.internal.js", nodeSha256: source.descriptor.nodeSha256 }; }
 function testAdmission(inventory, generation, descriptor) { const runtime = inventory.entries.find((entry) => entry.path === descriptor.runtimePath); const bootstrap = inventory.entries.find((entry) => entry.path === descriptor.bootstrapPath); if (runtime === undefined || bootstrap === undefined) throw new Error("test_runtime_admission_required_entry_missing"); return `${JSON.stringify({ schema: "gamebuddy-host-test-runtime-admission/v1", inventoryDigest: inventory.digest, generation, runtimePath: descriptor.runtimePath, runtimeSha256: runtime.sha256, bootstrapPath: descriptor.bootstrapPath, bootstrapSha256: bootstrap.sha256 })}\n`; }
 const windowsHelpers = [
-  ["windowsReparseInspector", "native/windows-reparse-inspector/win-x64", verifyWindowsReparseInspectorPair, true],
-  ["windowsStaleLockReclaimer", "native/windows-stale-lock-reclaimer/.dist/win-x64", verifyWindowsStaleLockReclaimerPair, false],
-  ["windowsStardewFolderPicker", "native/windows-stardew-folder-picker/.dist/win-x64", verifyWindowsStardewFolderPickerPair, false],
-  ["windowsNativeHelper", "native-rs/gamebuddy-win-helper/.dist/win-x64", verifyWindowsNativeHelperPair, false],
+  ["windowsNativeHelper", "native-rs/gamebuddy-win-helper/.dist/win-x64", verifyWindowsNativeHelperPair],
 ];
 
 /**
@@ -96,14 +93,11 @@ async function listRegularFiles(root, prefix = "") {
 
 async function copyConfiguredWindowsHelpers({ hostRoot, stagingRoot, config, origins }) {
   if (process.platform !== "win32") return;
-  for (const [configKey, sourcePath, verify, hasAudit] of windowsHelpers) {
+  for (const [configKey, sourcePath, verify] of windowsHelpers) {
     const descriptor = config[configKey];
     if (descriptor === undefined) continue;
     const sourceRoot = resolve(hostRoot, sourcePath);
-    const sourceDescriptor = configKey === "windowsReparseInspector"
-      ? descriptor
-      : { ...descriptor, destination: "win-x64" };
-    const source = await verify({ root: configKey === "windowsReparseInspector" ? hostRoot : resolve(sourceRoot, ".."), descriptor: sourceDescriptor });
+    const source = await verify({ root: resolve(sourceRoot, ".."), descriptor: { ...descriptor, destination: "win-x64" } });
     const destinationRoot = resolve(stagingRoot, descriptor.destination);
     for (const name of [descriptor.helper, descriptor.manifest]) {
       const destination = resolve(destinationRoot, name);
@@ -118,11 +112,6 @@ async function copyConfiguredWindowsHelpers({ hostRoot, stagingRoot, config, ori
     const origin = { kind: descriptor.kind, destination: descriptor.destination, helper: descriptor.helper, manifest: descriptor.manifest, helperSha256: verified.helperSha256 };
     origins.set(`${descriptor.destination}/${descriptor.helper}`, origin);
     origins.set(`${descriptor.destination}/${descriptor.manifest}`, origin);
-    if (hasAudit) {
-      const audit = resolve(verified.pairRoot, descriptor.probeEvidence);
-      try { await regular(audit, "test_windows_reparse_audit"); origins.set(`${descriptor.destination}/${descriptor.probeEvidence}`, { kind: "passive_windows_reparse_live_gate_audit", destination: descriptor.destination, audit: descriptor.probeEvidence }); }
-      catch (error) { if (error?.code !== "ENOENT") throw error; }
-    }
   }
 }
 

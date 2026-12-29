@@ -217,7 +217,7 @@ export async function runWindowsReparseLiveGate() {
   let helperSha256;
   try {
     const config = await readArtifactConfig(hostRoot);
-    if (config.windowsReparseInspector === undefined) return finish(blankResult("fixed_helper_pair_unavailable"));
+    if (config.windowsNativeHelper === undefined) return finish(blankResult("fixed_helper_pair_unavailable"));
     helperSha256 = await readVerifiedSourceHelperSha256();
   } catch {
     return finish(blankResult("fixed_helper_pair_unavailable"));

@@ -2803,7 +2803,7 @@ export function createTavernManagementDialogueWebRequestHandler(
           //
           // The Host only RECORDS the choice. The companion in play is the deployment
           // identity's `companionId`, the semantic authority binds its database to that one
-          // principal, and `desktop/GameBuddy.Desktop/DeploymentIdentity.cs` is that identity's
+          // principal, and `desktop-tauri/src/companion_switch.rs` is that identity's
           // one authority - so the launcher parks the authority root that is in play, brings
           // the chosen companion's back, and replaces the record. Writing the identity here
           // would be a second authority over the same fact.

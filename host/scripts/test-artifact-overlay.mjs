@@ -9,7 +9,7 @@ import { resolve } from "node:path";
  */
 export function applyGameRuntimeMaterializerTestOverlay(stagingRoot) {
   const relativeModule =
-    "composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.js";
+    "extensions/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.js";
   const target = resolve(stagingRoot, relativeModule);
   const source = readFileSync(target, "utf8");
   const importMarker = 'import { materializeExactEnter, } from "./continuity-semantic-game-runtime-materializer.internal.js";';

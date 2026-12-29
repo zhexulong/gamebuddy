@@ -7,7 +7,7 @@
       "sites": 3,
       "tokens": 62,
       "owner": "Host continuity lane (host/src/continuity-semantic-game-runtime-materializer)",
-      "reason": "the window at `};` closes the same three-store write in host/src/composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts:1340; the Host lane owns those stores"
+      "reason": "the window at `};` closes the same three-store write in host/src/extensions/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts:1340; the Host lane owns those stores"
     },
     {
       "hash": "dfa466925c2b",
@@ -20,14 +20,14 @@
       "hash": "0640323002ca",
       "sites": 3,
       "tokens": 40,
-      "owner": "receipt-shape validation (host/src/games/stardew/tools/action-registry.ts, host/src/knowledge.ts, host/src/stardew-game-install/deployment.ts)",
-      "reason": "three independent validators close their object-shape guard with the same three lines. The copies arrived with this wave only because `action-registry.ts` moved into `host/src/games/stardew/tools/` and the group re-keyed on its new path - the code did not change. Unifying them means one `isRecord`-style predicate that all three import, and none of the three owns that module today: the game tree may not export a validator the kernel depends on, and the kernel may not grow one for a game. That extraction is its own unit, so the debt is declared rather than the copies quietly re-counted"
+      "owner": "receipt-shape validation (host/src/extensions/stardew/tools/action-registry.ts, host/src/knowledge.ts, host/src/stardew-game-install/deployment.ts)",
+      "reason": "three independent validators close their object-shape guard with the same three lines. The copies arrived with this wave only because `action-registry.ts` moved into `host/src/extensions/stardew/tools/` and the group re-keyed on its new path - the code did not change. Unifying them means one `isRecord`-style predicate that all three import, and none of the three owns that module today: the game tree may not export a validator the kernel depends on, and the kernel may not grow one for a game. That extraction is its own unit, so the debt is declared rather than the copies quietly re-counted"
     },
     {
       "hash": "7374bdaab7e8",
       "sites": 4,
       "tokens": 41,
-      "owner": "receipt-shape validation (host/src/continuity-semantic-game-runtime-materializer, host/src/game-integration-adapter.ts, host/src/games/stardew/tools/action-registry.ts, host/src/knowledge.ts)",
+      "owner": "receipt-shape validation (host/src/continuity-semantic-game-runtime-materializer, host/src/game-integration-adapter.ts, host/src/extensions/stardew/tools/action-registry.ts, host/src/knowledge.ts)",
       "reason": "the same `(value.latestReceipt === null || isRecord(value.latestReceipt))` guard in four validators. It re-keyed with this wave for the same reason as the 40-token sibling beside it, and it replaces the 41-token baseline entry whose fourth site was `stardew-attachment.ts` before the move. Declared for the same closing condition: one shared receipt-shape predicate, owned by whichever layer is allowed to export it"
     },
     {
@@ -42,7 +42,7 @@
       "sites": 3,
       "tokens": 42,
       "owner": "voice fold-in follow-up (packages/voice-protocol/src/{index,v2}.ts shared guard with host continuity)",
-      "reason": "the 42-token window already exists at host/src/composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts:4100; the two packages/voice-protocol sites entered this gate's population only because the protocol package moved out of the ignored vendor/ tree in the structural fold-in and the source bytes did not change. Extracting a shared predicate across voice-protocol and Host is forbidden in the zero-behavior fold-in and is its own unit"
+      "reason": "the 42-token window already exists at host/src/extensions/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts:4100; the two packages/voice-protocol sites entered this gate's population only because the protocol package moved out of the ignored vendor/ tree in the structural fold-in and the source bytes did not change. Extracting a shared predicate across voice-protocol and Host is forbidden in the zero-behavior fold-in and is its own unit"
     }
   ]
 }

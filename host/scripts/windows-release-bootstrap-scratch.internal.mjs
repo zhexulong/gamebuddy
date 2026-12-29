@@ -1,9 +1,8 @@
-import { createHash } from "node:crypto";
-import { lstat, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { lstat, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { resolve, win32 } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawn } from "node:child_process";
-import { buildFreshWindowsReleaseBootstrapInspector, canonicalManifest, helperFileName, manifestFileName } from "./build-windows-reparse-inspector.mjs";
+import { buildFreshWindowsReleaseBootstrapHelper, HELPER_FILE_NAME, MANIFEST_FILE_NAME, verifyWindowsNativeHelperRsPair } from "./build-windows-native-helper-rs.mjs";
 
 const outputLimitBytes = 64 * 1024;
 const timeoutMs = 3_000;
@@ -39,7 +38,7 @@ async function inspectChain(executable, path) {
   return await new Promise((resolveInspection, reject) => {
     let child; let output = []; let stderrBytes = 0; let outputBytes = 0; let failed = false;
     const fail = () => { if (!failed) { failed = true; try { child?.kill(); } catch {} } };
-    try { child = spawn(executable, [], { shell: false, windowsHide: true, stdio: ["pipe", "pipe", "pipe"] }); }
+    try { child = spawn(executable, ["reparse-inspector"], { shell: false, windowsHide: true, stdio: ["pipe", "pipe", "pipe"] }); }
     catch { reject(unavailable()); return; }
     const timer = setTimeout(fail, timeoutMs);
     const collect = (chunk) => { outputBytes += chunk.length; if (outputBytes > outputLimitBytes) fail(); else output.push(Buffer.from(chunk)); };
@@ -69,12 +68,14 @@ async function inspectChain(executable, path) {
 }
 
 async function withFreshInspector(callback) {
-  const pair = await buildFreshWindowsReleaseBootstrapInspector();
+  const pair = await buildFreshWindowsReleaseBootstrapHelper();
   try {
-    const files = (await readdir(pair.pairRoot)).sort();
-    const binary = await readFile(pair.helperPath);
-    if (JSON.stringify(files) !== JSON.stringify([helperFileName, manifestFileName].sort())
-      || (await readFile(pair.manifestPath, "utf8")) !== canonicalManifest(createHash("sha256").update(binary).digest("hex"))) throw unavailable();
+    const verified = await verifyWindowsNativeHelperRsPair({
+      root: pair.pairRoot,
+      helperFileName: HELPER_FILE_NAME,
+      manifestFileName: MANIFEST_FILE_NAME,
+    });
+    if (verified.helperPath !== pair.helperPath || verified.manifestPath !== pair.manifestPath) throw unavailable();
     return await callback(pair.helperPath);
   } finally {
     await removeExact(pair.pairRoot).catch(() => { throw new Error("runtime_acquisition_cleanup_failed"); });

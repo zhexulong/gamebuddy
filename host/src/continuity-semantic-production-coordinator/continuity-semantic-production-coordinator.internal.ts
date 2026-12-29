@@ -25,11 +25,12 @@ import { createHostChatRuntimeMaterializer } from "../continuity-semantic-chat-r
 import {
   readWindowsOwnerDeathVerification,
   type WindowsOwnerDeathOutcome,
-} from "../composition/stardew/continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.windows-owner-death.internal.js";
+  type WindowsOwnerDeathVerification,
+} from "../game-owner-death/production-game-owner-death.internal.js";
 import {
   createWindowsOwnerDeathVerifier,
   type WindowsOwnerDeathVerifier,
-} from "../composition/stardew/continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.windows-owner-death.js";
+} from "../game-owner-death/windows-game-owner-death-verifier.js";
 import {
   createCanonicalProductionAuthorityAdmission,
   decideProductionAuthorityMountMode,
@@ -223,6 +224,7 @@ export type MountedChatRuntimeLease = Readonly<{
 }>;
 export type SemanticChatRuntimeMountOptions = Readonly<{
   tavernNarrativeGateNonceSha256?: string;
+  defaultCompanionPreset?: Parameters<typeof seedDefaultCompanionIntoFreshRuntimeRoot>[2];
 }>;
 /**
  * ADR 0009: the narrow production capability a player action uses to say which
@@ -2321,16 +2323,11 @@ function brand(holder: DialogueSagaHolder): Brand {
   return result;
 }
 
-/**
- * Installs the reviewed default companion (琥珀 / Kohaku) on the FIRST creation
- * of a fresh runtime root, before any surface reads `identity-profile.json` or
- * creates its initial Chat thread.
- *
- * Only the `fresh` provisioning branch calls this: a `known` open means the root
- * already exists, so the seed is a no-op there by construction and a player's
- * later edits are never overwritten (see `default-companion-seed.ts`).
- */
-async function seedDefaultCompanionForFreshRoot(manifest: HostDeploymentManifest): Promise<void> {
+/** Installs the default companion (琥珀 / Kohaku) once on fresh root creation (`default-companion-seed.ts`). */
+async function seedDefaultCompanionForFreshRoot(
+  manifest: HostDeploymentManifest,
+  preset?: Parameters<typeof seedDefaultCompanionIntoFreshRuntimeRoot>[2],
+): Promise<void> {
   await seedDefaultCompanionIntoFreshRuntimeRoot(
     Object.freeze({
       continuityId: manifest.principal.continuityId,
@@ -2338,6 +2335,7 @@ async function seedDefaultCompanionForFreshRoot(manifest: HostDeploymentManifest
       playerId: manifest.principal.playerId,
     }),
     manifest.runtimeRoot,
+    ...(preset === undefined ? [] : [preset]),
   );
 }
 
@@ -2379,7 +2377,7 @@ export async function createFreshSemanticChatRuntimeProductionAuthorityFromDeplo
       admission.authorityRootIdentity,
       mutex,
     );
-    await seedDefaultCompanionForFreshRoot(manifest);
+    await seedDefaultCompanionForFreshRoot(manifest, options.defaultCompanionPreset);
     semantic = create(provision, mutex);
     await initializeInitialChatAndCloseContentPort(semantic, manifest);
     binding = await createChatRuntimeBinding(manifest);
@@ -2620,7 +2618,7 @@ export async function createSharedSemanticProductionAuthorityFromDeploymentManif
       ownerDeathVerifier,
     );
     if (mode === "provision") {
-      await seedDefaultCompanionForFreshRoot(manifest);
+      await seedDefaultCompanionForFreshRoot(manifest, options.defaultCompanionPreset);
       await initializeInitialChatAndCloseContentPort(semantic, manifest);
       binding = await createChatRuntimeBinding(manifest);
     } else {
@@ -4806,7 +4804,7 @@ export async function orchestrateExplicitGameRecovery(
   readTarget: (operationId: string) => Promise<ProductionGameRecoveryTarget | null>,
   forward: (
     target: ProductionGameRecoveryTarget,
-    proof: import("../composition/stardew/continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.windows-owner-death.internal.js").WindowsOwnerDeathVerification,
+    proof: WindowsOwnerDeathVerification,
   ) => Promise<ProductionGameReadback>,
   ownerDeathVerifier: WindowsOwnerDeathVerifier,
 ): Promise<ProductionGameReadback> {

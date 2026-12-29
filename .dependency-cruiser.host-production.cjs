@@ -26,59 +26,73 @@ module.exports = {
         pathNot: "(?:^|/)(?:test-fixtures|test-support)(?:/|$)|\\.test\\.(?:ts|tsx)$",
       },
       to: {
-        path: "^host/src/games/",
+        path: "^host/src/extensions/",
       },
     },
     {
       name: "generic-non-composition-must-not-import-games",
       comment:
-        "ADR-0007 names composition/ as the ONE place allowed to bind a selected game adapter. The rule above guards bootstrap and containment only, which left every other generic directory - continuity, tavern, the companion loop, the event pump, the fact brief - free to import games/*. This rule is the general form: anything under host/src that is neither games/ nor composition/ may not reach a game implementation. It is stated as pathNot on both sides rather than as a directory list, so a new generic directory is covered the day it is created instead of the day someone remembers it.",
+        "Core host/src/ may not statically import any optional game extension under extensions/; only the extension tree itself and test sources may. Composition reaches an optional extension through the neutral extension-host binding instead.",
       severity: "error",
       from: {
         path: "^host/src/",
         pathNot:
-          "^host/src/(?:games|composition)/|(?:^|/)(?:test-fixtures|test-support)(?:/|$)|\\.test\\.(?:ts|tsx)$",
+          "^host/src/extensions/|(?:^|/)(?:test-fixtures|test-support)(?:/|$)|\\.test\\.(?:ts|tsx)$",
       },
       to: {
-        path: "^host/src/games/",
+        path: "^host/src/extensions/",
       },
     },
     {
       name: "core-kernel-must-not-import-stardew-extension",
       comment:
-        "Core top-level kernel modules (everything directly under host/src except the composition entry main.ts) must not depend on the Stardew extension under games/stardew or composition/stardew. The generic non-composition rule already forbids games/*; this rule closes the Stardew composition extension too.",
+        "Core top-level kernel modules (everything directly under host/src except the composition entry main.ts) must not depend on the Stardew extension under extensions/stardew.",
       severity: "error",
       from: {
         path: "^host/src/(?!main\\.ts$)[^/]+\\.ts$",
         pathNot: "\\.test\\.(?:ts|tsx)$",
       },
       to: {
-        path: "^host/src/(?:games/stardew|composition/stardew)/",
+        path: "^host/src/extensions/",
+      },
+    },
+    {
+      name: "game-browser-must-not-import-stardew",
+      comment:
+        "The game-browser projection layer is game-agnostic: it may not import the Stardew game or composition extension, regardless of which generic directory rule already covers games/*.",
+      severity: "error",
+      from: {
+        path: "^host/src/game-browser/",
+        pathNot: "(?:^|/)(?:test-fixtures|test-support)(?:/|$)|\\.test\\.(?:ts|tsx)$",
+      },
+      to: {
+        path: "^host/src/extensions/",
       },
     },
     {
       name: "games-must-not-import-other-games",
       comment:
-        "One game's implementation may not import another's. A second game is the whole point of the games/<gameId>/ split, and the first thing that would make it impossible is a helper shared by copy: the neutral shelf is packages/, not a sibling game.",
+        "Optional extensions may not import another extension. The neutral shared shelf is packages/, not a sibling extension.",
       severity: "error",
       from: {
-        path: "^host/src/games/([^/]+)/",
+        path: "^host/src/extensions/([^/]+)/",
         pathNot: "(?:^|/)(?:test-fixtures|test-support)(?:/|$)|\\.test\\.(?:ts|tsx)$",
       },
       to: {
-        path: "^host/src/games/(?!$1/)",
+        path: "^host/src/extensions/(?!$1/)",
       },
     },
     {
       name: "games-must-not-import-unapproved-generic-layers",
-      comment: "Concrete games must only consume approved boundary contracts from generic layers.",
+      comment:
+        "An extension may consume approved generic boundary contracts, but must not reach bootstrap or containment infrastructure.",
       severity: "error",
       from: {
-        path: "^host/src/games/",
+        path: "^host/src/extensions/[^/]+/",
         pathNot: "(?:^|/)(?:test-fixtures|test-support)(?:/|$)|\\.test\\.(?:ts|tsx)$",
       },
       to: {
-        path: "^host/src/(?:bootstrap|containment|composition)/",
+        path: "^host/src/(?:bootstrap|containment)/",
       },
     },
     {
@@ -125,8 +139,8 @@ module.exports = {
     //
     // Enabling it IS the eventual fix, and not a free switch. Measured 2026-11-25 with
     //   pnpm exec depcruise --config .dependency-cruiser.host-production.cjs \
-    //     host/src/main.ts host/src/games/stardew/stardew-attachment.ts \
-    //     host/src/games/stardew/farmhand-companion-preview.ts \
+    //     host/src/main.ts host/src/extensions/stardew/stardew-attachment.ts \
+    //     host/src/extensions/stardew/farmhand-companion-preview.ts \
     //     host/src/composition/desktop-host-composition.ts --output-type json
     // and with the same command against a copy of this file whose only change is this
     // option flipped, on the same worktree minutes apart - so the delta is the durable

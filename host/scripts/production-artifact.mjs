@@ -77,26 +77,6 @@ const BROWSER_ARTIFACT = Object.freeze({
 });
 const BROWSER_ARTIFACT_ASSET = /^assets\/[A-Za-z0-9][A-Za-z0-9._-]*-[A-Za-z0-9_-]{8,}\.(?:js|css|svg|png|webp|woff2)$/;
 const BROWSER_ARTIFACT_MIMES = new Map([["js", "text/javascript"], ["css", "text/css"], ["svg", "image/svg+xml"], ["png", "image/png"], ["webp", "image/webp"], ["woff2", "font/woff2"]]);
-const WINDOWS_REPARSE_INSPECTOR = Object.freeze({
-  kind: "verified_windows_reparse_inspector",
-  destination: "native/windows-reparse-inspector/win-x64",
-  helper: "GameBuddy.WindowsReparseInspector.exe",
-  manifest: "windows-reparse-inspector.manifest.json",
-  // Fixed optional passive audit output. It never authorizes a live release.
-  probeEvidence: "windows-reparse-inspector.probe-evidence.json",
-});
-const WINDOWS_STALE_LOCK_RECLAIMER = Object.freeze({
-  kind: "verified_windows_stale_lock_reclaimer",
-  destination: "native/windows-stale-lock-reclaimer/win-x64",
-  helper: "GameBuddy.WindowsStaleLockReclaimer.exe",
-  manifest: "windows-stale-lock-reclaimer.manifest.json",
-});
-const WINDOWS_STARDEW_FOLDER_PICKER = Object.freeze({
-  kind: "verified_windows_stardew_folder_picker",
-  destination: "native/windows-stardew-folder-picker/win-x64",
-  helper: "GameBuddy.WindowsStardewFolderPicker.exe",
-  manifest: "windows-stardew-folder-picker.manifest.json",
-});
 const WINDOWS_NATIVE_HELPER = Object.freeze({
   kind: "verified_windows_native_helper",
   destination: "native/windows-native-helper/win-x64",
@@ -117,10 +97,10 @@ const STARDEW_MOD_PACKAGE = Object.freeze({
   manifest: "manifest.json",
 });
 /**
- * The generated action-surface contract the Host reads at module load (`games/stardew/stardew-occupant-clearing.ts`).
+ * The generated action-surface contract the Host reads at module load (`extensions/stardew/stardew-occupant-clearing.ts`).
  * The generation carries the repository's generated file so an installed Host resolves it from its own tree instead
  * of a repository path it does not have. The installed layout resolves `../../integrations/...` from
- * `games/stardew/`, so the generation stages the contract at the same repository-relative destination.
+ * `extensions/stardew/`, so the generation stages the contract at the same repository-relative destination.
  */
 const STARDEW_ACTION_SURFACE_CONTRACT = Object.freeze({
   kind: "verified_stardew_action_surface_contract",
@@ -351,16 +331,10 @@ async function safeAncestors(root, target, label) {
 }
 function validateResource(resource) {
   if (resource === null || typeof resource !== "object" || typeof resource.source !== "string" || typeof resource.destination !== "string") throw new Error("resource_not_allowlisted");
-  // Validate the declared source before resolving or touching it. Production has
-  // one intentionally reviewed resource; test/fixture/legacy names never enter I/O.
+  // Production artifacts carry no standalone allowlisted resources; every
+  // non-module file enters only through a verified artifact descriptor.
   if (TEST_ARTIFACT.test(slash(resource.source)) || /(?:test|fixture|legacy)/i.test(resource.source)) throw new Error("production_resource_source_forbidden");
-  const allowed = new Map([
-    ["resources/windows-named-mutex-broker.ps1", "windows-named-mutex-broker.ps1"],
-    ["resources/windows-current-user-control-pipe.ps1", "windows-current-user-control-pipe.ps1"],
-    ["resources/windows-player-launched-ai-client-job.ps1", "windows-player-launched-ai-client-job.ps1"],
-    ["resources/windows-player-launched-ai-client-job.cs", "windows-player-launched-ai-client-job.cs"],
-  ]);
-  if (allowed.get(resource.source) !== resource.destination) throw new Error("resource_not_allowlisted");
+  throw new Error("resource_not_allowlisted");
 }
 function validateBrowserArtifactDescriptor(value) {
   if (!exactKeys(value, ["kind", "destination", "browserContract", "profileId", "manifest"])
@@ -376,24 +350,6 @@ function validateBundledRuntime(value) {
     || Object.keys(BUNDLED_RUNTIME).some((key) => value[key] !== BUNDLED_RUNTIME[key]))
     throw new Error("invalid_bundled_runtime_descriptor");
   return Object.freeze({ ...BUNDLED_RUNTIME });
-}
-function validateWindowsReparseInspector(value) {
-  if (!exactKeys(value, ["kind", "destination", "helper", "manifest", "probeEvidence"])
-    || Object.keys(WINDOWS_REPARSE_INSPECTOR).some((key) => value[key] !== WINDOWS_REPARSE_INSPECTOR[key]))
-    throw new Error("invalid_windows_reparse_inspector_descriptor");
-  return Object.freeze({ ...WINDOWS_REPARSE_INSPECTOR });
-}
-function validateWindowsStaleLockReclaimer(value) {
-  if (!exactKeys(value, ["kind", "destination", "helper", "manifest"])
-    || Object.keys(WINDOWS_STALE_LOCK_RECLAIMER).some((key) => value[key] !== WINDOWS_STALE_LOCK_RECLAIMER[key]))
-    throw new Error("invalid_windows_stale_lock_reclaimer_descriptor");
-  return Object.freeze({ ...WINDOWS_STALE_LOCK_RECLAIMER });
-}
-function validateWindowsStardewFolderPicker(value) {
-  if (!exactKeys(value, ["kind", "destination", "helper", "manifest"])
-    || Object.keys(WINDOWS_STARDEW_FOLDER_PICKER).some((key) => value[key] !== WINDOWS_STARDEW_FOLDER_PICKER[key]))
-    throw new Error("invalid_windows_stardew_folder_picker_descriptor");
-  return Object.freeze({ ...WINDOWS_STARDEW_FOLDER_PICKER });
 }
 function validateWindowsNativeHelper(value) {
   if (!exactKeys(value, ["kind", "destination", "helper", "manifest"])
@@ -442,61 +398,6 @@ async function ensureStardewModPackage({ stagingRoot, descriptor }) {
     const inspector = await (await import(pathToFileURL(resolve(stagingRoot, "windows-reparse-inspector", "index.js")).href)).createPublishedWindowsReparseInspector(stagingRoot);
     await contractModule.verifyPublishedStardewModPackage(stagingRoot, contract, inspector);
   } else { void contract; }
-}
-function canonicalWindowsReparseManifest(sha256) {
-  return `{"schemaVersion":1,"protocolVersion":1,"rid":"win-x64","helperFileName":"GameBuddy.WindowsReparseInspector.exe","sha256":"${sha256}"}\n`;
-}
-function canonicalWindowsStaleLockReclaimerManifest(sha256) {
-  return `{"schemaVersion":1,"protocolVersion":1,"rid":"win-x64","helperFileName":"GameBuddy.WindowsStaleLockReclaimer.exe","sha256":"${sha256}"}\n`;
-}
-function canonicalWindowsStardewFolderPickerManifest(sha256) {
-  return `{"schemaVersion":1,"protocolVersion":1,"rid":"win-x64","helperFileName":"GameBuddy.WindowsStardewFolderPicker.exe","sha256":"${sha256}"}\n`;
-}
-/** Verifies construction provenance only. Current live probe evidence is owned
- * exclusively by the release gate process and cannot be supplied to this API. */
-export async function verifyWindowsReparseInspectorPair({ root, descriptor = WINDOWS_REPARSE_INSPECTOR }) {
-  const pairRoot = resolve(root, descriptor.destination.replaceAll("/", sep));
-  const helper = resolve(pairRoot, descriptor.helper);
-  const manifest = resolve(pairRoot, descriptor.manifest);
-  try {
-    await safeAncestors(root, pairRoot, "windows_reparse_inspector"); await directory(pairRoot, "windows_reparse_inspector");
-    for (const [path, label] of [[helper, "windows_reparse_inspector_helper"], [manifest, "windows_reparse_inspector_manifest"]]) {
-      await safeAncestors(pairRoot, path, label); await regular(path, label);
-    }
-    const helperSha256 = digest(await readFile(helper));
-    if (await readFile(manifest, "utf8") !== canonicalWindowsReparseManifest(helperSha256)) throw new Error("manifest");
-    return Object.freeze({ helperSha256, pairRoot, helper, manifest });
-  } catch { throw new Error("windows_reparse_inspector_pair_invalid"); }
-}
-
-/** Verifies one fixed helper/manifest pair for the handle-bound stale-lock
- * reclaimer. The pair has no optional audit file: every file in the artifact
- * destination is a required construction-provenance fact. */
-export async function verifyWindowsStaleLockReclaimerPair({ root, descriptor = WINDOWS_STALE_LOCK_RECLAIMER }) {
-  const pairRoot = resolve(root, descriptor.destination.replaceAll("/", sep));
-  const helper = resolve(pairRoot, descriptor.helper);
-  const manifest = resolve(pairRoot, descriptor.manifest);
-  try {
-    await safeAncestors(root, pairRoot, "windows_stale_lock_reclaimer"); await directory(pairRoot, "windows_stale_lock_reclaimer");
-    for (const [path, label] of [[helper, "windows_stale_lock_reclaimer_helper"], [manifest, "windows_stale_lock_reclaimer_manifest"]]) {
-      await safeAncestors(pairRoot, path, label); await regular(path, label);
-    }
-    const helperSha256 = digest(await readFile(helper));
-    if (await readFile(manifest, "utf8") !== canonicalWindowsStaleLockReclaimerManifest(helperSha256)) throw new Error("manifest");
-    return Object.freeze({ helperSha256, pairRoot, helper, manifest });
-  } catch { throw new Error("windows_stale_lock_reclaimer_pair_invalid"); }
-}
-export async function verifyWindowsStardewFolderPickerPair({ root, descriptor = WINDOWS_STARDEW_FOLDER_PICKER }) {
-  const pairRoot = resolve(root, descriptor.destination.replaceAll("/", sep));
-  const helper = resolve(pairRoot, descriptor.helper);
-  const manifest = resolve(pairRoot, descriptor.manifest);
-  try {
-    await safeAncestors(root, pairRoot, "windows_stardew_folder_picker"); await directory(pairRoot, "windows_stardew_folder_picker");
-    for (const path of [helper, manifest]) { await safeAncestors(pairRoot, path, "windows_stardew_folder_picker"); await regular(path, "windows_stardew_folder_picker"); }
-    const helperSha256 = digest(await readFile(helper));
-    if (await readFile(manifest, "utf8") !== canonicalWindowsStardewFolderPickerManifest(helperSha256)) throw new Error("manifest");
-    return Object.freeze({ helperSha256, pairRoot, helper, manifest });
-  } catch { throw new Error("windows_stardew_folder_picker_pair_invalid"); }
 }
 export async function verifyWindowsNativeHelperPair({ root, descriptor = WINDOWS_NATIVE_HELPER }) {
   try {
@@ -552,7 +453,7 @@ export async function readArtifactConfigFromText(text) {
 }
 
 function validateArtifactConfig(config) {
-  const allowedKeys = ["schema", "entryRoots", "verificationRoots", "resources", "bundledRuntime", "browserArtifact", "windowsReparseInspector", "windowsStaleLockReclaimer", "windowsStardewFolderPicker", "windowsNativeHelper", "stardewModPackage", "stardewActionSurfaceContract", "voiceGateway", "externalRuntimeClosure"];
+  const allowedKeys = ["schema", "entryRoots", "verificationRoots", "resources", "bundledRuntime", "browserArtifact", "windowsNativeHelper", "stardewModPackage", "stardewActionSurfaceContract", "voiceGateway", "externalRuntimeClosure"];
   if (config === null || typeof config !== "object" || Array.isArray(config)
     || config.schema !== "gamebuddy-host-production-artifact-config/v3"
     || Object.keys(config).some((key) => !allowedKeys.includes(key))
@@ -570,9 +471,6 @@ function validateArtifactConfig(config) {
   config.resources.forEach(validateResource);
   config.bundledRuntime = validateBundledRuntime(config.bundledRuntime);
   if (config.browserArtifact !== undefined) config.browserArtifact = validateBrowserArtifactDescriptor(config.browserArtifact);
-  if (config.windowsReparseInspector !== undefined) config.windowsReparseInspector = validateWindowsReparseInspector(config.windowsReparseInspector);
-  if (config.windowsStaleLockReclaimer !== undefined) config.windowsStaleLockReclaimer = validateWindowsStaleLockReclaimer(config.windowsStaleLockReclaimer);
-  if (config.windowsStardewFolderPicker !== undefined) config.windowsStardewFolderPicker = validateWindowsStardewFolderPicker(config.windowsStardewFolderPicker);
   if (config.windowsNativeHelper !== undefined) config.windowsNativeHelper = validateWindowsNativeHelper(config.windowsNativeHelper);
   if (config.stardewModPackage !== undefined) config.stardewModPackage = validateStardewModPackage(config.stardewModPackage);
   if (config.stardewActionSurfaceContract !== undefined) config.stardewActionSurfaceContract = validateStardewActionSurfaceContract(config.stardewActionSurfaceContract);
@@ -719,29 +617,9 @@ function rejectBrowserArtifactOutsideFixedSubtree(artifactFiles, descriptor) {
       throw new Error(`production_browser_artifact_outside_fixed_subtree:${path}`);
   }
 }
-function windowsReparseInspectorOrigin(descriptor, helperSha256) {
-  return Object.freeze({ kind: descriptor.kind, destination: descriptor.destination, helper: descriptor.helper, manifest: descriptor.manifest, helperSha256 });
-}
-function windowsStaleLockReclaimerOrigin(descriptor, helperSha256) {
-  return Object.freeze({ kind: descriptor.kind, destination: descriptor.destination, helper: descriptor.helper, manifest: descriptor.manifest, helperSha256 });
-}
-function windowsReparseAuditOrigin(descriptor) {
-  return Object.freeze({ kind: "passive_windows_reparse_live_gate_audit", destination: descriptor.destination, audit: descriptor.probeEvidence });
-}
-async function verifiedWindowsReparseInspectorOrigins({ stagingRoot, descriptor }) {
-  const verified = await verifyWindowsReparseInspectorPair({ root: stagingRoot, descriptor });
-  const origin = windowsReparseInspectorOrigin(descriptor, verified.helperSha256);
-  const origins = new Map([...[descriptor.helper, descriptor.manifest].map((name) => [`${descriptor.destination}/${name}`, origin])]);
-  const audit = resolve(verified.pairRoot, descriptor.probeEvidence);
-  try {
-    await safeAncestors(verified.pairRoot, audit, "windows_reparse_inspector_audit"); await regular(audit, "windows_reparse_inspector_audit");
-    origins.set(`${descriptor.destination}/${descriptor.probeEvidence}`, windowsReparseAuditOrigin(descriptor));
-  } catch (error) { if (error?.code !== "ENOENT") throw error; }
-  return origins;
-}
 
 /** The fixed repository publication of the locked build script is the only
- * source the artifact pipeline copies the reclaimer pair from. There is no
+ * source the artifact pipeline copies the helper pair from. There is no
  * runtime or pipeline fallback: a missing or tampered source pair fails the
  * publication closed. */
 async function ensureWindowsHelperPair({ hostRoot, stagingRoot, descriptor, buildSegments, label, verify }) {
@@ -756,40 +634,6 @@ async function ensureWindowsHelperPair({ hostRoot, stagingRoot, descriptor, buil
     await regular(destination, label);
   }
   return await verify({ root: stagingRoot, descriptor });
-}
-async function ensureWindowsStaleLockReclaimerPair({ hostRoot, stagingRoot, descriptor }) {
-  return await ensureWindowsHelperPair({
-    hostRoot,
-    stagingRoot,
-    descriptor,
-    buildSegments: ["native", "windows-stale-lock-reclaimer", ".dist", "win-x64"],
-    label: "windows_stale_lock_reclaimer_destination",
-    verify: verifyWindowsStaleLockReclaimerPair,
-  });
-}
-
-async function verifiedWindowsStaleLockReclaimerOrigins({ stagingRoot, descriptor }) {
-  const verified = await verifyWindowsStaleLockReclaimerPair({ root: stagingRoot, descriptor });
-  const origin = windowsStaleLockReclaimerOrigin(descriptor, verified.helperSha256);
-  return new Map([...[descriptor.helper, descriptor.manifest].map((name) => [`${descriptor.destination}/${name}`, origin])]);
-}
-function windowsStardewFolderPickerOrigin(descriptor, helperSha256) {
-  return Object.freeze({ kind: descriptor.kind, destination: descriptor.destination, helper: descriptor.helper, manifest: descriptor.manifest, helperSha256 });
-}
-async function ensureWindowsStardewFolderPickerPair({ hostRoot, stagingRoot, descriptor }) {
-  return await ensureWindowsHelperPair({
-    hostRoot,
-    stagingRoot,
-    descriptor,
-    buildSegments: ["native", "windows-stardew-folder-picker", ".dist", "win-x64"],
-    label: "windows_stardew_folder_picker_destination",
-    verify: verifyWindowsStardewFolderPickerPair,
-  });
-}
-async function verifiedWindowsStardewFolderPickerOrigins({ stagingRoot, descriptor }) {
-  const verified = await verifyWindowsStardewFolderPickerPair({ root: stagingRoot, descriptor });
-  const origin = windowsStardewFolderPickerOrigin(descriptor, verified.helperSha256);
-  return new Map([...[descriptor.helper, descriptor.manifest].map((name) => [`${descriptor.destination}/${name}`, origin])]);
 }
 function windowsNativeHelperOrigin(descriptor, helperSha256) {
   return Object.freeze({ kind: descriptor.kind, destination: descriptor.destination, helper: descriptor.helper, manifest: descriptor.manifest, helperSha256 });
@@ -1417,19 +1261,6 @@ async function publishProductionArtifactWithRuntimeCopier({ hostRoot, emittedRoo
       targetPlatform: runtimeDescriptor.runtimePlatform,
       targetArch: runtimeDescriptor.runtimeArch,
     })) origins.set(path, origin);
-    if (process.platform === "win32" && config.windowsReparseInspector !== undefined) {
-      for (const [path, origin] of await verifiedWindowsReparseInspectorOrigins({ stagingRoot, descriptor: config.windowsReparseInspector })) origins.set(path, origin);
-    }
-    if (process.platform === "win32" && config.windowsStaleLockReclaimer !== undefined) {
-      // Copy the exact fixed build pair into the artifact first, then verify it
-      // in place; every later recheck verifies only the published copy.
-      await ensureWindowsStaleLockReclaimerPair({ hostRoot, stagingRoot, descriptor: config.windowsStaleLockReclaimer });
-      for (const [path, origin] of await verifiedWindowsStaleLockReclaimerOrigins({ stagingRoot, descriptor: config.windowsStaleLockReclaimer })) origins.set(path, origin);
-    }
-    if (process.platform === "win32" && config.windowsStardewFolderPicker !== undefined) {
-      await ensureWindowsStardewFolderPickerPair({ hostRoot, stagingRoot, descriptor: config.windowsStardewFolderPicker });
-      for (const [path, origin] of await verifiedWindowsStardewFolderPickerOrigins({ stagingRoot, descriptor: config.windowsStardewFolderPicker })) origins.set(path, origin);
-    }
     if (process.platform === "win32" && config.windowsNativeHelper !== undefined) {
       await ensureWindowsNativeHelperPair({ hostRoot, stagingRoot, descriptor: config.windowsNativeHelper });
       for (const [path, origin] of await verifiedWindowsNativeHelperOrigins({ stagingRoot, descriptor: config.windowsNativeHelper })) origins.set(path, origin);
@@ -1558,15 +1389,6 @@ export async function assertCompleteProductionArtifact({ hostRoot, outputRoot })
   // inventory, so a recheck verifies the claim rather than re-resolving it from
   // the developer repository.
   for (const [path, origin] of closureOriginsFromInventory(manifest.entries)) origins.set(path, origin);
-  if (process.platform === "win32" && config.windowsReparseInspector !== undefined) {
-    for (const [path, origin] of await verifiedWindowsReparseInspectorOrigins({ stagingRoot: artifactRoot, descriptor: config.windowsReparseInspector })) origins.set(path, origin);
-  }
-  if (process.platform === "win32" && config.windowsStaleLockReclaimer !== undefined) {
-    for (const [path, origin] of await verifiedWindowsStaleLockReclaimerOrigins({ stagingRoot: artifactRoot, descriptor: config.windowsStaleLockReclaimer })) origins.set(path, origin);
-  }
-  if (process.platform === "win32" && config.windowsStardewFolderPicker !== undefined) {
-    for (const [path, origin] of await verifiedWindowsStardewFolderPickerOrigins({ stagingRoot: artifactRoot, descriptor: config.windowsStardewFolderPicker })) origins.set(path, origin);
-  }
   if (process.platform === "win32" && config.windowsNativeHelper !== undefined) {
     for (const [path, origin] of await verifiedWindowsNativeHelperOrigins({ stagingRoot: artifactRoot, descriptor: config.windowsNativeHelper })) origins.set(path, origin);
   }
@@ -1664,15 +1486,6 @@ export async function recheckProductionEntry({ hostRoot, selected }) {
   // inventory, so a recheck verifies the claim rather than re-resolving it from
   // the developer repository.
   for (const [path, origin] of closureOriginsFromInventory(manifest.entries)) origins.set(path, origin);
-  if (process.platform === "win32" && config.windowsReparseInspector !== undefined) {
-    for (const [path, origin] of await verifiedWindowsReparseInspectorOrigins({ stagingRoot: selected.artifactRoot, descriptor: config.windowsReparseInspector })) origins.set(path, origin);
-  }
-  if (process.platform === "win32" && config.windowsStaleLockReclaimer !== undefined) {
-    for (const [path, origin] of await verifiedWindowsStaleLockReclaimerOrigins({ stagingRoot: selected.artifactRoot, descriptor: config.windowsStaleLockReclaimer })) origins.set(path, origin);
-  }
-  if (process.platform === "win32" && config.windowsStardewFolderPicker !== undefined) {
-    for (const [path, origin] of await verifiedWindowsStardewFolderPickerOrigins({ stagingRoot: selected.artifactRoot, descriptor: config.windowsStardewFolderPicker })) origins.set(path, origin);
-  }
   if (process.platform === "win32" && config.windowsNativeHelper !== undefined) {
     for (const [path, origin] of await verifiedWindowsNativeHelperOrigins({ stagingRoot: selected.artifactRoot, descriptor: config.windowsNativeHelper })) origins.set(path, origin);
   }

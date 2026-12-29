@@ -203,14 +203,13 @@ export const DESKTOP_HOST_RECLAMATION_STEP_BOUND_MS: DesktopHostReclamationStepB
  * delivery of the controller EOF that starts them, the exit that follows the last one, and the launcher
  * noticing that exit. So the launcher waits this number plus one of this process's own ordinary step
  * bounds (`stepHangDeadlineMs`, the smallest bound below, which it already publishes in the same
- * acknowledgement) - `desktop/GameBuddy.Desktop/RuntimeSupervisor.cs`, `CloseAsync`. Without that
- * margin a drain that finished its last step just before the sum would be terminated as hung.
+ * acknowledgement) - the desktop launcher's host-teardown wait. Without that margin a drain that
+ * finished its last step just before the sum would be terminated as hung.
  *
  * The launcher does not keep its own copy - the entry publishes this value in the bootstrap
  * acknowledgement it already writes (`drainDeadlineMs`,
- * `host/src/bootstrap/wire/desktop-runtime-bootstrap.internal.ts`) and the Desktop reads it there
- * (`desktop/GameBuddy.Desktop/RuntimeSupervisor.cs`, `CloseAsync`: the one place that waits, and
- * the watch whose expiry names `host_teardown_timeout`).
+ * `host/src/bootstrap/wire/desktop-runtime-bootstrap.internal.ts`) and the desktop launcher reads
+ * it there as the one place that waits, and the watch whose expiry names `host_teardown_timeout`.
  */
 export const DESKTOP_HOST_DRAIN_DEADLINE_MS = DESKTOP_HOST_RECLAMATION_STEPS.reduce(
   (total, step) => total + DESKTOP_HOST_RECLAMATION_STEP_BOUND_MS[step],

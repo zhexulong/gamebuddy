@@ -44,9 +44,9 @@ const AUTHORITY_MARKER_UPGRADE_NAME = `${AUTHORITY_MARKER_NAME}.upgrade`;
 const AUTHORITY_UPGRADE_RECORD_NAME = "production-authority-upgrade.json";
 /**
  * The launcher's two records beside the authority, in the same runtime root it names as
- * `runtimeRoot`. The Host reads them; the Desktop writes them
- * (`desktop/GameBuddy.Desktop/DeploymentIdentity.cs:94`, `FirstRunStaging.cs:42`), and a gate
- * keeps the two spellings equal rather than letting a rename land on one side only.
+ * `runtimeRoot`. The Host reads them; the desktop launcher and Host provisioning own them
+ * (`desktop-tauri/src/companion_switch.rs` and this file), and a gate keeps the two spellings
+ * equal rather than letting a rename land on one side only.
  */
 const DEPLOYMENT_IDENTITY_RECORD_NAME = "deployment-identity.json";
 const FIRST_RUN_STAGING_MARKER_NAME = "deployment-first-run-staging.json";
