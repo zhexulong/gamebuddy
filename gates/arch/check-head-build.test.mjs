@@ -52,6 +52,7 @@ import {
   reapStaleHeadBuildWorktrees,
   renderReport,
   runHeadBuild,
+  runLayer,
   runTestFile,
   stageNativeHelperInDistTest,
   worktreeBlockedReason,
@@ -913,4 +914,46 @@ test("runHeadBuild reaps dead-PID leftovers inside container automatically befor
 
   assert.equal(report.status, "passed");
   assert.equal(existsSync(deadTree), false);
+});
+
+test("runLayer builds workspace preProjects before host typecheck and reports preProject errors", () => {
+  const root = scratch("hb-preproject-root");
+  const preProj = "packages/voice-protocol/tsconfig.json";
+  mkdirSync(dirname(join(root, preProj)), { recursive: true });
+  writeFileSync(join(root, preProj), "{}\n", "utf8");
+
+  const calls = [];
+  const layer = {
+    name: "host",
+    command: process.execPath,
+    args: ["host/node_modules/typescript/lib/tsc.js", "--project", "host/tsconfig.json", "--noEmit"],
+    preProjects: [preProj],
+    diagnostic: /error TS\d+/u,
+  };
+  const passed = runLayer({
+    layer,
+    root,
+    run: (_cmd, args) => {
+      calls.push(args);
+      return { status: 0, error: null, pid: 1 };
+    },
+  });
+  assert.equal(passed.outcome, "passed");
+  assert.equal(calls.length, 2);
+  assert.deepEqual(calls[0], ["host/node_modules/typescript/lib/tsc.js", "--project", preProj]);
+
+  const red = runLayer({
+    layer,
+    root,
+    run: (_cmd, args, opts) => {
+      if (args.includes(preProj)) {
+        writeSync(opts.stdio[1], "packages/voice-protocol/src/index.ts(1,1): error TS2304: nope\n");
+        return { status: 2, error: null, pid: 1 };
+      }
+      throw new Error("main host compile must not run when preProject failed");
+    },
+  });
+  assert.equal(red.outcome, "failed");
+  assert.equal(red.exitCode, 2);
+  assert.deepEqual(red.diagnostics, ["packages/voice-protocol/src/index.ts(1,1): error TS2304: nope"]);
 });

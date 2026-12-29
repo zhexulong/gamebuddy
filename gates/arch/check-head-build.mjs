@@ -320,6 +320,7 @@ export function buildLayers() {
       name: "host",
       command: process.execPath,
       args: [HOST_TYPESCRIPT, "--project", HOST_PROJECT, "--noEmit"],
+      preProjects: ["packages/voice-protocol/tsconfig.json"],
       diagnostic: HOST_DIAGNOSTIC,
       skipReason: (root) =>
         existsSync(join(root, HOST_TYPESCRIPT)) ? null : `${HOST_TYPESCRIPT} is not in this checkout`,
@@ -467,30 +468,8 @@ export function runToLog({ command, args, cwd, run = spawnSync, timeoutMs, logPa
  * folder), `failed` is the commit refusing, `passed` is the compiler agreeing. Only the last two say anything about the
  * commit, which is why `not_measured` never becomes a zero.
  */
-export function runLayer({ layer, root, run = spawnSync, timeoutMs = LAYER_TIMEOUT_MS, logDirectory = tmpdir() }) {
-  const skipReason = layer.skipReason?.(root) ?? null;
-  if (skipReason !== null)
-    return {
-      name: layer.name,
-      outcome: "not_measured",
-      exitCode: null,
-      ms: 0,
-      diagnostics: [],
-      notCovered: [],
-      tail: [],
-      reason: skipReason,
-    };
-  const { outcome, ms, lines } = runToLog({
-    command: layer.command,
-    args: layer.args,
-    cwd: root,
-    run,
-    timeoutMs,
-    logPath: join(logDirectory, `head-build-${layer.name}-${process.pid}.log`),
-  });
-  // One diagnostic per fact: MSBuild prints each C# error once per failing project and once again in its summary, so the
-  // same line arrives twice and `errors=` would then count four for two. The text carries file, line and code, so two
-  // identical lines are one diagnostic reported twice rather than two findings.
+function layerVerdictFromRun({ layer, outcome, ms, lines, timeoutMs }) {
+  // One diagnostic per fact: MSBuild prints each C# error once per failing project and once again in its summary.
   const diagnostics = [...new Set(lines.filter((line) => layer.diagnostic.test(line)))];
   // What the layer DECLARES it did not cover: the C# authority prints one line per project it excluded, with the cost,
   // and a reader of this gate's output has to see that the population it measured was narrower than the tree.
@@ -509,6 +488,45 @@ export function runLayer({ layer, root, run = spawnSync, timeoutMs = LAYER_TIMEO
   }
   const exitCode = typeof outcome.status === "number" ? outcome.status : 1;
   return { ...base, outcome: exitCode === 0 ? "passed" : "failed", exitCode };
+}
+
+export function runLayer({ layer, root, run = spawnSync, timeoutMs = LAYER_TIMEOUT_MS, logDirectory = tmpdir() }) {
+  const skipReason = layer.skipReason?.(root) ?? null;
+  if (skipReason !== null)
+    return {
+      name: layer.name,
+      outcome: "not_measured",
+      exitCode: null,
+      ms: 0,
+      diagnostics: [],
+      notCovered: [],
+      tail: [],
+      reason: skipReason,
+    };
+  let preMs = 0;
+  for (const [index, preProject] of (layer.preProjects ?? []).entries()) {
+    if (!existsSync(join(root, preProject))) continue;
+    const preRun = runToLog({
+      command: layer.command,
+      args: [HOST_TYPESCRIPT, "--project", preProject],
+      cwd: root,
+      run,
+      timeoutMs,
+      logPath: join(logDirectory, `head-build-${layer.name}-pre-${index}-${process.pid}.log`),
+    });
+    preMs += preRun.ms;
+    const preVerdict = layerVerdictFromRun({ layer, ...preRun, ms: preMs, timeoutMs });
+    if (preVerdict.outcome !== "passed") return preVerdict;
+  }
+  const mainRun = runToLog({
+    command: layer.command,
+    args: layer.args,
+    cwd: root,
+    run,
+    timeoutMs,
+    logPath: join(logDirectory, `head-build-${layer.name}-${process.pid}.log`),
+  });
+  return layerVerdictFromRun({ layer, ...mainRun, ms: preMs + mainRun.ms, timeoutMs });
 }
 
 /** Every layer's verdict, in the order they are declared: nothing is skipped to save time. */
