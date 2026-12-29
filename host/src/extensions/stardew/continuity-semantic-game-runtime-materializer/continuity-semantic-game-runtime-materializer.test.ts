@@ -2082,3 +2082,16 @@ test("formatPlanShapeDetails hoists repeated long argument descriptions once per
     }
   }
 });
+
+test("read-only stardew observation, lookup, and shape tools advertise same-turn parallel batching", () => {
+  const materializerSource = readFileSync(
+    sourcePath(
+      "extensions/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts",
+    ),
+    "utf8",
+  );
+  const gameToolsSource = readFileSync(sourcePath("extensions/stardew/tools/game-tools.ts"), "utf8");
+  assert.match(materializerSource, /issue multiple `family` \/ sibling read calls in parallel/u);
+  assert.match(gameToolsSource, /Pass multiple boxes in one `select` array or issue independent read calls/u);
+  assert.match(gameToolsSource, /Batch multiple independent `stardew_look_up` calls in parallel in the same turn/u);
+});
