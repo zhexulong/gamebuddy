@@ -508,7 +508,7 @@ test("the A/B lane reaches the game kernel through the one live entry that insta
   //   factory.
   assert.match(
     RUNNER_SOURCE,
-    /const \{ createHostGameRuntimeMaterializer \} = await loadHostTestModule\(\n {2}"composition\/stardew\/continuity-semantic-game-runtime-materializer\/continuity-semantic-game-runtime-materializer\.js",\n\);/u,
+    /const \{ createHostGameRuntimeMaterializer \} = await loadHostTestModule\(\n {2}"extensions\/stardew\/continuity-semantic-game-runtime-materializer\/continuity-semantic-game-runtime-materializer\.js",\n\);/u,
   );
   assert.match(RUNNER_SOURCE, /return createHostGameRuntimeMaterializer\(\{/u);
   // AND NOT BY FILLING THE SLOT ITSELF: an install in the runner would keep this lane green while the factory regressed,

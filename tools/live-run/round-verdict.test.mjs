@@ -10,7 +10,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import test from "node:test";
-
+import { readStardewActionIds } from "../../packages/stardew-tooling/src/stardew-published-action-registry.mjs";
 import { ANIMATION_CLASS } from "../lib/action-pace.mjs";
 import {
   readBodySlotActions,
@@ -18,7 +18,6 @@ import {
   readProbeLines,
   USING_TOOL_BOUND_MS,
 } from "../lib/body-hold-leak.mjs";
-import { readStardewActionIds } from "../../packages/stardew-tooling/src/stardew-published-action-registry.mjs";
 
 const REPO = resolve(import.meta.dirname, "..", "..");
 const VERDICT = join(REPO, "tools", "live-run", "round-verdict.mjs");
@@ -507,11 +506,14 @@ test("the declared cap is read from the file that enforces it, and named when it
     () => ({ withResult: false, session: sessionFile({ steps: [{ calls: [observeCall("c1")] }] }) }),
     (runDir, root) => {
       const fromRepo = efficiencyBlock(runVerdict(runDir));
-      assert.match(fromRepo, /declared cap 256 nodes \(host\/src\/games\/stardew\/tools\/body-program-script\.ts\)/u);
+      assert.match(
+        fromRepo,
+        /declared cap 256 nodes \(host\/src\/extensions\/stardew\/tools\/body-program-script\.ts\)/u,
+      );
       const elsewhere = efficiencyBlock(runVerdict(runDir, { cwd: root }));
       assert.match(
         elsewhere,
-        /declared cap not_measured: host\/src\/games\/stardew\/tools\/body-program-script\.ts MAX_PLAN_NODES was not readable/u,
+        /declared cap not_measured: host\/src\/extensions\/stardew\/tools\/body-program-script\.ts MAX_PLAN_NODES was not readable/u,
       );
     },
   ));
@@ -691,7 +693,7 @@ test("a blocked multi-day assessment prints the finding that blocked it, under t
       const output = runVerdict(runDir);
       assert.match(
         output,
-        /^multiday_routine_blocked:level_up_menu_not_resolved:level_up_pair_not_in_snapshot at dayRecords\[0\]\.menus  <- .*multiday\.assessment\.violations\[0\] of 1 recorded$/mu,
+        /^multiday_routine_blocked:level_up_menu_not_resolved:level_up_pair_not_in_snapshot at dayRecords\[0\]\.menus {2}<- .*multiday\.assessment\.violations\[0\] of 1 recorded$/mu,
         "the harness's own code and the field it points at print beside the verdict, not only in result.json",
       );
       // THE ROWS AROUND IT STAY WHAT THEY WERE. The night-mechanism row reads `unobservedNights`, which is 0 here, so a
@@ -722,11 +724,11 @@ test("every finding is printed, each with its own index in the population it cam
       const output = runVerdict(runDir);
       assert.match(
         output,
-        /^multiday_routine_blocked:night_raised_unclosable_menu:LetterViewerMenu at dayRecords\[0\]\.menus  <- .*violations\[0\] of 2 recorded$/mu,
+        /^multiday_routine_blocked:night_raised_unclosable_menu:LetterViewerMenu at dayRecords\[0\]\.menus {2}<- .*violations\[0\] of 2 recorded$/mu,
       );
       assert.match(
         output,
-        /^multiday_routine_blocked:level_up_menu_not_resolved:no_receipt at dayRecords\[1\]\.menus  <- .*violations\[1\] of 2 recorded$/mu,
+        /^multiday_routine_blocked:level_up_menu_not_resolved:no_receipt at dayRecords\[1\]\.menus {2}<- .*violations\[1\] of 2 recorded$/mu,
       );
     },
   ));
@@ -748,7 +750,7 @@ test("a block with no finding recorded names the comparison and both sides, neve
       const output = runVerdict(runDir);
       assert.match(
         output,
-        /^multiday_routine_blocked:state "blocked" != "passed" with 0 findings recorded  <- the comparison the verdict's own arm makes/mu,
+        /^multiday_routine_blocked:state "blocked" != "passed" with 0 findings recorded {2}<- the comparison the verdict's own arm makes/mu,
       );
       assert.doesNotMatch(output, /multiday_routine_blocked:.*0 violations/u);
     },

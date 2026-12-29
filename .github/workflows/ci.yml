@@ -794,7 +794,7 @@ jobs:
         run: cargo build --release --target x86_64-pc-windows-msvc
         working-directory: desktop-tauri
       - name: Run desktop conformance suite
-        run: node tools/conformance/desktop/run.mjs --binary desktop-tauri/target/x86_64-pc-windows-msvc/release/gamebuddy-desktop.exe
+        run: pnpm run test:conformance:desktop -- --binary desktop-tauri/target/x86_64-pc-windows-msvc/release/gamebuddy-desktop.exe
         timeout-minutes: 20
         continue-on-error: true
       - name: Supply-chain and license check (cargo-deny)

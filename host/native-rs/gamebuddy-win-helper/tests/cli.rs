@@ -1212,9 +1212,151 @@ fn lock_probe_free_and_exclusively_held_file() {
     assert!(json.field("acquired").as_bool());
 }
 
+fn claim_token_user_owner(path: &std::path::Path) {
+    #[repr(C)]
+    struct SidAndAttributes {
+        sid: *mut std::ffi::c_void,
+        attributes: u32,
+    }
+    #[repr(C)]
+    struct TokenUser {
+        user: SidAndAttributes,
+    }
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn GetCurrentProcess() -> isize;
+        fn CreateFileW(
+            lp_file_name: *const u16,
+            dw_desired_access: u32,
+            dw_share_mode: u32,
+            lp_security_attributes: *const std::ffi::c_void,
+            dw_creation_disposition: u32,
+            dw_flags_and_attributes: u32,
+            h_template_file: isize,
+        ) -> isize;
+        fn CloseHandle(h_object: isize) -> i32;
+    }
+    #[link(name = "advapi32")]
+    unsafe extern "system" {
+        fn OpenProcessToken(
+            process_handle: isize,
+            desired_access: u32,
+            token_handle: *mut isize,
+        ) -> i32;
+        fn GetTokenInformation(
+            token_handle: isize,
+            token_information_class: u32,
+            token_information: *mut std::ffi::c_void,
+            token_information_length: u32,
+            return_length: *mut u32,
+        ) -> i32;
+        fn SetSecurityInfo(
+            handle: isize,
+            object_type: i32,
+            security_info: u32,
+            psid_owner: *mut std::ffi::c_void,
+            psid_group: *mut std::ffi::c_void,
+            p_dacl: *mut std::ffi::c_void,
+            p_sacl: *mut std::ffi::c_void,
+        ) -> u32;
+    }
+
+    const INVALID_HANDLE_VALUE: isize = -1;
+    const TOKEN_QUERY: u32 = 0x0008;
+    const TOKEN_USER_CLASS: u32 = 1;
+    const OPEN_EXISTING: u32 = 3;
+    const FILE_SHARE_ALL: u32 = 0x0000_0007;
+    const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
+    const FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x0020_0000;
+    const WRITE_OWNER: u32 = 0x0008_0000;
+    const SE_FILE_OBJECT: i32 = 1;
+    const OWNER_SECURITY_INFORMATION: u32 = 0x0000_0001;
+
+    let mut token: isize = 0;
+    // SAFETY: GetCurrentProcess returns a pseudo-handle valid for the calling process, and `token` is a valid aligned out-pointer.
+    let opened = unsafe { OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) };
+    assert_ne!(opened, 0, "OpenProcessToken failed");
+    let mut needed: u32 = 0;
+    // SAFETY: `token` is a valid process token; passing a null buffer queries the required byte length into `needed`.
+    unsafe {
+        GetTokenInformation(
+            token,
+            TOKEN_USER_CLASS,
+            std::ptr::null_mut(),
+            0,
+            &mut needed,
+        );
+    }
+    assert!(needed > 0, "GetTokenInformation size query failed");
+    let mut buf = vec![0u8; needed as usize];
+    // SAFETY: `buf` is allocated with `needed` writable bytes for `TokenUser` and `token` stays open until after the call.
+    let ok = unsafe {
+        GetTokenInformation(
+            token,
+            TOKEN_USER_CLASS,
+            buf.as_mut_ptr().cast(),
+            needed,
+            &mut needed,
+        )
+    };
+    // SAFETY: `token` is an open Win32 token handle owned by this function.
+    unsafe {
+        CloseHandle(token);
+    }
+    assert_ne!(ok, 0, "GetTokenInformation failed");
+    // SAFETY: GetTokenInformation succeeded with TokenUser into `buf`, which starts with a populated `TOKEN_USER` header whose SID pointer points inside `buf`.
+    let owner_sid = unsafe { (*(buf.as_ptr().cast::<TokenUser>())).user.sid };
+
+    let wide: Vec<u16> = std::os::windows::ffi::OsStrExt::encode_wide(path.as_os_str())
+        .chain(std::iter::once(0))
+        .collect();
+    // SAFETY: `wide` is NUL-terminated UTF-16 and all handle flags/sharing options are standard Win32 constants.
+    let handle = unsafe {
+        CreateFileW(
+            wide.as_ptr(),
+            WRITE_OWNER,
+            FILE_SHARE_ALL,
+            std::ptr::null(),
+            OPEN_EXISTING,
+            FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT,
+            0,
+        )
+    };
+    assert_ne!(
+        handle,
+        INVALID_HANDLE_VALUE,
+        "CreateFileW failed for {}",
+        path.display()
+    );
+    // SAFETY: `handle` is an open file/directory/reparse handle with WRITE_OWNER and `owner_sid` points inside `buf`, which remains alive across this call.
+    let status = unsafe {
+        SetSecurityInfo(
+            handle,
+            SE_FILE_OBJECT,
+            OWNER_SECURITY_INFORMATION,
+            owner_sid,
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+        )
+    };
+    // SAFETY: `handle` is a valid Win32 handle opened above.
+    unsafe {
+        CloseHandle(handle);
+    }
+    assert_eq!(
+        status,
+        0,
+        "SetSecurityInfo failed for {}: error {}",
+        path.display(),
+        status
+    );
+}
+
 #[test]
 fn ensure_owner_owned_directory() {
     let temp = TempDir::new("owner-owned");
+    claim_token_user_owner(temp.path());
     let path_arg = temp.path().as_os_str().to_os_string();
     let (success, json) = invoke(&args_os(&[
         OsStr::new("ensure-owner"),
@@ -2508,6 +2650,9 @@ fn reparse_inspector_chain_and_security_operations() {
     fs::write(target.join("leaf.txt"), "leaf").expect("write junction leaf");
     fs::create_dir(&junction).expect("create junction directory");
     create_junction(&junction, &target).expect("create junction");
+    claim_token_user_owner(&directory);
+    claim_token_user_owner(&file);
+    claim_token_user_owner(&junction);
 
     let file_path = file.to_string_lossy().into_owned();
     let directory_path = directory.to_string_lossy().into_owned();

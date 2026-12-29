@@ -148,7 +148,7 @@ test("the run's own narrative is judged and folded into the verdict", () => {
   // clauses, so a rubric violation reaches the run's verdict through the one derivation every other clause uses.
   assert.match(SOURCE, /passed: historianRubricPassed,/u, "the verdict must read the narrative obligation");
   assert.match(SOURCE, /const rung =\n\s*rungClauses === null\n\s*\? null\n\s*: deriveRungVerdict\(\[/u);
-  assert.match(SOURCE, /historianRubric: \{\n      state: historianRubricOutcome\.state,/);
+  assert.match(SOURCE, /historianRubric: \{\n {6}state: historianRubricOutcome\.state,/);
   // The failure path reports it too, which is why the variable is declared outside the try.
   assert.match(SOURCE, /let historianRubricOutcome = null;/);
 });
@@ -373,7 +373,7 @@ test("a tool call's duration names its owner: nested agent, planning, program, o
   // `host/dist-test/action-registry.js` import this assertion used to demand is exactly the form that moved.
   assert.match(
     SOURCE,
-    /const \{ STARDEW_ACTION_TOOL_NAMES \} = await loadHostTestModule\("games\/stardew\/tools\/action-registry\.js"\);/,
+    /const \{ STARDEW_ACTION_TOOL_NAMES \} = await loadHostTestModule\("extensions\/stardew\/tools\/action-registry\.js"\);/,
   );
   assert.match(SOURCE, /const ACTION_TOOL_NAMES = new Set\(Object\.values\(STARDEW_ACTION_TOOL_NAMES\)\);/);
   // 2. The aggregate is built from that vocabulary, so a category cannot be dropped or invented. Read from the
@@ -400,7 +400,7 @@ test("a tool call's duration names its owner: nested agent, planning, program, o
     1,
     "one read, in the assembly both exits use",
   );
-  assert.match(SOURCE, /^    toolTiming,$/mu);
+  assert.match(SOURCE, /^ {4}toolTiming,$/mu);
   assert.match(SOURCE, /const sessionSearch = findRunSessionJsonl\(gameSessionPaths\.sessionDir\);/);
   assert.match(SOURCE, /runSessionRecord = Object\.freeze\(\{\n\s+path: sessionSearch\.path,/);
   // 4. The category cannot over-count silently: the tool-call count is checked against the frames the runner sent, and
@@ -454,7 +454,7 @@ test("program submissions are published on the failure path too, through the bun
   assert.ok(builder.length > 0, "buildRunResult must exist");
   assert.match(
     builder,
-    /^    programSubmissions: Object\.freeze\(\[\.\.\.programSubmissions\]\),$/mu,
+    /^ {4}programSubmissions: Object\.freeze\(\[\.\.\.programSubmissions\]\),$/mu,
     "the run's own result must publish the submissions",
   );
   const bundleFn = SOURCE.slice(
@@ -519,7 +519,7 @@ test("the iteration report prints the reason the artifact carries, never a code 
 test("the run's memory reaches the artifact, from the sampler that measured it and no second reading", () => {
   // ONE projection, published on the result AND in the bundle, so a reader holding either sees the same series.
   assert.match(SOURCE, /const hostMemoryRecord = summarizeHostMemory\(\{/u);
-  assert.match(SOURCE, /^    hostMemory: hostMemoryRecord,$/mu, "the result carries it");
+  assert.match(SOURCE, /^ {4}hostMemory: hostMemoryRecord,$/mu, "the result carries it");
   assert.match(
     SOURCE,
     /hostMemory: summarizeHostMemory|hostMemory,\n/,
@@ -529,7 +529,7 @@ test("the run's memory reaches the artifact, from the sampler that measured it a
     SOURCE.indexOf("async function writeRunBundle({"),
     SOURCE.indexOf("const timeline = factLog.map"),
   );
-  assert.match(bundleFn, /^    hostMemory,$/mu, "the bundle literal publishes what the caller projected");
+  assert.match(bundleFn, /^ {4}hostMemory,$/mu, "the bundle literal publishes what the caller projected");
   // The turn's own reading is what fills the series: the log line is not the instrument any more.
   assert.match(
     SOURCE,
@@ -559,7 +559,7 @@ test("the teardown account is stamped by the process that measured it, into the 
   assert.match(unwind, /RECLAMATION_NOT_STAMPED/u, "a run that published no artifact says so by name");
   // The bundle no longer hand-writes a completed reflection over an empty step list: it publishes the explicit
   // `unobserved` record until the unwind has actually run.
-  assert.match(SOURCE, /^    reclamation: reclamationRecord\(\{\}\),$/mu);
+  assert.match(SOURCE, /^ {4}reclamation: reclamationRecord\(\{\}\),$/mu);
   assert.doesNotMatch(SOURCE, /^\s*reflection: settlement \?/mu, "a completed reflection over an empty step list");
 });
 

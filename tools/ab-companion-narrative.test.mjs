@@ -69,8 +69,8 @@ test("AB builder grounds both arms on real shipped card and preset and injects t
 
   assert.ok(msgA.system.includes("User"));
   assert.ok(!msgB.system.includes("User辞掉"));
-  assert.ok(msgA.system.includes("老农场开荒与每日农务"));
-  assert.ok(msgB.system.includes("老农场开荒与每日农务"));
+  assert.ok(msgA.system.includes("鹈鹕镇的老农场与小镇日常背景"));
+  assert.ok(msgB.system.includes("鹈鹕镇的老农场与小镇日常背景"));
   assert.ok(!msgB.system.includes("赌"));
   assert.ok(!msgB.system.includes("35块"));
   assert.ok(!msgB.system.includes("账本"));

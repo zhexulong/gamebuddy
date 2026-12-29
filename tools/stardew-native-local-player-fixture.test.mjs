@@ -4,9 +4,10 @@ import { createHash } from "node:crypto";
 import { lstat, mkdir, mkdtemp, opendir, readdir, readFile, rmdir, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { setTimeout as delay } from "node:timers/promises";
 import test from "node:test";
-
+import { setTimeout as delay } from "node:timers/promises";
+import { MOD_BUNDLE_FILE_NAMES } from "../packages/stardew-tooling/src/stardew-mod-bundle.mjs";
+import { STARDEW_MOD_FOLDER } from "../packages/stardew-tooling/src/stardew-mod-folder.mjs";
 import {
   BODY_PROGRAM_JOURNAL_LEASE_NAME,
   bootstrapNativeLocalPlayerFixture,
@@ -16,17 +17,15 @@ import {
   restoreNativeLocalPlayerFixture,
   validateNativeLocalPlayerFixturePreparation,
 } from "../packages/stardew-tooling/src/stardew-native-local-player-fixture.mjs";
-import { STARDEW_MOD_FOLDER } from "../packages/stardew-tooling/src/stardew-mod-folder.mjs";
-import { MOD_BUNDLE_FILE_NAMES } from "../packages/stardew-tooling/src/stardew-mod-bundle.mjs";
 import { REBUILD_COMMAND } from "./lib/live-run-artifact-freshness.mjs";
 import {
-  PRELIVE_FAILURE_CODES,
-  PRELIVE_RUNGS,
   describePreliveProbeFailure,
   describePreliveSnapshotBlock,
   evaluatePreliveConfigRung,
   evaluatePreliveHarnessRung,
   evaluatePreliveTeardownRung,
+  PRELIVE_FAILURE_CODES,
+  PRELIVE_RUNGS,
   pollPreliveConfigRung,
   readPreliveLogTail,
   readPreliveReadinessFacts,
@@ -2165,7 +2164,7 @@ test("prelive rung 3 reports a stale host artifact as itself, never as a blocker
   assert.match(verdict.detail, /artifact_older_than_inputs/u);
   assert.match(
     verdict.detail,
-    /host[\\/]src[\\/]games[\\/]stardew[\\/]tools[\\/]game-tools\.ts/u,
+    /host[\\/]src[\\/]extensions[\\/]stardew[\\/]tools[\\/]game-tools\.ts/u,
     "the message must name the newest input",
   );
   assert.match(

@@ -82,12 +82,6 @@ export const EXEMPT_NAMES = Object.freeze([
       "the name marks the disclosure's own summary for the two rules that reach it through that ancestor",
   }),
   Object.freeze({
-    className: "surface-model-recommended-label",
-    reason:
-      "the span is styled by `.surface-model-recommended > span`, which is the rule that already reaches it; " +
-      "naming the span again would be a second spelling of the same selector",
-  }),
-  Object.freeze({
     className: "chat-item-badge",
     reason:
       "the transient `switching` acknowledgement on a Chats row: an inline note inside the row's own link, " +
@@ -185,7 +179,7 @@ function listFiles(directory, extension) {
         walk(path);
         continue;
       }
-      if (!entry.isFile() || !entry.name.endsWith(extension)) continue;
+      if (!(entry.isFile() && entry.name.endsWith(extension))) continue;
       if (statSync(path).size > MAX_SCANNED_BYTES) continue;
       files.push(path);
     }
@@ -315,7 +309,7 @@ export function checkClassNameDeclarations({
   const exemptNames = new Set(exempt.map((entry) => entry.className));
 
   const undeclared = [...usages.keys()]
-    .filter((name) => !declared.has(name) && !exemptNames.has(name))
+    .filter((name) => !(declared.has(name) || exemptNames.has(name)))
     .sort()
     .map((name) => ({ className: name, sites: usages.get(name) }));
 

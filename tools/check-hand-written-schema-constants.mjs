@@ -102,7 +102,14 @@ const DOMAINS = Object.freeze(
  * action whose hand-written member narrows a shared domain still has to declare it here and expires the moment its
  * member stops being written.
  */
-const ACTION_DOMAIN = Object.freeze(new Map([]));
+const ACTION_DOMAIN = Object.freeze(
+  new Map([
+    ["water_crop:expectedTargetId", "OPTIONAL_OPAQUE_ID_SCHEMA"],
+    ["harvest_crop:expectedTargetId", "OPTIONAL_OPAQUE_ID_SCHEMA"],
+    ["machine_load:expectedTargetId", "OPTIONAL_OPAQUE_ID_SCHEMA"],
+    ["harvest_crop:expectedQualifiedItemId", "OPTIONAL_ITEM_ID_SCHEMA"],
+  ]),
+);
 
 /**
  * The members that are genuinely their own action's, keyed `<action>:<member>`. Every entry is a bound that belongs to

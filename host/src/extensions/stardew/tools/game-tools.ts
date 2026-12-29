@@ -295,7 +295,9 @@ const OPAQUE_ID_SCHEMA = Type.String({
   maxLength: OPAQUE_ID_MAXIMUM_LENGTH,
 });
 const CALLER_REQUEST_SCHEMA = Type.Optional(OPAQUE_ID_SCHEMA);
+const OPTIONAL_OPAQUE_ID_SCHEMA = Type.Optional(OPAQUE_ID_SCHEMA);
 const ITEM_ID_SCHEMA = Type.String({ minLength: 1, maxLength: 128 });
+const OPTIONAL_ITEM_ID_SCHEMA = Type.Optional(ITEM_ID_SCHEMA);
 
 type Parsed<Value> = Readonly<{ ok: true; value: Value }> | Readonly<{ ok: false; code: string; hint: string }>;
 
@@ -1471,7 +1473,7 @@ export function createStardewObservationTools(
     name: STARDEW_LOOK_UP_TOOL_NAME,
     label: "Look Up Stardew",
     description:
-      "Read live Stardew facts by subject; entry refreshes the world and a failed refresh returns `details.refreshError` rather than a stale answer. Reads engine content tables too. Map-wide `shops`, `npcs`, `players`, `crops` need no `select`; `affordances` is in-view targets. Subjects: `affordances` (in-view target groups with `family`, `action`, `count`, nearest target, shop `counters` carrying counter `targetId` (`shop_<16 hex>`—pass as `expectedTargetId`, never `shopId`), `x`/`y`, `ownerInReach`, `stockCount`, `sells`, plus `notMeasured` missing snapshot families), `shops` (map-wide shop counters with `targetId`, `ownerName`, `at`, `opensAt`/`closesAt`/`hoursUnknown`, `stockCount`, `sells` entries with `qualifiedItemId`/`displayName`/`price`/`isRecipe` (a recipe offer is marked `isRecipe: true` and its display name carries ` (配方)`); buy with `stardew_plan_work` script `builder.shop_purchase({ expectedTargetId: row.targetId, expectedQualifiedItemId: item.qualifiedItemId, quantity: 1 })`; query by owner/shop/location), `players` (other farmers with `playerId`, `name`, `at`, `location` for `expectedPlayerId`), `crops`, `chests`, `inventory`, `npcs` (villagers with `targetId`, `location`, `at`; current map first; `here`/`elsewhere` split), `calendar`, `craftingRecipeTargets` (learned crafting recipes with `targetId`, `displayName`, `ingredientsAvailable`, `missingIngredients`, and item `description`; `query` filters name/description), `cookingRecipeTargets` (learned cooking recipes with `ingredientsAvailable`, `missingIngredients`, `description`), and `data` (pass `table`: FarmAnimals, Buildings, Shops, Machines, Crops, Objects, BigCraftables, Tools, CraftingRecipes, CookingRecipes, or LocationFish with optional `key`; `LocationFish` takes a map name or `here` for difficulty/level/`window`/`weather`/`blocked_by` MAY-catch odds; recipes return `ingredients`, output, and native `description`; omit `key` for bounded index; outcomes `data_table_unknown:<table>`, `data_row_absent:<table>:<key>`, `data_row_found:<table>:<key>`, `data_table_not_projectable:<table>:<why>`). Answers include `source.family`, `source.snapshotRevision`, and `omitted` on bounded lists.",
+      "Read live Stardew facts by subject (entry refreshes world; failed refresh returns `details.refreshError`, never stale data) or engine content tables. Map-wide `shops`, `npcs`, `players`, `crops` need no `select`; `affordances` reads in-view targets. Subjects: `affordances` (in-view target groups with `family`, `action`, `count`, nearest target, shop `counters` with `targetId` (`shop_<16 hex>`—pass as `expectedTargetId`, never `shopId`), `x`/`y`, `ownerInReach`, `stockCount`, `sells`, `notMeasured`), `shops` (map-wide counters: `targetId`, `ownerName`, `at`, `opensAt`/`closesAt`/`hoursUnknown`, `stockCount`, `sells` with `qualifiedItemId`/`displayName`/`price`/`isRecipe` (`isRecipe: true` marks recipes, display name has ` (配方)`); buy via `stardew_plan_work` `builder.shop_purchase({ expectedTargetId: row.targetId, expectedQualifiedItemId: item.qualifiedItemId, quantity: 1 })`), `players` (`playerId`, `name`, `at`, `location` for `expectedPlayerId`), `crops`, `chests`, `inventory`, `npcs` (`targetId`, `location`, `at`; `here`/`elsewhere` split), `calendar`, `craftingRecipeTargets` (learned crafting recipes: `targetId`, `displayName`, `ingredientsAvailable`, `missingIngredients`, `description`; `query` filters name/description), `cookingRecipeTargets` (learned cooking recipes: `ingredientsAvailable`, `missingIngredients`, `description`), and `data` (`table`: FarmAnimals, Buildings, Shops, Machines, Crops, Objects, BigCraftables, Tools, CraftingRecipes, CookingRecipes, or LocationFish with optional `key`; `LocationFish` takes map name or `here` for difficulty/level/`window`/`weather`/`blocked_by` MAY-catch odds; recipes return `ingredients`, output, `description`; omit `key` for bounded index; outcomes `data_table_unknown:<table>`, `data_row_absent:<table>:<key>`, `data_row_found:<table>:<key>`, `data_table_not_projectable:<table>:<why>`). Results include `source.family`, `source.snapshotRevision`, and `omitted`.",
     parameters: Type.Object(
       {
         // The subject vocabulary is the module's own table, so a subject cannot be advertised here and refused there.
@@ -2606,7 +2608,7 @@ export function createStardewActionTools(
       parameters: Type.Object({
         x: TILE_COORDINATE_SCHEMA,
         y: TILE_COORDINATE_SCHEMA,
-        expectedTargetId: Type.Optional(OPAQUE_ID_SCHEMA),
+        expectedTargetId: OPTIONAL_OPAQUE_ID_SCHEMA,
         charge: declaredIntegerArgument("water_crop", "charge"),
         requestId: CALLER_REQUEST_SCHEMA,
         idempotencyKey: CALLER_REQUEST_SCHEMA,
@@ -2630,8 +2632,8 @@ export function createStardewActionTools(
       parameters: Type.Object({
         x: TILE_COORDINATE_SCHEMA,
         y: TILE_COORDINATE_SCHEMA,
-        expectedQualifiedItemId: Type.Optional(ITEM_ID_SCHEMA),
-        expectedTargetId: Type.Optional(OPAQUE_ID_SCHEMA),
+        expectedQualifiedItemId: OPTIONAL_ITEM_ID_SCHEMA,
+        expectedTargetId: OPTIONAL_OPAQUE_ID_SCHEMA,
         requestId: CALLER_REQUEST_SCHEMA,
         idempotencyKey: CALLER_REQUEST_SCHEMA,
       }),
@@ -2774,7 +2776,7 @@ export function createStardewActionTools(
           description:
             "The machine's own accepted input, copied from loadInputQualifiedItemId on the same machineTargets row.",
         }),
-        expectedTargetId: Type.Optional(OPAQUE_ID_SCHEMA),
+        expectedTargetId: OPTIONAL_OPAQUE_ID_SCHEMA,
         requestId: CALLER_REQUEST_SCHEMA,
         idempotencyKey: CALLER_REQUEST_SCHEMA,
       }),
