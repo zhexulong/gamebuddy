@@ -743,8 +743,8 @@ function hostExtensionRefusalReasons() {
     "stardew",
     "player-launched-installation-owner.ts",
   );
-  const body = readFileSync(owner, "utf8");
-  const reasons = [...body.matchAll(/reason: "([a-z][a-z0-9_]{0,63})"/gu)].map((match) => match[1]);
+  const ownerSource = readFileSync(owner, "utf8");
+  const reasons = [...ownerSource.matchAll(/reason: "([a-z][a-z0-9_]{0,63})"/gu)].map((match) => match[1]);
   assert.ok(reasons.length >= 3, `derived ${reasons.length} extension refusal reason(s), so the parse is wrong`);
   return [...new Set(reasons)].sort();
 }

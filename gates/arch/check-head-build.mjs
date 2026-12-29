@@ -257,6 +257,9 @@ export const WORKSPACE_PACKAGE_PROJECTS = ["packages/voice-protocol/tsconfig.jso
  */
 export const HOST_TEST_PROJECT = "host/tsconfig.test.json";
 export const HOST_TEST_BOOTSTRAP = "host/scripts/compiled-test-bootstrap.mjs";
+export const DIALOGUE_WEB_TSX_LOADER = "dialogue-web/node_modules/tsx/dist/loader.mjs";
+export const DIALOGUE_WEB_VITE = "dialogue-web/node_modules/vite/bin/vite.js";
+export const DIALOGUE_WEB_MANIFEST_TEST = "dialogue-web/tests/manifest-boundary.test.mjs";
 export const NATIVE_HELPER_ROOTS = ["host/native-rs"];
 export const RECLAIMER_HELPER_PAIR = "host/native-rs/gamebuddy-win-helper/.dist/win-x64";
 export const TEST_ARTIFACT_NATIVE_HELPER_DESTINATION = "native/windows-native-helper/win-x64";
@@ -769,6 +772,50 @@ export function failingFrame(lines, testPath) {
  * `linkNativeHelperPairs` puts one there, and when it could not, the module that says so names the reason: that is the
  * INVOCATION refusing, not the commit, so the file is named as skipped rather than reported red.
  */
+export function buildDialogueWebDist({
+  worktree,
+  run = spawnSync,
+  timeoutMs = LAYER_TIMEOUT_MS,
+  logDirectory = tmpdir(),
+}) {
+  const viteBin = join(worktree, DIALOGUE_WEB_VITE);
+  if (!existsSync(viteBin)) return { outcome: "not_measured", reason: `${DIALOGUE_WEB_VITE} is not in this checkout` };
+  const { outcome, ms, lines } = runToLog({
+    command: process.execPath,
+    args: [viteBin, "build"],
+    cwd: join(worktree, "dialogue-web"),
+    run,
+    timeoutMs,
+    logPath: join(logDirectory, `head-tests-dialogue-web-${process.pid}.log`),
+  });
+  if (outcome.error?.code === "ETIMEDOUT") {
+    killTree(outcome.pid);
+    return {
+      outcome: "failed",
+      ms,
+      reason: `head_tests_dialogue_web_build_timeout:${timeoutMs}ms`,
+      tail: lines.slice(-3),
+    };
+  }
+  const exitCode = typeof outcome.status === "number" ? outcome.status : 1;
+  return { outcome: exitCode === 0 ? "passed" : "failed", exitCode, ms, tail: lines.slice(-3) };
+}
+
+export function testFileArgs({ worktree, test }) {
+  if (test.runner === "ts")
+    return [
+      "--import",
+      pathToFileURL(join(worktree, HOST_TEST_BOOTSTRAP)).href,
+      "--test",
+      "--test-concurrency=1",
+      compiledTestPath({ worktree, testPath: test.path }),
+    ];
+  const tsxLoader = join(worktree, DIALOGUE_WEB_TSX_LOADER);
+  if (test.path.startsWith("dialogue-web/tests/") && existsSync(tsxLoader))
+    return ["--import", pathToFileURL(tsxLoader).href, "--test", test.path];
+  return ["--test", test.path];
+}
+
 export function runTestFile({
   worktree,
   test,
@@ -779,15 +826,7 @@ export function runTestFile({
   preloadBound = false,
 }) {
   const compiled = test.runner === "ts";
-  const args = compiled
-    ? [
-        "--import",
-        pathToFileURL(join(worktree, HOST_TEST_BOOTSTRAP)).href,
-        "--test",
-        "--test-concurrency=1",
-        compiledTestPath({ worktree, testPath: test.path }),
-      ]
-    : ["--test", test.path];
+  const args = testFileArgs({ worktree, test });
   const { outcome, ms, lines } = runToLog({
     command: process.execPath,
     args,
@@ -1001,6 +1040,22 @@ export function measureHeadTests({
       };
     base.native = linkNativeHelperPairs({ worktree, root });
     if (base.native.reclaimerBound) stageNativeHelperInDistTest({ worktree });
+  }
+  if (population.tests.some((test) => test.path === DIALOGUE_WEB_MANIFEST_TEST)) {
+    base.dialogueWeb = buildDialogueWebDist({ worktree, run, timeoutMs, logDirectory });
+    if (base.dialogueWeb.outcome === "not_measured")
+      return { ...base, outcome: "not_measured", reason: base.dialogueWeb.reason };
+    if (base.dialogueWeb.outcome === "failed")
+      return {
+        ...base,
+        outcome: "blocked",
+        code: "head_tests_dialogue_web_build_failed",
+        detail:
+          base.dialogueWeb.reason ??
+          `dialogue-web vite build exited ${base.dialogueWeb.exitCode ?? 1}` +
+            (base.dialogueWeb.tail.length === 0 ? "" : `: ${base.dialogueWeb.tail[base.dialogueWeb.tail.length - 1]}`),
+        ms: (base.compile?.ms ?? 0) + base.dialogueWeb.ms,
+      };
   }
   const preloadBound = base.native?.reclaimerBound === true;
   let deadline = null;

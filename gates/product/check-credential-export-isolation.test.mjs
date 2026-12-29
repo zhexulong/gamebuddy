@@ -461,7 +461,7 @@ test("removing the live writer makes the gate red, while another writer elsewher
     );
     assert.match(
       result.violations[0].detail,
-      /host\/src\/composition\/stardew\/player-launched-companion-target\.ts exists but no write of a live-secret payload/u,
+      /host\/src\/extensions\/stardew\/player-launched-companion-target\.ts exists but no write of a live-secret payload/u,
     );
     assert.equal(result.payloadWrites.length, 1, "the other writer genuinely still contributes payloads");
   } finally {

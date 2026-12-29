@@ -24,6 +24,13 @@
       "owed": "the presentation test lifts the browser contract's status vocabulary out of the Host schema source; the contract should publish the closed status list as data"
     },
     {
+      "file": "dialogue-web/tests/game-presentation.test.mjs",
+      "target": "../host/src/extensions/stardew/player-launched-installation-owner.ts",
+      "value": "reason",
+      "pattern": "reason: \"([a-z][a-z0-9_]{0,63})\"",
+      "owed": "the presentation test lifts the Stardew extension's refusal reasons out of its TypeScript source; the extension refusal table should be published as data"
+    },
+    {
       "file": "gates/product/check-credential-export-isolation.mjs",
       "target": "host/src/runtime-identity.ts",
       "value": "routeId",

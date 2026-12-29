@@ -186,8 +186,8 @@ test("a member the contract deleted is red one level in, named with its path", (
   const root = fixtureTree(t);
   rewrite(root, PRODUCER_PATH, (source) =>
     source.replace(
-      'Object.freeze({ status: "met" as const, detectedGame: "Stardew Valley" })',
-      'Object.freeze({ status: "met" as const, detectedGame: "Stardew Valley", missingItems: [] })',
+      'Object.freeze({ status: "met" as const, detectedGame })',
+      'Object.freeze({ status: "met" as const, detectedGame, missingItems: [] })',
     ),
   );
   const reading = auditBrowserStateProjection({ root });

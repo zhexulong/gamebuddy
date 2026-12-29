@@ -53,7 +53,10 @@ import { dirname, join } from "node:path";
 import test from "node:test";
 
 import {
+  buildDialogueWebDist,
   buildWorkspacePackages,
+  DIALOGUE_WEB_TSX_LOADER,
+  DIALOGUE_WEB_VITE,
   headTestsLines,
   junctionPlan,
   linkNativeHelperPairs,
@@ -65,6 +68,7 @@ import {
   runLayer,
   runTestFile,
   stageNativeHelperInDistTest,
+  testFileArgs,
   worktreeBlockedReason,
 } from "./check-head-build.mjs";
 import {
@@ -979,4 +983,35 @@ test("runLayer builds workspace preProjects before host typecheck and reports pr
   assert.equal(red.outcome, "failed");
   assert.equal(red.exitCode, 2);
   assert.deepEqual(red.diagnostics, ["packages/voice-protocol/src/index.ts(1,1): error TS2304: nope"]);
+});
+
+test("testFileArgs loads dialogue-web tsx loader when present and buildDialogueWebDist runs vite build", () => {
+  const worktree = scratch("hb-dialogue-web");
+  const testPath = "dialogue-web/tests/i18n.test.mjs";
+  assert.deepEqual(testFileArgs({ worktree, test: { path: testPath, runner: "node" } }), ["--test", testPath]);
+
+  const tsxLoader = join(worktree, DIALOGUE_WEB_TSX_LOADER);
+  mkdirSync(dirname(tsxLoader), { recursive: true });
+  writeFileSync(tsxLoader, "// tsx loader\n", "utf8");
+  const withTsx = testFileArgs({ worktree, test: { path: testPath, runner: "node" } });
+  assert.equal(withTsx[0], "--import");
+  assert.equal(withTsx[1].endsWith("/dialogue-web/node_modules/tsx/dist/loader.mjs"), true);
+  assert.deepEqual(withTsx.slice(2), ["--test", testPath]);
+
+  assert.equal(buildDialogueWebDist({ worktree }).outcome, "not_measured");
+
+  const viteBin = join(worktree, DIALOGUE_WEB_VITE);
+  mkdirSync(dirname(viteBin), { recursive: true });
+  writeFileSync(viteBin, "// vite\n", "utf8");
+  const calls = [];
+  const built = buildDialogueWebDist({
+    worktree,
+    run: (_cmd, args, opts) => {
+      calls.push({ args, cwd: opts.cwd });
+      return { status: 0, error: null, pid: 1 };
+    },
+  });
+  assert.equal(built.outcome, "passed");
+  assert.equal(calls.length, 1);
+  assert.deepEqual(calls[0], { args: [viteBin, "build"], cwd: join(worktree, "dialogue-web") });
 });
