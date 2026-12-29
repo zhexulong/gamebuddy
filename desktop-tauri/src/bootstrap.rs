@@ -230,6 +230,15 @@ impl SessionCookie {
     pub(crate) fn secure(&self) -> bool {
         self.secure
     }
+
+    #[cfg(test)]
+    pub(crate) fn dummy_for_test() -> Self {
+        Self {
+            name: "sid".to_owned(),
+            value: "token".to_owned(),
+            secure: false,
+        }
+    }
 }
 
 fn is_cookie_name_byte(byte: u8) -> bool {

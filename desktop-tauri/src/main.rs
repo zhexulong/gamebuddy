@@ -1262,10 +1262,14 @@ fn main() {
                 ),
                 _ => (None, RenewalRoute::AttachedExternal),
             };
-            let host_session_ready = matches!(
-                &plan,
-                Some(StartupPlan::BootstrapReady { .. } | StartupPlan::HostRunning)
-            );
+            let watch_host_exit = {
+                let state = app.state::<SidecarJob>();
+                let guard = state.0.lock().ok();
+                should_spawn_host_exit_watch(
+                    plan.as_ref(),
+                    guard.as_deref().and_then(|slot| slot.as_ref()),
+                )
+            };
             if let Some(origin) = initial_origin
                 && let Ok(mut slot) = active_origin.lock()
             {
@@ -1297,30 +1301,27 @@ fn main() {
                 }
                 None => {}
             }
-            if host_session_ready {
+            if watch_host_exit {
                 let exit_handle = app.handle().clone();
                 let spawned = std::thread::Builder::new()
                     .name("host-exit-watch".to_owned())
                     .spawn(move || {
                         loop {
                             std::thread::sleep(Duration::from_millis(50));
-                            let exited = {
+                            let poll = {
                                 let state = exit_handle.state::<SidecarJob>();
                                 let Ok(guard) = state.0.lock() else {
                                     break;
                                 };
-                                match guard.as_ref().and_then(|process| process.child.as_ref()) {
-                                    Some(child) => match child.wait(0) {
-                                        Ok(Some(_)) => true,
-                                        Ok(None) => false,
-                                        Err(_) => true,
-                                    },
-                                    None => true,
-                                }
+                                poll_spawned_host_exit(guard.as_ref())
                             };
-                            if exited {
-                                exit_handle.exit(0);
-                                break;
+                            match poll {
+                                HostWatchPoll::StillRunning => {}
+                                HostWatchPoll::ChildExited => {
+                                    exit_handle.exit(0);
+                                    break;
+                                }
+                                HostWatchPoll::NoChild => break,
                             }
                         }
                     });
@@ -1341,12 +1342,44 @@ fn main() {
     drop(primary_lease);
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum HostWatchPoll {
+    StillRunning,
+    ChildExited,
+    NoChild,
+}
+
+fn should_spawn_host_exit_watch(
+    plan: Option<&StartupPlan>,
+    sidecar_process: Option<&sidecar_launch::SidecarProcess>,
+) -> bool {
+    matches!(
+        plan,
+        Some(StartupPlan::BootstrapReady { .. } | StartupPlan::HostRunning)
+    ) && sidecar_process
+        .and_then(|process| process.child.as_ref())
+        .is_some()
+}
+
+fn poll_spawned_host_exit(
+    sidecar_process: Option<&sidecar_launch::SidecarProcess>,
+) -> HostWatchPoll {
+    let Some(child) = sidecar_process.and_then(|process| process.child.as_ref()) else {
+        return HostWatchPoll::NoChild;
+    };
+    match child.wait(0) {
+        Ok(Some(_)) | Err(_) => HostWatchPoll::ChildExited,
+        Ok(None) => HostWatchPoll::StillRunning,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::{
-        MAX_CONSECUTIVE_RENEWAL_ATTEMPTS, RENEWAL_COOLDOWN, RenewalResponseDecision, RenewalRoute,
-        RenewalThrottle, StartupPlan, build_startup_plan, obtain_renewal_session,
-        parse_registered_game_args, response_is_active_loopback_401,
+        HostWatchPoll, MAX_CONSECUTIVE_RENEWAL_ATTEMPTS, RENEWAL_COOLDOWN, RenewalResponseDecision,
+        RenewalRoute, RenewalThrottle, StartupPlan, build_startup_plan, obtain_renewal_session,
+        parse_registered_game_args, poll_spawned_host_exit, response_is_active_loopback_401,
+        should_spawn_host_exit_watch,
     };
     use std::path::PathBuf;
     use std::time::{Duration, Instant};
@@ -1518,5 +1551,93 @@ mod tests {
             .expect_err("missing discovery must fail closed");
         assert_eq!(error.code, "renewal_discovery_unavailable");
         assert!(!error.detail.is_empty());
+    }
+
+    #[test]
+    fn host_exit_watch_never_spawns_or_kills_shell_without_a_spawned_child() {
+        let job = crate::job::JobObject::new_kill_on_close().expect("create test job");
+        let empty_sidecar = crate::sidecar_launch::SidecarProcess {
+            job,
+            child: None,
+            host_stdin: None,
+            voice_gateway: None,
+            shutdown_deadlines: None,
+        };
+        let launch_url_plan = StartupPlan::BootstrapReady {
+            clean_url: "http://127.0.0.1:43111/#profile=chat".to_owned(),
+            cookie: crate::bootstrap::SessionCookie::dummy_for_test(),
+            renewal: RenewalRoute::AttachedExternal,
+        };
+
+        assert!(!should_spawn_host_exit_watch(
+            Some(&launch_url_plan),
+            Some(&empty_sidecar)
+        ));
+        assert!(!should_spawn_host_exit_watch(
+            Some(&StartupPlan::HostRunning),
+            Some(&empty_sidecar)
+        ));
+        assert!(!should_spawn_host_exit_watch(
+            Some(&StartupPlan::ErrorHtml("<html></html>".to_owned())),
+            Some(&empty_sidecar)
+        ));
+        assert!(!should_spawn_host_exit_watch(None, Some(&empty_sidecar)));
+        assert_eq!(poll_spawned_host_exit(None), HostWatchPoll::NoChild);
+        assert_eq!(
+            poll_spawned_host_exit(Some(&empty_sidecar)),
+            HostWatchPoll::NoChild
+        );
+
+        #[cfg(windows)]
+        {
+            let job = crate::job::JobObject::new_kill_on_close().expect("create child test job");
+            let system32 = std::env::var_os("SystemRoot")
+                .map(PathBuf::from)
+                .unwrap_or_else(|| PathBuf::from(r"C:\Windows"))
+                .join("System32")
+                .join("cmd.exe");
+            let job_child = job
+                .spawn_in_job_suspended(
+                    &system32,
+                    &[
+                        "/D".to_owned(),
+                        "/C".to_owned(),
+                        "ping -n 10 127.0.0.1 >nul".to_owned(),
+                    ],
+                    &[],
+                    false,
+                )
+                .expect("spawn dummy sleep child in job");
+            let active_sidecar = crate::sidecar_launch::SidecarProcess {
+                job,
+                child: Some(job_child),
+                host_stdin: None,
+                voice_gateway: None,
+                shutdown_deadlines: None,
+            };
+            assert!(should_spawn_host_exit_watch(
+                Some(&launch_url_plan),
+                Some(&active_sidecar)
+            ));
+            assert!(should_spawn_host_exit_watch(
+                Some(&StartupPlan::HostRunning),
+                Some(&active_sidecar)
+            ));
+            assert_eq!(
+                poll_spawned_host_exit(Some(&active_sidecar)),
+                HostWatchPoll::StillRunning
+            );
+            active_sidecar
+                .child
+                .as_ref()
+                .expect("child")
+                .terminate()
+                .expect("terminate child");
+            let _ = active_sidecar.child.as_ref().expect("child").wait(5_000);
+            assert_eq!(
+                poll_spawned_host_exit(Some(&active_sidecar)),
+                HostWatchPoll::ChildExited
+            );
+        }
     }
 }

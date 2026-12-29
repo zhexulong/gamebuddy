@@ -1,8 +1,10 @@
 #!/usr/bin/env node
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
+import { once } from "node:events";
 import { existsSync, readdirSync, statSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { createServer } from "node:http";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -185,7 +187,7 @@ export const NOT_MEASURED = Object.freeze([
   Object.freeze({
     id: "desktop_tauri.live_gui_launch",
     reason:
-      "Not measured: gamebuddy-desktop.exe was not executed; it is a live GUI/WebView2 application requiring an interactive desktop session and could create real window/app state. Only its PE dependents and extended DLL characteristics were measured.",
+      "Not measured: an interactive GUI session backed by the bundled production Host was not run. Only PE dependents, extended DLL characteristics, and an isolated headless --launch-url loopback dwell check (desktop-tauri.launch_url_stays_alive) were measured.",
   }),
   Object.freeze({
     id: "sandbox.sac_1_windows_sandbox",
@@ -1163,6 +1165,98 @@ function appendCargoTestChecks(checks) {
   );
 }
 
+async function appendDesktopTauriLaunchUrlCheck(checks, tauriPath, scratchRoot) {
+  if (!isRegularFile(tauriPath)) {
+    pushCheck(checks, "desktop-tauri.launch_url_stays_alive", false, `tauri_binary_missing:${tauriPath}`);
+    return;
+  }
+  const webviewRoot = join(scratchRoot, "tauri-webview2");
+  const localRoot = join(scratchRoot, "tauri-localappdata");
+  const appDataRoot = join(scratchRoot, "tauri-appdata");
+  const profileRoot = join(scratchRoot, "tauri-profile");
+  await Promise.all([
+    mkdir(webviewRoot, { recursive: true }),
+    mkdir(localRoot, { recursive: true }),
+    mkdir(appDataRoot, { recursive: true }),
+    mkdir(profileRoot, { recursive: true }),
+  ]);
+
+  let bootstrapRequests = 0;
+  const server = createServer((req, res) => {
+    if (req.method === "POST" && req.url === "/api/composed-reference-game/v1/bootstrap") {
+      bootstrapRequests += 1;
+      res.writeHead(200, {
+        "Content-Type": "application/json",
+        "Set-Cookie": "gb_composed_reference_game_session=acceptance-session-token; Path=/; HttpOnly; SameSite=Strict",
+      });
+      res.end('{"ok":true}');
+      return;
+    }
+    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+    res.end("<!doctype html><html><body>acceptance</body></html>");
+  });
+  await new Promise((resolveListen, rejectListen) => {
+    server.once("error", rejectListen);
+    server.listen(0, "127.0.0.1", () => resolveListen());
+  });
+  const address = server.address();
+  const port = typeof address === "object" && address !== null ? address.port : 0;
+  const launchUrl = `http://127.0.0.1:${port}/#profile=composed-reference-game&boot=0123456789abcdef0123456789abcdef`;
+
+  let child = null;
+  let stderr = "";
+  let exitedEarly = false;
+  let exitCode = null;
+  let exitSignal = null;
+  try {
+    child = spawn(tauriPath, ["--launch-url", launchUrl], {
+      cwd: scratchRoot,
+      stdio: ["ignore", "pipe", "pipe"],
+      windowsHide: true,
+      env: {
+        ...process.env,
+        LOCALAPPDATA: localRoot,
+        APPDATA: appDataRoot,
+        USERPROFILE: profileRoot,
+        WEBVIEW2_USER_DATA_FOLDER: webviewRoot,
+      },
+    });
+    child.stderr?.setEncoding("utf8");
+    child.stderr?.on("data", (chunk) => {
+      if (stderr.length < 2048) stderr += chunk;
+    });
+    child.once("exit", (code, signal) => {
+      exitedEarly = true;
+      exitCode = code;
+      exitSignal = signal;
+    });
+
+    const bootstrapDeadline = Date.now() + 5_000;
+    while (!exitedEarly && bootstrapRequests === 0 && Date.now() < bootstrapDeadline) {
+      await new Promise((done) => setTimeout(done, 50));
+    }
+    if (!exitedEarly && bootstrapRequests > 0) {
+      await new Promise((done) => setTimeout(done, 500));
+    }
+
+    const alive = !exitedEarly && child.exitCode === null && child.signalCode === null && bootstrapRequests >= 1;
+    pushCheck(
+      checks,
+      "desktop-tauri.launch_url_stays_alive",
+      alive,
+      alive
+        ? `bootstrapRequests=${bootstrapRequests}; survived 500ms dwell without host-exit-watch termination`
+        : `bootstrapRequests=${bootstrapRequests}; exitedEarly=${exitedEarly}; exitCode=${String(exitCode)}; signal=${String(exitSignal)}; stderr=${boundedText(stderr.trim())}`,
+    );
+  } finally {
+    if (child !== null && child.pid !== undefined && child.exitCode === null && child.signalCode === null) {
+      runCommand("taskkill", ["/PID", String(child.pid), "/T", "/F"], { timeout: 10_000 });
+      await Promise.race([once(child, "close"), new Promise((done) => setTimeout(done, 2_000))]);
+    }
+    await new Promise((done) => server.close(() => done()));
+  }
+}
+
 export function summarizeChecks({ checks, notMeasured, isolation, tools }) {
   const passed = checks.filter((check) => check.status === "passed").length;
   const failed = checks.filter((check) => check.status === "failed").length;
@@ -1273,6 +1367,7 @@ export async function runAcceptance(rawOptions = {}) {
     appendHelperVersionCheck(checks, options.helper);
     const setupTail = appendSetupChecks(checks, options.setupRs, scratchRoot, payloadPath);
     if (typeof setupTail === "function") await setupTail();
+    await appendDesktopTauriLaunchUrlCheck(checks, options.tauri, scratchRoot);
     appendCargoTestChecks(checks);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
