@@ -7,10 +7,13 @@ import { readSourceShape } from "../test-support/source-shape.test-support.js";
 
 import {
   createDesktopPrivateHostComposition,
+  prepareDesktopHostLaunch,
   type DesktopHostCompositionChild,
   type DesktopPrivateHostComposition,
   type DesktopRootLayoutCapability,
 } from "./desktop-host-composition.js";
+import type { HostDeploymentManifest } from "../deployment-manifest.js";
+import type { GameExtensionHostBinding } from "../extension-host.js";
 
 const rootLayoutCapability = Object.freeze({}) as DesktopRootLayoutCapability;
 
@@ -202,7 +205,8 @@ type CompositionDrainFixtureScenario =
   | "presentation-failure"
   | "chat-only-surface"
   | "management-surface"
-  | "gate-chat-only-surface";
+  | "gate-chat-only-surface"
+  | "neutral-core-no-extension";
 
 function runCompositionDrainFixture(scenario: CompositionDrainFixtureScenario): Promise<CompositionDrainFixtureResult> {
   const fixturePath = resolve(
@@ -327,6 +331,40 @@ test("desktop product composition builds the management surface with the mounted
   assert.equal(result.lease, 1);
   assert.equal(result.facade, 1);
   assert.equal(result.shared, 1);
+});
+
+test("desktop product composition falls back to neutral Chat-only Core when no game extension is mounted", async () => {
+  const result = await runCompositionDrainFixture("neutral-core-no-extension");
+  assert.equal(result.outcome, "constructed");
+  assert.equal(result.target, 0);
+  assert.equal(result.providerLookups, 0);
+  assert.equal(result.presentationStarts, 1);
+  assert.equal(result.presentationCloses, 1);
+  assert.equal(result.lease, 1);
+  assert.equal(result.facade, 1);
+  assert.equal(result.shared, 1);
+});
+
+test("prepareDesktopHostLaunch returns companion-mod-unavailable without an extension and delegates when mounted", async () => {
+  const manifest = {} as HostDeploymentManifest;
+  const neutral = await prepareDesktopHostLaunch("E:\\artifact", manifest);
+  assert.deepEqual(neutral, {
+    stage: "companion-mod",
+    outcome: "companion-mod-unavailable",
+  });
+
+  const seenCalls: Array<readonly [string, HostDeploymentManifest]> = [];
+  const delegatedBinding = {
+    async prepareLaunch(artifactRoot: string, receivedManifest: HostDeploymentManifest) {
+      seenCalls.push([artifactRoot, receivedManifest]);
+      return { stage: "companion-mod", outcome: "stardew-deployed" };
+    },
+  } as unknown as GameExtensionHostBinding;
+  const delegated = await prepareDesktopHostLaunch("E:\\artifact", manifest, delegatedBinding);
+  assert.deepEqual(delegated, { stage: "companion-mod", outcome: "stardew-deployed" });
+  assert.equal(seenCalls.length, 1);
+  assert.equal(seenCalls[0]?.[0], "E:\\artifact");
+  assert.equal(seenCalls[0]?.[1], manifest);
 });
 
 test("desktop product composition source selects the Chat-only/management variants without any Stardew coordinator assembly", async () => {

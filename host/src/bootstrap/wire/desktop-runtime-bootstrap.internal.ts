@@ -23,6 +23,7 @@ import {
   recordDesktopHostExit,
 } from "./desktop-host-exit-record.internal.js";
 import { loadHostDeploymentManifest } from "../../deployment-manifest.js";
+import { loadInstalledExtensionBindingsFromRoots } from "../../extension-loader.js";
 import { createDesktopPresentationHandoffPublisher } from "../../desktop-presentation-handoff.internal.js";
 import {
   startDesktopBootstrapRenewal,
@@ -146,6 +147,10 @@ async function runAdmittedHostBootstrap(artifactRoot: string, controller: Deskto
     // `tools/check-host-game-physical-seam.mjs` reads this file's imported names and call
     // sites for. The outcome is still the last announced stage, so an operator reads the same
     // diagnostic as before.
+    await loadInstalledExtensionBindingsFromRoots([
+      win32.join(artifactRoot, "extensions"),
+      win32.join(assemblyInput.manifest.runtimeRoot, "extensions"),
+    ]);
     const preparation = await prepareDesktopHostLaunch(artifactRoot, assemblyInput.manifest);
     await writeStatus(preparation.stage);
     await writeStatus(preparation.outcome);

@@ -106,7 +106,21 @@
         "expression": "\"@cortexkit/pi-magic-context/memory\"",
         "occurrence": 2
       }
+    ],
+    "dynamicExtensionImports": [
+      {
+        "module": "extension-loader.js",
+        "expression": "entrypointUrl.href",
+        "occurrence": 0
+      }
     ]
+  },
+  "stardewExtension": {
+    "kind": "verified_stardew_extension",
+    "adapterId": "stardew",
+    "destination": "extensions/stardew",
+    "entrypoint": "extensions/stardew/stardew-extension-host-binding.js",
+    "manifest": "extensions/stardew/manifest.json"
   },
   "stardewModPackage": {
     "kind": "verified_stardew_mod_package",

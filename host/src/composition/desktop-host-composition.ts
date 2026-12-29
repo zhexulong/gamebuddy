@@ -18,8 +18,9 @@ import {
   createSharedSemanticProductionAuthorityFromDeploymentManifest,
 } from "../continuity-semantic-production-coordinator/continuity-semantic-production-coordinator.js";
 import type { HostDeploymentManifest } from "../deployment-manifest.js";
-import { requireGameExtensionHostBinding, type GameExtensionHostBinding } from "../extension-host.js";
+import { optionalGameExtensionHostBinding, type GameExtensionHostBinding } from "../extension-host.js";
 import { createChatEventStream } from "../tavern/chat-event-stream.js";
+import { DEFAULT_COMPANION_PRESET } from "../tavern/default-companion-preset.js";
 import type { VoiceSurfaceReader } from "../tavern/reference-pipeline-state.js";
 import {
   startChatOnlyPresentationAdmission,
@@ -32,10 +33,6 @@ import {
   createCompanionSessionReflectionChild,
   runPendingCompanionReflectionBesideShell,
 } from "./companion-session-reflection.js";
-import {
-  ensureCompanionGameModDeployed,
-  type CompanionGameModDeploymentOutcome,
-} from "../stardew-game-install/desktop-entry-mod-deployment.js";
 import { resolveRuntimePaths } from "../runtime-identity.js";
 import { PlayerLaunchedCompanionSessionService } from "../player-launched-companion-session.js";
 import {
@@ -130,41 +127,34 @@ export type DesktopHostAssemblyInput = Readonly<{
  */
 export type DesktopHostLaunchPreparation = Readonly<{
   stage: string;
-  outcome: CompanionGameModDeploymentOutcome;
+  outcome: string;
 }>;
 
 /**
- * The stage every launch preparation announces, and the base of every outcome token the
- * deployment reports (`companion-mod-installed`, `companion-mod-current`, ...). The outcome
- * vocabulary belongs to the deployment module; naming the stage here is what keeps the two
- * from drifting apart silently.
+ * The stage every launch preparation announces when no extension overrides it,
+ * and the fallback outcome when no game extension binding is installed.
  */
 const COMPANION_MOD_STAGE = "companion-mod";
+const COMPANION_MOD_UNAVAILABLE = "companion-mod-unavailable";
 
 /**
- * What a launch of this generation performs before the Host composition is built: the
- * player's own installation is brought to the content this generation ships, and the step
- * never rejects, so a player whose game is missing, locked or several still gets the app.
- *
- * It is declared and performed here, not by the bootstrap wire, because this is game
- * assembly: the composition root is the one layer that knows which adapter it selects, and
- * the wire is the one layer that must not (`bootstrap/** -/→ any game, Mod, action or game
- * recipe`, `host/src/composition/README.md`). The wire receives the two bounded tokens and
- * publishes them on its own status channel; it never learns which installation, which game
- * or which Mod they are about.
+ * What a launch of this generation performs before the Host composition is built:
+ * delegates to the active game extension binding when one is mounted, or stays
+ * in neutral Core mode (`companion-mod-unavailable`) without failing launch.
  */
 export async function prepareDesktopHostLaunch(
   artifactRoot: string,
   manifest: HostDeploymentManifest,
   extensionHostBinding?: GameExtensionHostBinding,
 ): Promise<DesktopHostLaunchPreparation> {
-  const extension = extensionHostBinding ?? requireGameExtensionHostBinding();
-  return Object.freeze({
-    stage: COMPANION_MOD_STAGE,
-    outcome: await ensureCompanionGameModDeployed(artifactRoot, {
-      readRegisteredLocator: () => extension.readPlayerLaunchedInstallationLocator(manifest.runtimeRoot),
-    }),
-  });
+  const extension = extensionHostBinding ?? optionalGameExtensionHostBinding();
+  if (extension === undefined) {
+    return Object.freeze({
+      stage: COMPANION_MOD_STAGE,
+      outcome: COMPANION_MOD_UNAVAILABLE,
+    });
+  }
+  return await extension.prepareLaunch(artifactRoot, manifest);
 }
 
 /**
@@ -210,14 +200,7 @@ export async function createDesktopProductComposition(
   let presentationAdmission: DesktopPresentationAdmission | undefined;
   let playerLaunchedServiceClose: (() => Promise<void>) | undefined;
   try {
-    const extension = input.extensionHostBinding ?? requireGameExtensionHostBinding();
-    extension.installActionPolicyCatalogue();
-    const mountOptions = Object.freeze({
-      ...(input.tavernNarrativeGateNonceSha256 === undefined
-        ? {}
-        : { tavernNarrativeGateNonceSha256: input.tavernNarrativeGateNonceSha256 }),
-      defaultCompanionPreset: extension.defaultCompanionPreset,
-    });
+    const { extension, mountOptions } = resolveExtensionAndMountOptions(input);
     shared = await createSharedSemanticProductionAuthorityFromDeploymentManifest(input.manifest, mountOptions);
     // The mounted Chat runtime is a sibling composition child of the Stardew
     // lifecycle owner over the same shared semantic authority. The reference
@@ -318,6 +301,23 @@ export async function createDesktopProductComposition(
         { step: "drain_chat_runtime", close: () => chatRuntimeChild.close() },
         { step: "stop_admission", close: () => presentationChild.close() },
       ]);
+    }
+    if (extension === undefined) {
+      presentationAdmission = await startNeutralCoreChatAdmission(
+        input,
+        hostArtifactRoot,
+        diagnosticsOption,
+        mountedLease,
+        shared,
+      );
+      return buildChatSurfaceComposition(
+        rootLayoutCapability,
+        input.manifest,
+        mountedLease.chatSurfaceSessionId,
+        shared,
+        chatRuntime,
+        presentationAdmission,
+      );
     }
     const runtimePaths = resolveRuntimePaths(
       input.manifest.principal,
@@ -429,6 +429,61 @@ export async function createDesktopProductComposition(
     }
     throw error;
   }
+}
+
+function resolveExtensionAndMountOptions(input: DesktopHostAssemblyInput) {
+  const extension = input.extensionHostBinding ?? optionalGameExtensionHostBinding();
+  extension?.installActionPolicyCatalogue();
+  const mountOptions = Object.freeze({
+    ...(input.tavernNarrativeGateNonceSha256 === undefined
+      ? {}
+      : { tavernNarrativeGateNonceSha256: input.tavernNarrativeGateNonceSha256 }),
+    defaultCompanionPreset: extension?.defaultCompanionPreset ?? DEFAULT_COMPANION_PRESET,
+  });
+  return { extension, mountOptions };
+}
+
+async function startNeutralCoreChatAdmission(
+  input: DesktopHostAssemblyInput,
+  hostArtifactRoot: string,
+  diagnosticsOption: Readonly<{ diagnosticsDir?: string }>,
+  mountedLease: Awaited<ReturnType<ConstructedUnmountedChatSemanticFacade["startMountedChatRuntime"]>>,
+  shared: Awaited<ReturnType<typeof createSharedSemanticProductionAuthorityFromDeploymentManifest>>,
+): Promise<DesktopPresentationAdmission> {
+  const admission = await startChatOnlyPresentationAdmission({
+    manifest: input.manifest,
+    hostArtifactRoot,
+    bootstrapToken: randomBytes(32).toString("base64url"),
+    eventStream: createChatEventStream(),
+    lease: mountedLease,
+    chatSelection: shared.chat,
+    chatCatalog: shared.catalog,
+    ...diagnosticsOption,
+    ...(input.voiceSurface === undefined ? {} : { voiceSurface: input.voiceSurface }),
+    ...(input.speechSink === undefined ? {} : { speechSink: input.speechSink }),
+    ...(input.listVoiceOutputDevices === undefined ? {} : { listVoiceOutputDevices: input.listVoiceOutputDevices }),
+  });
+  input.publishLaunchUrl?.(admission.launchUrl);
+  publishPresentationAdmissionRenewal(input, admission);
+  runPendingCompanionReflectionBesideShell(input.manifest, mountedLease.chatSurfaceSessionId);
+  return admission;
+}
+
+function buildChatSurfaceComposition(
+  rootLayoutCapability: DesktopRootLayoutCapability,
+  manifest: HostDeploymentManifest,
+  chatSurfaceSessionId: string,
+  sharedAuthorityChild: Readonly<{ close(): Promise<void> }>,
+  chatRuntimeChild: Readonly<{ close(): Promise<void> }>,
+  presentationChild: DesktopPresentationAdmission,
+): DesktopPrivateHostComposition {
+  const reflectionChild = createCompanionSessionReflectionChild(manifest, chatSurfaceSessionId);
+  return createDesktopPrivateHostComposition(rootLayoutCapability, [
+    { step: "release_shared_authority", close: () => sharedAuthorityChild.close() },
+    { step: "reflect_session", close: () => reflectionChild.close() },
+    { step: "drain_chat_runtime", close: () => chatRuntimeChild.close() },
+    { step: "stop_admission", close: () => presentationChild.close() },
+  ]);
 }
 
 /**

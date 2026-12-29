@@ -1167,11 +1167,14 @@ export function checkHostProductionImportBoundary({
   const configPath = resolve(root, "host/production-artifact.config.json");
   let externalPackages = new Set();
   let declaredDynamicImports = [];
+  let declaredDynamicExtensionImports = [];
   let configError;
   if (existsSync(configPath)) {
     try {
       const closure = JSON.parse(readFile(configPath)).externalRuntimeClosure;
       if (!(Array.isArray(closure?.packages) && Array.isArray(closure.dynamicExternalImports))) throw new Error();
+      if (closure.dynamicExtensionImports !== undefined && !Array.isArray(closure.dynamicExtensionImports))
+        throw new Error();
       externalPackages = new Set(closure.packages.filter((entry) => typeof entry === "string"));
       declaredDynamicImports = closure.dynamicExternalImports.filter(
         (entry) =>
@@ -1182,6 +1185,17 @@ export function checkHostProductionImportBoundary({
           entry.occurrence >= 0 &&
           entry.package === "@cortexkit/pi-magic-context" &&
           externalPackages.has(entry.package),
+      );
+      declaredDynamicExtensionImports = (closure.dynamicExtensionImports ?? []).filter(
+        (entry) =>
+          entry !== null &&
+          typeof entry === "object" &&
+          !Array.isArray(entry) &&
+          typeof entry.module === "string" &&
+          entry.module === "extension-loader.js" &&
+          entry.expression === "entrypointUrl.href" &&
+          Number.isSafeInteger(entry.occurrence) &&
+          entry.occurrence >= 0,
       );
     } catch {
       configError = "invalid_external_runtime_closure";
@@ -1253,10 +1267,15 @@ export function checkHostProductionImportBoundary({
         const occurrenceKey = `${module}\u0000${reference.expression}`;
         const occurrence = dynamicOccurrences.get(occurrenceKey) ?? 0;
         dynamicOccurrences.set(occurrenceKey, occurrence + 1);
-        const declared = declaredDynamicImports.find(
-          (entry) =>
-            entry.module === module && entry.expression === reference.expression && entry.occurrence === occurrence,
-        );
+        const declared =
+          declaredDynamicImports.find(
+            (entry) =>
+              entry.module === module && entry.expression === reference.expression && entry.occurrence === occurrence,
+          ) ??
+          declaredDynamicExtensionImports.find(
+            (entry) =>
+              entry.module === module && entry.expression === reference.expression && entry.occurrence === occurrence,
+          );
         if (declared === undefined) {
           violations.push(
             violation(

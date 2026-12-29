@@ -353,6 +353,41 @@ test("fails closed on dynamic imports and require calls in the inspected product
       );
     },
   );
+  await withFixture(
+    {
+      "host/production-artifact.config.json": JSON.stringify({
+        externalRuntimeClosure: {
+          dynamicExtensionImports: [{ module: "extension-loader.js", expression: "entrypointUrl.href", occurrence: 0 }],
+        },
+      }),
+      "host/src/extension-loader.ts":
+        "export async function loadExt(entrypointUrl: URL) { return import(entrypointUrl.href); }\n",
+    },
+    (root) => {
+      const report = checkHostGamePhysicalSeam({ root });
+      assert.equal(report.verdict, "passed");
+    },
+  );
+  await withFixture(
+    {
+      "host/production-artifact.config.json": JSON.stringify({
+        externalRuntimeClosure: {
+          dynamicExtensionImports: [{ module: "extension-loader.js", expression: "entrypointUrl.href", occurrence: 0 }],
+        },
+      }),
+      "host/src/extension-loader.ts": [
+        "export async function loadExt(entrypointUrl: URL) { return import(entrypointUrl.href); }",
+        "export async function second(entrypointUrl: URL) { return import(entrypointUrl.href); }",
+        "export function req(entrypointUrl: URL) { return require(entrypointUrl.href); }",
+      ].join("\n"),
+    },
+    (root) => {
+      const report = checkHostGamePhysicalSeam({ root });
+      assert.equal(report.verdict, "blocked");
+      assert.equal(report.violations.length, 2);
+      assert.ok(report.violations.every((v) => v.kind === "unresolved_dynamic_import"));
+    },
+  );
 });
 
 // A type-only `import("path").Type` is an architecture edge like any other. The

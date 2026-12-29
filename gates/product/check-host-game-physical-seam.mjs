@@ -382,6 +382,8 @@ function collectModuleReferences(file) {
     ) {
       const argument = node.arguments[0];
       references.push({
+        callKind: node.expression.kind === ts.SyntaxKind.ImportKeyword ? "import" : "require",
+        expression: argument ? argument.getText(file) : null,
         specifier: argument && ts.isStringLiteral(argument) ? argument.text : null,
         line: lineOf(node),
         registrationFacadeUsage: registrationFacadeUsage(node),
@@ -542,9 +544,41 @@ function reportResolvedReference(candidate, importer, reference, resolution, vio
   }
 }
 
+function readDeclaredDynamicExtensionImports(root) {
+  const configPath = resolve(root, "host/production-artifact.config.json");
+  if (!existsSync(configPath)) return [];
+  try {
+    const closure = JSON.parse(readFileSync(configPath, "utf8")).externalRuntimeClosure;
+    if (!Array.isArray(closure?.dynamicExtensionImports)) return [];
+    return closure.dynamicExtensionImports.filter(
+      (entry) =>
+        entry !== null &&
+        typeof entry === "object" &&
+        !Array.isArray(entry) &&
+        entry.module === "extension-loader.js" &&
+        entry.expression === "entrypointUrl.href" &&
+        Number.isSafeInteger(entry.occurrence) &&
+        entry.occurrence >= 0,
+    );
+  } catch {
+    return [];
+  }
+}
+
 function reportReference(candidate, importer, reference, violations) {
   const { root, canonicalRoot } = candidate;
   if (reference.specifier === null) {
+    if (reference.callKind === "import" && typeof reference.expression === "string") {
+      const module = `${sourcePath(importer, root)}.js`;
+      const key = `${module}\u0000${reference.expression}`;
+      const occurrence = candidate.dynamicOccurrences.get(key) ?? 0;
+      candidate.dynamicOccurrences.set(key, occurrence + 1);
+      const declared = candidate.declaredDynamicExtensionImports.some(
+        (entry) =>
+          entry.module === module && entry.expression === reference.expression && entry.occurrence === occurrence,
+      );
+      if (declared) return;
+    }
     violations.push(
       violation(
         "unresolved_dynamic_import",
@@ -585,6 +619,8 @@ function checkImporterSyntaxVocabulary({
     gameBrowserImporter: false,
     gameFreeImporter: false,
     importerIsGame: false,
+    declaredDynamicExtensionImports: readDeclaredDynamicExtensionImports(root),
+    dynamicOccurrences: new Map(),
   };
   for (const importer of productionFiles) {
     const source = readFileSync(importer, "utf8");

@@ -4,9 +4,14 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
 
+import { pathToFileURL } from "node:url";
+
 import { GAME_ADAPTER_CAPABILITIES } from "../game-adapter-contract/contract.js";
+import { optionalGameExtensionHostBinding } from "../extension-host.js";
 import {
   discoverInstalledExtensions,
+  loadInstalledExtensionBindings,
+  loadInstalledExtensionBindingsFromRoots,
   MAX_EXTENSION_SCAN_ENTRIES,
   MAX_REJECTED_EXTENSIONS,
 } from "../extension-loader.js";
@@ -461,5 +466,46 @@ test("caps scanned directory entries and rejected records while reporting trunca
       result.rejected.some((entry) => entry.directoryName === "extensions" && entry.code === "extension_read_failed"),
       "truncation must surface a root rejection entry",
     );
+  });
+});
+
+test("loads and registers valid extension bindings while rejecting missing binding exports", async () => {
+  await withTempRoot(async (base, root) => {
+    mkdirSync(root, { recursive: true });
+    const extensionHostModuleUrl = pathToFileURL(join(import.meta.dirname, "..", "extension-host.js")).href;
+    writeExtension(root, "valid-game", manifest("valid-game"), {
+      "package.json": '{"type":"module"}\n',
+      "index.js": [
+        `import { installGameExtensionHostBinding } from ${JSON.stringify(extensionHostModuleUrl)};`,
+        'export const sentinel = { marker: "loaded-from-extension" };',
+        "export function installExtensionHostBinding() {",
+        "  installGameExtensionHostBinding({ defaultCompanionPreset: sentinel });",
+        "}",
+      ].join("\n"),
+    });
+    writeExtension(root, "missing-export", manifest("missing-export"), {
+      "index.js": "export const notABinding = true;\n",
+    });
+    const secondaryRoot = join(base, "extensions-secondary");
+    mkdirSync(secondaryRoot, { recursive: true });
+    writeExtension(secondaryRoot, "valid-game", manifest("valid-game"), {
+      "index.js": "export function installExtensionHostBinding() { throw new Error('duplicate_should_not_run'); }\n",
+    });
+
+    const single = await loadInstalledExtensionBindings(root);
+    assert.deepEqual(single.loaded, ["valid-game"]);
+    assert.deepEqual(single.rejected, [
+      { directoryName: "missing-export", code: "extension_entrypoint_missing", field: "entrypoint" },
+    ]);
+    assert.equal(
+      Reflect.get(optionalGameExtensionHostBinding() ?? {}, "defaultCompanionPreset")?.marker,
+      "loaded-from-extension",
+    );
+
+    const combined = await loadInstalledExtensionBindingsFromRoots([root, secondaryRoot]);
+    assert.deepEqual(combined.loaded, ["valid-game"]);
+    assert.deepEqual(combined.rejected, [
+      { directoryName: "missing-export", code: "extension_entrypoint_missing", field: "entrypoint" },
+    ]);
   });
 });

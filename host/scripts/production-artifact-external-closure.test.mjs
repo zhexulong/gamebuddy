@@ -410,3 +410,63 @@ test("rejects every legacy continuity artifact namespace by category", async () 
   }
 }));
 
+test("accepts declared dynamicExtensionImports rule and fails closed on mismatched call sites", async () => withFixture(async (root) => {
+  const dist = join(root, "extension-dynamic-dist");
+  const rule = { module: "main.js", expression: "entrypointUrl.href", occurrence: 0 };
+  const config = productionConfig({
+    entryRoots: ["main.js"],
+    resources: [],
+    externalRuntimeClosure: {
+      kind: "declared_external_runtime_closure",
+      packages: ["typebox"],
+      dynamicExtensionImports: [rule],
+    },
+  });
+  await writeFile(join(root, "production-artifact.config.json"), JSON.stringify(config));
+  const published = await publishTestArtifactForFixture({
+    hostRoot: root,
+    emittedRoot: await emit(root, 'import "typebox";\nawait import(entrypointUrl.href);'),
+    outputRoot: dist,
+  });
+  assert.deepEqual(published.externalRuntimeClosure.dynamicExtensionImports, [rule]);
+
+  await assert.rejects(
+    publishTestArtifactForFixture({
+      hostRoot: root,
+      emittedRoot: await emit(root, 'import "typebox";\nawait import(entrypointUrl.href);\nawait import(entrypointUrl.href);'),
+      outputRoot: dist,
+    }),
+    /rule_bijection_failed/,
+  );
+  await assert.rejects(
+    publishTestArtifactForFixture({
+      hostRoot: root,
+      emittedRoot: await emit(root, 'import "typebox";\nrequire(entrypointUrl.href);'),
+      outputRoot: dist,
+    }),
+    /dynamic_module_ingress_forbidden/,
+  );
+  await writeFile(
+    join(root, "production-artifact.config.json"),
+    JSON.stringify(
+      productionConfig({
+        entryRoots: ["main.js"],
+        resources: [],
+        externalRuntimeClosure: {
+          kind: "declared_external_runtime_closure",
+          packages: ["typebox"],
+          dynamicExtensionImports: [{ ...rule, module: "missing-loader.js" }],
+        },
+      }),
+    ),
+  );
+  await assert.rejects(
+    publishTestArtifactForFixture({
+      hostRoot: root,
+      emittedRoot: await emit(root, 'import "typebox";'),
+      outputRoot: dist,
+    }),
+    /production_dynamic_extension_module_missing/,
+  );
+}));
+

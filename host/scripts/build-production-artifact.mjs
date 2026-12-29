@@ -1,8 +1,9 @@
-import { copyFile, lstat, mkdir, readdir, realpath, rm, stat, writeFile } from "node:fs/promises";
+import { copyFile, lstat, mkdir, readFile, readdir, realpath, rm, stat, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { spawn } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
+import { dirname, extname, isAbsolute, relative, resolve, sep } from "node:path";
 import { assertApprovedProductionBundledRuntimeAvailable, publishProductionArtifact, reachableProductionModules, readArtifactConfig, verifyWindowsNativeHelperPair } from "./production-artifact.mjs";
 import { buildWindowsNativeHelperRs, defaultOutputRoot as windowsNativeHelperBuildRoot } from "./build-windows-native-helper-rs.mjs";
 import { runBoundedChild } from "./child-process-tool.mjs";
@@ -186,7 +187,7 @@ export async function cleanupStaleStagingDirectories({ hostRoot, browserStagingP
       continue; // parent does not exist yet
     }
     for (const name of names) {
-      const m = /^\.dist-production-(?:emitted|closure)-(\d+)-/.exec(name);
+      const m = /^\.dist-production-(?:emitted|closure|extension-emitted)-(\d+)-/.exec(name);
       if (!m) continue;
       const ownerPid = Number(m[1]);
       if (ownerPid === livePid) continue; // our own rm below handles these
@@ -497,6 +498,7 @@ async function buildComposedProductionArtifact({
   // leave a closure tree in the developer's face; the stale-PID sweep below
   // removes any orphan left by a killed process.
   const stagingRoot = resolve(hostRoot, ".tmp", "build-staging", `.dist-production-emitted-${process.pid}-${buildId}`);
+  const extensionStagingRoot = resolve(hostRoot, ".tmp", "build-staging", `.dist-production-extension-emitted-${process.pid}-${buildId}`);
   const closureRoot = resolve(hostRoot, ".tmp", "build-staging", `.dist-production-closure-${process.pid}-${buildId}`);
   const browserStagingRoot = resolve(browserStagingParent, buildId);
   // The emitted `windows-reparse-inspector/index.js` mints its build-only
@@ -516,6 +518,7 @@ async function buildComposedProductionArtifact({
     "win-x64",
   );
   await rm(stagingRoot, { recursive: true, force: true });
+  await rm(extensionStagingRoot, { recursive: true, force: true });
   await rm(closureRoot, { recursive: true, force: true });
   await rm(browserStagingRoot, { recursive: true, force: true });
   await rm(stagingInspectorMirrorRoot, { recursive: true, force: true });
@@ -572,6 +575,40 @@ async function buildComposedProductionArtifact({
       closureRoot,
       entryRoots: [...config.entryRoots, ...config.verificationRoots, config.bundledRuntime.bootstrapPath],
     });
+    if (config.stardewExtension !== undefined) {
+      const extInvocation = await resolveTypeScriptInvocation({ project: "tsconfig.extensions.stardew.json" });
+      await runChild({ ...extInvocation, args: [...extInvocation.args, "--noEmit", "false", "--outDir", extensionStagingRoot] });
+      const extFiles = (await emittedFiles(extensionStagingRoot)).filter((item) => extname(item) === ".js");
+      const extReachable = await reachableProductionModules({
+        artifactRoot: extensionStagingRoot,
+        artifactFiles: extFiles,
+        entryRoots: [config.stardewExtension.entrypoint],
+      });
+      for (const item of extReachable) {
+        const destination = resolve(closureRoot, item);
+        if (existsSync(destination)) continue;
+        await mkdir(dirname(destination), { recursive: true });
+        await copyFile(resolve(extensionStagingRoot, item), destination);
+      }
+      const capabilitiesContract = JSON.parse(
+        await readFile(resolve(repositoryRoot, "contracts", "game-adapter-capabilities.v1.json"), "utf8"),
+      );
+      const manifestPath = resolve(closureRoot, ...config.stardewExtension.manifest.split("/"));
+      await mkdir(dirname(manifestPath), { recursive: true });
+      await writeFile(
+        manifestPath,
+        `${JSON.stringify({
+          schema: "gamebuddy-extension-manifest/v1",
+          adapterId: config.stardewExtension.adapterId,
+          displayName: "Stardew Valley",
+          version: "0.1.0",
+          adapterProtocolVersion: 1,
+          entrypoint: relative(config.stardewExtension.destination, config.stardewExtension.entrypoint).replaceAll("\\", "/"),
+          capabilities: capabilitiesContract.members,
+          minHostVersion: "0.1.0",
+        }, null, 2)}\n`,
+      );
+    }
     await copyVerifiedWindowsNativeHelper({ closureRoot, config });
     const copiedBrowserRoot = await copyVerifiedBrowserTree({
       browserRoot: browserStagingRoot,
@@ -590,6 +627,7 @@ async function buildComposedProductionArtifact({
   } finally {
     await rm(browserStagingRoot, { recursive: true, force: true });
     await rm(stagingRoot, { recursive: true, force: true });
+    await rm(extensionStagingRoot, { recursive: true, force: true });
     await rm(closureRoot, { recursive: true, force: true });
     await rm(stagingInspectorMirrorRoot, { recursive: true, force: true });
   }

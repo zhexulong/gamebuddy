@@ -2,7 +2,7 @@ import { closureOriginsFromInventory } from "./production-artifact-closure-stagi
 import { createHash, randomUUID } from "node:crypto";
 import { copyFile, lstat, mkdir, open, readFile, readdir, rename, rm, unlink, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
-import { copyApprovedResources, ensureStardewActionSurfaceContract, readArtifactConfig, verifyArtifact, verifiedStardewActionSurfaceContractOrigins, verifyWindowsNativeHelperPair } from "./production-artifact.mjs";
+import { copyApprovedResources, ensureStardewActionSurfaceContract, readArtifactConfig, verifyArtifact, verifiedStardewActionSurfaceContractOrigins, verifiedStardewExtensionOrigins, verifyWindowsNativeHelperPair } from "./production-artifact.mjs";
 import { publishVoiceGatewayFixture, verifyPublishedVoiceGateway } from "./voice-artifact-fixture-publisher.mjs";
 
 const MARKER = "TEST_ONLY_NOT_A_PRODUCTION_ARTIFACT.txt";
@@ -197,6 +197,21 @@ async function selectedTestArtifact({ hostRoot, outputRoot }) {
   const origins = new Map(config.resources.map((resource) => [resource.destination, { kind: "allowlisted_resource", source: resource.source, destination: resource.destination, config: "production-artifact.config.json" }]));
   if (config.stardewActionSurfaceContract !== undefined) {
     for (const [path, origin] of await verifiedStardewActionSurfaceContractOrigins({ stagingRoot: artifactRoot, descriptor: config.stardewActionSurfaceContract })) origins.set(path, origin);
+  }
+  if (config.stardewExtension !== undefined) {
+    const extensionManifestPath = resolve(artifactRoot, ...config.stardewExtension.manifest.split("/"));
+    const present = await lstat(extensionManifestPath).then(() => true, (error) => {
+      if (error?.code === "ENOENT") return false;
+      throw error;
+    });
+    if (present) {
+      for (const [path, origin] of await verifiedStardewExtensionOrigins({
+        stagingRoot: artifactRoot,
+        descriptor: config.stardewExtension,
+        config,
+        runtimeBootstrapPath: config.bundledRuntime?.bootstrapPath,
+      })) origins.set(path, origin);
+    }
   }
   if (process.platform === "win32") {
     for (const [configKey, , verify, hasAudit] of windowsHelpers) {

@@ -101,6 +101,7 @@ const composedManifest = Object.freeze({
 const extensionHostBinding = Object.freeze({
   installActionPolicyCatalogue: () => undefined,
   defaultCompanionPreset: Object.freeze({}),
+  prepareLaunch: async () => Object.freeze({ stage: "companion-mod", outcome: "companion-mod-current" }),
   readPlayerLaunchedInstallationLocator: async () => null,
   createPlayerLaunchedCompanionTarget: () => {
     if (scenario === "coordinator-failure") throw constructionFailure;
@@ -138,10 +139,18 @@ const input = Object.freeze(
             }
           : {}),
       }
-    : {
-        manifest: composedManifest as unknown as HostDeploymentManifest,
-        extensionHostBinding,
-      },
+    : scenario === "neutral-core-no-extension"
+      ? {
+          manifest: Object.freeze({}) as unknown as HostDeploymentManifest,
+          publishLaunchUrl: (launchUrl: string) => {
+            counts.readyPublished += 1;
+            counts.readyUrl = launchUrl;
+          },
+        }
+      : {
+          manifest: composedManifest as unknown as HostDeploymentManifest,
+          extensionHostBinding,
+        },
 );
 const rootLayoutCapability = Object.freeze({}) as DesktopRootLayoutCapability;
 
@@ -245,7 +254,8 @@ async function main(): Promise<void> {
     if (
       scenario === "chat-only-surface" ||
       scenario === "management-surface" ||
-      scenario === "gate-chat-only-surface"
+      scenario === "gate-chat-only-surface" ||
+      scenario === "neutral-core-no-extension"
     ) {
       // Surface-selected construction succeeds: close through the one product
       // facade so the test can observe the exact children close order.

@@ -1,6 +1,7 @@
-import { dirname, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { requireGameExtensionHostBinding, type GameExtensionOperationalGateLease } from "./extension-host.js";
+import { loadInstalledExtensionBindingsFromRoots } from "./extension-loader.js";
 import { createKnownSemanticGameProductionAuthorityFromDeploymentManifest } from "./continuity-semantic-production-coordinator/continuity-semantic-production-coordinator.js";
 import { loadHostDeploymentManifest } from "./deployment-manifest.js";
 import {
@@ -64,12 +65,16 @@ async function recoverDeadOwner(deploymentManifestRef: string, operationId: stri
  */
 async function runOperationalGate(deploymentManifestRef: string, operationalNonceSha256: string): Promise<void> {
   const manifest = await loadHostDeploymentManifest(deploymentManifestRef);
+  // The immutable generation root is the artifact root: main.js sits at the
+  // generation root and optional installed extensions are discovered from its
+  // sibling extensions/ tree or the deployment runtime root.
+  const artifactRoot = resolve(dirname(fileURLToPath(import.meta.url)));
+  await loadInstalledExtensionBindingsFromRoots([
+    join(artifactRoot, "extensions"),
+    join(manifest.runtimeRoot, "extensions"),
+  ]);
   const extension = requireGameExtensionHostBinding();
   extension.installActionPolicyCatalogue();
-  // The immutable generation root is the artifact root: main.js sits at the
-  // generation root and the player-launched target reads the packaged companion
-  // Mod from that same generation.
-  const artifactRoot = resolve(dirname(fileURLToPath(import.meta.url)));
   const gate = await extension.createPlayerLaunchedOperationalGate({
     manifest,
     artifactRoot,

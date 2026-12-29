@@ -107,6 +107,24 @@ const STARDEW_ACTION_SURFACE_CONTRACT = Object.freeze({
   source: "integrations/stardew/action-development/contracts/generated/action-surface.v1.json",
   destination: "integrations/stardew/action-development/contracts/generated/action-surface.v1.json",
 });
+const STARDEW_EXTENSION = Object.freeze({
+  kind: "verified_stardew_extension",
+  adapterId: "stardew",
+  destination: "extensions/stardew",
+  entrypoint: "extensions/stardew/stardew-extension-host-binding.js",
+  manifest: "extensions/stardew/manifest.json",
+});
+function validateStardewExtension(value) {
+  if (!exactKeys(value, ["kind", "adapterId", "destination", "entrypoint", "manifest"])
+    || Object.keys(STARDEW_EXTENSION).some((key) => value[key] !== STARDEW_EXTENSION[key]))
+    throw new Error("invalid_stardew_extension_descriptor");
+  return Object.freeze({ ...STARDEW_EXTENSION });
+}
+const dynamicExtensionImportKey = (rule) => `${rule.module}:${rule.expression}:${rule.occurrence}`;
+const declaredDynamicExtensionImport = (rule) => exactKeys(rule, ["module", "expression", "occurrence"])
+  && typeof rule.module === "string" && /^(?:[A-Za-z0-9._-]+\/)*[A-Za-z0-9._-]+\.js$/.test(rule.module)
+  && rule.expression === "entrypointUrl.href"
+  && Number.isInteger(rule.occurrence) && rule.occurrence >= 0;
 function validateStardewActionSurfaceContract(value) {
   if (!exactKeys(value, ["kind", "source", "destination"])
     || Object.keys(STARDEW_ACTION_SURFACE_CONTRACT).some((key) => value[key] !== STARDEW_ACTION_SURFACE_CONTRACT[key]))
@@ -443,7 +461,22 @@ function validateExternalClosure(value) {
     identities.add(identity);
   }
   dynamicExternalImports.sort((left, right) => dynamicExternalImportKey(left).localeCompare(dynamicExternalImportKey(right)));
-  return { kind: "declared_external_runtime_closure", packages, dynamicExternalImports };
+  if (value.dynamicExtensionImports !== undefined && (!Array.isArray(value.dynamicExtensionImports) || !value.dynamicExtensionImports.every(declaredDynamicExtensionImport)))
+    throw new Error("invalid_declared_external_runtime_closure");
+  const dynamicExtensionImports = (value.dynamicExtensionImports ?? []).map((rule) => ({ module: rule.module, expression: rule.expression, occurrence: rule.occurrence }));
+  const extensionIdentities = new Set();
+  for (const rule of dynamicExtensionImports) {
+    const identity = dynamicExtensionImportKey(rule);
+    if (extensionIdentities.has(identity)) throw new Error("invalid_declared_external_runtime_closure");
+    extensionIdentities.add(identity);
+  }
+  dynamicExtensionImports.sort((left, right) => dynamicExtensionImportKey(left).localeCompare(dynamicExtensionImportKey(right)));
+  return {
+    kind: "declared_external_runtime_closure",
+    packages,
+    dynamicExternalImports,
+    ...(dynamicExtensionImports.length > 0 ? { dynamicExtensionImports } : {}),
+  };
 }
 export async function readArtifactConfigFromText(text) {
   let config;
@@ -453,7 +486,7 @@ export async function readArtifactConfigFromText(text) {
 }
 
 function validateArtifactConfig(config) {
-  const allowedKeys = ["schema", "entryRoots", "verificationRoots", "resources", "bundledRuntime", "browserArtifact", "windowsNativeHelper", "stardewModPackage", "stardewActionSurfaceContract", "voiceGateway", "externalRuntimeClosure"];
+  const allowedKeys = ["schema", "entryRoots", "verificationRoots", "resources", "bundledRuntime", "browserArtifact", "windowsNativeHelper", "stardewExtension", "stardewModPackage", "stardewActionSurfaceContract", "voiceGateway", "externalRuntimeClosure"];
   if (config === null || typeof config !== "object" || Array.isArray(config)
     || config.schema !== "gamebuddy-host-production-artifact-config/v3"
     || Object.keys(config).some((key) => !allowedKeys.includes(key))
@@ -472,6 +505,7 @@ function validateArtifactConfig(config) {
   config.bundledRuntime = validateBundledRuntime(config.bundledRuntime);
   if (config.browserArtifact !== undefined) config.browserArtifact = validateBrowserArtifactDescriptor(config.browserArtifact);
   if (config.windowsNativeHelper !== undefined) config.windowsNativeHelper = validateWindowsNativeHelper(config.windowsNativeHelper);
+  if (config.stardewExtension !== undefined) config.stardewExtension = validateStardewExtension(config.stardewExtension);
   if (config.stardewModPackage !== undefined) config.stardewModPackage = validateStardewModPackage(config.stardewModPackage);
   if (config.stardewActionSurfaceContract !== undefined) config.stardewActionSurfaceContract = validateStardewActionSurfaceContract(config.stardewActionSurfaceContract);
   if (config.voiceGateway !== undefined) config.voiceGateway = validateVoiceGatewayDescriptor(config.voiceGateway);
@@ -702,6 +736,78 @@ export async function verifiedStardewActionSurfaceContractOrigins({ stagingRoot,
   const bytes = await readFile(path);
   assertActionSurfaceContractShape(JSON.parse(bytes.toString("utf8")));
   return new Map([[descriptor.destination, actionSurfaceContractOrigin(descriptor, digest(bytes))]]);
+}
+export async function verifiedStardewExtensionOrigins({ stagingRoot, descriptor, config, runtimeBootstrapPath }) {
+  const manifestPath = resolve(stagingRoot, ...descriptor.manifest.split("/"));
+  await safeAncestors(stagingRoot, manifestPath, "stardew_extension_manifest");
+  await regular(manifestPath, "stardew_extension_manifest");
+  let manifest;
+  try { manifest = JSON.parse(await readFile(manifestPath, "utf8")); } catch { throw new Error("stardew_extension_manifest_invalid"); }
+  const expectedEntrypoint = slash(relative(descriptor.destination, descriptor.entrypoint));
+  const capabilityContractPath = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..", "contracts", "game-adapter-capabilities.v1.json");
+  const allowedCapabilities = new Set(JSON.parse(await readFile(capabilityContractPath, "utf8")).members);
+  if (
+    manifest === null || typeof manifest !== "object" || Array.isArray(manifest)
+    || manifest.schema !== "gamebuddy-extension-manifest/v1"
+    || manifest.adapterId !== descriptor.adapterId
+    || manifest.entrypoint !== expectedEntrypoint
+    || manifest.adapterProtocolVersion !== 1
+    || typeof manifest.displayName !== "string" || manifest.displayName.length === 0
+    || typeof manifest.version !== "string" || manifest.version.length === 0
+    || typeof manifest.minHostVersion !== "string" || manifest.minHostVersion.length === 0
+    || !Array.isArray(manifest.capabilities) || manifest.capabilities.length === 0
+    || new Set(manifest.capabilities).size !== manifest.capabilities.length
+    || manifest.capabilities.some((capability) => typeof capability !== "string" || !allowedCapabilities.has(capability))
+  ) throw new Error("stardew_extension_manifest_invalid");
+  const entrypointPath = resolve(stagingRoot, ...descriptor.entrypoint.split("/"));
+  await safeAncestors(stagingRoot, entrypointPath, "stardew_extension_entrypoint");
+  await regular(entrypointPath, "stardew_extension_entrypoint");
+  const entrypointSha256 = digest(await readFile(entrypointPath));
+  const artifactFiles = await files(stagingRoot);
+  const jsFiles = artifactFiles.filter((item) => extname(item) === ".js");
+  const jsSet = new Set(jsFiles);
+  const configuredCore = allVerificationRoots(config);
+  const coreRoots = runtimeBootstrapPath && jsSet.has(runtimeBootstrapPath)
+    ? [...configuredCore, runtimeBootstrapPath]
+    : configuredCore;
+  const presentCoreRoots = coreRoots.filter((entry) => jsSet.has(entry));
+  const coreReachable = presentCoreRoots.length > 0
+    ? await reachableProductionModules({ artifactRoot: stagingRoot, artifactFiles: jsFiles, entryRoots: presentCoreRoots })
+    : new Set();
+  const extensionReachable = await reachableProductionModules({
+    artifactRoot: stagingRoot,
+    artifactFiles: jsFiles,
+    entryRoots: [descriptor.entrypoint],
+  });
+  const origin = Object.freeze({
+    kind: descriptor.kind,
+    adapterId: descriptor.adapterId,
+    manifest: descriptor.manifest,
+    entrypoint: descriptor.entrypoint,
+    entrypointSha256,
+  });
+  const origins = new Map([[descriptor.manifest, origin]]);
+  for (const item of extensionReachable) {
+    if (!coreReachable.has(item)) origins.set(item, origin);
+  }
+  return origins;
+}
+async function collectConfiguredArtifactOrigins({ stagingRoot, config, origins, runtimeBootstrapPath, expectedInventoryDigest }) {
+  if (process.platform === "win32" && config.windowsNativeHelper !== undefined) {
+    for (const [path, origin] of await verifiedWindowsNativeHelperOrigins({ stagingRoot, descriptor: config.windowsNativeHelper })) origins.set(path, origin);
+  }
+  if (config.stardewExtension !== undefined) {
+    for (const [path, origin] of await verifiedStardewExtensionOrigins({ stagingRoot, descriptor: config.stardewExtension, config, runtimeBootstrapPath })) origins.set(path, origin);
+  }
+  if (config.stardewModPackage !== undefined) {
+    for (const [path, origin] of await verifiedStardewModPackageOrigins({ stagingRoot, descriptor: config.stardewModPackage })) origins.set(path, origin);
+  }
+  if (config.stardewActionSurfaceContract !== undefined) {
+    for (const [path, origin] of await verifiedStardewActionSurfaceContractOrigins({ stagingRoot, descriptor: config.stardewActionSurfaceContract })) origins.set(path, origin);
+  }
+  if (config.voiceGateway !== undefined) {
+    for (const [path, origin] of await verifiedVoiceGatewayOrigins({ stagingRoot, descriptor: config.voiceGateway, expectedInventoryDigest })) origins.set(path, origin);
+  }
 }
 /** Stages the voice gateway entry, protocol and native PowerShell helpers
  * from the fixed repository release bundle into the generation staging root
@@ -1045,8 +1151,12 @@ export async function verifyExternalRuntimeClosure({ artifactRoot, hostRoot, ext
   const staticExternalSpecifiers = new Set();
   const artifactFiles = await files(artifactRoot);
   const artifactFileSet = new Set(artifactFiles);
+  const declaredExtensionRules = declared.dynamicExtensionImports ?? [];
   for (const rule of declared.dynamicExternalImports) {
     if (!artifactFileSet.has(rule.module)) throw new Error(`production_dynamic_external_module_missing:${rule.module}`);
+  }
+  for (const rule of declaredExtensionRules) {
+    if (!artifactFileSet.has(rule.module)) throw new Error(`production_dynamic_extension_module_missing:${rule.module}`);
   }
   for (const item of artifactFiles) {
     if (origins.get(slash(item))?.kind === BROWSER_ARTIFACT.kind) continue;
@@ -1069,21 +1179,30 @@ export async function verifyExternalRuntimeClosure({ artifactRoot, hostRoot, ext
     try { ingress = lexicalModuleIngress(content); } catch (error) { throw new Error(`production_module_lexical_parse_failed:${item}:${error.message}`); }
     if (ingress.processBuiltinModuleIngresses.length > 0) throw new Error(`production_process_get_builtin_module_ingress_forbidden:${item}:${ingress.processBuiltinModuleIngresses[0].slice(0, 240)}`);
     const permittedDynamic = declared.dynamicExternalImports.filter((rule) => rule.module === item);
+    const permittedExtension = declaredExtensionRules.filter((rule) => rule.module === item);
     const consumedDynamic = new Set();
+    const consumedExtension = new Set();
     const occurrences = new Map();
-    if (permittedDynamic.length === 0 && ingress.dynamicCalls.length > 0) throw new Error(`production_dynamic_module_ingress_forbidden:${item}`);
-    if (ingress.dynamicCalls.length !== permittedDynamic.length) throw new Error(`production_dynamic_module_ingress_rule_bijection_failed:${item}`);
+    if (permittedDynamic.length + permittedExtension.length === 0 && ingress.dynamicCalls.length > 0) throw new Error(`production_dynamic_module_ingress_forbidden:${item}`);
+    if (ingress.dynamicCalls.length !== permittedDynamic.length + permittedExtension.length) throw new Error(`production_dynamic_module_ingress_rule_bijection_failed:${item}`);
     for (const call of ingress.dynamicCalls) {
       const target = `${item}:${call.expression}`;
       const occurrence = occurrences.get(target) ?? 0;
       occurrences.set(target, occurrence + 1);
       const ruleIndex = permittedDynamic.findIndex((rule, index) => !consumedDynamic.has(index)
         && call.kind === "import" && rule.module === item && rule.expression === call.expression && rule.occurrence === occurrence);
-      if (ruleIndex < 0) throw new Error(`production_dynamic_module_ingress_forbidden:${item}`);
-      consumedDynamic.add(ruleIndex);
-      used.add(permittedDynamic[ruleIndex].package);
+      if (ruleIndex >= 0) {
+        consumedDynamic.add(ruleIndex);
+        used.add(permittedDynamic[ruleIndex].package);
+        continue;
+      }
+      const extensionRuleIndex = permittedExtension.findIndex((rule, index) => !consumedExtension.has(index)
+        && call.kind === "import" && rule.module === item && rule.expression === call.expression && rule.occurrence === occurrence);
+      if (extensionRuleIndex < 0) throw new Error(`production_dynamic_module_ingress_forbidden:${item}`);
+      consumedExtension.add(extensionRuleIndex);
     }
-    if (consumedDynamic.size !== permittedDynamic.length) throw new Error(`production_dynamic_module_ingress_rule_bijection_failed:${item}`);
+    if (consumedDynamic.size !== permittedDynamic.length || consumedExtension.size !== permittedExtension.length)
+      throw new Error(`production_dynamic_module_ingress_rule_bijection_failed:${item}`);
     for (const specifier of ingress.staticSpecifiers) {
       if (moduleLoaderIngress(specifier)) throw new Error(`production_module_loader_ingress_forbidden:${item}:${specifier}`);
       if (nodeBuiltin(specifier)) continue;
@@ -1169,7 +1288,13 @@ export async function verifyExternalRuntimeClosure({ artifactRoot, hostRoot, ext
       await regular(entryPath, "production_external_package_entry");
     } catch { throw new Error(`production_external_package_unresolvable:${name}`); }
   }
-  return Object.freeze({ kind: declared.kind, packages: declared.packages, dynamicExternalImports: declared.dynamicExternalImports, verifiedPackages: [...used].sort() });
+  return Object.freeze({
+    kind: declared.kind,
+    packages: declared.packages,
+    dynamicExternalImports: declared.dynamicExternalImports,
+    ...(declaredExtensionRules.length > 0 ? { dynamicExtensionImports: declaredExtensionRules } : {}),
+    verifiedPackages: [...used].sort(),
+  });
 }
 export async function copyApprovedResources({ hostRoot, stagingRoot, config }) {
   const origins = new Map();
@@ -1264,6 +1389,9 @@ async function publishProductionArtifactWithRuntimeCopier({ hostRoot, emittedRoo
     if (process.platform === "win32" && config.windowsNativeHelper !== undefined) {
       await ensureWindowsNativeHelperPair({ hostRoot, stagingRoot, descriptor: config.windowsNativeHelper });
       for (const [path, origin] of await verifiedWindowsNativeHelperOrigins({ stagingRoot, descriptor: config.windowsNativeHelper })) origins.set(path, origin);
+    }
+    if (config.stardewExtension !== undefined) {
+      for (const [path, origin] of await verifiedStardewExtensionOrigins({ stagingRoot, descriptor: config.stardewExtension, config, runtimeBootstrapPath: runtimeDescriptor.bootstrapPath })) origins.set(path, origin);
     }
     if (config.stardewModPackage !== undefined) {
       await ensureStardewModPackage({ stagingRoot, descriptor: config.stardewModPackage });
@@ -1389,18 +1517,13 @@ export async function assertCompleteProductionArtifact({ hostRoot, outputRoot })
   // inventory, so a recheck verifies the claim rather than re-resolving it from
   // the developer repository.
   for (const [path, origin] of closureOriginsFromInventory(manifest.entries)) origins.set(path, origin);
-  if (process.platform === "win32" && config.windowsNativeHelper !== undefined) {
-    for (const [path, origin] of await verifiedWindowsNativeHelperOrigins({ stagingRoot: artifactRoot, descriptor: config.windowsNativeHelper })) origins.set(path, origin);
-  }
-  if (config.stardewModPackage !== undefined) {
-    for (const [path, origin] of await verifiedStardewModPackageOrigins({ stagingRoot: artifactRoot, descriptor: config.stardewModPackage })) origins.set(path, origin);
-  }
-  if (config.stardewActionSurfaceContract !== undefined) {
-    for (const [path, origin] of await verifiedStardewActionSurfaceContractOrigins({ stagingRoot: artifactRoot, descriptor: config.stardewActionSurfaceContract })) origins.set(path, origin);
-  }
-  if (config.voiceGateway !== undefined) {
-    for (const [path, origin] of await verifiedVoiceGatewayOrigins({ stagingRoot: artifactRoot, descriptor: config.voiceGateway, expectedInventoryDigest: manifest.digest })) origins.set(path, origin);
-  }
+  await collectConfiguredArtifactOrigins({
+    stagingRoot: artifactRoot,
+    config,
+    origins,
+    runtimeBootstrapPath: runtimeDescriptor.bootstrapPath,
+    expectedInventoryDigest: manifest.digest,
+  });
   const inventory = await verifyArtifact({ artifactRoot, hostRoot, config, expectedInventory: manifest, origins, runtimeDescriptor, closureHostRoot: artifactRoot });
   await verifyRuntimeAdmission({ artifactRoot, inventory, generation: pointer.generation, descriptor: runtimeDescriptor });
   if (pointer.inventoryDigest !== inventory.digest) throw new Error("production_current_pointer_inventory_mismatch");
@@ -1486,18 +1609,13 @@ export async function recheckProductionEntry({ hostRoot, selected }) {
   // inventory, so a recheck verifies the claim rather than re-resolving it from
   // the developer repository.
   for (const [path, origin] of closureOriginsFromInventory(manifest.entries)) origins.set(path, origin);
-  if (process.platform === "win32" && config.windowsNativeHelper !== undefined) {
-    for (const [path, origin] of await verifiedWindowsNativeHelperOrigins({ stagingRoot: selected.artifactRoot, descriptor: config.windowsNativeHelper })) origins.set(path, origin);
-  }
-  if (config.stardewModPackage !== undefined) {
-    for (const [path, origin] of await verifiedStardewModPackageOrigins({ stagingRoot: selected.artifactRoot, descriptor: config.stardewModPackage })) origins.set(path, origin);
-  }
-  if (config.stardewActionSurfaceContract !== undefined) {
-    for (const [path, origin] of await verifiedStardewActionSurfaceContractOrigins({ stagingRoot: selected.artifactRoot, descriptor: config.stardewActionSurfaceContract })) origins.set(path, origin);
-  }
-  if (config.voiceGateway !== undefined) {
-    for (const [path, origin] of await verifiedVoiceGatewayOrigins({ stagingRoot: selected.artifactRoot, descriptor: config.voiceGateway, expectedInventoryDigest: manifest.digest })) origins.set(path, origin);
-  }
+  await collectConfiguredArtifactOrigins({
+    stagingRoot: selected.artifactRoot,
+    config,
+    origins,
+    runtimeBootstrapPath: runtimeDescriptor.bootstrapPath,
+    expectedInventoryDigest: manifest.digest,
+  });
   const inventory = await verifyArtifact({ artifactRoot: selected.artifactRoot, hostRoot, config, expectedInventory: manifest, origins, runtimeDescriptor, closureHostRoot: selected.artifactRoot });
   await verifyRuntimeAdmission({ artifactRoot: selected.artifactRoot, inventory, generation: selected.generation, descriptor: runtimeDescriptor });
   if (inventory.digest !== selected.digest) throw new Error("production_selected_generation_integrity_mismatch");

@@ -253,6 +253,10 @@ export async function auditReleaseGenerationSelfContained({
       path: rule.module,
       code: `declared_dynamic_module_missing:${rule.package}:${rule.expression}`,
     })),
+    ...(declaredConfig.externalRuntimeClosure?.dynamicExtensionImports ?? []).map((rule) => ({
+      path: rule.module,
+      code: `declared_dynamic_extension_module_missing:${rule.expression}`,
+    })),
   ];
   reading.declarations = declared.length;
   for (const { path, code } of declared) {

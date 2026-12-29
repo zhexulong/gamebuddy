@@ -1,5 +1,6 @@
-import { lstat, readdir } from "node:fs/promises";
+import { lstat, readdir, realpath } from "node:fs/promises";
 import { basename, isAbsolute, relative, resolve, sep } from "node:path";
+import { pathToFileURL } from "node:url";
 
 import { readStrictJsonFile } from "./strict-json-reader.js";
 import {
@@ -87,6 +88,91 @@ export async function discoverInstalledExtensions(extensionsRoot: string): Promi
   const discovered =
     candidates.length === 0 ? [] : await resolveCandidates(candidates, rejected, MAX_REJECTED_EXTENSIONS);
   return resultOf(discovered, rejected);
+}
+
+export type ExtensionHostRegistrationResult = Readonly<{
+  loaded: readonly string[];
+  rejected: readonly RejectedExtension[];
+}>;
+
+/**
+ * Discovers, verifies, and registers optional extension host bindings from a single
+ * verified extensions root without static coupling from Core to any extension module.
+ */
+async function loadExtensionRoot(extensionsRoot: string, seen: Set<string>): Promise<ExtensionHostRegistrationResult> {
+  const discovery = await discoverInstalledExtensions(extensionsRoot);
+  const root = resolve(extensionsRoot);
+  const loaded: string[] = [];
+  const rejected = [...discovery.rejected];
+  for (const extension of discovery.discovered) {
+    const key = normalizedId(extension.adapterId);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const extensionDir = resolve(root, extension.adapterId);
+    const entryPath = resolve(extensionDir, ...extension.entrypoint.split("/"));
+    if (!isContained(extensionDir, entryPath)) {
+      pushRejected(
+        rejected,
+        { directoryName: extension.adapterId, code: "extension_path_unsafe" },
+        MAX_REJECTED_EXTENSIONS,
+      );
+      continue;
+    }
+    try {
+      const [canonicalDir, canonicalEntry] = await Promise.all([realpath(extensionDir), realpath(entryPath)]);
+      if (!isContained(canonicalDir, canonicalEntry) || canonicalEntry !== entryPath) {
+        pushRejected(
+          rejected,
+          { directoryName: extension.adapterId, code: "extension_path_unsafe" },
+          MAX_REJECTED_EXTENSIONS,
+        );
+        continue;
+      }
+      const entrypointUrl = pathToFileURL(canonicalEntry);
+      const imported = (await import(entrypointUrl.href)) as Readonly<{ installExtensionHostBinding?: unknown }>;
+      if (typeof imported.installExtensionHostBinding !== "function") {
+        pushRejected(
+          rejected,
+          { directoryName: extension.adapterId, code: "extension_entrypoint_missing", field: "entrypoint" },
+          MAX_REJECTED_EXTENSIONS,
+        );
+        continue;
+      }
+      (imported.installExtensionHostBinding as () => void)();
+      loaded.push(extension.adapterId);
+    } catch {
+      pushRejected(
+        rejected,
+        { directoryName: extension.adapterId, code: "extension_read_failed" },
+        MAX_REJECTED_EXTENSIONS,
+      );
+    }
+  }
+  return Object.freeze({
+    loaded: Object.freeze(loaded),
+    rejected: Object.freeze(rejected),
+  });
+}
+
+export async function loadInstalledExtensionBindings(extensionsRoot: string): Promise<ExtensionHostRegistrationResult> {
+  return loadExtensionRoot(extensionsRoot, new Set());
+}
+
+export async function loadInstalledExtensionBindingsFromRoots(
+  extensionsRoots: readonly string[],
+): Promise<ExtensionHostRegistrationResult> {
+  const loaded: string[] = [];
+  const seen = new Set<string>();
+  const rejected: RejectedExtension[] = [];
+  for (const extensionsRoot of extensionsRoots) {
+    const result = await loadExtensionRoot(extensionsRoot, seen);
+    loaded.push(...result.loaded);
+    for (const entry of result.rejected) pushRejected(rejected, entry, MAX_REJECTED_EXTENSIONS);
+  }
+  return Object.freeze({
+    loaded: Object.freeze(loaded),
+    rejected: Object.freeze(rejected),
+  });
 }
 
 async function resolveCandidates(

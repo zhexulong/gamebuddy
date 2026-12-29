@@ -139,6 +139,67 @@ test("allows only declared external packages and exact declared Magic Context dy
   );
 });
 
+test("allows only the audited extension-loader dynamic import and fails closed on mismatched expressions or modules", async () => {
+  await withFixture(
+    {
+      "host/production-artifact.config.json": JSON.stringify({
+        externalRuntimeClosure: {
+          packages: ["declared-package"],
+          dynamicExternalImports: [],
+          dynamicExtensionImports: [
+            {
+              module: "extension-loader.js",
+              expression: "entrypointUrl.href",
+              occurrence: 0,
+            },
+          ],
+        },
+      }),
+      "host/src/main.ts": 'import "declared-package";\nimport "./extension-loader.js";\n',
+      "host/src/extension-loader.ts":
+        "export async function loadExt(entrypointUrl: URL) { return import(entrypointUrl.href); }\n",
+      "host/src/extensions/stardew/farmhand-companion-preview.ts": "export {};\n",
+    },
+    (root) => {
+      const report = checkHostProductionImportBoundary({ root, roots });
+      assert.equal(report.verdict, "passed");
+    },
+  );
+  await withFixture(
+    {
+      "host/production-artifact.config.json": JSON.stringify({
+        externalRuntimeClosure: {
+          packages: ["declared-package"],
+          dynamicExternalImports: [],
+          dynamicExtensionImports: [
+            {
+              module: "extension-loader.js",
+              expression: "entrypointUrl.href",
+              occurrence: 0,
+            },
+          ],
+        },
+      }),
+      "host/src/main.ts":
+        'import "declared-package";\nexport const bad = (entrypointUrl: URL) => import(entrypointUrl.href);\n',
+      "host/src/extension-loader.ts":
+        "export async function loadExt(otherUrl: URL) { return import(otherUrl.href); }\n",
+      "host/src/extensions/stardew/farmhand-companion-preview.ts": "export {};\n",
+    },
+    (root) => {
+      const report = checkHostProductionImportBoundary({
+        root,
+        roots: ["host/src/main.ts", "host/src/extension-loader.ts"],
+      });
+      assert.equal(report.verdict, "blocked");
+      assert.deepEqual(
+        report.violations.map((v) => `${v.importer}:${v.kind}`),
+        ["host/src/extension-loader.ts:unresolved_dynamic_import", "host/src/main.ts:unresolved_dynamic_import"],
+      );
+    },
+  );
+});
+
 test("fails closed on unresolved relative and arbitrary dynamic imports with importer, specifier, and source line", async () => {
   await withFixture(
     {
@@ -596,8 +657,8 @@ test("traverses default node:module createRequire imports in transitive sources"
         },
       ]);
       assert.deepEqual(report.inspectedFiles, [
-        "host/src/extensions/stardew/farmhand-companion-preview.ts",
         "host/src/continuity.ts",
+        "host/src/extensions/stardew/farmhand-companion-preview.ts",
         "host/src/main.ts",
         "host/src/nested.ts",
         "host/src/relay.ts",
@@ -631,8 +692,8 @@ test("traverses factory-produced CommonJS relative imports in transitive sources
         },
       ]);
       assert.deepEqual(report.inspectedFiles, [
-        "host/src/extensions/stardew/farmhand-companion-preview.ts",
         "host/src/continuity.ts",
+        "host/src/extensions/stardew/farmhand-companion-preview.ts",
         "host/src/main.ts",
         "host/src/nested.ts",
         "host/src/relay.ts",
@@ -665,8 +726,8 @@ test("blocks module.require aliases in transitive CommonJS sources", async () =>
         },
       ]);
       assert.deepEqual(report.inspectedFiles, [
-        "host/src/extensions/stardew/farmhand-companion-preview.ts",
         "host/src/continuity.ts",
+        "host/src/extensions/stardew/farmhand-companion-preview.ts",
         "host/src/main.ts",
         "host/src/relay.ts",
       ]);
@@ -735,8 +796,8 @@ test("excludes erased TypeScript type references while retaining mixed runtime a
     const report = checkHostProductionImportBoundary({ root, roots });
     assert.equal(report.verdict, "passed", JSON.stringify(report.violations));
     assert.deepEqual(report.inspectedFiles, [
-      "host/src/extensions/stardew/farmhand-companion-preview.ts",
       "host/src/consumer.ts",
+      "host/src/extensions/stardew/farmhand-companion-preview.ts",
       "host/src/main.ts",
     ]);
   });

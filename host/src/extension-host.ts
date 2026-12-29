@@ -1,3 +1,4 @@
+import type { HostDeploymentManifest } from "./deployment-manifest.js";
 import type { DefaultCompanionPreset } from "./tavern/default-companion-preset.js";
 import type { GamePresentationProjection } from "./integration-catalog.js";
 import type { GameSettingsCapabilityV1 } from "./game-browser-contract/index.js";
@@ -33,9 +34,15 @@ export type GameExtensionOperationalGateLease = PlayerLaunchedOperationalGateRun
     close(): Promise<void>;
   }>;
 
+export type GameExtensionLaunchPreparation = Readonly<{
+  stage: string;
+  outcome: string;
+}>;
+
 export type GameExtensionHostBinding = Readonly<{
   installActionPolicyCatalogue(): void;
   defaultCompanionPreset: DefaultCompanionPreset;
+  prepareLaunch(artifactRoot: string, manifest: HostDeploymentManifest): Promise<GameExtensionLaunchPreparation>;
   readPlayerLaunchedInstallationLocator(runtimeRoot: string): Promise<string | null>;
   createPlayerLaunchedCompanionTarget(options: PlayerLaunchedCompanionTargetOptions): GameExtensionPlayerLaunchedTarget;
   createPlayerLaunchedGamePresentation(options: PlayerLaunchedGamePresentationOptions): GamePresentationProjection;
@@ -50,6 +57,10 @@ let installed: GameExtensionHostBinding | undefined;
 export function installGameExtensionHostBinding(binding: GameExtensionHostBinding): void {
   if (binding === null || typeof binding !== "object") throw new Error("game_extension_host_binding_invalid");
   installed = binding;
+}
+
+export function optionalGameExtensionHostBinding(): GameExtensionHostBinding | undefined {
+  return installed;
 }
 
 export function requireGameExtensionHostBinding(): GameExtensionHostBinding {

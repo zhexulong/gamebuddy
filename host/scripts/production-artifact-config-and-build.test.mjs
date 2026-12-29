@@ -274,3 +274,30 @@ test("production TypeScript emits the core closure without extension entry roots
   }
 });
 
+test("production config admits the exact stardewExtension descriptor and rejects drift", async () => {
+  const realConfig = await readArtifactConfig(hostRoot);
+  assert.deepEqual(realConfig.stardewExtension, {
+    kind: "verified_stardew_extension",
+    adapterId: "stardew",
+    destination: "extensions/stardew",
+    entrypoint: "extensions/stardew/stardew-extension-host-binding.js",
+    manifest: "extensions/stardew/manifest.json",
+  });
+  await withFixture(async (root) => {
+    const valid = productionConfig({
+      entryRoots: ["main.js"],
+      resources: [],
+      externalRuntimeClosure: { kind: "declared_external_runtime_closure", packages: ["typebox"] },
+      stardewExtension: realConfig.stardewExtension,
+    });
+    await writeFile(
+      join(root, "production-artifact.config.json"),
+      JSON.stringify({
+        ...valid,
+        stardewExtension: { ...realConfig.stardewExtension, entrypoint: "extensions/stardew/tampered.js" },
+      }),
+    );
+    await assert.rejects(readArtifactConfig(root), /invalid_stardew_extension_descriptor/);
+  });
+});
+
