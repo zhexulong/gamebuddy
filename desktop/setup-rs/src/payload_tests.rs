@@ -386,6 +386,26 @@ fn extract_archive_enforces_entry_count_and_uncompressed_budget() {
             .len(),
         100_000
     );
+
+    // Real production generations exceed 16,384 files (Node + closure + assets);
+    // default extraction limits must handle archives beyond the historical 16k cap.
+    let many_destination = temp.path().join("many-out");
+    fs::create_dir(&many_destination).expect("many dest");
+    let many_names: Vec<String> = (0..17_000)
+        .map(|index| format!("dir/file-{index:05}.txt"))
+        .collect();
+    let many_entries: Vec<ZipFixtureEntry> = many_names
+        .iter()
+        .map(|name| ZipFixtureEntry::stored(name, b""))
+        .collect();
+    let many_archive = build_zip(&many_entries);
+    let summary = extract_archive(
+        &many_archive,
+        &many_destination,
+        &ExtractionLimits::default(),
+    )
+    .expect("default limits must extract >16,384 entries");
+    assert_eq!(summary.files, 17_000);
 }
 
 #[test]

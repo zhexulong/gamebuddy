@@ -68,7 +68,7 @@ for /f "usebackq delims=" %%L in ("%SHARE%\sac-state.txt") do set SAC_STATE=%%L
 call :record "tooling" "Smart App Control policy state read-only" "!SAC_STATE!"
 copy /y "%SHARE%\url-capture.exe" "C:\url-capture.exe" >nul 2>&1
 powershell -NoProfile -Command "try { [IO.File]::Delete('C:\url-capture.exe:Zone.Identifier') } catch { }"
-"C:\GameBuddy.Setup.exe" > "%SHARE%\setup-stdout.txt" 2> "%SHARE%\setup-stderr.txt"
+"C:\GameBuddy.Setup.exe" install > "%SHARE%\setup-stdout.txt" 2> "%SHARE%\setup-stderr.txt"
 set SETUP_EXIT=!ERRORLEVEL!
 set SETUP_OUT=
 for /f "usebackq delims=" %%L in ("%SHARE%\setup-stdout.txt") do if not "%%L"=="" set SETUP_OUT=%%L

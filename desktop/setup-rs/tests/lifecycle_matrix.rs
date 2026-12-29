@@ -1265,3 +1265,75 @@ fn corrupt_payload_zip_after_valid_entry_fails_closed_without_partial_commit() {
     );
     assert_broken_update_fails_closed(&fixture, &broken_exe, false);
 }
+
+#[test]
+fn spawn_scheduled_removal_does_not_inherit_caller_stdout_redirect() {
+    if let (Some(plan_path), Some(helper_path)) = (
+        std::env::var_os("GB_TEST_SCHEDULED_PLAN"),
+        std::env::var_os("GB_TEST_SCHEDULED_HELPER"),
+    ) {
+        let marker_path = PathBuf::from(
+            std::env::var_os("GB_TEST_SCHEDULED_MARKER").expect("marker path env set"),
+        );
+        let scheduled = flow::ScheduledRemoval {
+            helper_path: PathBuf::from(helper_path),
+            plan_path: PathBuf::from(plan_path),
+            marker_path,
+            roots: Vec::new(),
+        };
+        flow::spawn_scheduled_removal(&scheduled).expect("spawn scheduled removal");
+        println!("uninstall_strategy:scheduled");
+        println!("installer_ok");
+        return;
+    }
+
+    let temp = TempDir::new("scheduled-no-inherit");
+    let layout = SetupLayout::resolve(Some(temp.path())).expect("layout");
+    fs::create_dir_all(&layout.program_root).expect("create disposable root");
+
+    let mut blocker = std::process::Command::new("cmd.exe")
+        .args(["/d", "/c", "ping -n 30 127.0.0.1 >nul"])
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .expect("spawn blocker process");
+
+    let plan_path = temp.path().join("cleanup.plan");
+    let marker_path = layout.removal_marker_path();
+    fs::create_dir_all(marker_path.parent().expect("marker parent")).expect("marker dir");
+    let plan = flow::build_cleanup_plan(blocker.id(), &marker_path, &[layout.program_root]);
+    fs::write(&plan_path, plan).expect("write cleanup plan");
+
+    let helper_exe = PathBuf::from(env!("CARGO_BIN_EXE_gamebuddy-setup"));
+    let current_test_exe = std::env::current_exe().expect("current test exe");
+    let stdout_path = temp.path().join("uninstall-stdout.txt");
+    let readback_path = temp.path().join("readback.txt");
+    let batch_path = temp.path().join("verify-for-f.cmd");
+    let batch = format!(
+        "@echo off\r\n\"{}\" --exact spawn_scheduled_removal_does_not_inherit_caller_stdout_redirect --nocapture > \"{}\" 2>&1\r\nfor /f \"usebackq delims=\" %%L in (\"{}\") do echo %%L>> \"{}\"\r\n",
+        current_test_exe.display(),
+        stdout_path.display(),
+        stdout_path.display(),
+        readback_path.display()
+    );
+    fs::write(&batch_path, batch).expect("write batch script");
+
+    let status = std::process::Command::new("cmd.exe")
+        .args(["/d", "/c"])
+        .arg(&batch_path)
+        .env("GB_TEST_SCHEDULED_PLAN", &plan_path)
+        .env("GB_TEST_SCHEDULED_HELPER", &helper_exe)
+        .env("GB_TEST_SCHEDULED_MARKER", &marker_path)
+        .status();
+
+    let _ = blocker.kill();
+    let _ = blocker.wait();
+
+    assert!(status.expect("cmd status").success());
+    let readback = fs::read_to_string(&readback_path).unwrap_or_default();
+    assert!(
+        readback.lines().any(|line| line.trim() == "installer_ok"),
+        "cmd.exe for /f must read installer_ok immediately without sharing violation; got: {readback:?}"
+    );
+}

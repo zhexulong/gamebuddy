@@ -33,6 +33,38 @@ pub const CLSCTX_INPROC_SERVER: u32 = 0x1;
 pub const WAIT_OBJECT_0: u32 = 0;
 pub const WAIT_TIMEOUT: u32 = 0x0000_0102;
 pub const INFINITE: u32 = 0xFFFF_FFFF;
+pub const CREATE_UNICODE_ENVIRONMENT: u32 = 0x0000_0400;
+pub const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+#[repr(C)]
+pub struct StartupInfoW {
+    pub cb: u32,
+    pub lp_reserved: *mut u16,
+    pub lp_desktop: *mut u16,
+    pub lp_title: *mut u16,
+    pub dw_x: u32,
+    pub dw_y: u32,
+    pub dw_x_size: u32,
+    pub dw_y_size: u32,
+    pub dw_x_count_chars: u32,
+    pub dw_y_count_chars: u32,
+    pub dw_fill_attribute: u32,
+    pub dw_flags: u32,
+    pub w_show_window: u16,
+    pub cb_reserved2: u16,
+    pub lp_reserved2: *mut u8,
+    pub h_std_input: Handle,
+    pub h_std_output: Handle,
+    pub h_std_error: Handle,
+}
+
+#[repr(C)]
+pub struct ProcessInformation {
+    pub h_process: Handle,
+    pub h_thread: Handle,
+    pub dw_process_id: u32,
+    pub dw_thread_id: u32,
+}
 
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -117,6 +149,23 @@ unsafe extern "system" {
 
     #[link_name = "GetCurrentProcess"]
     pub fn get_current_process() -> Handle;
+
+    #[link_name = "GetLastError"]
+    pub fn get_last_error() -> u32;
+
+    #[link_name = "CreateProcessW"]
+    pub fn create_process_w(
+        application_name: *const u16,
+        command_line: *mut u16,
+        process_attributes: *const c_void,
+        thread_attributes: *const c_void,
+        inherit_handles: i32,
+        creation_flags: u32,
+        environment: *const c_void,
+        current_directory: *const u16,
+        startup_info: *const StartupInfoW,
+        process_information: *mut ProcessInformation,
+    ) -> i32;
 }
 
 #[link(name = "advapi32")]
@@ -239,6 +288,103 @@ pub fn wide(value: &OsStr) -> Vec<u16> {
 
 pub fn wide_str(value: &str) -> Vec<u16> {
     wide(OsStr::new(value))
+}
+
+/// Spawns `exe_path` detached (`CREATE_NO_WINDOW`) with `bInheritHandles = FALSE` so the child
+/// never inherits the caller's redirected stdout/stderr file handles, while still receiving an
+/// explicit Unicode environment block containing `extra_env`.
+pub fn spawn_detached_no_inherit(
+    exe_path: &std::path::Path,
+    extra_env: (&OsStr, &OsStr),
+) -> Result<(), u32> {
+    let application = wide(exe_path.as_os_str());
+    let mut command_line: Vec<u16> = Vec::new();
+    command_line.push(u16::from(b'"'));
+    command_line.extend(exe_path.as_os_str().encode_wide());
+    command_line.push(u16::from(b'"'));
+    command_line.push(0);
+
+    let extra_key_lossy = extra_env.0.to_string_lossy();
+    let mut entries: Vec<(Vec<u16>, Vec<u16>)> = Vec::new();
+    for (key, value) in std::env::vars_os() {
+        if key.to_string_lossy().eq_ignore_ascii_case(&extra_key_lossy) {
+            continue;
+        }
+        entries.push((key.encode_wide().collect(), value.encode_wide().collect()));
+    }
+    entries.push((
+        extra_env.0.encode_wide().collect(),
+        extra_env.1.encode_wide().collect(),
+    ));
+    entries.sort_by(|left, right| left.0.cmp(&right.0));
+
+    let mut env_block: Vec<u16> = Vec::new();
+    for (key, value) in entries {
+        env_block.extend_from_slice(&key);
+        env_block.push(u16::from(b'='));
+        env_block.extend_from_slice(&value);
+        env_block.push(0);
+    }
+    env_block.push(0);
+
+    let startup = StartupInfoW {
+        cb: u32::try_from(std::mem::size_of::<StartupInfoW>()).unwrap_or(0),
+        lp_reserved: std::ptr::null_mut(),
+        lp_desktop: std::ptr::null_mut(),
+        lp_title: std::ptr::null_mut(),
+        dw_x: 0,
+        dw_y: 0,
+        dw_x_size: 0,
+        dw_y_size: 0,
+        dw_x_count_chars: 0,
+        dw_y_count_chars: 0,
+        dw_fill_attribute: 0,
+        dw_flags: 0,
+        w_show_window: 0,
+        cb_reserved2: 0,
+        lp_reserved2: std::ptr::null_mut(),
+        h_std_input: 0,
+        h_std_output: 0,
+        h_std_error: 0,
+    };
+    let mut process_info = ProcessInformation {
+        h_process: 0,
+        h_thread: 0,
+        dw_process_id: 0,
+        dw_thread_id: 0,
+    };
+
+    // SAFETY: `application`, `command_line`, and `env_block` are properly NUL-terminated UTF-16
+    // buffers alive for the synchronous `CreateProcessW` call; `bInheritHandles = 0` prevents
+    // inheriting any parent handle; returned handles are closed immediately on success.
+    let ok = unsafe {
+        create_process_w(
+            application.as_ptr(),
+            command_line.as_mut_ptr(),
+            std::ptr::null(),
+            std::ptr::null(),
+            0,
+            CREATE_NO_WINDOW | CREATE_UNICODE_ENVIRONMENT,
+            env_block.as_ptr() as *const c_void,
+            std::ptr::null(),
+            &startup,
+            &mut process_info,
+        )
+    };
+    if ok == 0 {
+        // SAFETY: `GetLastError` reads the thread-local error code set by `CreateProcessW`.
+        return Err(unsafe { get_last_error() });
+    }
+    // SAFETY: `h_thread` and `h_process` are newly created handles owned by this scope.
+    unsafe {
+        if process_info.h_thread != 0 {
+            close_handle(process_info.h_thread);
+        }
+        if process_info.h_process != 0 {
+            close_handle(process_info.h_process);
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]

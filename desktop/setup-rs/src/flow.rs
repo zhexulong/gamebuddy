@@ -437,18 +437,15 @@ pub fn prepare_scheduled_removal(
 }
 
 pub fn spawn_scheduled_removal(scheduled: &ScheduledRemoval) -> SetupResult<()> {
-    use std::os::windows::process::CommandExt;
-    use std::process::{Command, Stdio};
-    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-    let spawn = Command::new(&scheduled.helper_path)
-        .env(CLEANUP_PLAN_ENV, &scheduled.plan_path)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .creation_flags(CREATE_NO_WINDOW)
-        .spawn();
-    match spawn {
-        Ok(_) => Ok(()),
+    use std::ffi::OsStr;
+    match crate::win::spawn_detached_no_inherit(
+        &scheduled.helper_path,
+        (
+            OsStr::new(CLEANUP_PLAN_ENV),
+            scheduled.plan_path.as_os_str(),
+        ),
+    ) {
+        Ok(()) => Ok(()),
         Err(_) => {
             let _ = write_removal_marker(
                 &scheduled.marker_path,
