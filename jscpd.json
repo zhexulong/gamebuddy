@@ -23,8 +23,7 @@
     "**/tools/lib/**",
     "**/bin/**",
     "**/obj/**",
-    "**/tests/**",
-    "**/GameBuddy.Desktop.Tests/**"
+    "**/tests/**"
   ],
   "blame": false,
   "format": [

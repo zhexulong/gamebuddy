@@ -81,9 +81,9 @@ jobs:
       # files; these three add the reverse directions.)
       - run: pnpm check:script-entries
       # A runbook that hands a maintainer `--setup <path>` must name an artifact a build script
-      # publishes. Measured 2026-10-31: the sandbox runbook's commands pointed at
-      # `desktop/dist/setup/GameBuddy.Setup.exe`, which nothing produced - the directory held one
-      # manual publish and a fresh checkout could not reproduce it.
+      # publishes. Measured 2026-10-31: the sandbox runbook's commands pointed at an installer
+      # path that nothing produced - the directory held one manual publish and a fresh checkout
+      # could not reproduce it.
       - run: pnpm check:build-artifact-producers
       # The complexity gate is a ratchet on the line count a core file had at its recorded baseline,
       # not on the absolute ceilings it has already breached (see the gate's own header): it fails
@@ -171,14 +171,17 @@ jobs:
       # languages: `tsc` over `host/tsconfig.json`, and the Mod build `tools/live-run/frontend/phases/build.ps1`
       # §2 runs. A runner has no game folder, so the Mod half prints `head_build_mod_skipped:` and the
       # step exits 0 with that marker - the marker is what makes it "not measured" rather than a pass.
-      # The two native helper pairs must exist before the head-build's derived compiled tests,
+      # The unified Rust Windows helper pair must exist before the head-build's derived compiled tests,
       # the frontend's static zone, and `pnpm test` run: the parity table in
       # `dialogue-web/tests/parity-model-selection.test.mjs` constructs the real Chat runtime, and
       # that runtime builds a `createBuildWindowsStaleLockReclaimer`, which refuses with
-      # `windows_stale_lock_reclaimer_unavailable` when `native/**/.dist` is absent. They are built
+      # `windows_stale_lock_reclaimer_unavailable` when `native-rs/**/.dist` is absent. It is built
       # once here, before all of those steps.
-      - run: node host/scripts/build-windows-stale-lock-reclaimer.mjs
-      - run: node host/scripts/build-windows-reparse-inspector.mjs
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.99.0
+          target: x86_64-pc-windows-msvc
+      - run: node host/scripts/build-windows-native-helper-rs.mjs
       - run: pnpm check:head-build
       - run: node gates/arch/check-publint.mjs
       - run: pnpm report:clones
@@ -277,12 +280,15 @@ jobs:
         with:
           dotnet-version: 6.0.x
       - run: dotnet restore GameBuddy.sln --locked-mode
-      - run: node host/scripts/build-windows-stale-lock-reclaimer.mjs
-      - run: node host/scripts/build-windows-reparse-inspector.mjs
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.99.0
+          target: x86_64-pc-windows-msvc
+      - run: node host/scripts/build-windows-native-helper-rs.mjs
       - run: pnpm --dir host build:test
       - run: pnpm test:tool-corpus
 
-  desktop-tests:
+  stardew-mod-build:
     runs-on: windows-latest
     timeout-minutes: 75
     steps:
@@ -326,17 +332,6 @@ jobs:
         run: |
           $gamePath = Join-Path $env:GITHUB_WORKSPACE '.tmp/stardew-mod-reference-assemblies'
           dotnet build integrations/stardew/GameBuddy.Stardew.csproj -c Release "-p:GamePath=$gamePath"
-      - run: node host/scripts/build-windows-stale-lock-reclaimer.mjs
-      - run: node host/scripts/build-windows-reparse-inspector.mjs
-      - run: dotnet build desktop/GameBuddy.Desktop.Tests -c Debug
-      - run: node host/scripts/build-desktop-launcher-test-generation.mjs "${{ runner.temp }}/desktop-launcher-generation" desktop/GameBuddy.Desktop.Tests/bin/Debug/net10.0-windows/Fixtures/ExactChildBootstrapFixture
-      - run: dotnet test desktop/GameBuddy.Desktop.Tests -c Debug --no-build
-        timeout-minutes: 45
-        env:
-          GAMEBUDDY_DESKTOP_TEST_GENERATION_ROOT: ${{ runner.temp }}/desktop-launcher-generation
-      - run: pnpm test:conformance:desktop
-        timeout-minutes: 20
-        continue-on-error: true
 
   # Which gates run, and which do not, is DERIVED from package.json on every run by
   # `gates/meta/check-ci-coverage.mjs` - not written out here. Every `check:*` / `audit:*` / `lint*` /
@@ -386,13 +381,16 @@ jobs:
       - run: pnpm check:dist-runtime-exports
       # The two gates that need it. `pnpm build:test` under host is the locked entry (`build-test-artifact`),
       # which is what `assertLiveRunArtifactFresh` in the harness loader requires.
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.99.0
+          target: x86_64-pc-windows-msvc
       - run: pnpm --dir host build:test
         timeout-minutes: 15
-      # The tools/lib suites read the compiled Host test artifact, the built vendor packages and the two fixed native
-      # helper pairs (`windows-stale-lock-reclaimer` / `windows-reparse-inspector`); the host job builds the same
-      # pairs before its compiled suite for the identical reason.
-      - run: node host/scripts/build-windows-stale-lock-reclaimer.mjs
-      - run: node host/scripts/build-windows-reparse-inspector.mjs
+      # The tools/lib suites read the compiled Host test artifact, the built vendor packages and the unified Rust
+      # Windows helper pair (`gamebuddy-win-helper.exe`); the host job builds the same pair before its compiled suite
+      # for the identical reason.
+      - run: node host/scripts/build-windows-native-helper-rs.mjs
       - name: the tools/lib suites, whose runner nothing invoked
         run: pnpm run test:tools-lib
       # `check-release-generation-self-contained` asks whether the generation on disk holds every module it names AND
@@ -745,32 +743,6 @@ jobs:
           echo "::error::a Stardew suite step did not run in this job; 'failure' with no suite result must never read as 'the suite passed'"
           exit 1
 
-  # The Windows shell and the installer build here, and nowhere else: the host job covers
-  # the compiled Host suite and the Stardew jobs cover the mod, core and integration
-  # projects, so neither builds `desktop/`. Measured 2026-10-19: `GameBuddy.sln` did not hold
-  # the launcher, its tests or the installer, and no workflow built either project.
-  #
-  # Each step is a named door of the packaging lane. The launcher Release bundle is the entry
-  # `package-player-distribution.mjs` lays into the payload the player receives, and the
-  # installer refuses a Release build without that payload (GBPAY001) while a Debug build
-  # without it warns GBPAY002 and produces the uninstall-only artifact. Assembling a signed
-  # Release Setup.exe - the archive it needs plus the certificate - stays in the protected
-  # release lane's separately approved contract, not here.
-  #
-  # The launcher's own test suite deliberately does NOT run here: its fixture publishes a Host
-  # production generation through the canonical publisher, so it runs in the host job, which
-  # already has that workspace.
-  desktop-shell:
-    runs-on: windows-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
-        with:
-          global-json-file: global.json
-      - run: dotnet build desktop/GameBuddy.Desktop/GameBuddy.Desktop.csproj -c Release
-      - run: dotnet build desktop/installer/GameBuddy.Setup -c Debug
-
   rust-native:
     runs-on: windows-latest
     timeout-minutes: 25
@@ -821,6 +793,10 @@ jobs:
       - name: Build desktop-tauri (release)
         run: cargo build --release --target x86_64-pc-windows-msvc
         working-directory: desktop-tauri
+      - name: Run desktop conformance suite
+        run: node tools/conformance/desktop/run.mjs --binary desktop-tauri/target/x86_64-pc-windows-msvc/release/gamebuddy-desktop.exe
+        timeout-minutes: 20
+        continue-on-error: true
       - name: Supply-chain and license check (cargo-deny)
         uses: EmbarkStudios/cargo-deny-action@v2
         with:
@@ -856,7 +832,7 @@ jobs:
           $exes = @(
             'host/native-rs/gamebuddy-win-helper/target/x86_64-pc-windows-msvc/release/gamebuddy-win-helper.exe',
             'desktop/setup-rs/target/x86_64-pc-windows-msvc/release/gamebuddy-setup.exe',
-            'desktop-tauri/target/x86_64-pc-windows-msvc/release/gamebuddy-tauri-spike.exe'
+            'desktop-tauri/target/x86_64-pc-windows-msvc/release/gamebuddy-desktop.exe'
           )
           $forbidden = '(VCRUNTIME140[^\.\s]*|MSVCP140[^\.\s]*)\.dll'
           $failed = $false

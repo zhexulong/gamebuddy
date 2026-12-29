@@ -7,18 +7,15 @@
 #
 # HOW TO RUN (only a human can do this step; the agent cannot drive the sandbox's
 # remote desktop session):
-#   1. Build the artifacts:  pnpm build:player-distribution
-#                            dotnet publish desktop/installer/GameBuddy.Setup \
-#                              -c Debug -p:GameBuddyPlayerDistributionPayload=<abs payload.zip> \
-#                              -o desktop/dist/setup
+#   1. Build the artifacts:  pnpm --dir host build:player-release
 #   2. Create a folder for the share, e.g. %USERPROFILE%\gamebuddy-sandbox
-#   3. Copy into it:  GameBuddy.Setup.exe  (from desktop/dist/setup)
+#   3. Copy into it:  GameBuddy.Setup.exe  (from desktop/dist/release)
 #                     sandbox-verify.cmd     (this repo: tools/sandbox/sandbox-verify.cmd)
 #   4. Edit the <HostFolder> below to that folder, then double-click this .wsb.
 #
 # WHAT IT PROVES, with no developer tooling on the machine:
-#   * Setup.exe starts at all (a framework-dependent installer would open the
-#     "you need .NET 8.0 Desktop Runtime" dialog here and never reach step 1)
+#   * Setup.exe starts at all (an installer needing an absent runtime would fail here
+#     and never reach step 1)
 #   * the install completes and reports installer_ok
 #   * the program root carries the launcher, the generation pointer and its generation
 #   * the generation carries the SMAPI payload and its LGPL licence

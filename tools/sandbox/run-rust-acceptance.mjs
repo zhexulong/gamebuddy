@@ -125,14 +125,7 @@ export const DEFAULT_BINARIES = Object.freeze({
     "release",
     "gamebuddy-setup.exe",
   ),
-  tauri: join(
-    REPOSITORY_ROOT,
-    "desktop-tauri",
-    "target",
-    "x86_64-pc-windows-msvc",
-    "release",
-    "gamebuddy-tauri-spike.exe",
-  ),
+  tauri: join(REPOSITORY_ROOT, "desktop-tauri", "target", "x86_64-pc-windows-msvc", "release", "gamebuddy-desktop.exe"),
   helper: join(
     REPOSITORY_ROOT,
     "host",
@@ -192,7 +185,7 @@ export const NOT_MEASURED = Object.freeze([
   Object.freeze({
     id: "desktop_tauri.live_gui_launch",
     reason:
-      "Not measured: gamebuddy-tauri-spike.exe was not executed; it is a live GUI/WebView2 application requiring an interactive desktop session and could create real window/app state. Only its PE dependents and extended DLL characteristics were measured.",
+      "Not measured: gamebuddy-desktop.exe was not executed; it is a live GUI/WebView2 application requiring an interactive desktop session and could create real window/app state. Only its PE dependents and extended DLL characteristics were measured.",
   }),
   Object.freeze({
     id: "sandbox.sac_1_windows_sandbox",

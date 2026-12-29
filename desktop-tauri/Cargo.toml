@@ -1,9 +1,9 @@
 [package]
-name = "gamebuddy-tauri-spike"
+name = "gamebuddy-desktop"
 version = "0.1.0"
 edition = "2024"
 license = "MIT OR Apache-2.0"
-description = "Wave 2a Tauri 2 minimal desktop shell spike with Route A Zero-IPC bootstrap primitives"
+description = "GameBuddy Tauri 2 desktop shell with Route A Zero-IPC bootstrap primitives"
 publish = false
 
 [build-dependencies]

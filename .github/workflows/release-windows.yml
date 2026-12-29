@@ -88,10 +88,13 @@ jobs:
       # zone.
       - run: pnpm --filter @gamebuddy/dialogue-web build
       - run: pnpm --filter @gamebuddy/dialogue-web test:artifact
-      # Host tests mint only repository-built, fixed Windows helper pairs; they
+      # Host tests mint only the repository-built, fixed Rust Windows helper pair; they
       # never use an unverified production generation.
-      - run: node host/scripts/build-windows-stale-lock-reclaimer.mjs
-      - run: node host/scripts/build-windows-reparse-inspector.mjs
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.99.0
+          target: x86_64-pc-windows-msvc
+      - run: node host/scripts/build-windows-native-helper-rs.mjs
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 6.0.x
@@ -158,8 +161,17 @@ jobs:
       - run: pnpm --filter @gamebuddy/voice-protocol build
       - run: pnpm --filter @gamebuddy/voice build
       - run: pnpm --filter @gamebuddy/dialogue-web build
-      - run: node host/scripts/build-windows-stale-lock-reclaimer.mjs
-      - run: node host/scripts/build-windows-reparse-inspector.mjs
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.99.0
+          target: x86_64-pc-windows-msvc
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            host/native-rs/gamebuddy-win-helper -> target
+            desktop/setup-rs -> target
+            desktop-tauri -> target
+      - run: node host/scripts/build-windows-native-helper-rs.mjs
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
@@ -221,6 +233,13 @@ jobs:
           } finally {
             if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Force }
           }
+      - name: Build Rust release executables (setup-rs, desktop-tauri)
+        shell: pwsh
+        run: |
+          Push-Location desktop/setup-rs
+          try { cargo build --release --target x86_64-pc-windows-msvc; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE } } finally { Pop-Location }
+          Push-Location desktop-tauri
+          try { cargo build --release --target x86_64-pc-windows-msvc; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE } } finally { Pop-Location }
       - name: Assemble the player release (signed)
         if: env.HAS_SIGNING_CERTIFICATE == 'true'
         run: >-
@@ -229,30 +248,10 @@ jobs:
           --out desktop/dist/release
           --version "$env:GAMEBUDDY_RELEASE_VERSION"
           --repository "${{ github.repository }}"
-      # No certificate: the artifact is built in the configuration that is allowed to exist unsigned, and the manifest
-      # records that it is unsigned. Publication accepts it only because this lane says so - see `--allow-unsigned`.
-      - name: Build Windows Rust native binaries (helper, setup-rs, desktop-tauri)
-        uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: 1.99.0
-          target: x86_64-pc-windows-msvc
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: |
-            host/native-rs/gamebuddy-win-helper -> target
-            desktop/setup-rs -> target
-            desktop-tauri -> target
-      - name: Build Rust release executables (helper, setup-rs, desktop-tauri)
-        shell: pwsh
-        run: |
-          Push-Location host/native-rs/gamebuddy-win-helper
-          try { cargo build --release --target x86_64-pc-windows-msvc; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE } } finally { Pop-Location }
-          Push-Location desktop/setup-rs
-          try { cargo build --release --target x86_64-pc-windows-msvc; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE } } finally { Pop-Location }
-          Push-Location desktop-tauri
-          try { cargo build --release --target x86_64-pc-windows-msvc; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE } } finally { Pop-Location }
-      - name: Assemble the player release (unsigned Tauri + setup-rs)
-        if: env.HAS_SIGNING_CERTIFICATE == 'false'
+          --signing-thumbprint "$env:GAMEBUDDY_SIGNING_THUMBPRINT"
+          --shell tauri
+      - name: Assemble the player release (unsigned)
+        if: env.HAS_SIGNING_CERTIFICATE != 'true'
         run: >-
           node host/scripts/build-release-installer.mjs
           --generation-output host/dist
@@ -275,7 +274,15 @@ jobs:
           host/dist
       # Publication refuses an unsigned artifact, and a tag that disagrees with the manifest's version, so a release
       # cannot be published under a name it does not have.
-      - name: Prepare the publication
+      - name: Prepare the publication (signed)
+        if: env.HAS_SIGNING_CERTIFICATE == 'true'
+        run: >-
+          node host/scripts/prepare-release-publication.mjs
+          desktop/dist/release/release-manifest.json
+          "$env:GAMEBUDDY_RELEASE_VERSION"
+          host/dist > desktop/dist/release/publication.json
+      - name: Prepare the publication (unsigned)
+        if: env.HAS_SIGNING_CERTIFICATE != 'true'
         run: >-
           node host/scripts/prepare-release-publication.mjs
           desktop/dist/release/release-manifest.json
@@ -316,6 +323,8 @@ jobs:
     environment: gamebuddy-production-release
     permissions:
       contents: write
+    env:
+      HAS_SIGNING_CERTIFICATE: ${{ secrets.GAMEBUDDY_SIGNING_CERTIFICATE_PFX_BASE64 != '' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -341,7 +350,14 @@ jobs:
         run: node host/scripts/check-release-manifest.mjs release/release-manifest.json
       # Refuses an unsigned artifact and a tag that disagrees with the manifest's version, so a release cannot be
       # published under a name it does not have.
-      - name: Prepare the publication
+      - name: Prepare the publication (signed)
+        if: env.HAS_SIGNING_CERTIFICATE == 'true'
+        run: >-
+          node host/scripts/prepare-release-publication.mjs
+          release/release-manifest.json
+          "${{ github.ref_name }}" > release/publication.json
+      - name: Prepare the publication (unsigned)
+        if: env.HAS_SIGNING_CERTIFICATE != 'true'
         run: >-
           node host/scripts/prepare-release-publication.mjs
           release/release-manifest.json

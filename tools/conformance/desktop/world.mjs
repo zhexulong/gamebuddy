@@ -72,8 +72,8 @@ function registrationProgramRoot() {
 }
 
 /**
- * Where the launcher executable is taken from: a named one, or a Release publish into the
- * harness's own temp root. The product ships this configuration, so the suite publishes it.
+ * Where the launcher executable is taken from: a named one, or a Release build into the
+ * harness's own temp root. The product ships the Rust Tauri shell, so the suite builds it.
  */
 function resolveLauncherBinary({ tempRoot, explicit }) {
   const named = explicit ?? process.env.GAMEBUDDY_DESKTOP_CONFORMANCE_BINARY ?? null;
@@ -81,10 +81,9 @@ function resolveLauncherBinary({ tempRoot, explicit }) {
     if (!existsSync(named)) throw new Blocked("desktop_conformance_binary_absent", named);
     return resolve(named);
   }
-  const project = join(REPOSITORY_ROOT, "desktop", "GameBuddy.Desktop", "GameBuddy.Desktop.csproj");
-  const output = join(tempRoot, "launcher");
+  const manifest = join(REPOSITORY_ROOT, "desktop-tauri", "Cargo.toml");
   try {
-    run("dotnet", ["publish", project, "-c", "Release", "-o", output, "--nologo", "-v", "quiet"], {
+    run("cargo", ["build", "--release", "--manifest-path", manifest], {
       timeout: 20 * 60 * 1000,
       stdio: ["ignore", "pipe", "pipe"],
     });
@@ -95,11 +94,11 @@ function resolveLauncherBinary({ tempRoot, explicit }) {
       .slice(-6)
       .join(" | ");
     throw new Blocked(
-      "desktop_conformance_launcher_publish_failed",
+      "desktop_conformance_launcher_build_failed",
       stderr.length > 0 ? stderr : String(error?.message ?? error),
     );
   }
-  const binary = join(output, "GameBuddy.Desktop.exe");
+  const binary = join(REPOSITORY_ROOT, "desktop-tauri", "target", "release", "gamebuddy-desktop.exe");
   if (!existsSync(binary)) throw new Blocked("desktop_conformance_binary_absent", binary);
   return binary;
 }

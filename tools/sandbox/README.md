@@ -36,6 +36,6 @@ facts. This file does not repeat any of that — two copies drift.
 pnpm test:sandbox-configs      # every .wsb is valid XML, no BOM, no raw metacharacters in <Command>
 pnpm test:sandbox-verdict      # green→pass, red→names the check, empty→does not pass
 pnpm test:sandbox-wiring       # recorder clears each run; driver/mapping/gate paths agree
-pnpm check:sandbox-acceptance -- --setup desktop/dist/setup/GameBuddy.Setup.exe
-pnpm run:sandbox-level3       -- --setup desktop/dist/setup/GameBuddy.Setup.exe
+pnpm check:sandbox-acceptance -- --setup desktop/dist/release/GameBuddy.Setup.exe
+pnpm run:sandbox-level3       -- --setup desktop/dist/release/GameBuddy.Setup.exe
 ```

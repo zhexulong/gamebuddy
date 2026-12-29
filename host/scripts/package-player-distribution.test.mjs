@@ -45,7 +45,6 @@ async function publishFixture({ generationLeak = false } = {}) {
 async function launcherFixture({ withEntry = true } = {}) {
   const root = await mkdtemp(join(tmpdir(), "gamebuddy-package-launcher-"));
   if (withEntry) await writeFile(join(root, "GameBuddy.Desktop.exe"), "apphost");
-  await writeFile(join(root, "GameBuddy.Desktop.runtimeconfig.json"), "{}\n");
   await writeFile(join(root, "GameBuddy.Desktop.pdb"), "symbols");
   return root;
 }
@@ -130,31 +129,18 @@ test("the archive step refuses a non-zip destination", () => {
   assert.throws(() => archiveInvocation({ archivePath: "C:\\out\\payload.tar", payloadRoot: "C:\\payload" }), /archive_must_be_zip/);
 });
 
-test("the packaging default reads the directory the launcher build actually publishes to", async () => {
-  // The defect this pins, found by trying to build a real installer: adding
-  // `RuntimeIdentifier` for a self-contained Release moved `dotnet build` output under
-  // `bin/Release/net8.0-windows/win-x64/`, while the packaging script still read
-  // `bin/Release/net8.0-windows/` - a directory that still existed and still held an
-  // apphost, so the publisher silently had no launcher of the shape it ships (243 files
-  // instead of one), and `build:player-distribution` could only fail `launcher_bundle_missing`.
-  //
-  // The two facts are now one: the build script publishes to a fixed directory and the
-  // packager reads that same directory. Asserted against the build script itself, because a
-  // hard-coded path in either place is exactly how they drifted apart.
+test("the packaging default reads the directory the Rust launcher build stages into", async () => {
+  // The launcher entry is the Tauri executable staged as `GameBuddy.Desktop.exe` by
+  // `build-release-installer.mjs`; the packager reads the same fixed directory.
   const { readFile } = await import("node:fs/promises");
-  const root = repositoryRoot;
-  const scripts = JSON.parse(await readFile(join(root, "package.json"), "utf8")).scripts;
-  const publishScript = scripts["build:desktop-launcher"];
-  assert.equal(typeof publishScript, "string");
-  assert.match(publishScript, /dotnet publish /u);
-  assert.match(publishScript, /-c Release/u);
-  const published = /-o\s+(\S+)/u.exec(publishScript);
-  assert.notEqual(published, null, "the launcher build must publish to an explicit directory");
-  // The packager's default bundle is the same directory, resolved from the same root.
+  const installer = await readFile(new URL("./build-release-installer.mjs", import.meta.url), "utf8");
+  assert.match(installer, /shell = "tauri"/u);
+  assert.match(installer, /"desktop-tauri"[\s\S]*"gamebuddy-desktop\.exe"/u);
+  assert.match(installer, /"setup-rs"[\s\S]*"gamebuddy-setup\.exe"/u);
   const module = await import("./package-player-distribution.mjs");
   assert.equal(
     module.launcherBundleDefaultForTesting,
-    resolve(root, published[1].replaceAll("/", sep)),
-    "the packager's default launcher directory drifted from the build script's publish directory",
+    resolve(repositoryRoot, "desktop", "dist", "launcher"),
+    "the packager's default launcher directory drifted from the release staging directory",
   );
 });

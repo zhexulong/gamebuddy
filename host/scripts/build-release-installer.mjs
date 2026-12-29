@@ -2,22 +2,18 @@
  * Assembles the artifact a player downloads, and binds it to the generation it installs.
  *
  * The release lane used to stop after verifying the Host generation. Everything downstream of that - the
- * launcher publish, the payload seal, the signed installer, and a manifest naming what the player actually
- * receives - happened only by hand, and part of it not at all: `build:desktop-setup` publishes the installer
- * in Debug, which is the configuration that carries no signature.
+ * launcher stage, the payload seal, the installer assembly, and a manifest naming what the player actually
+ * receives - happened only by hand.
  *
  * This script is the missing link, and it is deliberately one command rather than four steps a caller could
  * run in the wrong order:
  *
  *   1. the generation must already be built and published (`host/dist`), and its `current.json` is what the
  *      manifest binds to;
- *   2. the launcher is published self-contained, because the installer is the first thing a player runs on a
- *      machine with no .NET;
+ *   2. the Rust Tauri shell is staged as the player launcher entry;
  *   3. the payload is sealed by `package-player-distribution.mjs`, which is the existing completeness and
  *      leak authority - this script does not re-walk that closure;
- *   4. `GameBuddy.Setup` is published in Release, which is the configuration whose own MSBuild target refuses
- *      to produce an unsigned artifact (`GBSIGN001`-`GBSIGN004`). The signing identity is passed in, never
- *      inferred;
+ *   4. the Rust `desktop/setup-rs` installer binary is assembled with the payload trailer;
  *   5. a manifest is written that names the installer's bytes, the generation, the payload digest and the
  *      signer, so the download entry and any later updater can bind to one artifact instead of a filename.
  *
@@ -27,7 +23,7 @@
 
 import { spawnSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
-import { copyFile, lstat, mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import { copyFile, lstat, mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { packageGenerationForDistribution } from "./package-player-distribution.mjs";
@@ -46,7 +42,7 @@ const DEFAULT_TAURI_SHELL = join(
   "target",
   "x86_64-pc-windows-msvc",
   "release",
-  "gamebuddy-tauri-spike.exe",
+  "gamebuddy-desktop.exe",
 );
 const DEFAULT_SETUP_RS = join(
   repositoryRoot,
@@ -57,6 +53,9 @@ const DEFAULT_SETUP_RS = join(
   "release",
   "gamebuddy-setup.exe",
 );
+const SETUP_RS_MANIFEST = join(repositoryRoot, "desktop", "setup-rs", "Cargo.toml");
+const SETUP_RS_TARGET = "x86_64-pc-windows-msvc";
+const DEFAULT_TIMESTAMP_URL = "http://timestamp.digicert.com";
 export const SETUP_RS_TRAILER_MAGIC = "GBPAYLD1";
 const SETUP_RS_TRAILER_BYTES = 16;
 export const SETUP_RS_MAX_PAYLOAD_BYTES = 1_073_741_824;
@@ -113,6 +112,98 @@ function setupTrailerFor(payloadLength) {
   SETUP_RS_MAGIC_BYTES.copy(trailer, 0);
   trailer.writeBigUInt64LE(BigInt(payloadLength), 8);
   return trailer;
+}
+
+async function regularFilePath(path) {
+  try {
+    const state = await stat(path);
+    return state.isFile();
+  } catch {
+    return false;
+  }
+}
+
+async function windowsKitsSignToolCandidates(root) {
+  const candidates = [];
+  const direct = join(root, "x64", "signtool.exe");
+  if (await regularFilePath(direct)) candidates.push(direct);
+  let topEntries;
+  try {
+    topEntries = await readdir(root, { withFileTypes: true });
+  } catch {
+    return candidates;
+  }
+  for (const entry of topEntries) {
+    if (!entry.isDirectory()) continue;
+    const versioned = join(root, entry.name, "x64", "signtool.exe");
+    if (await regularFilePath(versioned)) candidates.push(versioned);
+  }
+  return candidates;
+}
+
+/**
+ * The repository Authenticode signer policy (`gamebuddy-windows-signer-policy/v1`): an explicit
+ * option or `GAMEBUDDY_SIGNTOOL`, otherwise the newest x64 `signtool.exe` under Windows Kits 10.
+ */
+export async function resolveSignTool({
+  signToolPath = undefined,
+  environment = process.env,
+  platform = process.platform,
+} = {}) {
+  const explicit = signToolPath ?? environment.GAMEBUDDY_SIGNTOOL;
+  if (typeof explicit === "string" && explicit.length > 0) {
+    const resolved = resolve(explicit);
+    if (!(await regularFilePath(resolved))) fail("installer_signing_tool_unavailable");
+    return resolved;
+  }
+  if (platform !== "win32") fail("installer_signing_tool_unavailable");
+  const roots = new Set();
+  for (const name of ["ProgramFiles", "PROGRAMFILES", "ProgramFiles(x86)", "PROGRAMFILES(X86)"]) {
+    const value = environment[name];
+    if (typeof value === "string" && value.length > 0) {
+      roots.add(join(value, "Windows Kits", "10", "bin"));
+    }
+  }
+  const candidates = [];
+  for (const root of roots) candidates.push(...(await windowsKitsSignToolCandidates(root)));
+  candidates.sort((left, right) => right.localeCompare(left));
+  if (candidates.length === 0) fail("installer_signing_tool_unavailable");
+  return resolve(candidates[0]);
+}
+
+function resolvedTimestampUrl(timestampUrl) {
+  return typeof timestampUrl === "string" && timestampUrl.length > 0 ? timestampUrl : DEFAULT_TIMESTAMP_URL;
+}
+
+function signAuthenticode({ spawn, signToolPath, thumbprint, timestampUrl, target, label }) {
+  spawn(
+    signToolPath,
+    ["sign", "/fd", "SHA256", "/tr", timestampUrl, "/td", "SHA256", "/sha1", thumbprint, target],
+    { label },
+  );
+}
+
+function verifyAuthenticode({ spawn, signToolPath, target, label }) {
+  spawn(signToolPath, ["verify", "/pa", "/all", target], { label });
+}
+
+async function defaultBuildEmbeddedSetup({ payloadPath, spawn, environment = process.env }) {
+  spawn(
+    "cargo",
+    [
+      "build",
+      "--manifest-path",
+      SETUP_RS_MANIFEST,
+      "--release",
+      "--target",
+      SETUP_RS_TARGET,
+    ],
+    {
+      label: "setup_rs_build",
+      env: { ...environment, GAMEBUDDY_SETUP_PAYLOAD: payloadPath },
+    },
+  );
+  return DEFAULT_SETUP_RS;
 }
 
 export async function appendSetupRsTrailer({
@@ -303,11 +394,14 @@ export async function buildPlayerRelease({
   signingThumbprint = undefined,
   timestampUrl = undefined,
   protectedRelease = true,
-  shell = "dotnet",
+  shell = "tauri",
   tauriShellPath = undefined,
   setupRsPath = undefined,
+  signToolPath = undefined,
   launcherBundleRoot = join(repositoryRoot, "desktop", "dist", "launcher"),
   payloadPath = undefined,
+  buildEmbeddedSetup = defaultBuildEmbeddedSetup,
+  environment = process.env,
   spawn = run,
 } = {}) {
   if (typeof generationOutputRoot !== "string" || generationOutputRoot.length === 0) {
@@ -317,45 +411,44 @@ export async function buildPlayerRelease({
   const identity = releaseIdentity({ version, repository });
   const resolvedOutput = resolve(outputDirectory);
   const resolvedGenerationRoot = resolve(generationOutputRoot);
-  const shellMode = shell ?? "dotnet";
-  if (shellMode !== "dotnet" && shellMode !== "tauri") fail(`shell_unsupported:${String(shellMode)}`);
-  if (shellMode === "tauri" && protectedRelease) fail("tauri_signing_unsupported");
-
-  const published = await readPublishedGeneration(resolvedGenerationRoot);
-
-  // Cheap facts first, expensive work after. A protected release that cannot be signed must not spend minutes
-  // publishing a launcher and sealing a payload, and the MSBuild target's own refusal (`GBSIGN001`) arrives one step
-  // later inside SDK output - the release lane needs the reason before the work, in one line.
+  const shellMode = shell ?? "tauri";
+  if (shellMode !== "tauri") fail(`shell_unsupported:${String(shellMode)}`);
   if (protectedRelease && (signingThumbprint === undefined || signingThumbprint.length === 0)) {
     fail("signing_identity_required");
   }
 
-  const resolvedTauriShell = shellMode === "tauri" ? resolve(tauriShellPath ?? DEFAULT_TAURI_SHELL) : undefined;
-  const resolvedSetupRs = shellMode === "tauri" ? resolve(setupRsPath ?? DEFAULT_SETUP_RS) : undefined;
-  if (shellMode === "tauri") {
-    await assertOrdinaryFile(resolvedTauriShell, "tauri_shell");
-    await assertOrdinaryFile(resolvedSetupRs, "setup_rs");
-  }
+  const published = await readPublishedGeneration(resolvedGenerationRoot);
+
+  const resolvedTauriShell = resolve(tauriShellPath ?? DEFAULT_TAURI_SHELL);
+  const resolvedSetupRs = resolve(setupRsPath ?? DEFAULT_SETUP_RS);
+  await assertOrdinaryFile(resolvedTauriShell, "tauri_shell");
+  if (!protectedRelease) await assertOrdinaryFile(resolvedSetupRs, "setup_rs");
+
+  const timestampUrlResolved = resolvedTimestampUrl(timestampUrl);
+  const resolvedSignTool = protectedRelease
+    ? await resolveSignTool({ signToolPath, environment, platform: process.platform })
+    : undefined;
 
   await mkdir(resolvedOutput, { recursive: true });
 
-  if (shellMode === "tauri") {
-    if (typeof launcherBundleRoot !== "string" || launcherBundleRoot.length === 0) fail("launcher_bundle_required");
-    await stageAtomicFile(
-      resolvedTauriShell,
-      join(resolve(launcherBundleRoot), "GameBuddy.Desktop.exe"),
-      "tauri_shell_stage_failed",
-    );
-  } else {
-    // 1. Launcher: self-contained, because the machine that runs the installer has no .NET.
-    spawn("dotnet", [
-      "publish",
-      join(repositoryRoot, "desktop", "GameBuddy.Desktop", "GameBuddy.Desktop.csproj"),
-      "-c",
-      "Release",
-      "-o",
-      resolve(launcherBundleRoot),
-    ], { label: "launcher_publish" });
+  if (typeof launcherBundleRoot !== "string" || launcherBundleRoot.length === 0) fail("launcher_bundle_required");
+  const stagedShellPath = join(resolve(launcherBundleRoot), "GameBuddy.Desktop.exe");
+  await stageAtomicFile(resolvedTauriShell, stagedShellPath, "tauri_shell_stage_failed");
+  if (protectedRelease) {
+    signAuthenticode({
+      spawn,
+      signToolPath: resolvedSignTool,
+      thumbprint: signingThumbprint,
+      timestampUrl: timestampUrlResolved,
+      target: stagedShellPath,
+      label: "tauri_shell_sign",
+    });
+    verifyAuthenticode({
+      spawn,
+      signToolPath: resolvedSignTool,
+      target: stagedShellPath,
+      label: "tauri_shell_signature_verify",
+    });
   }
 
   // 2. Payload: the existing completeness + leak authority seals it.
@@ -367,32 +460,36 @@ export async function buildPlayerRelease({
   });
 
   const installerPath = join(resolvedOutput, INSTALLER_FILE);
-  if (shellMode === "tauri") {
+  if (protectedRelease) {
+    const builtSetup = await buildEmbeddedSetup({
+      payloadPath: resolvedPayload,
+      spawn,
+      environment,
+    });
+    if (typeof builtSetup !== "string" || builtSetup.length === 0) fail("setup_rs_built_absent");
+    const builtSetupPath = resolve(builtSetup);
+    await assertOrdinaryFile(builtSetupPath, "setup_rs_built");
+    await stageAtomicFile(builtSetupPath, installerPath, "setup_rs_stage_failed");
+    signAuthenticode({
+      spawn,
+      signToolPath: resolvedSignTool,
+      thumbprint: signingThumbprint,
+      timestampUrl: timestampUrlResolved,
+      target: installerPath,
+      label: "installer_sign",
+    });
+    verifyAuthenticode({
+      spawn,
+      signToolPath: resolvedSignTool,
+      target: installerPath,
+      label: "installer_signature_verify",
+    });
+  } else {
     await appendSetupRsTrailer({
       setupBinary: await readFile(resolvedSetupRs),
       payload: await readFile(resolvedPayload),
       outputPath: installerPath,
     });
-  } else {
-    // 3. Installer: Release, which is the configuration whose own target refuses to publish unsigned.
-    const signingProps =
-      signingThumbprint === undefined || signingThumbprint.length === 0
-        ? []
-        : [
-            `-p:GameBuddySigningCertificateThumbprint=${signingThumbprint}`,
-            ...(timestampUrl === undefined ? [] : [`-p:GameBuddyTimestampUrl=${timestampUrl}`]),
-          ];
-    spawn("dotnet", [
-      "publish",
-      join(repositoryRoot, "desktop", "installer", "GameBuddy.Setup", "GameBuddy.Setup.csproj"),
-      "-c",
-      protectedRelease ? "Release" : "Debug",
-      "-o",
-      resolvedOutput,
-      `-p:GameBuddyPlayerDistributionPayload=${resolvedPayload}`,
-      "-p:Version=" + identity.version,
-      ...signingProps,
-    ], { label: "setup_publish" });
   }
 
   // 4. The artifact that is actually downloaded, described by its own bytes.
@@ -411,7 +508,7 @@ export async function buildPlayerRelease({
   // Release refuses to exist unsigned, so the configuration IS the claim: a Release artifact is signed or absent,
   // and a Debug artifact is one this manifest says nobody may publish.
   const configuration = protectedRelease ? "Release" : "Debug";
-  const signed = shellMode === "tauri" ? false : protectedRelease;
+  const signed = protectedRelease;
   const manifest = Object.freeze({
     schema: MANIFEST_SCHEMA,
     version: identity.version,
@@ -427,8 +524,8 @@ export async function buildPlayerRelease({
     signed,
     signature: Object.freeze({
       required: protectedRelease,
-      scheme: shellMode === "tauri" ? "none" : "authenticode+timestamp/v1",
-      thumbprint: shellMode === "tauri" ? null : signingThumbprint ?? null,
+      scheme: protectedRelease ? "authenticode+timestamp/v1" : "none",
+      thumbprint: protectedRelease ? signingThumbprint : null,
     }),
   });
   const manifestPath = join(resolvedOutput, "release-manifest.json");
@@ -522,7 +619,7 @@ if (process.argv[1] !== undefined && resolve(process.argv[1]) === scriptPath) {
       signingThumbprint: options.signingThumbprint ?? process.env.GAMEBUDDY_SIGNING_THUMBPRINT,
       timestampUrl: options.timestampUrl ?? process.env.GAMEBUDDY_TIMESTAMP_URL,
       protectedRelease: options.protectedRelease ?? true,
-      shell: options.shell ?? "dotnet",
+      shell: options.shell ?? "tauri",
     });
     process.stdout.write(
       `release_installer_ready:${result.manifestPath} installer=${result.manifest.installer.sha256} generation=${result.manifest.generation}\n`,

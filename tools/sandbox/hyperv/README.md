@@ -105,7 +105,7 @@ local administrator account created in step 3):
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File tools/sandbox/hyperv/manage-gamebuddy-vm.ps1 `
   -Action RunDirect `
-  -SetupPath "desktop\dist\setup\GameBuddy.Setup.exe" `
+  -SetupPath "desktop\dist\release\GameBuddy.Setup.exe" `
   -GuestCredential (Get-Credential GameBuddy)
 ```
 

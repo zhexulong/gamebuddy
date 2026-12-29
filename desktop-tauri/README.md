@@ -1,10 +1,10 @@
 # GameBuddy Tauri 2 Desktop Shell (`desktop-tauri/`)
 
-Route A **Zero-IPC** Tauri 2 shell for Wave 2a (`platform-lightweighting-and-tauri-plan.md` §3.1 / §3.2). The crate name is still `gamebuddy-tauri-spike`, but `main.rs` now runs a real tray icon with a dynamic registered-game launch entry (omitted when no game is bound), WebView2 navigation/new-window/download guards plus the throttled `WebResourceResponseReceived` 401 renewal guard, the native loopback bootstrap, the primary-instance lease/intent channel, startup layout/rollback/update/companion-switch/voice preflights, and the Windows installed-Host sidecar launch with a kill-on-close Job Object and `ShutdownBudget`-bounded graceful quit. All module-level `allow(dead_code)` attributes are removed; the **Module wiring status** table below is the authoritative inventory of the production cutover state.
+Route A **Zero-IPC** Tauri 2 shell for Wave 2a (`platform-lightweighting-and-tauri-plan.md` §3.1 / §3.2). The crate name is `gamebuddy-desktop`; `main.rs` now runs a real tray icon with a dynamic registered-game launch entry (omitted when no game is bound), WebView2 navigation/new-window/download guards plus the throttled `WebResourceResponseReceived` 401 renewal guard, the native loopback bootstrap, the primary-instance lease/intent channel, startup layout/rollback/update/companion-switch/voice preflights, and the Windows installed-Host sidecar launch with a kill-on-close Job Object and `ShutdownBudget`-bounded graceful quit. All module-level `allow(dead_code)` attributes are removed; the **Module wiring status** table below is the authoritative inventory of the production cutover state.
 
 ## Files
 
-- `Cargo.toml`, `Cargo.lock` — `gamebuddy-tauri-spike` crate, `MIT OR Apache-2.0`, `tauri = { version = "2", default-features = false, features = ["wry", "tray-icon"] }`, plus `serde`, `serde_json` and Windows-target `webview2-com` / `windows-core` / `windows-sys`
+- `Cargo.toml`, `Cargo.lock` — `gamebuddy-desktop` crate, `MIT OR Apache-2.0`, `tauri = { version = "2", default-features = false, features = ["wry", "tray-icon"] }`, plus `serde`, `serde_json` and Windows-target `webview2-com` / `windows-core` / `windows-sys`
 - `rust-toolchain.toml` — pinned `channel = "1.99.0"`, target `x86_64-pc-windows-msvc`
 - `tauri.conf.json` — single `main` window (`GameBuddy`, 960×640, min 720×520), local `frontendDist: ui`, `bundle.active: false`, window icons `icons/32x32.png`, `icons/128x128.png`, `icons/icon.ico`
 - `capabilities/default.json` — local-only capability for window `main`, `permissions: []`, **no `remote` object / no `remote.urls`** (Tauri 2 removed v1 `dangerousRemoteDomainIpcAccess`; omitting `remote.urls` is the Tauri 2 equivalent of disabling remote IPC, so loopback Host pages receive zero Tauri IPC)
@@ -124,10 +124,10 @@ Result (final code, warm target): **exit 0**, cargo reported `Finished release p
 
 ### Release executable
 
-- Path: `desktop-tauri/target/x86_64-pc-windows-msvc/release/gamebuddy-tauri-spike.exe`
+- Path: `desktop-tauri/target/x86_64-pc-windows-msvc/release/gamebuddy-desktop.exe`
 - Size: **8,727,552 bytes** = **8.323 MiB** (8,523.0 KiB)
 - SHA-256 (final build): `e2b3f2d6341a2e3d9cbd0fccdd8652d3ade300dd1e16ab86041dc77aed32cc49`
-- The release output directory contains only `gamebuddy-tauri-spike.exe`, `gamebuddy-tauri-spike.d` and `gamebuddy_tauri_spike.pdb` (no `WebView2Loader.dll` copy is emitted).
+- The release output directory contains only `gamebuddy-desktop.exe`, `gamebuddy-desktop.d` and `gamebuddy_desktop.pdb` (no `WebView2Loader.dll` copy is emitted).
 - Binary SHA-256 is not identical across builds of identical source (`8e5dcd90...` was observed for an incremental build of the same source versus `190bdd81...` for the clean build), so binary hashes are not deterministic across builds; record the hash per build if a release manifest needs it.
 
 ### `dumpbin /dependents`
@@ -135,7 +135,7 @@ Result (final code, warm target): **exit 0**, cargo reported `Finished release p
 Command:
 
 ```text
-dumpbin.exe -dependents E:\gb-lanes\platform-wave2a-auth\desktop-tauri\target\x86_64-pc-windows-msvc\release\gamebuddy-tauri-spike.exe
+dumpbin.exe -dependents E:\gb-lanes\platform-wave2a-auth\desktop-tauri\target\x86_64-pc-windows-msvc\release\gamebuddy-desktop.exe
 ```
 
 Exact output:
@@ -145,7 +145,7 @@ Microsoft (R) COFF/PE Dumper Version 14.44.35230.0
 Copyright (C) Microsoft Corporation.  All rights reserved.
 
 
-Dump of file E:\gb-lanes\platform-wave2a-auth\desktop-tauri\target\x86_64-pc-windows-msvc\release\gamebuddy-tauri-spike.exe
+Dump of file E:\gb-lanes\platform-wave2a-auth\desktop-tauri\target\x86_64-pc-windows-msvc\release\gamebuddy-desktop.exe
 
 File Type: EXECUTABLE IMAGE
 

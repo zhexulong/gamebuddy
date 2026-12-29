@@ -144,8 +144,7 @@ export function createDesktopCompositionRootLayout(localAppDataRoot, generation)
 /**
  * The deployment manifest's `runtimeRoot` is the ISOLATION CLAIM'S SUBJECT: the Host resolves its
  * mutable roots from it (`host/src/deployment-manifest.ts` -> `resolveRuntimePaths`), and
- * production provisioning pins it to the declared data root
- * (`desktop/GameBuddy.Desktop.Tests/DeploymentIdentityTests.cs` asserts
+ * production provisioning pins it to the declared data root (`desktop-tauri` asserts
  * `layout.DataRoot === manifest.runtimeRoot`). An assertion that looks only at the bootstrap frame's
  * declared `GameBuddy\{data,operational,presentation}` can therefore report a run that wrote tens of
  * thousands of files as "the temp root is empty" whenever `runtimeRoot` names a different directory
@@ -464,7 +463,7 @@ export async function admitDesktopCompositionGeneration({ outputRoot, pointer })
  * (program/data/operational/presentation under the child's LOCALAPPDATA). The
  * full generation is copied so every module-relative seam (composition,
  * browser artifact, native helper pairs) resolves exactly like an installed
- * program generation; the reparse-inspector pair is additionally staged under
+ * program generation; the Rust native helper pair is additionally staged under
  * the entry directory where the bootstrap wire resolves it.
  */
 export async function installDesktopCompositionGeneration({ artifactRoot, rootLayout }) {
@@ -487,10 +486,10 @@ export async function installDesktopCompositionGeneration({ artifactRoot, rootLa
     await mkdir(dirname(rootLayout.generationRoot), { recursive: true });
   });
   await step("generation_copy", () => cp(artifactRoot, rootLayout.generationRoot, { recursive: true, force: true }));
-  await step("reparse_pair_copy", () =>
+  await step("native_helper_pair_copy", () =>
     cp(
-      join(artifactRoot, "native", "windows-reparse-inspector", "win-x64"),
-      join(rootLayout.moduleDirectory, "native", "windows-reparse-inspector", "win-x64"),
+      join(artifactRoot, "native", "windows-native-helper", "win-x64"),
+      join(rootLayout.moduleDirectory, "native", "windows-native-helper", "win-x64"),
       { recursive: true, force: true },
     ),
   );

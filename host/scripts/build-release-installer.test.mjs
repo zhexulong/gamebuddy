@@ -18,13 +18,12 @@ const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 /**
  * The release assembly refuses before it builds, when it cannot sign.
  *
- * The MSBuild target in `GameBuddy.Setup.csproj` also refuses (`GBSIGN001`), but that surfaces as a dotnet exit code
- * inside a wall of SDK output, one step after the launcher publish and the payload seal have already run. A protected
- * release that cannot be signed has to stop before it spends minutes producing an artifact nobody may publish, and it
- * has to say which fact is missing.
+ * A protected release cannot be signed by the Tauri + setup-rs assembly, so it must refuse before spending time
+ * publishing the launcher, sealing the payload, and writing an installer nobody may publish, and it has to say which
+ * fact is missing.
  *
- * Proven here without a certificate and without dotnet: the check runs before anything is spawned, so a fake `spawn`
- * records zero invocations.
+ * Proven here without a certificate and without spawning any build tool: the check runs before anything is spawned,
+ * so a fake `spawn` records zero invocations.
  */
 
 async function publishedGeneration() {
@@ -100,7 +99,7 @@ async function tauriReleaseFixture() {
   );
   const launcherBundleRoot = join(root, "launcher");
   await mkdir(launcherBundleRoot, { recursive: true });
-  const tauriShellPath = join(root, "gamebuddy-tauri-spike.exe");
+  const tauriShellPath = join(root, "gamebuddy-desktop.exe");
   const setupRsPath = join(root, "gamebuddy-setup.exe");
   const tauriShellBytes = Buffer.from("MZ-tauri-shell-binary");
   const setupRsBytes = Buffer.from("MZ-setup-rs-binary");
@@ -241,6 +240,194 @@ test("tauri assembly fails closed when the tauri shell or setup-rs binary is mis
       /release_installer_failed:tauri_shell_not_regular_file/u,
     );
     assert.deepEqual(spawned, []);
+  } finally {
+    await rm(fixture.root, { recursive: true, force: true });
+  }
+});
+
+const SIGNING_THUMBPRINT = "a".repeat(40);
+
+function signedSpawn(calls, overrides = {}) {
+  return (command, args, options) => {
+    calls.push({ command, args, options });
+    if (overrides.failWhen?.(command, args) === true) {
+      throw new Error(`release_installer_failed:${options.label}_exit_1`);
+    }
+    return { error: undefined, status: 0, stdout: "", stderr: "" };
+  };
+}
+
+async function signedFixture() {
+  const fixture = await tauriReleaseFixture();
+  const signToolPath = join(fixture.root, "signtool.exe");
+  await writeFile(signToolPath, "MZ-signtool");
+  const embeddedSetupBytes = Buffer.concat([Buffer.from("MZ-embedded-setup"), Buffer.alloc(8192, 0x41)]);
+  return { ...fixture, signToolPath, embeddedSetupBytes };
+}
+
+test("a protected signed release signs the staged shell before sealing and signs the embedded setup installer", async () => {
+  const fixture = await signedFixture();
+  try {
+    const calls = [];
+    const buildCalls = [];
+    const hook = async ({ payloadPath, environment }) => {
+      buildCalls.push({ payloadPath, environment });
+      const built = join(fixture.root, "embedded-setup.exe");
+      await writeFile(built, fixture.embeddedSetupBytes);
+      return built;
+    };
+    const result = await buildPlayerRelease({
+      generationOutputRoot: fixture.output,
+      outputDirectory: join(fixture.root, "release-signed"),
+      version: "0.1.0",
+      repository: "zhexulong/gamebuddy",
+      shell: "tauri",
+      protectedRelease: true,
+      signingThumbprint: SIGNING_THUMBPRINT,
+      signToolPath: fixture.signToolPath,
+      launcherBundleRoot: fixture.launcherBundleRoot,
+      tauriShellPath: fixture.tauriShellPath,
+      setupRsPath: fixture.setupRsPath,
+      buildEmbeddedSetup: hook,
+      environment: { TEST_ENV: "1" },
+      spawn: signedSpawn(calls),
+    });
+    const stagedShell = join(fixture.launcherBundleRoot, "GameBuddy.Desktop.exe");
+    const installerPath = join(fixture.root, "release-signed", "GameBuddy.Setup.exe");
+    assert.equal(buildCalls.length, 1);
+    assert.equal(buildCalls[0].payloadPath, result.payloadPath);
+    assert.equal(buildCalls[0].environment.TEST_ENV, "1");
+    assert.equal(calls.length, 4);
+    assert.deepEqual(calls[0], {
+      command: fixture.signToolPath,
+      args: ["sign", "/fd", "SHA256", "/tr", "http://timestamp.digicert.com", "/td", "SHA256", "/sha1", SIGNING_THUMBPRINT, stagedShell],
+      options: { label: "tauri_shell_sign" },
+    });
+    assert.deepEqual(calls[1], {
+      command: fixture.signToolPath,
+      args: ["verify", "/pa", "/all", stagedShell],
+      options: { label: "tauri_shell_signature_verify" },
+    });
+    assert.deepEqual(calls[2], {
+      command: fixture.signToolPath,
+      args: ["sign", "/fd", "SHA256", "/tr", "http://timestamp.digicert.com", "/td", "SHA256", "/sha1", SIGNING_THUMBPRINT, installerPath],
+      options: { label: "installer_sign" },
+    });
+    assert.deepEqual(calls[3], {
+      command: fixture.signToolPath,
+      args: ["verify", "/pa", "/all", installerPath],
+      options: { label: "installer_signature_verify" },
+    });
+    const manifest = JSON.parse(await readFile(result.manifestPath, "utf8"));
+    assert.equal(manifest.configuration, "Release");
+    assert.equal(manifest.signed, true);
+    assert.equal(manifest.signature.required, true);
+    assert.equal(manifest.signature.scheme, "authenticode+timestamp/v1");
+    assert.equal(manifest.signature.thumbprint, SIGNING_THUMBPRINT);
+    const installerBytes = await readFile(installerPath);
+    assert.deepEqual(installerBytes, fixture.embeddedSetupBytes);
+    assert.equal(manifest.installer.bytes, installerBytes.length);
+    assert.equal(manifest.installer.sha256, sha256(installerBytes));
+  } finally {
+    await rm(fixture.root, { recursive: true, force: true });
+  }
+});
+
+test("a protected signed release uses the configured timestamp URL for every signature", async () => {
+  const fixture = await signedFixture();
+  try {
+    const calls = [];
+    await buildPlayerRelease({
+      generationOutputRoot: fixture.output,
+      outputDirectory: join(fixture.root, "release-stamped"),
+      version: "0.1.0",
+      repository: "zhexulong/gamebuddy",
+      shell: "tauri",
+      protectedRelease: true,
+      signingThumbprint: SIGNING_THUMBPRINT,
+      timestampUrl: "https://timestamp.example.test/rfc3161",
+      signToolPath: fixture.signToolPath,
+      launcherBundleRoot: fixture.launcherBundleRoot,
+      tauriShellPath: fixture.tauriShellPath,
+      setupRsPath: fixture.setupRsPath,
+      buildEmbeddedSetup: async () => {
+        const built = join(fixture.root, "embedded-setup-timestamp.exe");
+        await writeFile(built, fixture.embeddedSetupBytes);
+        return built;
+      },
+      spawn: signedSpawn(calls),
+    });
+    const signCalls = calls.filter((call) => call.args[0] === "sign");
+    assert.equal(signCalls.length, 2);
+    for (const call of signCalls) assert.equal(call.args[4], "https://timestamp.example.test/rfc3161");
+  } finally {
+    await rm(fixture.root, { recursive: true, force: true });
+  }
+});
+
+test("a protected signed release fails closed before spawning when signtool is unavailable", async () => {
+  const fixture = await signedFixture();
+  try {
+    const spawned = [];
+    let built = 0;
+    await assert.rejects(
+      buildPlayerRelease({
+        generationOutputRoot: fixture.output,
+        outputDirectory: join(fixture.root, "release-no-signtool"),
+        version: "0.1.0",
+        repository: "zhexulong/gamebuddy",
+        shell: "tauri",
+        protectedRelease: true,
+        signingThumbprint: SIGNING_THUMBPRINT,
+        signToolPath: join(fixture.root, "absent-signtool.exe"),
+        launcherBundleRoot: fixture.launcherBundleRoot,
+        tauriShellPath: fixture.tauriShellPath,
+        setupRsPath: fixture.setupRsPath,
+        buildEmbeddedSetup: async () => {
+          built += 1;
+          return fixture.setupRsPath;
+        },
+        spawn: signedSpawn(spawned),
+      }),
+      /release_installer_failed:installer_signing_tool_unavailable/u,
+    );
+    assert.deepEqual(spawned, []);
+    assert.equal(built, 0);
+  } finally {
+    await rm(fixture.root, { recursive: true, force: true });
+  }
+});
+
+test("a protected signed release fails closed when Authenticode verification fails", async () => {
+  const fixture = await signedFixture();
+  try {
+    const calls = [];
+    let built = 0;
+    await assert.rejects(
+      buildPlayerRelease({
+        generationOutputRoot: fixture.output,
+        outputDirectory: join(fixture.root, "release-bad-verify"),
+        version: "0.1.0",
+        repository: "zhexulong/gamebuddy",
+        shell: "tauri",
+        protectedRelease: true,
+        signingThumbprint: SIGNING_THUMBPRINT,
+        signToolPath: fixture.signToolPath,
+        launcherBundleRoot: fixture.launcherBundleRoot,
+        tauriShellPath: fixture.tauriShellPath,
+        setupRsPath: fixture.setupRsPath,
+        buildEmbeddedSetup: async () => {
+          built += 1;
+          return fixture.setupRsPath;
+        },
+        spawn: signedSpawn(calls, { failWhen: (_command, args) => args[0] === "verify" }),
+      }),
+      /release_installer_failed:tauri_shell_signature_verify_exit_1/u,
+    );
+    assert.equal(calls.length, 2);
+    assert.equal(calls[0].args[0], "sign");
+    assert.equal(calls[1].args[0], "verify");
+    assert.equal(built, 0, "a failed shell signature must stop before the payload and setup build");
   } finally {
     await rm(fixture.root, { recursive: true, force: true });
   }

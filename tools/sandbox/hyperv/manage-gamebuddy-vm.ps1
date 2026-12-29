@@ -225,7 +225,7 @@ function Invoke-DirectAcceptance {
         if ($null -eq $repoRoot) {
             Fail 'repo_root_unresolved' '无法定位仓库根目录，且未提供 -SetupPath。' 'Cannot resolve the repository root and -SetupPath was not provided.'
         }
-        $SetupPath = Join-Path $repoRoot 'desktop\dist\setup\GameBuddy.Setup.exe'
+        $SetupPath = Join-Path $repoRoot 'desktop\dist\release\GameBuddy.Setup.exe'
     }
     $setupFull = $null
     try {

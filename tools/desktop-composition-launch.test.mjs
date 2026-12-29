@@ -299,46 +299,27 @@ const declaredPointerKeys = JSON.parse(
 );
 
 /**
- * The ordered key list a C# call passes, read out of that call's own argument list.
+ * The ordered key list a Rust declaration passes, read out of its own array literal.
  *
- * The Desktop launcher reads the same frames from C# (`InstalledGenerationSelection`,
- * `InstalledHostRuntimeAdmission`, `DesktopHostBootstrapBroker`), and it cannot share a declaration with this side: a
- * different language in a different build, reading a generation on the player's machine rather than a repository. The
- * two ends are compared here instead, and the scan is bracket-based so a reformat cannot change what it reads.
+ * The Desktop launcher reads the same frames in Rust (`desktop-tauri/src/rollback.rs`,
+ * `sidecar_launch.rs`), and it cannot share a declaration with this side: a different language in a
+ * different build, reading a generation on the player's machine rather than a repository. The two
+ * ends are compared here instead, and the scan is bracket-based so a reformat cannot change what it reads.
  */
-/**
- * The ordered key list a C# call passes, read out of that call's own argument list.
- *
- * The scan is bracket-based, not line-based: `InstalledHostRuntimeAdmission` writes its eleven names on
- * one long line today, and a formatter that wrapped them must not change what this reads.
- */
-function csharpDeclaredKeys(file, marker) {
+function rustDeclaredKeys(file, marker) {
   const source = readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
   const start = source.indexOf(marker);
-  assert.notEqual(start, -1, `${file} must still name this call: ${marker}`);
-  // The marker ends with the call's own `(`, so the argument list starts one level in.
-  let depth = 1;
-  let end = start + marker.length;
-  for (let index = end; index < source.length; index += 1) {
-    if (source[index] === "(") depth += 1;
-    else if (source[index] === ")") {
-      depth -= 1;
-      if (depth === 0) {
-        end = index;
-        break;
-      }
-    }
-  }
-  return [...source.slice(start + marker.length, end).matchAll(/"([A-Za-z][A-Za-z0-9]*)"/gu)].map((match) => match[1]);
+  assert.notEqual(start, -1, `${file} must still declare this key table: ${marker}`);
+  const open = source.indexOf("[", start + marker.length - 1);
+  const close = source.indexOf("];", open);
+  assert.ok(open >= 0 && close > open, `${file} key table has no closing bracket`);
+  return [...source.slice(open + 1, close).matchAll(/"([A-Za-z][A-Za-z0-9]*)"/gu)].map((match) => match[1]);
 }
 
 test("the Desktop launcher's generation pointer is the declaration beside the publisher", () => {
-  for (const file of [
-    "desktop/GameBuddy.Desktop/InstalledGenerationSelection.cs",
-    "desktop/GameBuddy.Desktop/InstalledGenerationRollback.cs",
-  ])
+  for (const file of ["desktop-tauri/src/rollback.rs", "desktop-tauri/src/sidecar_launch.rs"])
     assert.deepEqual(
-      csharpDeclaredKeys(file, "InstalledGenerationPaths.ExactProperties(root, "),
+      rustDeclaredKeys(file, "const POINTER_KEYS: [&str; 4] = ["),
       declaredPointerKeys,
       `${file} reads current.json with a key sequence of its own`,
     );
@@ -350,12 +331,9 @@ const declaredAdmissionKeys = JSON.parse(
 
 test("the Desktop launcher's runtime admission is the declaration beside the publisher", () => {
   assert.deepEqual(
-    csharpDeclaredKeys(
-      "desktop/GameBuddy.Desktop/InstalledHostRuntimeAdmission.cs",
-      "InstalledGenerationPaths.ExactProperties(value, ",
-    ),
+    rustDeclaredKeys("desktop-tauri/src/sidecar_launch.rs", "const ADMISSION_KEYS: [&str; 11] = ["),
     declaredAdmissionKeys,
-    "InstalledHostRuntimeAdmission reads the sidecar with a key sequence of its own",
+    "the Rust launcher reads the sidecar with a key sequence of its own",
   );
 });
 
@@ -560,18 +538,19 @@ test("composition launch admits a generation exactly like the production launche
     );
   }));
 
-test("composition launch installs the generation and the entry-owned inspector pair into the fresh root", () =>
+test("composition launch installs the generation and the entry-owned native helper pair into the fresh root", () =>
   withRoot(async (root) => {
     const outputRoot = join(root, "dist");
     const generation = "g-1-2-3";
     const artifactRoot = join(outputRoot, "generations", generation);
-    const inspectorRoot = join(artifactRoot, "native", "windows-reparse-inspector", "win-x64");
-    const inspectorHelper = Buffer.from("fake inspector");
-    await mkdir(inspectorRoot, { recursive: true });
-    await writeFile(join(inspectorRoot, "GameBuddy.WindowsReparseInspector.exe"), inspectorHelper);
+    const helperRoot = join(artifactRoot, "native", "windows-native-helper", "win-x64");
+    const helperBinary = Buffer.from("fake native helper");
+    await mkdir(helperRoot, { recursive: true });
+    await writeFile(join(helperRoot, "gamebuddy-win-helper.exe"), helperBinary);
     await writeFile(
-      join(inspectorRoot, "windows-reparse-inspector.manifest.json"),
-      `${JSON.stringify({ schemaVersion: 1, protocolVersion: 1, rid: "win-x64", helperFileName: "GameBuddy.WindowsReparseInspector.exe", sha256: sha256(inspectorHelper) })}\n`,
+      join(helperRoot, "windows-native-helper.manifest.json"),
+      `${JSON.stringify({ schemaVersion: "gamebuddy-win-helper-manifest/v1", schema: "gamebuddy-win-helper/v1", helperFileName: "gamebuddy-win-helper.exe", version: "0.1.0", target: "x86_64-pc-windows-msvc", crtStatic: true, sizeBytes: helperBinary.length, sha256: sha256(helperBinary), commands: ["version"] })}
+`,
     );
     await writeFile(
       join(artifactRoot, "production-inventory.json"),
@@ -587,16 +566,10 @@ test("composition launch installs the generation and the entry-owned inspector p
     );
     assert.equal(
       await readFile(
-        join(
-          layout.moduleDirectory,
-          "native",
-          "windows-reparse-inspector",
-          "win-x64",
-          "GameBuddy.WindowsReparseInspector.exe",
-        ),
+        join(layout.moduleDirectory, "native", "windows-native-helper", "win-x64", "gamebuddy-win-helper.exe"),
         "utf8",
       ),
-      "fake inspector",
+      "fake native helper",
     );
   }));
 
@@ -653,11 +626,11 @@ test("the launcher spawns the INSTALLED generation, never the artifact path", ()
       join(outputRoot, "current.json"),
       `${JSON.stringify({ schema: "gamebuddy-host-production-current/v2", generation, inventoryDigest: hex, runtimeAdmissionSha256: sha256(admission) })}\n`,
     );
-    // The install step also stages the entry-owned reparse-inspector pair, so the
+    // The install step also stages the entry-owned Rust native helper pair, so the
     // fixture must carry it or the install fails before the spawn is reached.
-    const inspectorRoot = join(artifactRoot, "native", "windows-reparse-inspector", "win-x64");
-    await mkdir(inspectorRoot, { recursive: true });
-    await writeFile(join(inspectorRoot, "GameBuddy.WindowsReparseInspector.exe"), Buffer.from("fake inspector"));
+    const helperRoot = join(artifactRoot, "native", "windows-native-helper", "win-x64");
+    await mkdir(helperRoot, { recursive: true });
+    await writeFile(join(helperRoot, "gamebuddy-win-helper.exe"), Buffer.from("fake native helper"));
 
     const layout = createDesktopCompositionRootLayout(root, generation);
     let spawned;

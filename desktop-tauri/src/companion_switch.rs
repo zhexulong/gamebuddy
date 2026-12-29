@@ -429,6 +429,43 @@ pub(crate) enum ReconcileOutcome {
     Restored { companion_id: String },
 }
 
+pub(crate) const FIRST_RUN_STAGING_FILE_NAME: &str = "deployment-first-run-staging.json";
+pub(crate) const FIRST_RUN_STAGING_SCHEMA: &str = "gamebuddy-deployment-first-run-staging/v1";
+
+pub(crate) fn establish_deployment_identity(
+    data_root: &Path,
+    operational_root: &Path,
+) -> Result<(), ReconcileError> {
+    let manifest_path = operational_root.join(crate::sidecar_launch::DEPLOYMENT_MANIFEST_FILE_NAME);
+    if manifest_path.is_file() {
+        return Ok(());
+    }
+    let identity_path = data_root.join(IDENTITY_FILE_NAME);
+    let values = match fs::symlink_metadata(&identity_path) {
+        Ok(_) => read_active_identity(data_root)?,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {
+            let marker_path = data_root.join(FIRST_RUN_STAGING_FILE_NAME);
+            write_atomically(
+                &marker_path,
+                &format!("{{\"schemaVersion\":\"{FIRST_RUN_STAGING_SCHEMA}\"}}"),
+            )
+            .map_err(|_| ReconcileError::Io)?;
+            let minted = DeploymentIdentityValues {
+                continuity_id: format!("continuity-{}", crate::update::unique_token_hex()),
+                companion_id: format!("companion-{}", crate::update::unique_token_hex()),
+                player_id: format!("player-{}", crate::update::unique_token_hex()),
+                bootstrap_operation_id: format!("bootstrap-{}", crate::update::unique_token_hex()),
+                authority_generation: 1,
+            };
+            write_identity(data_root, &minted).map_err(|_| ReconcileError::Io)?;
+            minted
+        }
+        Err(_) => return Err(ReconcileError::IdentityUnreadable),
+    };
+    write_projection(operational_root, data_root, &values).map_err(|_| ReconcileError::Io)?;
+    Ok(())
+}
+
 pub(crate) fn reconcile_startup(data_root: &Path) -> Result<ReconcileOutcome, ReconcileError> {
     let identity_path = data_root.join(IDENTITY_FILE_NAME);
     if !identity_path.exists() {

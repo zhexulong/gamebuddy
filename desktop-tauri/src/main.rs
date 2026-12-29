@@ -67,6 +67,7 @@ pub(crate) enum StartupPlan {
         cookie: SessionCookie,
         renewal: RenewalRoute,
     },
+    HostRunning,
     ErrorHtml(String),
 }
 
@@ -1261,6 +1262,10 @@ fn main() {
                 ),
                 _ => (None, RenewalRoute::AttachedExternal),
             };
+            let host_session_ready = matches!(
+                &plan,
+                Some(StartupPlan::BootstrapReady { .. } | StartupPlan::HostRunning)
+            );
             if let Some(origin) = initial_origin
                 && let Ok(mut slot) = active_origin.lock()
             {
@@ -1286,16 +1291,50 @@ fn main() {
                     clear_error_data_url(&allowed_error_data_url);
                     launch_bootstrapped(window, cookie, clean_url, allowed_error_data_url)
                 }
+                Some(StartupPlan::HostRunning) => {}
                 Some(StartupPlan::ErrorHtml(html)) => {
                     navigate_to_error_html(&window, &allowed_error_data_url, &html)
                 }
                 None => {}
             }
+            if host_session_ready {
+                let exit_handle = app.handle().clone();
+                let spawned = std::thread::Builder::new()
+                    .name("host-exit-watch".to_owned())
+                    .spawn(move || {
+                        loop {
+                            std::thread::sleep(Duration::from_millis(50));
+                            let exited = {
+                                let state = exit_handle.state::<SidecarJob>();
+                                let Ok(guard) = state.0.lock() else {
+                                    break;
+                                };
+                                match guard.as_ref().and_then(|process| process.child.as_ref()) {
+                                    Some(child) => match child.wait(0) {
+                                        Ok(Some(_)) => true,
+                                        Ok(None) => false,
+                                        Err(_) => true,
+                                    },
+                                    None => true,
+                                }
+                            };
+                            if exited {
+                                exit_handle.exit(0);
+                                break;
+                            }
+                        }
+                    });
+                if let Err(error) = spawned {
+                    eprintln!(
+                        "{{\"event\":\"host_exit_watch\",\"status\":\"unavailable\",\"reason\":\"{error}\"}}"
+                    );
+                }
+            }
             Ok(())
         })
         .run(tauri::generate_context!());
     if let Err(error) = result {
-        eprintln!("GameBuddy Tauri spike shell failed to run: {error}");
+        eprintln!("GameBuddy desktop shell failed to run: {error}");
         drop(primary_lease);
         std::process::exit(1);
     }

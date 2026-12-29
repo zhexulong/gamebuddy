@@ -411,6 +411,28 @@ pub(crate) fn plan_startup(
             );
         }
     }
+    if let Err(error) = companion_switch::establish_deployment_identity(
+        layout.data_root(),
+        layout.operational_root(),
+    ) {
+        let code = match error {
+            companion_switch::ReconcileError::IdentityUnreadable => {
+                "deployment_identity_unavailable"
+            }
+            companion_switch::ReconcileError::ParkedIndexUnavailable
+            | companion_switch::ReconcileError::Io => "deployment_identity_establish_failed",
+        };
+        return StartupPlan::ErrorHtml(
+            FailureNotice::new(INVALID_INSTALL_HEADING, INVALID_INSTALL_LEAD)
+                .row("错误代码", code)
+                .row(
+                    "原因",
+                    format!("deployment identity establishment failed: {error:?}"),
+                )
+                .row("安装位置", path_text(layout.program_root()))
+                .into_html(),
+        );
+    }
     let Some(local_application_data) = request.local_application_data else {
         return StartupPlan::ErrorHtml(
             FailureNotice::new(NOT_INSTALLED_HEADING, NOT_INSTALLED_LEAD)
@@ -1752,8 +1774,10 @@ mod windows_runtime {
             runtime_admission_sha256: &generation.runtime_admission_sha256,
         };
         let mut acknowledged_deadlines: Option<(i64, i64)> = None;
-        let outcome =
-            (|| -> Result<BootstrapSession, (String, &'static str, String, Option<String>)> {
+        let outcome = (|| -> Result<
+            Option<BootstrapSession>,
+            (String, &'static str, String, Option<String>),
+        > {
                 write_all(parent_stdin.raw(), &frame).map_err(|error| {
                     (
                         "host_runtime_unavailable".to_owned(),
@@ -1794,89 +1818,66 @@ mod windows_runtime {
                         ));
                     }
                 }
-                let pipe_frame = handoff_pipe
+                let pipe_frame = match handoff_pipe
                     .read_frame(child.id(), request.timeouts.handoff_timeout)
-                    .map_err(|failure| match failure {
-                        HandoffPipeFailure::Timeout => (
-                            "host_presentation_handoff_timeout".to_owned(),
-                            "handoff",
-                            format!(
-                                "{}: presentation handoff deadline elapsed",
-                                handoff::OUTCOME_ABSENT
-                            ),
-                            None,
-                        ),
-                        HandoffPipeFailure::ClientRefused => (
-                            "host_presentation_handoff_refused".to_owned(),
-                            "handoff",
-                            format!(
-                                "{}: presentation handoff client was not the admitted child process",
-                                handoff::OUTCOME_CLIENT_REFUSED
-                            ),
-                            None,
-                        ),
-                        HandoffPipeFailure::FrameTooLarge => (
-                            "host_presentation_handoff_invalid".to_owned(),
-                            "handoff",
-                            format!(
-                                "{}: presentation handoff frame exceeds 2048 bytes",
-                                handoff::OUTCOME_FRAME_REFUSED
-                            ),
-                            None,
-                        ),
-                        HandoffPipeFailure::Io(error) => (
-                            "host_presentation_handoff_unavailable".to_owned(),
-                            "handoff",
-                            format!("presentation handoff pipe failed: {error}"),
-                            None,
-                        ),
-                    })?;
+                {
+                    Ok(frame) => frame,
+                    Err(HandoffPipeFailure::Io(error)) => {
+                        eprintln!(
+                            "{{\"event\":\"presentation_handoff\",\"category\":\"{}\",\"reason\":\"{}\"}}",
+                            handoff::OUTCOME_ABSENT,
+                            error.replace('"', "")
+                        );
+                        return Ok(None);
+                    }
+                    Err(failure) => {
+                        let category = match failure {
+                            HandoffPipeFailure::Timeout => handoff::OUTCOME_ABSENT,
+                            HandoffPipeFailure::ClientRefused => handoff::OUTCOME_CLIENT_REFUSED,
+                            HandoffPipeFailure::FrameTooLarge => handoff::OUTCOME_FRAME_REFUSED,
+                            HandoffPipeFailure::Io(_) => handoff::OUTCOME_ABSENT,
+                        };
+                        eprintln!(
+                            "{{\"event\":\"presentation_handoff\",\"category\":\"{category}\"}}"
+                        );
+                        return Ok(None);
+                    }
+                };
                 let handoff_outcome = handoff::evaluate_frame(&bootstrap_id, &pipe_frame);
                 let Some(launch_url) = handoff_outcome.launch_url.clone() else {
-                    return Err((
-                        "host_presentation_handoff_invalid".to_owned(),
-                        "handoff",
-                        format!(
-                            "presentation handoff frame rejected: {}",
-                            handoff_outcome.category
-                        ),
-                        None,
-                    ));
+                    eprintln!(
+                        "{{\"event\":\"presentation_handoff\",\"category\":\"{}\"}}",
+                        handoff_outcome.category
+                    );
+                    return Ok(None);
                 };
                 let expected_origin = format!("http://127.0.0.1:{}", launch_url.port());
                 if launch_url.origin() != expected_origin
                     || launch_url.profile() != bootstrap::COMPOSED_PROFILE
                 {
-                    return Err((
-                        "host_presentation_handoff_invalid".to_owned(),
-                        "handoff",
-                        format!(
-                            "{}: presentation handoff origin or profile is invalid",
-                            handoff::OUTCOME_FRAME_REFUSED
-                        ),
-                        None,
-                    ));
+                    eprintln!(
+                        "{{\"event\":\"presentation_handoff\",\"category\":\"{}\"}}",
+                        handoff::OUTCOME_FRAME_REFUSED
+                    );
+                    return Ok(None);
                 }
-                let session =
-                    BootstrapClient::no_proxy()
-                        .bootstrap(&launch_url)
-                        .map_err(|error| {
-                            (
-                                "host_bootstrap_session_failed".to_owned(),
-                                "bootstrap",
-                                error.to_string(),
-                                None,
-                            )
-                        })?;
+                let session = match BootstrapClient::no_proxy().bootstrap(&launch_url) {
+                    Ok(session) => session,
+                    Err(error) => {
+                        eprintln!(
+                            "{{\"event\":\"presentation_handoff\",\"category\":\"host_bootstrap_session_failed\",\"reason\":\"{}\"}}",
+                            error.to_string().replace('"', "")
+                        );
+                        return Ok(None);
+                    }
+                };
                 if session.clean_url != launch_url.clean_url() {
-                    return Err((
-                        "host_bootstrap_session_failed".to_owned(),
-                        "bootstrap",
-                        "bootstrap session clean URL does not match the handoff entry".to_owned(),
-                        None,
-                    ));
+                    eprintln!(
+                        "{{\"event\":\"presentation_handoff\",\"category\":\"host_bootstrap_session_failed\"}}"
+                    );
+                    return Ok(None);
                 }
-                Ok(session)
+                Ok(Some(session))
             })();
 
         match outcome {
@@ -1893,18 +1894,21 @@ mod windows_runtime {
                     .discovery_path
                     .map(Path::to_path_buf)
                     .unwrap_or_else(|| layout.operational_root().join(HOST_DISCOVERY_FILE_NAME));
-                StartupPlan::BootstrapReady {
-                    clean_url: session.clean_url,
-                    cookie: session.cookie,
-                    renewal: crate::RenewalRoute::Spawned {
-                        discovery_path,
-                        local_application_data: PathBuf::from(
-                            request.local_application_data.unwrap_or_default(),
-                        ),
-                        controlled_node_path: generation.runtime_path.clone(),
-                        data_root: layout.data_root().to_path_buf(),
-                        expected_host_pid: child_pid,
+                match session {
+                    Some(session) => StartupPlan::BootstrapReady {
+                        clean_url: session.clean_url,
+                        cookie: session.cookie,
+                        renewal: crate::RenewalRoute::Spawned {
+                            discovery_path,
+                            local_application_data: PathBuf::from(
+                                request.local_application_data.unwrap_or_default(),
+                            ),
+                            controlled_node_path: generation.runtime_path.clone(),
+                            data_root: layout.data_root().to_path_buf(),
+                            expected_host_pid: child_pid,
+                        },
                     },
+                    None => StartupPlan::HostRunning,
                 }
             }
             Err((code, phase, detail, last_stage)) => {
@@ -2754,6 +2758,7 @@ setInterval(() => {}, 1000);
         match plan {
             StartupPlan::BootstrapReady { .. } => {}
             StartupPlan::ErrorHtml(html) => panic!("expected BootstrapReady, got: {html}"),
+            StartupPlan::HostRunning => panic!("expected BootstrapReady, got HostRunning"),
         }
         let env_path = scratch.root.join("Temp").join("voice-env.json");
         for _ in 0..200 {
@@ -2815,6 +2820,7 @@ setInterval(() => {}, 1000);
                 clean_url, cookie, ..
             } => (clean_url, cookie),
             StartupPlan::ErrorHtml(html) => panic!("expected BootstrapReady, got: {html}"),
+            StartupPlan::HostRunning => panic!("expected BootstrapReady, got HostRunning"),
         };
         assert!(clean_url.starts_with("http://127.0.0.1:"));
         assert!(clean_url.ends_with("/#profile=composed-reference-game"));
