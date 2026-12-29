@@ -227,6 +227,7 @@
     "packages/voice": {
       "entry": [
         "src/main.ts!",
+        "src/server.ts!",
         // Manual live gates and probes documented in packages/voice/docs/gates.md and README.md.
         "scripts/**/*.mjs",
         "tools/*.mjs"
