@@ -350,3 +350,140 @@ test("the gate does not depend on the caller's working directory", () => {
   assert.match(run.stdout, /"gate":"frontend-reads-have-producers"/u);
   assert.match(run.stdout, /"checks":\[\{"id":"every_frontend_route_read_has_a_host_producer"/u);
 });
+
+test("a prefix matcher classifies a path without adding a read", () => {
+  const result = reading({
+    "dialogue-web/src/scope.ts": [
+      "export function scopeOf(path: string): string {",
+      '  if (path.startsWith("/api/platform/")) return "platform";',
+      '  return "chat";',
+      "}",
+      'export async function read() { return await fetch("/api/tavern/v1/state"); }',
+      "",
+    ].join("\n"),
+    "host/src/contract.ts": hostTable("/api/tavern/v1/state"),
+  });
+  assert.equal(result.frontendLiterals, 1);
+  assert.deepEqual(result.violations, []);
+  assert.equal(result.status, "passed");
+
+  const unserved = reading({
+    "dialogue-web/src/scope.ts": [
+      "export function scopeOf(path: string): string {",
+      '  if (path.startsWith("/api/platform/")) return "platform";',
+      '  return "chat";',
+      "}",
+      'export async function read() { return await fetch("/api/tavern/v1/unknown"); }',
+      "",
+    ].join("\n"),
+    "host/src/contract.ts": hostTable("/api/tavern/v1/state"),
+  });
+  assert.deepEqual(routes(unserved), ["/api/tavern/v1/unknown"]);
+});
+
+test("a Host route declared through routePath is a producer like path", () => {
+  const route = "/api/composed-reference-game/v1/game/settings";
+  const withRoute = (value) =>
+    reading({
+      "dialogue-web/src/api.ts": webRead(route),
+      "host/src/settings-extension.ts": [
+        "export function createCapability() {",
+        `  return { routePath: "${value}", read() {} };`,
+        "}",
+        "",
+      ].join("\n"),
+    });
+  const served = withRoute(route);
+  assert.deepEqual(served.violations, []);
+  assert.equal(served.status, "passed");
+  const typo = withRoute(`${route}-typo`);
+  assert.deepEqual(routes(typo), [route]);
+});
+
+test("a closed shell action union expands against the Host's action array", () => {
+  const specs = {
+    "dialogue-web/src/shell-control-actions.generated.ts": [
+      'export const SHELL_ACTIONS = ["quit", "check-update", "open-diagnostics"] as const;',
+      "export type ShellAction = (typeof SHELL_ACTIONS)[number];",
+      "",
+    ].join("\n"),
+    "dialogue-web/src/game-surface-api.ts": [
+      'import type { ShellAction } from "./shell-control-actions.generated";',
+      "export async function act(action: ShellAction) {",
+      "  return await fetch(`/api/shell/v1/${action}`);",
+      "}",
+      "",
+    ].join("\n"),
+    "host/src/shell-control-actions.generated.ts":
+      'export const SHELL_ACTIONS = ["quit", "check-update", "open-diagnostics"] as const;\n',
+    "host/src/shell-control-routes.ts": [
+      'export const SHELL_CONTROL_ROUTE_PREFIX = "/api/shell/v1/";',
+      "export function matchShellControlAction(pathname: string) {",
+      "  return SHELL_ACTIONS.find((action) => pathname === `${SHELL_CONTROL_ROUTE_PREFIX}${action}`);",
+      "}",
+      "",
+    ].join("\n"),
+  };
+  const served = reading(specs);
+  assert.deepEqual(served.violations, []);
+  assert.equal(served.status, "passed");
+  assert.equal(served.hostRoutes, 3);
+
+  const missingAction = reading({
+    ...specs,
+    "host/src/shell-control-actions.generated.ts": 'export const SHELL_ACTIONS = ["quit", "check-update"] as const;\n',
+  });
+  assert.deepEqual(
+    missingAction.violations.map((violation) => violation.unserved),
+    [["/api/shell/v1/open-diagnostics"]],
+  );
+
+  const unknownAction = reading({
+    ...specs,
+    "dialogue-web/src/game-surface-api.ts": `${specs["dialogue-web/src/game-surface-api.ts"]}export const bogus = "/api/shell/v1/bogus";\n`,
+  });
+  assert.deepEqual(routes(unknownAction), ["/api/shell/v1/bogus"]);
+});
+
+test("an anchored route regex handler is a producer, and an unanchored pattern is not", () => {
+  const pageRead =
+    "export async function page(chatHandle: string) {\n" +
+    "  return await fetch(`/api/tavern/v1/chats/${encodeURIComponent(chatHandle)}/messages`);\n" +
+    "}\n";
+  const searchRead =
+    "export async function search(chatHandle: string) {\n" +
+    "  return await fetch(`/api/tavern/v1/chats/${encodeURIComponent(chatHandle)}/messages/search`);\n" +
+    "}\n";
+  const hostRegex = [
+    "export function route(url: URL) {",
+    "  if (/^\\/api\\/tavern\\/v1\\/chats\\/([A-Za-z0-9_-]{22,128})\\/messages$/u.test(url.pathname)) return;",
+    "  if (/^\\/api\\/tavern\\/v1\\/chats\\/([A-Za-z0-9_-]{22,128})\\/messages\\/search$/u.test(url.pathname)) return;",
+    "}",
+    "",
+  ].join("\n");
+  const served = reading({
+    "dialogue-web/src/page.ts": pageRead,
+    "dialogue-web/src/search.ts": searchRead,
+    "host/src/dispatcher.ts": hostRegex,
+  });
+  assert.deepEqual(served.violations, []);
+  assert.equal(served.status, "passed");
+
+  const missing = reading({
+    "dialogue-web/src/page.ts": pageRead,
+    "host/src/dispatcher.ts": hostRegex.replace("\\/messages$", "\\/messages-typo$"),
+  });
+  assert.deepEqual(routes(missing), ["/api/tavern/v1/chats/:param/messages"]);
+
+  const unanchored = reading({
+    "dialogue-web/src/page.ts": pageRead,
+    "host/src/contract.ts": hostTable("/api/tavern/v1/state"),
+    "host/src/dispatcher.ts": [
+      "export function route(url: URL) {",
+      "  if (/\\/api\\/tavern\\/v1\\/chats\\/.+\\/messages/u.test(url.pathname)) return;",
+      "}",
+      "",
+    ].join("\n"),
+  });
+  assert.deepEqual(routes(unanchored), ["/api/tavern/v1/chats/:param/messages"]);
+});

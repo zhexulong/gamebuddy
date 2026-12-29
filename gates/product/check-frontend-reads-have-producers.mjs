@@ -15,18 +15,23 @@
  *   FRONTEND - every route literal in `dialogue-web/src/**\/*.{ts,tsx}`: a quoted string or template literal whose
  *   value starts with `/api/`, wherever it sits (`fetch(\`/api/...\`)`, `exchange(fetchLike, "GET", "/api/...")`, a
  *   named constant like `PRESET_ASSEMBLY_ROUTE`). Comments are blanked before the scan, so a route discussed in prose
- *   is not a read. A template placeholder (`${turnHandle}`) is normalised to a `:param` segment, the same shape the
- *   contract declares.
+ *   is not a read. A literal passed to a prefix/suffix matcher (`path.startsWith("/api/platform/")`) selects a scope
+ *   or dispatcher rather than naming a fetch target, so it is not a read. A template placeholder (`${turnHandle}`) is
+ *   normalised to a `:param` segment, the same shape the contract declares, and is expanded against a closed union
+ *   when one is declared locally or imported (`type ShellAction = (typeof SHELL_ACTIONS)[number]`).
  *
  *   HOST - the routes the Host's own registration names, read out of `host/src/**\/*.ts` with test files and
  *   `test-fixtures/` left out:
- *     1. every `path:` field, whose VALUE is resolved through the Host's own constants before it is compared: a
- *        literal (`path: "/api/..."`, the router table `RouteDescriptors` in
+ *     1. every `path:` or `routePath:` field, whose VALUE is resolved through the Host's own constants before it is
+ *        compared: a literal (`path: "/api/..."`, the router table `RouteDescriptors` in
  *        `host/src/tavern/browser-contract/index.ts`, published as `TavernBrowserContractV1.routes`) and a name
  *        (`path: STATE_PATH`, the composed game broker's twenty-one routes, declared once and registered by name);
  *     2. every exact `url.pathname === "/api/..."` comparison, and the same comparison through a route constant
  *        (`const BOOTSTRAP_PATH = "/api/..."` then `pathname === BOOTSTRAP_PATH`), which is how the two dispatchers
- *        and the composed broker decide what they own.
+ *        and the composed broker decide what they own;
+ *     3. an anchored route regex handler (`/^\/api\/tavern\/v1\/chats\/([A-Za-z0-9_-]{22,128})\/messages$/u`);
+ *     4. a `pathname ===` comparison for each member of a closed route array (the shell control actions:
+ *        `SHELL_ACTIONS.find((action) => pathname === `${SHELL_CONTROL_ROUTE_PREFIX}${action}`)`).
  *   THE VALUE IS RESOLVED, NOT MATCHED. Reading only a literal `path: "/api/..."` reported all nineteen reads of
  *   `/api/composed-reference-game/v1/*` unserved while the Host answered every one of them (measured 2026-11-12): the
  *   broker declares its routes once (`const STATE_PATH = "/api/composed-reference-game/v1/state"`, then
@@ -55,7 +60,7 @@
  *
  *   frontend_reads_route_no_host_serves: <route>  read at <file:line>     violation, exit 1
  *   host_route_never_read: <route>                                        advisory only - other clients exist
- *   registration_unreadable: `path: <expression>` at <file:line>          a `path:` field this gate could not resolve
+ *   registration_unreadable: `path: <expression>` at <file:line>          a `path:`/`routePath:` field this gate could not resolve
  *
  * The population comes first: `examined N frontend route literal(s) and M host route(s)`, then N distinct reads and
  * M declarations and how many registrations could not be read. A zero population on the frontend side is
@@ -250,10 +255,15 @@ function sources(root, directory, { extensions = /\.tsx?$/u, skip = () => false 
     .map(({ file, text: path }) => ({ file, text: stripComments(readFileSync(path, "utf8")) }));
 }
 
+/** A route literal passed to a prefix/suffix matcher classifies a path; it is not a fetch target. */
+const MATCHER_CONTEXT = /\.(?:startsWith|endsWith|includes|indexOf)\(\s*$/u;
+
 /** The raw route string of every literal in `text` whose value starts with `/api/`, with where it sits. */
 function routeLiterals(text) {
   const found = [];
   for (const match of text.matchAll(/(["'`])(\/api\/[^"'`\n]*)\1/gu)) {
+    const before = text.slice(Math.max(0, match.index - 40), match.index);
+    if (MATCHER_CONTEXT.test(before)) continue;
     found.push({ raw: match[2], index: match.index });
   }
   return found;
@@ -291,7 +301,100 @@ function stringLiterals(text) {
  * The union is the authority for what the read can be, so it is expanded and every member is matched. A member the Host
  * does not serve is then named on its own, which is stricter than the shape alone could be.
  */
-function placeholderValues(text, name, before) {
+function typescriptImportMap(text) {
+  const imports = new Map();
+  for (const match of text.matchAll(/import\s+(?:type\s+)?\{([^}]*)\}\s+from\s+["']([^"']+)["']/gu)) {
+    for (const entry of match[1].split(",")) {
+      const cleaned = entry.trim().replace(/^type\s+/u, "");
+      if (cleaned === "") continue;
+      const parts = cleaned.split(/\s+as\s+/u);
+      const original = parts[0].trim();
+      const local = (parts[1] ?? parts[0]).trim();
+      imports.set(local, { original, specifier: match[2] });
+    }
+  }
+  return imports;
+}
+
+function resolveFrontendModule(fromFile, specifier, sourcesByFile) {
+  if (!specifier.startsWith(".")) return null;
+  const base = fromFile.includes("/") ? fromFile.slice(0, fromFile.lastIndexOf("/")) : "";
+  const segments = [];
+  for (const part of [...base.split("/"), ...specifier.split("/")]) {
+    if (part === "" || part === ".") continue;
+    if (part === "..") segments.pop();
+    else segments.push(part);
+  }
+  const basePath = segments.join("/");
+  for (const suffix of ["", ".ts", ".tsx", ".mts", ".cts", "/index.ts", "/index.tsx"]) {
+    const candidate = `${basePath}${suffix}`;
+    if (sourcesByFile.has(candidate)) return candidate;
+  }
+  return null;
+}
+
+function localTypeExpression(text, name) {
+  const match = new RegExp(`\\btype\\s+${name}\\s*=\\s*([^;]+);`, "u").exec(text);
+  return match === null ? null : match[1].trim();
+}
+
+function localConstArrayValues(text, name) {
+  const match = new RegExp(`\\bconst\\s+${name}\\s*(?::[^=]+)?=\\s*\\[([^\\]]*)\\]`, "u").exec(text);
+  if (match === null) return null;
+  const items = match[1]
+    .split(",")
+    .map((item) => item.trim())
+    .filter((item) => item !== "");
+  if (items.length === 0) return null;
+  const values = [];
+  for (const item of items) {
+    const literal = /^"([^"\\]*)"$|^'([^'\\]*)'$|^`([^`\\$]*)`$/u.exec(item);
+    if (literal === null) return null;
+    values.push(literal[1] ?? literal[2] ?? literal[3]);
+  }
+  return values;
+}
+
+function resolveTypeExpression(expression, file, sourcesByFile, seen) {
+  const trimmed = expression.trim();
+  if (trimmed.includes("|")) {
+    const values = stringLiterals(trimmed);
+    if (values.length > 0) return values;
+  }
+  const typeofConst = /^\(\s*typeof\s+([A-Za-z_$][\w$]*)\s*\)\s*\[\s*number\s*\]$/u.exec(trimmed);
+  if (typeofConst !== null) {
+    const text = sourcesByFile.get(file);
+    if (text === undefined) return null;
+    const localValues = localConstArrayValues(text, typeofConst[1]);
+    if (localValues !== null) return localValues;
+    const imported = typescriptImportMap(text).get(typeofConst[1]);
+    if (imported === undefined) return null;
+    const target = resolveFrontendModule(file, imported.specifier, sourcesByFile);
+    if (target === null) return null;
+    const targetText = sourcesByFile.get(target);
+    return targetText === undefined ? null : localConstArrayValues(targetText, imported.original);
+  }
+  if (/^[A-Za-z_$][\w$]*$/u.test(trimmed)) {
+    const key = `${file}:${trimmed}`;
+    if (seen.has(key)) return null;
+    seen.add(key);
+    const text = sourcesByFile.get(file);
+    if (text === undefined) return null;
+    const local = localTypeExpression(text, trimmed);
+    if (local !== null) return resolveTypeExpression(local, file, sourcesByFile, seen);
+    const imported = typescriptImportMap(text).get(trimmed);
+    if (imported === undefined) return null;
+    const target = resolveFrontendModule(file, imported.specifier, sourcesByFile);
+    if (target === null) return null;
+    const targetText = sourcesByFile.get(target);
+    if (targetText === undefined) return null;
+    const targetLocal = localTypeExpression(targetText, imported.original);
+    return targetLocal === null ? null : resolveTypeExpression(targetLocal, target, sourcesByFile, seen);
+  }
+  return null;
+}
+
+function placeholderValues(text, name, before, file, sourcesByFile) {
   const pattern = new RegExp(`\\b${name}\\s*:\\s*([^,)=\\n]+)`, "gu");
   let chosen = null;
   for (const match of text.matchAll(pattern)) {
@@ -306,9 +409,8 @@ function placeholderValues(text, name, before) {
       continue;
     }
     if (!/^[A-Za-z_$][\w$]*$/u.test(declared)) continue;
-    const alias = new RegExp(`type\\s+${declared}\\s*=\\s*([^;]+);`, "u").exec(text);
-    const values = alias === null ? [] : stringLiterals(alias[1]);
-    if (values.length > 0) chosen = values;
+    const values = resolveTypeExpression(declared, file, sourcesByFile, new Set());
+    if (values !== null && values.length > 0) chosen = values;
   }
   return chosen;
 }
@@ -317,11 +419,13 @@ function placeholderValues(text, name, before) {
 const MAX_EXPANSIONS = 16;
 
 /** The concrete routes a read shape can be, with each closed union expanded and every other placeholder left as one. */
-function expandRead(route, text, literalIndex) {
+function expandRead(route, text, literalIndex, file, sourcesByFile) {
   let candidates = [[]];
   for (const segment of route.split("/")) {
     const values =
-      segment.startsWith(":") && segment !== ":param" ? placeholderValues(text, segment.slice(1), literalIndex) : null;
+      segment.startsWith(":") && segment !== ":param"
+        ? placeholderValues(text, segment.slice(1), literalIndex, file, sourcesByFile)
+        : null;
     if (values === null) {
       for (const candidate of candidates) candidate.push(segment);
       continue;
@@ -438,14 +542,36 @@ function evaluateRoute(expression, resolve) {
  * `const string = (): string => {`, a helper whose name is a type keyword, and an interface field `path: string;` is
  * not a registration - the declaration's own shape is what tells the two apart, not a list of type names here.
  */
+function stringArrayLiteral(expression) {
+  const trimmed = expression.trim().replace(/\s+as\s+const\s*$/u, "");
+  if (!trimmed.startsWith("[") || !trimmed.endsWith("]")) return null;
+  const inner = trimmed.slice(1, -1).trim();
+  if (inner === "") return [];
+  const values = [];
+  for (const item of inner.split(",").map((part) => part.trim())) {
+    const literal = /^"([^"\\]*)"$|^'([^'\\]*)'$|^`([^`\\$]*)`$/u.exec(item);
+    if (literal === null) return null;
+    values.push(literal[1] ?? literal[2] ?? literal[3]);
+  }
+  return values;
+}
+
 function hostRouteConstants(files) {
   const expressions = new Map();
+  const arrayExpressions = new Map();
   for (const { text } of files) {
     for (const match of text.matchAll(ROUTE_CONSTANT)) {
       const name = match[1];
       const expression = match[2].trim();
       if (!expressions.has(name)) expressions.set(name, new Set());
       expressions.get(name).add(expression);
+    }
+    for (const match of text.matchAll(
+      /(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*(?::[^=]+)?=\s*(\[[\s\S]*?\])\s*(?:as\s+const\s*)?;/gu,
+    )) {
+      const name = match[1];
+      if (!arrayExpressions.has(name)) arrayExpressions.set(name, new Set());
+      arrayExpressions.get(name).add(match[2].trim());
     }
   }
   const resolved = new Map();
@@ -461,10 +587,52 @@ function hostRouteConstants(files) {
       progressed = true;
     }
   }
+  const arrays = new Map();
+  for (const [name, values] of arrayExpressions) {
+    if (values.size !== 1) continue;
+    const parsed = stringArrayLiteral([...values][0]);
+    if (parsed !== null && parsed.length > 0) arrays.set(name, parsed);
+  }
   const stringNames = new Set(
     [...expressions].filter(([, values]) => [...values].every((value) => /^["'`]/u.test(value))).map(([name]) => name),
   );
-  return { values: resolved, stringNames };
+  return { values: resolved, stringNames, arrays };
+}
+
+function parseAnchoredRouteRegex(body) {
+  const inner = body.slice(1, -1);
+  if (inner.includes("|") || inner.includes("(?")) return null;
+  if (!inner.startsWith("\\/api\\/")) return null;
+  const segments = inner.split("\\/");
+  if (segments[0] !== "" || segments.slice(1).some((segment) => segment === "")) return null;
+  const parts = [];
+  for (const segment of segments.slice(1)) {
+    if (/^[A-Za-z0-9_.~@:-]+$/u.test(segment)) {
+      parts.push(segment);
+      continue;
+    }
+    if (
+      /^\([^()]*\)$/u.test(segment) ||
+      /^\[[^\]]*\](?:\{[\d,]+\})?$/u.test(segment) ||
+      /^\([^()]*\)\{[\d,]+\}$/u.test(segment)
+    ) {
+      parts.push(":param");
+      continue;
+    }
+    return null;
+  }
+  return `/${parts.join("/")}`;
+}
+
+function hostRegexRoutes(source) {
+  const routes = [];
+  for (const match of source.matchAll(/\/(\^(?:[^/\\\n]|\\.)*\$)\/([a-z]*)/gu)) {
+    const body = match[1];
+    if (!body.startsWith("^\\/api\\/")) continue;
+    const route = parseAnchoredRouteRegex(body);
+    if (route !== null) routes.push(route);
+  }
+  return routes;
 }
 
 /**
@@ -520,7 +688,8 @@ function hostRegistrations(source, constants) {
   const declared = [];
   const unreadable = [];
   const register = (route) => declared.push(normalizeRoute(route));
-  for (const match of source.matchAll(/\bpath:\s*/gu)) {
+  for (const match of source.matchAll(/\b(path|routePath):\s*/gu)) {
+    const field = match[1];
     const expression = pathFieldValue(source, match.index + match[0].length);
     if (expression === "") continue;
     const value = evaluateRoute(expression, (name) => constants.values.get(name));
@@ -531,12 +700,32 @@ function hostRegistrations(source, constants) {
     const namesRoute =
       expression.includes(ROUTE_PREFIX) ||
       [...expression.matchAll(/[A-Za-z_$][\w$]*/gu)].some((token) => constants.stringNames.has(token[0]));
-    if (namesRoute) unreadable.push({ expression, index: match.index });
+    if (namesRoute) unreadable.push({ expression, index: match.index, field });
   }
   for (const match of source.matchAll(/pathname\s*===\s*(["'`])(\/api\/[^"'`\n]*)\1/gu)) register(match[2]);
   for (const match of source.matchAll(/pathname\s*===\s*([A-Za-z_$][\w$]*)/gu)) {
     const resolved = constants.values.get(match[1]);
     if (resolved !== undefined && resolved.startsWith(ROUTE_PREFIX)) register(resolved);
+  }
+  for (const route of hostRegexRoutes(source)) register(route);
+  for (const match of source.matchAll(
+    /([A-Za-z_$][\w$]*)\.(?:find|some)\(\s*\(\s*([A-Za-z_$][\w$]*)\s*\)\s*=>\s*pathname\s*===\s*`([^`]*)`/gu,
+  )) {
+    const [, collection, variable, template] = match;
+    const members = constants.arrays.get(collection);
+    if (members === undefined) {
+      const namesRoute =
+        template.includes(ROUTE_PREFIX) ||
+        [...template.matchAll(/[A-Za-z_$][\w$]*/gu)].some((token) => constants.stringNames.has(token[0]));
+      if (namesRoute) unreadable.push({ expression: `\`${template}\``, index: match.index, field: "pathname ===" });
+      continue;
+    }
+    const placeholder = new RegExp(`\\$\\{\\s*${variable}\\s*\\}`, "gu");
+    for (const member of members) {
+      const concrete = template.replace(placeholder, () => member);
+      const value = evaluateRoute(`\`${concrete}\``, (name) => constants.values.get(name));
+      if (value !== null && value.startsWith(ROUTE_PREFIX)) register(value);
+    }
   }
   return { declared, unreadable };
 }
@@ -557,15 +746,17 @@ function constantUse(file, text, index, name) {
 
 /** The frontend's route reads: one entry per literal, with the file:line a reader would open. */
 export function frontendRouteReads({ root = ROOT, web = WEB } = {}) {
+  const files = sources(root, web);
+  const sourcesByFile = new Map(files.map(({ file, text }) => [file, text]));
   const reads = [];
-  for (const { file, text } of sources(root, web)) {
+  for (const { file, text } of files) {
     for (const { raw, index } of routeLiterals(text)) {
       const before = text.slice(Math.max(0, index - 120), index);
       const declaration = /(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*(?::[^=]+)?=\s*$/u.exec(before);
       const constant = declaration === null ? null : declaration[1];
       reads.push({
         route: normalizeRoute(raw),
-        candidates: expandRead(normalizeRoute(raw), text, index),
+        candidates: expandRead(normalizeRoute(raw), text, index, file, sourcesByFile),
         raw,
         file,
         line: lineAt(text, index),
@@ -735,7 +926,7 @@ export function renderFrontendReadsReport(result, out = process.stdout, { adviso
   );
   for (const entry of result.unreadableRegistrations)
     out.write(
-      `  registration_unreadable: \`path: ${entry.expression}\` at ${entry.file}:${entry.line} - this gate cannot ` +
+      `  registration_unreadable: \`${entry.field ?? "path"}: ${entry.expression}\` at ${entry.file}:${entry.line} - this gate cannot ` +
         "resolve it, so it counts as neither served nor unserved\n",
     );
   for (const violation of result.violations) {
