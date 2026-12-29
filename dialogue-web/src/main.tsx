@@ -1,5 +1,5 @@
 import { createRoot } from "react-dom/client";
-import { ComposedReferenceGameApp } from "./components/ComposedReferenceGameApp";
+import { ComposedReferenceGameApp, installGlobalErrorCapture } from "./components/ComposedReferenceGameApp";
 import "./style.css";
 import "./memory-shared-premises.css";
 import "./preset-assembly-tree.css";
@@ -18,6 +18,8 @@ import "./ui-sessions-drawer.css";
 import "./ui-connection-presets.css";
 import "./ui-chat-search.css";
 import "./ui-polish-v10.css";
+
+installGlobalErrorCapture(window);
 
 /**
  * The one browser entry point.

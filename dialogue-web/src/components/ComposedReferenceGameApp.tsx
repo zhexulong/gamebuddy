@@ -1,6 +1,7 @@
 import { MessagesSquare, SlidersHorizontal } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { chatHalfPair, chatSnapshotPairFromRoot, readChatSnapshotPair, withChatHalf } from "../chat-snapshot-pair";
+export { installGlobalErrorCapture } from "../client-diagnostics";
 import {
   declaredProblemSentence,
   platformProblemView,
