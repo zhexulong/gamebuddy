@@ -132,7 +132,7 @@ Tauri) into `C:\gamebuddy-share` in the VM, executes the gate, and copies `sandb
 `verify-console.log` and `session2-result.json` back under `F:\HyperV\GameBuddyTest\runs\direct-<timestamp>\`. It
 fails closed on a missing installer, a stopped VM, missing guest credentials, or a non-passing verdict. The Tauri
 matrix additionally asserts `GameBuddy.lnk` on Desktop and Start Menu, `%LOCALAPPDATA%\GameBuddy\data\EBWebView`
-preservation on `--uninstall` versus removal on `--uninstall --purge`, zero `com.gamebuddy.tauri-spike` orphan, a
+preservation on `--uninstall` versus removal on `--uninstall --purge`, zero `com.gamebuddy.desktop` orphan, a
 Session 2 interactive Tauri GUI with Host `node.exe`, `gamebuddy-win-helper.exe`, WebView2 using the durable
 EBWebView profile, `host-discovery.json` HTTP 200, zero `host-exit` crash records, Close-X -> HideToTray with Host
 alive, and Secondary Intent Open.

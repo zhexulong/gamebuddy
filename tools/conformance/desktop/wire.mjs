@@ -5,14 +5,15 @@
  * WHY THIS FILE EXISTS. The suite drives the installed launcher as a black box, so the harness
  * has to speak the desktop's own protocol. That makes every string below a fact about the
  * PRODUCT, held here once and read by both ends the suite owns (the runner that drives a case
- * and the mock Host that the launcher starts). Nothing here is read out of the C# sources at
- * run time and nothing here is an assertion about them: it is the wire the launcher publishes
- * on its pipes and on its child's standard streams, spelled as a language-neutral peer must
- * spell it.
+ * and the mock Host that the launcher starts). Nothing here is read out of the product's Rust
+ * desktop-tauri or Host sources at run time and nothing here is an assertion about them: it is
+ * the wire the launcher publishes on its pipes and on its child's standard streams, spelled as a
+ * language-neutral peer must spell it.
  *
- * `FRAME_CAP_BYTES` is the broker's one frame ceiling. It is asserted, not discovered: a Host
- * frame longer than this is refused, and the case that proves it quotes the number the product
- * answers with.
+ * FRAME CAPS. `FRAME_CAP_BYTES` is the Host stdout wire ceiling (`runtime_supervisor::MAX_WIRE_BYTES`,
+ * 32 768 bytes including the terminating LF). The presentation-handoff pipe is bounded by
+ * `handoff::MAX_FRAME_BYTES` (2 048 bytes) and the primary-intent pipe by
+ * `instance::PRIMARY_INTENT_MAX_FRAME_BYTES` (512 bytes).
  */
 
 /** Schema of the one-shot acknowledgement the Host writes on its own standard output. */
@@ -27,8 +28,8 @@ const ROOT_LAYOUT_SCHEMA = "gamebuddy-windows-root-layout/v1";
 /** Schema of the bounded channel a second invocation delivers an intent on. */
 const PRIMARY_INTENT_SCHEMA = "gamebuddy-desktop-primary-intent/v1";
 
-/** The broker's one frame ceiling, in bytes, excluding the terminating LF. */
-export const FRAME_CAP_BYTES = 16_384;
+/** Host stdout wire frame ceiling, matching Rust `runtime_supervisor::MAX_WIRE_BYTES`, including the LF. */
+export const FRAME_CAP_BYTES = 32_768;
 
 /** Pipe the launcher creates for the Host's one presentation entry; suffixed with the bootstrap id. */
 export const PRESENTATION_PIPE_PREFIX = "GameBuddy.DesktopPresentationHandoff.";
@@ -36,11 +37,12 @@ export const PRESENTATION_PIPE_PREFIX = "GameBuddy.DesktopPresentationHandoff.";
 /** Pipe a second invocation addresses; suffixed with the Windows session id. */
 export const PRIMARY_INTENT_PIPE_PREFIX = "GameBuddy.Desktop.PrimaryIntent.v1.";
 
-/** The launcher's own record of a Host child it had to terminate, with the two numbers a quit reports. */
-export const HOST_TEARDOWN_RECORD = Object.freeze({
+/** The Host's own exit diagnostic, written under the operational root as `host-exit-<utc>-<pid>.json`. */
+export const HOST_EXIT_RECORD = Object.freeze({
   directory: "host-exit",
-  schema: "gamebuddy-desktop-host-teardown/v1",
-  timeoutOutcome: "host_teardown_timeout",
+  schema: "gamebuddy-desktop-host-exit-record/v1",
+  fileNamePrefix: "host-exit-",
+  fileNameSuffix: ".json",
 });
 
 /** Where the harness leaves the scenario a case's mock Host reads, under the layout's operational root. */

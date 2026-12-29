@@ -4,7 +4,7 @@
  *
  * WHY A WORLD AND NOT A HARNESS INSIDE THE PRODUCT. Everything here happens on the OUTSIDE of
  * the launcher: a generation directory on disk, two registry values, and the process tree the
- * launcher starts. Nothing imports a C# type, patches a seam or runs the launcher's own test
+ * launcher starts. Nothing imports a product type, patches a seam or runs the launcher's own test
  * hooks - so the same case runs unchanged against a rewrite, and a rewrite is "proven
  * equivalent" by pointing this suite at a different executable.
  *
@@ -33,7 +33,7 @@ import { fileURLToPath } from "node:url";
 
 import {
   FACTS,
-  HOST_TEARDOWN_RECORD,
+  HOST_EXIT_RECORD,
   PRIMARY_INTENT_PIPE_PREFIX,
   PRIMARY_INTENTS,
   primaryIntentFrame,
@@ -226,8 +226,8 @@ function installGeneration({ programRoot, publishedRoot, scratch }) {
 
 /**
  * The pid, the instant it started and the image it runs, as the launcher's own record reader
- * computes them. One authority: the same .NET API the product reads, asked over the platform
- * rather than re-derived from a second reading of the same process.
+ * computes them. One authority: the same Windows process facts the product reads, asked over the
+ * platform rather than re-derived from a second reading of the same process.
  */
 export function processIdentity(pid) {
   const script = [
@@ -693,12 +693,14 @@ export function factsNamed(reading, name) {
   return reading.facts.filter((entry) => entry.fact === name);
 }
 
-/** The launcher's own teardown records: the two numbers a quit is allowed to spend. */
+/** The Host's own exit diagnostics: `host-exit-<utc>-<pid>.json` under the operational root's `host-exit` directory. */
 export function teardownRecords(world) {
-  const directory = operationalPath(world, HOST_TEARDOWN_RECORD.directory);
+  const directory = operationalPath(world, HOST_EXIT_RECORD.directory);
   if (!existsSync(directory)) return [];
   return readdirSync(directory)
-    .filter((name) => name.startsWith("host-teardown-") && name.endsWith(".json"))
+    .filter(
+      (name) => name.startsWith(HOST_EXIT_RECORD.fileNamePrefix) && name.endsWith(HOST_EXIT_RECORD.fileNameSuffix),
+    )
     .map((name) => {
       try {
         return { name, record: JSON.parse(readFileSync(join(directory, name), "utf8")) };

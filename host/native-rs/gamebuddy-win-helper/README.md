@@ -1,6 +1,6 @@
 # gamebuddy-win-helper
 
-Pure-native static-CRT Rust Win32 helper CLI spike with zero external crates.
+Pure-native static-CRT Rust Win32 helper CLI with zero external crates.
 Toolchain is pinned by `rust-toolchain.toml` to `1.99.0` with target
 `x86_64-pc-windows-msvc`. `.cargo/config.toml` sets `target-feature=+crt-static`;
 release profile uses `opt-level = "z"`, `lto = true`, `codegen-units = 1`,

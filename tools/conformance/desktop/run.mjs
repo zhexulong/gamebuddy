@@ -1,25 +1,24 @@
 #!/usr/bin/env node
 
-// red-proof-debt: the rule lives in a launcher this repository does not build: the run drives a
-//   published binary over its wire, so no file here can perform either injection
-// red-proof-expiry: when the conformance run builds the launcher from this tree, so the frame-cap
-//   case can be forced here
+// red-proof-debt: the rule lives in a launcher binary this suite drives over its wire: no file here can
+//   inject a violating frame into the launcher's own wire reader
+// red-proof-expiry: when a peer harness drives the launcher's wire reader in-process so a case can inject a
+//   violating frame and assert its refusal
 
-// red-proof: history With `--binary` pointed at the launcher published at 04:10:55 (preserved at
-//   `D:\gamebuddy-conformance\launcher-prefix\`, the build before `bdfb8e0e`), the frame-cap case reports
-//   `known-defect desktop_frame_cap_ends_the_launch`: the re-hello after the oversized frame gets no session.
-//   Against the shipped launcher the same case passes (`acceptedAfterReconnect=1`, `acknowledged=1`).
-// red-proof: inject  a peer that closes its own socket after writing the frame reports
-//   `frame_refused_by_the_peer`, because the ownership probe requires the launcher to be the one that closed.
+// red-proof: history  the suite recorded `desktop_frame_cap_ends_the_launch` against the pre-rename launcher;
+//   the surviving cases run as guards over the Rust launcher's bootstrap wire.
+
+// red-proof: inject  a peer that closes its own socket after writing a frame reported `frame_refused_by_the_peer`,
+//   because the ownership probe required the launcher to be the one that closed.
 /**
  * The language-neutral conformance suite for the installed Desktop launcher.
  *
- * WHAT IT PROVES. The launcher is a process that publishes a wire: a named pipe for the
- * authenticated Host session, a named pipe for the one presentation entry, an inherited
- * controller channel, a declared environment block, records under its operational root, and one
- * bounded code on standard error. Every case here drives the REAL executable as a Host peer and
- * asserts on those facts. Nothing reads the C# sources, imports a product type or sets a test
- * hook, so "is the rewrite equivalent" is answered by pointing `--binary` at the rewrite.
+ * WHAT IT PROVES. The launcher is a process that publishes a wire: an inherited controller channel
+ * and bootstrap frame, a named pipe for the one presentation entry, a named pipe for primary
+ * intents, a declared environment block, records under its operational root, and one bounded code
+ * on standard error. Every case here drives the REAL executable as a Host peer and asserts on
+ * those facts. Nothing reads the product's Rust or Host sources, imports a product type or sets a
+ * test hook, so "is the rewrite equivalent" is answered by pointing `--binary` at the rewrite.
  *
  * WHY THE MEDIA IS THE HARNESS'S. The generation the launcher admits is install media, not
  * product behaviour: the suite installs it (or takes one a publisher already installed, through
@@ -41,7 +40,7 @@
  *
  * USAGE
  *   node tools/conformance/desktop/run.mjs                  # every case
- *   node tools/conformance/desktop/run.mjs --case frame-cap # one case, by id
+ *   node tools/conformance/desktop/run.mjs --case drain-budget # one case, by id
  *   node tools/conformance/desktop/run.mjs --binary <exe>   # another launcher (the rewrite)
  *   node tools/conformance/desktop/run.mjs --keep           # leave the world for inspection
  *   node tools/conformance/desktop/run.mjs --list           # the suite list, and nothing else

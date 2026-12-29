@@ -278,11 +278,11 @@ export function resolveProbeBinary({ repoRoot = REPO_ROOT, configuredPath = null
   }
   candidates.push({
     source: "release",
-    path: join(repoRoot, "desktop-tauri", "target", "release", "gamebuddy-tauri-spike.exe"),
+    path: join(repoRoot, "desktop-tauri", "target", "release", "gamebuddy-desktop.exe"),
   });
   candidates.push({
     source: "debug",
-    path: join(repoRoot, "desktop-tauri", "target", "debug", "gamebuddy-tauri-spike.exe"),
+    path: join(repoRoot, "desktop-tauri", "target", "debug", "gamebuddy-desktop.exe"),
   });
   for (const candidate of candidates) {
     if (exists(candidate.path)) {

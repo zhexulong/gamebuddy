@@ -272,8 +272,9 @@ jobs:
           node host/scripts/check-release-manifest.mjs
           desktop/dist/release/release-manifest.json
           host/dist
-      # Publication refuses an unsigned artifact, and a tag that disagrees with the manifest's version, so a release
-      # cannot be published under a name it does not have.
+      # A signed build produces a signed Release manifest; when `HAS_SIGNING_CERTIFICATE != 'true'` the unsigned build
+      # produces an explicit unsigned Debug manifest, and `--allow-unsigned` accepts only that manifest. A tag that
+      # disagrees with the manifest's version is refused, so a release cannot be published under a name it does not have.
       - name: Prepare the publication (signed)
         if: env.HAS_SIGNING_CERTIFICATE == 'true'
         run: >-
@@ -348,8 +349,9 @@ jobs:
       # so a truncated or swapped artifact fails before it becomes a download.
       - name: Verify the release manifest again
         run: node host/scripts/check-release-manifest.mjs release/release-manifest.json
-      # Refuses an unsigned artifact and a tag that disagrees with the manifest's version, so a release cannot be
-      # published under a name it does not have.
+      # A signed build produces a signed Release manifest; when `HAS_SIGNING_CERTIFICATE != 'true'` the unsigned build
+      # produces an explicit unsigned Debug manifest, and `--allow-unsigned` accepts only that manifest. A tag that
+      # disagrees with the manifest's version is refused, so a release cannot be published under a name it does not have.
       - name: Prepare the publication (signed)
         if: env.HAS_SIGNING_CERTIFICATE == 'true'
         run: >-

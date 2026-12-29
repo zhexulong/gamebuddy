@@ -416,7 +416,7 @@ function Invoke-TauriDirectAcceptance {
 
     $expectedLauncherSha256 = ''
     $expectedLauncherSize = 0
-    foreach ($candidate in @((Join-Path $repoRoot 'desktop\dist\launcher\GameBuddy.Desktop.exe'), (Join-Path $repoRoot 'desktop-tauri\target\x86_64-pc-windows-msvc\release\gamebuddy-tauri-spike.exe'))) {
+    foreach ($candidate in @((Join-Path $repoRoot 'desktop\dist\launcher\GameBuddy.Desktop.exe'), (Join-Path $repoRoot 'desktop-tauri\target\x86_64-pc-windows-msvc\release\gamebuddy-desktop.exe'))) {
         if (Test-Path -LiteralPath $candidate -PathType Leaf) {
             $expectedLauncherSha256 = Get-FileSha256 -Path $candidate
             $expectedLauncherSize = (Get-Item -LiteralPath $candidate).Length

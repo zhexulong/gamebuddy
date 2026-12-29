@@ -157,10 +157,10 @@ const cases = [
         readings: [
           { name: "host-declared", detail: JSON.stringify(scenario.acknowledgmentFrame) },
           { name: "intents-the-channel-accepts", detail: JSON.stringify(PRIMARY_INTENTS) },
-          { name: "teardown-records", detail: `${records.length} written · ${JSON.stringify(records)}` },
+          { name: "host-exit-records", detail: `${records.length} written · ${JSON.stringify(records)}` },
           {
             name: "the-two-numbers-a-quit-reports",
-            detail: "none: no teardown record carries elapsedMs and drainDeadlineMs",
+            detail: "none: no host-exit record carries elapsedMs and drainDeadlineMs",
           },
           {
             name: "launcher-at-the-bound",
@@ -190,8 +190,7 @@ const cases = [
   },
   {
     id: "bootstrap-handshake",
-    title:
-      "the Host bootstrap frame, status/acknowledgement and presentation handoff complete without a Guardian session",
+    title: "the Host bootstrap frame, status/acknowledgement and presentation handoff complete with a Host peer",
     async run({ world }) {
       const scenario = scenarioBase(world, "bootstrap-handshake");
       const reading = await launchDesktop(world, scenario);
@@ -225,7 +224,7 @@ const cases = [
         ],
         defects: [],
         notes: [
-          "the production Host bootstrap no longer opens or authenticates a Desktop guardian session; only the bootstrap frame, acknowledgement and presentation handoff remain",
+          "the bootstrap frame, acknowledgement and presentation handoff are the launcher's entire Host bootstrap wire; no authenticated session pipe exists",
         ],
       };
     },

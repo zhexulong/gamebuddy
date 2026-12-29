@@ -323,9 +323,9 @@ try {
     }
     $allForOrphan = Get-AllProcesses
     foreach ($process in $allForOrphan) {
-        if ($process.Name -eq 'msedgewebview2.exe' -and $process.CommandLine -and $process.CommandLine -match 'com\.gamebuddy\.tauri-spike') { $webviewOrphan = $true }
+        if ($process.Name -eq 'msedgewebview2.exe' -and $process.CommandLine -and $process.CommandLine -match 'com\.gamebuddy\.desktop') { $webviewOrphan = $true }
     }
-    $orphanDir = Join-Path $env:LOCALAPPDATA 'com.gamebuddy.tauri-spike'
+    $orphanDir = Join-Path $env:LOCALAPPDATA 'com.gamebuddy.desktop'
     $orphanExists = Test-Path -LiteralPath $orphanDir
     $ebExists = Test-Path -LiteralPath (Join-Path $dataRoot 'EBWebView')
     $webviewOk = ($webviewUnderEb -and -not $webviewOrphan -and -not $orphanExists -and $ebExists)
