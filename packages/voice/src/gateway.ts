@@ -55,6 +55,7 @@ export interface Mixer {
   /** Resolves only after the adapter accepted the PCM frame; rejection revokes its readiness. */
   play(jobId: string, epoch: number, pcm16: Uint8Array): void | Promise<void>;
   stop(): void;
+  end?(): boolean | void;
 }
 export type VoiceGatewayCoreOptions = Readonly<{
   onLatencyTelemetry?: VoiceLatencyTelemetrySink;
@@ -394,7 +395,10 @@ export class VoiceGatewayCore {
         }
         if (!active.cancelled && !active.controller.signal.aborted && job.epoch === this.#epoch) {
           if (first) this.speech(job, "failed", "tts_no_audio");
-          else this.speech(job, "completed", "completed");
+          else {
+            if (typeof this.#mixer.end === "function") this.#mixer.end();
+            this.speech(job, "completed", "completed");
+          }
         }
       } catch {
         if (!active.cancelled && !active.controller.signal.aborted && job.epoch === this.#epoch)

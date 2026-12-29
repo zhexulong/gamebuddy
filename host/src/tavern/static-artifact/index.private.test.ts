@@ -9,7 +9,10 @@ import { join } from "node:path";
 import { PassThrough } from "node:stream";
 import test from "node:test";
 import { createTestWindowsReparseInspector } from "../../windows-reparse-inspector/index.test-support.js";
-import { createStaticTavernArtifactServer, verifyTavernStaticArtifact } from "./index.js";
+import { setSecurityHeaders as setManagementSecurityHeaders } from "../../tavern-management-dialogue-web.js";
+import { setSecurityHeaders as setReferencePipelineSecurityHeaders } from "../../reference-pipeline-dialogue-web.js";
+import { setSecurityHeaders as setReferencePipelineCoreSecurityHeaders } from "../../reference-pipeline-dialogue-web.core.js";
+import { createStaticTavernArtifactServer, SECURITY_HEADERS, verifyTavernStaticArtifact } from "./index.js";
 
 const identity = Object.freeze({ browserContract: "tavern_browser_api/v1" as const, profileId: "chat-core" });
 const script = Buffer.from("console.log('synthetic artifact');\n", "utf8");
@@ -73,6 +76,7 @@ test("verified static artifact serves only slash and exact assets with strict he
     assert.equal(html.headers["content-type"], "text/html; charset=utf-8");
     assert.equal(html.headers["x-content-type-options"], "nosniff");
     assert.match(String(html.headers["content-security-policy"]), /default-src 'self'/);
+    assert.deepEqual(cspDirectives(String(html.headers["content-security-policy"])).get("worker-src"), ["'self'"]);
     const asset = await request(address.port, `/${assetPath}`);
     assert.equal(asset.status, 200);
     assert.deepEqual(asset.body, script);
@@ -96,6 +100,67 @@ test("verified static artifact serves only slash and exact assets with strict he
   } finally {
     await artifact.close();
     await item.dispose();
+  }
+});
+
+function cspDirectives(header: string): Map<string, string[]> {
+  const directives = new Map<string, string[]>();
+  for (const part of header.split(";")) {
+    const tokens = part
+      .trim()
+      .split(/\s+/u)
+      .filter((token) => token.length > 0);
+    if (tokens.length === 0) continue;
+    directives.set(tokens[0]!, tokens.slice(1));
+  }
+  return directives;
+}
+
+function headersFromSetSecurityHeaders(apply: (response: never) => void): Record<string, string | string[]> {
+  const headers: Record<string, string | string[]> = {};
+  const response = {
+    setHeader: (name: string, value: string | string[]) => {
+      headers[name.toLowerCase()] = value;
+    },
+  };
+  apply(response as never);
+  return headers;
+}
+
+test("every CSP face allows same-origin AudioWorklet JS and blocks blob: and data: workers", () => {
+  const faces: readonly (readonly [string, string])[] = [
+    ["static-artifact SECURITY_HEADERS", SECURITY_HEADERS["Content-Security-Policy"]],
+    [
+      "tavern-management",
+      String(headersFromSetSecurityHeaders(setManagementSecurityHeaders)["content-security-policy"]),
+    ],
+    [
+      "reference-pipeline",
+      String(headersFromSetSecurityHeaders(setReferencePipelineSecurityHeaders)["content-security-policy"]),
+    ],
+    [
+      "reference-pipeline-core",
+      String(headersFromSetSecurityHeaders(setReferencePipelineCoreSecurityHeaders)["content-security-policy"]),
+    ],
+  ];
+  assert.equal(faces.length, 4);
+  for (const [face, csp] of faces) {
+    const directives = cspDirectives(csp);
+    assert.deepEqual(
+      directives.get("worker-src"),
+      ["'self'"],
+      `${face}: worker-src must allow same-origin worklet JS only`,
+    );
+    assert.ok(
+      directives.get("script-src")?.includes("'self'"),
+      `${face}: script-src must allow the same-origin worklet script`,
+    );
+    const workerTokens = directives.get("worker-src") ?? [];
+    assert.equal(
+      workerTokens.some((token) => token === "blob:" || token === "data:" || token === "*"),
+      false,
+      `${face}: worker-src must never allow blob:, data: or *`,
+    );
   }
 });
 

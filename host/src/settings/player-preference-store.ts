@@ -8,7 +8,7 @@ import { BRAND_ICON_VARIANTS, type BrandIconVariant } from "./brand-icon-variant
 import { atomicWriteFile, withPathLock } from "../path-lock.js";
 import { readStrictJsonFile } from "../strict-json-reader.js";
 import { MAX_GAME_PROMPT_ADDITION_CHARS } from "../tavern/browser-contract/index.js";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 
 /**
  * Host-owned player preference record. One path, one revision, seven field
@@ -286,12 +286,63 @@ export class PlayerPreferenceRevisionConflict extends Error {
   }
 }
 
+/**
+ * In-process listener for committed preference writes. The argument is the
+ * committed projection and its revision is strictly greater than every earlier
+ * notification for the same resolved file path; failed or conflicting writes
+ * never notify.
+ */
+export type PlayerPreferenceRevisionListener = (preference: PlayerPreference) => void;
+
+const preferenceRevisionListeners = new Map<string, Set<PlayerPreferenceRevisionListener>>();
+
+/**
+ * Subscribes to committed writes of the preference file at `path`, shared by
+ * every store instance that resolves to that same file. The returned function
+ * is idempotent.
+ */
+export function subscribePlayerPreferenceRevisions(
+  path: string,
+  listener: PlayerPreferenceRevisionListener,
+): () => void {
+  const key = resolve(path);
+  let listeners = preferenceRevisionListeners.get(key);
+  if (listeners === undefined) {
+    listeners = new Set<PlayerPreferenceRevisionListener>();
+    preferenceRevisionListeners.set(key, listeners);
+  }
+  listeners.add(listener);
+  let active = true;
+  return () => {
+    if (!active) return;
+    active = false;
+    listeners.delete(listener);
+    if (listeners.size === 0) preferenceRevisionListeners.delete(key);
+  };
+}
+
+function notifyPlayerPreferenceRevisions(path: string, preference: PlayerPreference): void {
+  const listeners = preferenceRevisionListeners.get(resolve(path));
+  if (listeners === undefined) return;
+  for (const listener of [...listeners]) {
+    try {
+      listener(preference);
+    } catch {
+      // A subscriber cannot make a committed write look failed.
+    }
+  }
+}
+
 /** Durable Host-owned player preference (one record for every settings surface). */
 export class PlayerPreferenceStore {
   constructor(private readonly path: string) {}
 
   async read(): Promise<PlayerPreference> {
     return project(await this.load());
+  }
+
+  subscribeRevision(listener: PlayerPreferenceRevisionListener): () => void {
+    return subscribePlayerPreferenceRevisions(this.path, listener);
   }
 
   async update(expectedRevision: number, update: PlayerPreferenceAcceptedUpdate): Promise<PlayerPreference> {
@@ -309,7 +360,9 @@ export class PlayerPreferenceStore {
       await writeAtomically(this.path, next);
       const readBack = await this.load();
       if (JSON.stringify(readBack) !== JSON.stringify(next)) throw new Error("player_preference_readback_mismatch");
-      return project(readBack);
+      const committed = project(readBack);
+      notifyPlayerPreferenceRevisions(this.path, committed);
+      return committed;
     });
   }
 

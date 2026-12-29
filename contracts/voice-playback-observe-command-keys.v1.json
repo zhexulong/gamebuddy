@@ -1,0 +1,17 @@
+{
+  "schema": "vocabulary-contract/v1",
+  "purpose": "The exact observe command keys shared by the Host bridge and the browser playback client validators.",
+  "members": ["speechJobId", "playbackEpoch", "framesRendered", "terminalStatus"],
+  "outputs": {
+    "host": {
+      "path": "host/src/voice-playback-observe-command-keys.generated.ts",
+      "symbol": "VOICE_PLAYBACK_OBSERVE_COMMAND_KEYS",
+      "type": "VoicePlaybackObserveCommandKey"
+    },
+    "ts": {
+      "path": "dialogue-web/src/voice-playback-observe-command-keys.generated.ts",
+      "symbol": "VOICE_PLAYBACK_OBSERVE_COMMAND_KEYS",
+      "type": "VoicePlaybackObserveCommandKey"
+    }
+  }
+}

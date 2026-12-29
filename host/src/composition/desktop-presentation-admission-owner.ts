@@ -35,7 +35,10 @@ import { type ChatLaneFence, createChatLaneFence } from "./chat-lane-fence.js";
 
 import { composeReferenceGameBrowserProfile } from "../composed-browser-contract/index.js";
 import type { MountedChatRuntimeLease } from "../continuity-semantic-production-coordinator/continuity-semantic-production-coordinator.js";
-import { settleMountedAuthoredContext } from "../continuity-semantic-production-coordinator/continuity-semantic-production-coordinator.js";
+import {
+  isCurrentMountedChatRuntimeLease,
+  settleMountedAuthoredContext,
+} from "../continuity-semantic-production-coordinator/continuity-semantic-production-coordinator.js";
 import type { HostDeploymentManifest } from "../deployment-manifest.js";
 import type { GameSettingsCapabilityV1 } from "../game-browser-contract/index.js";
 import type { GamePresentationProjection } from "../integration-catalog.js";
@@ -47,8 +50,10 @@ import {
 } from "../settings/player-preference-store.js";
 import {
   type ComposedTavernProfile,
+  type SubmitMessageCommandV1,
   type TavernVoiceInputDeviceV1,
   TAVERN_NAVIGATION_ITEM_IDS_V1,
+  TavernBrowserValidatorsV1,
   composeReferenceTavernProfile,
   composeTavernProfile,
 } from "../tavern/browser-contract/index.js";
@@ -111,12 +116,23 @@ import {
 import { createWorldInfoBindingManagementService } from "../tavern/world-info-binding/world-info-binding-management-service.js";
 import type { WorldInfoBindingManagementService } from "../tavern/world-info-binding/world-info-binding-management-service.js";
 import { createWorldInfoManagementRepository } from "../tavern/world-info-management/world-info-management.js";
-import type { ChatVoiceSpeechPublisher } from "../voice.js";
+import type {
+  ChatVoiceSpeechPublisher,
+  FinalVoiceInput,
+  VoiceChatSelectionBinding,
+  VoiceDraftSnapshot,
+  VoiceDraftTarget,
+} from "../voice.js";
+import { startVoiceIngressLane, type DesktopVoiceIngress, type VoiceIngressLane } from "../voice-ingress.js";
 import {
   createPublishedWindowsReparseInspector,
   type WindowsReparseInspectorCapability,
 } from "../windows-reparse-inspector/index.js";
 import { createShellControlPort } from "../shell-control-port.js";
+import {
+  createVoicePlaybackCapabilityRegistry,
+  type VoicePlaybackCapabilityRegistry,
+} from "../voice-playback-bridge.js";
 
 /**
  * Host-owned assembly input for the one browser presentation this product
@@ -154,6 +170,14 @@ export type DesktopPresentationAdmissionInput = Readonly<{
   diagnosticsDir?: string;
   /** Optional Voice surface reader: projects the additive v1 `voice` snapshot field. */
   voiceSurface?: VoiceSurfaceReader;
+  /** Optional WebView2 same-origin playback bridge registry; absent creates one per admission. */
+  voicePlaybackRegistry?: VoicePlaybackCapabilityRegistry;
+  /**
+   * Optional Host-owned Voice ingress bridge: final transcripts route through
+   * the draft-aware Chat submission policy and partial/ASR failure events stay
+   * bounded and volatile in the shared event stream.
+   */
+  voiceIngress?: DesktopVoiceIngress;
   /**
    * The shared semantic authority's Chat selection capability (ADR 0009 / ADR-0010). When present, the
    * management domains mount `chat.select`: choosing another Chat switches the mounted conversation
@@ -996,6 +1020,7 @@ export async function startDesktopPresentationAdmission(
         });
   const inspector = input.inspector ?? (await createPublishedWindowsReparseInspector(input.hostArtifactRoot));
   const managementProfile = composeTavernManagementProfile();
+  const voicePlaybackRegistry = input.voicePlaybackRegistry ?? createVoicePlaybackCapabilityRegistry();
   let lane: ChatLane | undefined;
   const currentLane = (): ChatLane => {
     if (lane === undefined) throw new Error("chat_lane_unavailable");
@@ -1017,8 +1042,16 @@ export async function startDesktopPresentationAdmission(
       owned: readonly { close(): Promise<void> }[];
       pipelineService: ChatPipelineService;
       referenceStateFacade: ReferencePipelineStateFacade;
+      voiceIngress?: VoiceIngressLane;
     }>,
   ): Promise<void> => {
+    if (target.voiceIngress !== undefined) {
+      try {
+        await target.voiceIngress.stop();
+      } catch {
+        // Voice polling must drain before the lane's stores and pipeline close.
+      }
+    }
     for (let index = target.owned.length - 1; index >= 0; index -= 1) {
       try {
         await target.owned[index]!.close();
@@ -1060,6 +1093,7 @@ export async function startDesktopPresentationAdmission(
       eventStream: input.eventStream,
       ...(input.speechSink === undefined ? {} : { speechSink: input.speechSink }),
     });
+    let voiceIngressLane: VoiceIngressLane | undefined;
     const owned: { close(): Promise<void> }[] = [];
     try {
       const worldInfoService = createTavernManagedWorldInfoService(input.manifest, lease, managementProfile);
@@ -1143,13 +1177,32 @@ export async function startDesktopPresentationAdmission(
               }),
             }),
         connectionService,
+        voicePlaybackRegistry,
         ...(input.listVoiceOutputDevices === undefined ? {} : { listVoiceOutputDevices: input.listVoiceOutputDevices }),
         ...(input.listVoiceInputDevices === undefined ? {} : { listVoiceInputDevices: input.listVoiceInputDevices }),
       });
+      if (input.voiceIngress !== undefined) {
+        voiceIngressLane = await createLaneVoiceIngress({
+          ingress: input.voiceIngress,
+          lease,
+          chatSelection: input.chatSelection,
+          managementService: domains.managementService,
+          pipelineService,
+          eventStream: input.eventStream,
+          eventsEnabled: tavernProfile.routeIds.includes("events"),
+        });
+      }
       return Object.freeze({
         // The lane's own fence, bound to this lane's close: it is the only handle to closing the services
         // above, so no caller can close a store another request is still reading through.
-        fence: createChatLaneFence(() => closeLaneServices({ referenceStateFacade, pipelineService, owned })),
+        fence: createChatLaneFence(() =>
+          closeLaneServices({
+            referenceStateFacade,
+            pipelineService,
+            owned,
+            ...(voiceIngressLane === undefined ? {} : { voiceIngress: voiceIngressLane }),
+          }),
+        ),
         referenceStateFacade,
         pipelineService,
         management,
@@ -1157,10 +1210,16 @@ export async function startDesktopPresentationAdmission(
         // reverse map, one file, one digest, so the picture an upload stores is
         // exactly the picture that handle's URL then serves.
         companionAvatarService: domains.companionAvatarService,
+        ...(voiceIngressLane === undefined ? {} : { voiceIngress: voiceIngressLane }),
       });
     } catch (error) {
       // No lane exists yet, so nothing can be reading it: this is the construction failure's own drain.
-      await closeLaneServices({ referenceStateFacade, pipelineService, owned });
+      await closeLaneServices({
+        referenceStateFacade,
+        pipelineService,
+        owned,
+        ...(voiceIngressLane === undefined ? {} : { voiceIngress: voiceIngressLane }),
+      });
       throw error;
     }
   }
@@ -1178,8 +1237,17 @@ export async function startDesktopPresentationAdmission(
   async function switchChatLane(): Promise<void> {
     if (input.chatSelection === undefined) throw new Error("chat_selection_unavailable");
     const lease = await input.chatSelection.startMountedChatRuntime();
-    const successor = await buildChatLane(lease);
     const previous = lane;
+    // The Voice gateway keeps one Host-owned session cursor, so the previous
+    // lane's poller drains before the successor bootstraps the same session.
+    if (previous?.voiceIngress !== undefined) {
+      try {
+        await previous.voiceIngress.stop();
+      } catch {
+        // The successor still needs the one ingress session; the fence will retry cleanup.
+      }
+    }
+    const successor = await buildChatLane(lease);
     lane = successor;
     if (previous !== undefined) await previous.fence.close();
   }
@@ -1330,7 +1398,107 @@ type ChatLane = Readonly<{
   management: Omit<TavernManagementDelegatedOptions, "capability">;
   /** Served by the shell's own asset face, so it rides the lane rather than `management`. */
   companionAvatarService: CompanionAvatarService;
+  /** Optional Voice polling session owned by this exact mounted Chat lane. */
+  voiceIngress?: VoiceIngressLane;
 }>;
+
+async function createLaneVoiceIngress(
+  options: Readonly<{
+    ingress: DesktopVoiceIngress;
+    lease: MountedChatRuntimeLease;
+    chatSelection: DesktopPresentationAdmissionInput["chatSelection"];
+    managementService: ChatManagementService;
+    pipelineService: ChatPipelineService;
+    eventStream: ChatEventStream;
+    eventsEnabled: boolean;
+  }>,
+): Promise<VoiceIngressLane | undefined> {
+  const lease = options.lease;
+  const binding: VoiceChatSelectionBinding = Object.freeze({
+    chatThreadId: lease.chatThreadId,
+    selectionGeneration: lease.browserProjection.selectionGeneration,
+  });
+  const readActiveSelection = async (): Promise<VoiceChatSelectionBinding> => {
+    if (options.chatSelection !== undefined) {
+      const active = await options.chatSelection.startMountedChatRuntime();
+      return Object.freeze({
+        chatThreadId: active.chatThreadId,
+        selectionGeneration: active.browserProjection.selectionGeneration,
+      });
+    }
+    if (isCurrentMountedChatRuntimeLease(lease)) return binding;
+    throw new Error("chat_selection_unavailable");
+  };
+  const target: VoiceDraftTarget = Object.freeze({
+    readActiveSelection,
+    async readDraft(selection) {
+      if (
+        selection.chatThreadId !== binding.chatThreadId ||
+        selection.selectionGeneration !== binding.selectionGeneration
+      )
+        throw new Error("chat_selection_unavailable");
+      const draft = await options.managementService.readDraft();
+      return Object.freeze({ revision: draft.revision, text: draft.text });
+    },
+    async saveDraft(selection, input) {
+      if (
+        selection.chatThreadId !== binding.chatThreadId ||
+        selection.selectionGeneration !== binding.selectionGeneration
+      )
+        throw new Error("chat_selection_unavailable");
+      const draft = await options.managementService.saveDraft({
+        apiVersion: 1,
+        selectionGeneration: selection.selectionGeneration,
+        expectedRevision: input.expectedDraftRevision,
+        text: input.text,
+      });
+      return Object.freeze({ revision: draft.revision, text: draft.text });
+    },
+  });
+  try {
+    return await startVoiceIngressLane({
+      ingress: options.ingress,
+      binding,
+      target,
+      submit: async (transcript: FinalVoiceInput, draft: VoiceDraftSnapshot) => {
+        const command = buildVoiceSubmitCommand(transcript, draft, binding.selectionGeneration);
+        const idempotencyKey = randomUUID().replaceAll("-", "").slice(0, 22);
+        await options.pipelineService.submitAfterResponseCommit(command, idempotencyKey, async () => undefined);
+      },
+      eventStream: options.eventStream,
+      eventsEnabled: options.eventsEnabled,
+      mode: "auto_submit",
+    });
+  } catch {
+    // Voice is an optional capability: a failed session bootstrap must not block the Chat lane.
+    return undefined;
+  }
+}
+
+function buildVoiceSubmitCommand(
+  transcript: FinalVoiceInput,
+  draft: VoiceDraftSnapshot,
+  selectionGeneration: number,
+): SubmitMessageCommandV1 {
+  const locale = voiceSubmitLocale(transcript.locale);
+  if (locale === null) throw new Error("voice_transcript_invalid_locale");
+  const command: SubmitMessageCommandV1 = Object.freeze({
+    apiVersion: 1,
+    selectionGeneration,
+    text: transcript.text,
+    locale,
+    expectedDraftRevision: draft.revision,
+  });
+  if (!TavernBrowserValidatorsV1.SubmitMessageCommandV1Schema.Check(command))
+    throw new Error("voice_transcript_invalid");
+  return command;
+}
+
+function voiceSubmitLocale(locale: string): "en" | "zh-CN" | null {
+  if (locale === "en" || /^en[-_]/i.test(locale)) return "en";
+  if (locale === "zh-CN" || /^zh(?:[-_]|$)/i.test(locale)) return "zh-CN";
+  return null;
+}
 
 /**
  * The lane-owned services the management dispatcher resolves per request and
@@ -1459,6 +1627,8 @@ function createStableManagementOptions(
     stable.listVoiceInputDevices = () =>
       (current().management as unknown as Record<string, () => Promise<readonly TavernVoiceInputDeviceV1[]>>)
         .listVoiceInputDevices!();
+  if (typeof sample.voicePlaybackRegistry === "object" && sample.voicePlaybackRegistry !== null)
+    stable.voicePlaybackRegistry = sample.voicePlaybackRegistry;
   return Object.freeze(stable) as Omit<TavernManagementDelegatedOptions, "capability">;
 }
 
@@ -1488,6 +1658,9 @@ export function composeTavernManagementProfile(): ComposedTavernProfile {
       "settings.voice.read",
       "settings.voice.consent",
       "settings.voice.devices",
+      "voice.playback.open",
+      "voice.playback.stream",
+      "voice.playback.observe",
       "settings.language.read",
       "settings.language.update",
       "settings.delivery.read",
@@ -1608,6 +1781,9 @@ export function composeTavernManagementProfile(): ComposedTavernProfile {
       "settings.voice.read",
       "settings.voice.consent",
       "settings.voice.devices",
+      "voice.playback.open",
+      "voice.playback.stream",
+      "voice.playback.observe",
       "settings.language.read",
       "settings.language.update",
       "settings.delivery.read",

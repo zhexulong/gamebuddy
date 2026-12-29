@@ -7,6 +7,18 @@ import { startVoiceGateway } from "./server.js";
 import { createStreamingWindowsAudioMixer, type StreamingWindowsAudioMixer } from "./streaming-windows-audio.js";
 import { listWindowsOutputDevices } from "./windows-audio.js";
 import { listWindowsInputDevices, type WindowsInputSelection, WindowsPttCapture } from "./windows-capture.js";
+import { createWebPlaybackBridgeMixer, WEB_PLAYBACK_BRIDGE_PLAYBACK_MODE } from "./web-playback-mixer.js";
+import {
+  createVoicePlaybackBridgeTransport,
+  parseVoicePlaybackBridgeUrl,
+  parseVoicePlaybackMode,
+  VOICE_PLAYBACK_BRIDGE_TOKEN_ENV,
+  VOICE_PLAYBACK_BRIDGE_TOKEN_PATTERN,
+  VOICE_PLAYBACK_BRIDGE_URL_ENV,
+  VOICE_PLAYBACK_MODE_ENV,
+  VOICE_PLAYBACK_WEBVIEW2_BRIDGE_MODE,
+  VOICE_PLAYBACK_WINMM_MODE,
+} from "./web-playback-bridge-sink.js";
 
 // Optional: load local operator environment (e.g. GROQ_API_KEY, MIMO_API_KEY) from .env.local
 for (const envPath of [".env.local", "../.env.local"]) {
@@ -22,68 +34,116 @@ for (const envPath of [".env.local", "../.env.local"]) {
 // multimedia output device for every open; an explicit `waveout:N` endpoint
 // never silently falls back to another device.
 const unavailableMixer: Mixer = { ready: false, play() {}, stop() {} };
-const port = Number.parseInt(process.env.GAMEBUDDY_VOICE_PORT ?? "49731", 10);
-const token = process.env.GAMEBUDDY_VOICE_TOKEN ?? "";
-if (!Number.isInteger(port) || port < 1 || port > 65_535 || !/^[A-Za-z0-9_-]{16,256}$/.test(token)) {
-  console.error(
-    "Set GAMEBUDDY_VOICE_TOKEN (16+ opaque characters) and optional GAMEBUDDY_VOICE_PORT before starting Voice Gateway.",
-  );
-  process.exitCode = 2;
-} else {
-  const asr = await configuredAsr();
-  // Environment credentials/configuration are not player consent. This
-  // executable has no product-owned admission/vault authority, so cloud TTS
-  // stays unavailable until its parent composition supplies one explicitly.
-  // Cloud speech is enabled only when the Desktop supervisor explicitly
-  // injects its launch-only admission. A direct `pnpm start` (or a stale
-  // child environment) remains text-only; this is not inferred from the key.
-  const speechAdmission = process.env.GAMEBUDDY_VOICE_CLOUD_TTS_ADMISSION === "desktop-consent-v1"
-    ? Object.freeze({ assertCurrent() {} })
-    : undefined;
-  const captureAdmitted = captureAdmissionFromEnv(process.env.GAMEBUDDY_VOICE_CAPTURE_ADMISSION);
-  const candidateTts = await configuredTts(speechAdmission);
-  const mixer = await configuredMixer();
-  const capture = await configuredCapture(asr, captureAdmitted);
-  const tts = candidateTts === undefined ? undefined : await verifyTtsAgainstMixer(candidateTts, mixer);
-  const gateway = await startVoiceGateway({
-    port,
-    token,
-    asr,
-    tts,
-    mixer,
-    capture,
-    // Read-only endpoint enumeration for the Host settings surface. The
-    // enumerator is Windows-only and fails closed to an empty list on other
-    // platforms; device names never enter public gateway state.
-    listOutputDevices:
-      process.platform === "win32"
-        ? async () => (await listWindowsOutputDevices()).map((device) => ({ id: device.id, name: device.name }))
-        : undefined,
-    listInputDevices:
-      process.platform === "win32"
-        ? async () =>
-            (await listWindowsInputDevices()).map((device) => ({
-              id: device.id,
-              name: device.name,
-              ...(device.isLoopback === undefined ? {} : { isLoopback: device.isLoopback }),
-            }))
-        : undefined,
-  });
-  const status = gateway.capabilities.ready ? "voice ready" : "voice unavailable";
-  console.log(`GameBuddy Voice Gateway listening on 127.0.0.1:${gateway.port} (protocol v1; ${status}).`);
-  const shutdown = async () => {
-    await gateway.close();
-    // Resident-stream mixer owns a child process; stop it (stop frame) and
-    // wait for the child to exit so a closed gateway never leaks PowerShell.
-    const closeMixer = (mixer as { close?: unknown }).close;
-    if (typeof closeMixer === "function") {
-      await (closeMixer as () => Promise<void>)();
-    }
-    process.exit(0);
-  };
-  process.once("SIGINT", shutdown);
-  process.once("SIGTERM", shutdown);
+
+type MixedPlayback = Readonly<{ mixer: Mixer; close(): Promise<void> }>;
+
+async function runVoiceMain(): Promise<void> {
+  const port = Number.parseInt(process.env.GAMEBUDDY_VOICE_PORT ?? "49731", 10);
+  const token = process.env.GAMEBUDDY_VOICE_TOKEN ?? "";
+  let playbackMode: ReturnType<typeof parseVoicePlaybackMode>;
+  try {
+    playbackMode = parseVoicePlaybackMode(process.env[VOICE_PLAYBACK_MODE_ENV]);
+  } catch {
+    console.error("GAMEBUDDY_VOICE_PLAYBACK_MODE must be winmm or webview2_bridge.");
+    process.exitCode = 2;
+    return;
+  }
+  const bridgeConfig = playbackMode === VOICE_PLAYBACK_WEBVIEW2_BRIDGE_MODE ? bridgeConfigFromEnv() : undefined;
+  if (
+    !Number.isInteger(port) ||
+    port < 1 ||
+    port > 65_535 ||
+    !/^[A-Za-z0-9_-]{16,256}$/.test(token) ||
+    (playbackMode === VOICE_PLAYBACK_WEBVIEW2_BRIDGE_MODE && bridgeConfig === undefined)
+  ) {
+    console.error(
+      "Set GAMEBUDDY_VOICE_TOKEN (16+ opaque characters), optional GAMEBUDDY_VOICE_PORT, and a valid GAMEBUDDY_VOICE_PLAYBACK_BRIDGE_URL/TOKEN for webview2_bridge before starting Voice Gateway.",
+    );
+    process.exitCode = 2;
+    return;
+  }
+  try {
+    const asr = await configuredAsr();
+    // Environment credentials/configuration are not player consent. This
+    // executable has no product-owned admission/vault authority, so cloud TTS
+    // stays unavailable until its parent composition supplies one explicitly.
+    // Cloud speech is enabled only when the Desktop supervisor explicitly
+    // injects its launch-only admission. A direct `pnpm start` (or a stale
+    // child environment) remains text-only; this is not inferred from the key.
+    const speechAdmission = process.env.GAMEBUDDY_VOICE_CLOUD_TTS_ADMISSION === "desktop-consent-v1"
+      ? Object.freeze({ assertCurrent() {} })
+      : undefined;
+    const captureAdmitted = captureAdmissionFromEnv(process.env.GAMEBUDDY_VOICE_CAPTURE_ADMISSION);
+    const candidateTts = await configuredTts(speechAdmission);
+    const playback = await configuredMixer(playbackMode, bridgeConfig);
+    const mixer = playback.mixer;
+    const capture = await configuredCapture(asr, captureAdmitted);
+    const tts = candidateTts === undefined ? undefined : await verifyTtsAgainstMixer(candidateTts, mixer);
+    const gateway = await startVoiceGateway({
+      port,
+      token,
+      asr,
+      tts,
+      mixer,
+      capture,
+      // Read-only endpoint enumeration for the Host settings surface. The
+      // enumerator is Windows-only and fails closed to an empty list on other
+      // platforms; device names never enter public gateway state.
+      listOutputDevices:
+        process.platform === "win32"
+          ? async () => (await listWindowsOutputDevices()).map((device) => ({ id: device.id, name: device.name }))
+          : undefined,
+      listInputDevices:
+        process.platform === "win32"
+          ? async () =>
+              (await listWindowsInputDevices()).map((device) => ({
+                id: device.id,
+                name: device.name,
+                ...(device.isLoopback === undefined ? {} : { isLoopback: device.isLoopback }),
+              }))
+          : undefined,
+    });
+    const status = gateway.capabilities.ready ? "voice ready" : "voice unavailable";
+    console.log(`GameBuddy Voice Gateway listening on 127.0.0.1:${gateway.port} (protocol v1; ${status}).`);
+    const shutdown = async () => {
+      await gateway.close();
+      // Resident-stream mixer owns a child process; stop it (stop frame) and
+      // wait for the child to exit so a closed gateway never leaks PowerShell.
+      await playback.close();
+      const closeCapture = (capture as { close?: unknown } | undefined)?.close;
+      if (typeof closeCapture === "function") {
+        await (closeCapture as () => Promise<void>)();
+      }
+      process.exit(0);
+    };
+    process.once("SIGINT", shutdown);
+    process.once("SIGTERM", shutdown);
+  } catch (error) {
+    console.error(`GameBuddy Voice Gateway unavailable: ${startupFailureReason(error)}`);
+    process.exitCode = 1;
+  }
 }
+
+function bridgeConfigFromEnv(): Readonly<{ url: string; token: string }> | undefined {
+  const url = process.env[VOICE_PLAYBACK_BRIDGE_URL_ENV];
+  const token = process.env[VOICE_PLAYBACK_BRIDGE_TOKEN_ENV];
+  if (url === undefined || url.length === 0 || token === undefined || !VOICE_PLAYBACK_BRIDGE_TOKEN_PATTERN.test(token)) {
+    return undefined;
+  }
+  try {
+    parseVoicePlaybackBridgeUrl(url);
+    return Object.freeze({ url, token });
+  } catch {
+    return undefined;
+  }
+}
+
+function startupFailureReason(error: unknown): string {
+  const message = error instanceof Error ? error.message : "";
+  return /^[a-z0-9_:-]{1,96}$/i.test(message) ? message : "voice_gateway_startup_failed";
+}
+
+await runVoiceMain();
 
 /** Real ASR is opt-in and fail-closed: Groq cloud ASR or audited local SenseVoice. */
 async function configuredAsr(): Promise<AsrProvider | undefined> {
@@ -166,17 +226,47 @@ async function verifyTtsAgainstMixer(candidate: MimoTtsProvider, mixer: Mixer): 
 }
 
 /** `default` is Windows' current default output; explicit waveOut endpoints do not fall back. */
-async function configuredMixer(): Promise<Mixer> {
-  const selected = process.env.GAMEBUDDY_WINDOWS_OUTPUT_DEVICE;
-  if (selected === undefined || selected.length === 0) return unavailableMixer;
-  if (process.platform !== "win32") return unavailableMixer;
-  try {
-    // Resident-stream render: the device opens once and micro-chunks stride
-    // stdin, so 20ms playback and prompt barge-in are physically possible.
-    return await createStreamingWindowsAudioMixer(selected);
-  } catch {
-    return unavailableMixer;
+async function configuredMixer(
+  mode: ReturnType<typeof parseVoicePlaybackMode>,
+  bridge: Readonly<{ url: string; token: string }> | undefined,
+): Promise<MixedPlayback> {
+  if (mode === VOICE_PLAYBACK_WEBVIEW2_BRIDGE_MODE) {
+    if (bridge === undefined) throw new Error("voice_playback_bridge_config_missing");
+    const transport = await createVoicePlaybackBridgeTransport({ url: bridge.url, token: bridge.token });
+    const mixer = createWebPlaybackBridgeMixer({
+      mode: WEB_PLAYBACK_BRIDGE_PLAYBACK_MODE,
+      resolveSink: (binding) => transport.sinkFor(binding),
+      enabled: () => transport.ready,
+      probePcm: (pcm16) => transport.probePcm(pcm16),
+    });
+    return Object.freeze({
+      mixer,
+      async close() {
+        try {
+          mixer.close();
+        } finally {
+          await transport.close();
+        }
+      },
+    });
   }
+  if (mode !== VOICE_PLAYBACK_WINMM_MODE) throw new Error("voice_playback_mode_invalid");
+  const selected = process.env.GAMEBUDDY_WINDOWS_OUTPUT_DEVICE;
+  let mixer: Mixer = unavailableMixer;
+  if (selected !== undefined && selected.length > 0 && process.platform === "win32") {
+    try {
+      // Resident-stream render: the device opens once and micro-chunks stride
+      // stdin, so 20ms playback and prompt barge-in are physically possible.
+      mixer = await createStreamingWindowsAudioMixer(selected);
+    } catch {
+      mixer = unavailableMixer;
+    }
+  }
+  const close = async (): Promise<void> => {
+    const closeMixer = (mixer as { close?: unknown }).close;
+    if (typeof closeMixer === "function") await (closeMixer as () => Promise<void>)();
+  };
+  return Object.freeze({ mixer, close });
 }
 
 /**
@@ -203,7 +293,11 @@ async function configuredCapture(
   const selected = process.env.GAMEBUDDY_WINDOWS_INPUT_DEVICE;
   const selection = (selected === undefined || selected.length === 0 ? "default" : selected) as WindowsInputSelection;
   try {
-    return new WindowsPttCapture(selection);
+    const capture = new WindowsPttCapture(selection);
+    // Warm the resident capture helper once at startup (compile + ready line);
+    // it opens no device until an explicit PTT capture command arrives.
+    void capture.warmUp().catch(() => undefined);
+    return capture;
   } catch {
     return undefined;
   }

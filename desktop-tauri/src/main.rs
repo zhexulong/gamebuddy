@@ -4,6 +4,7 @@
 mod bootstrap;
 mod brand_icon;
 mod companion_switch;
+mod consent_revocation;
 mod handoff;
 mod instance;
 mod job;
@@ -21,6 +22,7 @@ mod sidecar_launch;
 mod tray_policy;
 mod update;
 mod voice_supervisor;
+mod webview_permission;
 mod webview_policy;
 
 use std::path::PathBuf;
@@ -65,7 +67,11 @@ pub(crate) enum StartupPlan {
     BootstrapReady {
         clean_url: String,
         cookie: SessionCookie,
-        renewal: RenewalRoute,
+        renewal: Box<RenewalRoute>,
+        ptt_control_pipe: Option<String>,
+        expected_host_pid: Option<u32>,
+        revocation_token: Option<String>,
+        operational_root: Option<PathBuf>,
     },
     ErrorHtml(String),
 }
@@ -81,6 +87,7 @@ struct CloseHintState {
 struct PttHotkeyState {
     controller: Arc<Mutex<ptt_hotkey::PttHotkeyController>>,
     hook: Mutex<Option<ptt_hotkey::HookGuard>>,
+    sender: Arc<ptt_hotkey::PttControlSender>,
 }
 
 impl PttHotkeyState {
@@ -98,6 +105,98 @@ impl PttHotkeyState {
             let _ = controller.disable(now_ms);
             let _ = controller.set_hook_status(ptt_hotkey::HookStatus::Stopped, now_ms);
         }
+        self.sender.shutdown();
+    }
+}
+
+struct ConsentMonitorState {
+    handle: Mutex<Option<consent_revocation::ConsentRevocationMonitorHandle>>,
+}
+
+impl ConsentMonitorState {
+    fn new() -> Self {
+        Self {
+            handle: Mutex::new(None),
+        }
+    }
+
+    fn store(&self, handle: consent_revocation::ConsentRevocationMonitorHandle) {
+        match self.handle.lock() {
+            Ok(mut slot) => {
+                if let Some(previous) = slot.take() {
+                    previous.shutdown();
+                }
+                *slot = Some(handle);
+            }
+            Err(_) => handle.shutdown(),
+        }
+    }
+
+    fn shutdown(&self) {
+        if let Ok(mut slot) = self.handle.lock()
+            && let Some(handle) = slot.take()
+        {
+            handle.shutdown();
+        }
+    }
+}
+
+struct WebViewForcedStopActuator {
+    window: WebviewWindow,
+}
+
+impl consent_revocation::ForcedStopActuator for WebViewForcedStopActuator {
+    fn trigger_forced_stop(
+        &self,
+        permission_state: &Arc<webview_permission::WebViewPermissionState>,
+        now_unix_ms: u64,
+        reason: &str,
+    ) -> webview_permission::ForcedStopDiagnostics {
+        webview_permission::trigger_forced_stop_and_teardown(
+            &self.window,
+            permission_state,
+            now_unix_ms,
+            reason,
+        )
+    }
+}
+
+struct SidecarVoiceAdmissionControl {
+    app: tauri::AppHandle,
+}
+
+impl voice_supervisor::VoiceAdmissionControl for SidecarVoiceAdmissionControl {
+    fn apply_live_admissions(
+        &self,
+        admissions: voice_supervisor::VoiceAdmissions,
+        now_unix_ms: i64,
+    ) -> voice_supervisor::VoiceSupervisorTransition {
+        let state = self.app.state::<SidecarJob>();
+        if let Ok(mut slot) = state.0.lock()
+            && let Some(supervisor) = slot
+                .as_mut()
+                .and_then(|process| process.voice_gateway.as_mut())
+        {
+            return supervisor.apply_live_admissions(admissions, now_unix_ms);
+        }
+        if admissions.any() {
+            return voice_supervisor::VoiceSupervisorTransition::unavailable(admissions);
+        }
+        voice_supervisor::VoiceSupervisorTransition::new(
+            voice_supervisor::VoiceSupervisorAction::NoAdmission,
+            admissions,
+            false,
+        )
+    }
+
+    fn recover_if_needed(
+        &self,
+        now_unix_ms: i64,
+    ) -> Option<voice_supervisor::VoiceSupervisorTransition> {
+        let state = self.app.state::<SidecarJob>();
+        let mut slot = state.0.lock().ok()?;
+        let supervisor = slot.as_mut()?.voice_gateway.as_mut()?;
+        Some(supervisor.recover_after_gateway_exit(now_unix_ms))
     }
 }
 
@@ -339,7 +438,11 @@ fn build_startup_plan(
         Ok(session) => StartupPlan::BootstrapReady {
             clean_url: session.clean_url,
             cookie: session.cookie,
-            renewal: RenewalRoute::AttachedExternal,
+            renewal: Box::new(RenewalRoute::AttachedExternal),
+            ptt_control_pipe: None,
+            expected_host_pid: None,
+            revocation_token: None,
+            operational_root: None,
         },
         Err(error) => StartupPlan::ErrorHtml(render_native_error_html(&error)),
     }
@@ -382,16 +485,19 @@ fn tray_icon_image(rgba: Vec<u8>) -> Image<'static> {
 }
 
 #[cfg(windows)]
-fn resolve_operational_root() -> Option<PathBuf> {
+fn resolve_installed_roots() -> Option<layout::RootLayout> {
     let registration = layout::read_current_user_root_registration().ok()?;
     let local_application_data = std::env::var("LOCALAPPDATA").ok()?;
-    let root_layout = layout::derive(&registration, &local_application_data).ok()?;
-    Some(root_layout.operational_root().to_path_buf())
+    layout::derive(&registration, &local_application_data).ok()
 }
 
 #[cfg(not(windows))]
-fn resolve_operational_root() -> Option<PathBuf> {
+fn resolve_installed_roots() -> Option<layout::RootLayout> {
     None
+}
+
+fn webview_data_directory_for_layout(root_layout: &layout::RootLayout) -> PathBuf {
+    root_layout.data_root().join("EBWebView")
 }
 
 struct TrayBrandIconInner {
@@ -506,6 +612,7 @@ impl tray_policy::TrayActionHandler for ShellTrayActions {
     }
 
     fn stop_epoch(&mut self) -> bool {
+        self.app.state::<Arc<ConsentMonitorState>>().shutdown();
         let process = self
             .app
             .state::<SidecarJob>()
@@ -1089,6 +1196,64 @@ fn secondary_instance_error_html() -> String {
     )
 }
 
+fn create_main_window(
+    app: &tauri::AppHandle,
+    webview_data_directory: Option<PathBuf>,
+    permission_state: &Arc<webview_permission::WebViewPermissionState>,
+) -> tauri::Result<WebviewWindow> {
+    let window_config = app
+        .config()
+        .app
+        .windows
+        .first()
+        .cloned()
+        .ok_or_else(|| std::io::Error::other("main window config is missing"))?;
+    let mut window_builder = tauri::WebviewWindowBuilder::from_config(app, &window_config)?;
+    if let Some(data_directory) = webview_data_directory {
+        window_builder = window_builder.data_directory(data_directory);
+    }
+    let window = window_builder.build()?;
+    webview_permission::attach_permission_requested_handler(&window, Arc::clone(permission_state))
+        .map_err(|error| {
+            std::io::Error::other(format!(
+                "WebView2 PermissionRequested guard setup failed: {error}"
+            ))
+        })?;
+    Ok(window)
+}
+
+fn attach_main_window_close_handler(app: &tauri::AppHandle, window: &WebviewWindow) {
+    let window_event_handle = app.clone();
+    window.on_window_event(move |event| {
+        if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+            api.prevent_close();
+            window_event_handle
+                .state::<PttHotkeyState>()
+                .release_if_held(unix_ms_now());
+            dispatch_tray_intent(&window_event_handle, tray_policy::TrayIntent::CloseWindowX);
+            let hint = window_event_handle.state::<CloseHintState>();
+            if !hint.shown_hide_hint.swap(true, Ordering::AcqRel) {
+                if let Some(tray) = window_event_handle.tray_by_id(TRAY_ICON_ID) {
+                    let _ = tray.set_tooltip(Some(tray_policy::truncate_tooltip(
+                        tray_policy::HIDDEN_TO_TRAY_SENTENCE,
+                    )));
+                }
+                #[cfg(windows)]
+                {
+                    if !show_tray_balloon(
+                        &window_event_handle,
+                        tray_policy::HIDE_BALLOON_TITLE,
+                        tray_policy::HIDE_BALLOON_BODY,
+                    ) {
+                        eprintln!("托盘气泡提示发送失败，已仅保留托盘图标提示。");
+                    }
+                }
+                eprintln!("GameBuddy 已最小化到托盘；右键托盘图标选择“退出”可彻底退出。");
+            }
+        }
+    });
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let registered_game = parse_registered_game_args(&args);
@@ -1140,16 +1305,37 @@ fn main() {
         .unwrap_or_else(|| build_startup_plan(args.into_iter(), &mut sidecar_process));
     let active_origin = Arc::new(Mutex::new(None::<String>));
     let allowed_error_data_url = Arc::new(Mutex::new(None::<String>));
-    let brand_icon_preference_root = resolve_operational_root();
+    let installed_roots = resolve_installed_roots();
+    let brand_icon_preference_root = installed_roots
+        .as_ref()
+        .map(|roots| roots.operational_root().to_path_buf());
+    let webview_data_directory = installed_roots
+        .as_ref()
+        .map(webview_data_directory_for_layout);
     let initial_brand_icon_variant = brand_icon_preference_root
         .as_deref()
         .map(brand_icon::read_brand_icon_variant_from_operational_root)
         .unwrap_or_default();
+    let ptt_control_target = match &plan {
+        StartupPlan::BootstrapReady {
+            ptt_control_pipe,
+            expected_host_pid,
+            ..
+        } => ptt_control_pipe
+            .as_ref()
+            .map(|pipe_path| ptt_hotkey::PttControlTarget {
+                pipe_path: pipe_path.clone(),
+                expected_host_pid: *expected_host_pid,
+            }),
+        StartupPlan::ErrorHtml(_) => None,
+    };
+    let ptt_sender = Arc::new(ptt_hotkey::PttControlSender::new(ptt_control_target));
     let ptt_controller = ptt_hotkey::PttHotkeyController::new(ptt_hotkey::PttBinding::default());
     let ptt_binding = ptt_controller.binding();
     let ptt_controller = Arc::new(Mutex::new(ptt_controller));
     let ptt_sink = {
         let controller = Arc::clone(&ptt_controller);
+        let sender = Arc::clone(&ptt_sender);
         move |event: ptt_hotkey::PttKeyEvent| {
             let now_ms = unix_ms_now();
             let action = controller
@@ -1158,16 +1344,18 @@ fn main() {
                 .and_then(|mut controller| controller.handle_key_event(event, now_ms));
             if let Some(action) = action
                 && let Some(frame) = ptt_hotkey::PttControlFrame::from_action(action)
-                && let Err(error) = frame.encode()
             {
-                eprintln!(
-                    "{{\"event\":\"ptt_control_frame\",\"status\":\"rejected\",\"reason\":\"{error:?}\"}}"
-                );
+                match frame.encode() {
+                    Ok(bytes) => sender.send_bytes(bytes),
+                    Err(error) => eprintln!(
+                        "{{\"event\":\"ptt_control_frame\",\"status\":\"rejected\",\"reason\":\"{error:?}\"}}"
+                    ),
+                }
             }
         }
     };
     let (ptt_hook_guard, ptt_hook_status) =
-        match ptt_hotkey::install_keyboard_hook(ptt_binding.virtual_key(), ptt_sink) {
+        match ptt_hotkey::install_keyboard_hook(ptt_binding, ptt_sink) {
             Ok(guard) => (Some(guard), ptt_hotkey::HookStatus::Active),
             Err(code) => {
                 eprintln!("{{\"event\":\"ptt_hook\",\"status\":\"failed\",\"code\":{code}}}");
@@ -1180,7 +1368,11 @@ fn main() {
     let ptt_state = PttHotkeyState {
         controller: ptt_controller,
         hook: Mutex::new(ptt_hook_guard),
+        sender: Arc::clone(&ptt_sender),
     };
+    let permission_state = Arc::new(webview_permission::WebViewPermissionState::new());
+    let consent_monitor_state = Arc::new(ConsentMonitorState::new());
+    let setup_consent_monitor_state = Arc::clone(&consent_monitor_state);
 
     let result = tauri::Builder::default()
         .manage(PendingStartup(Mutex::new(Some(plan))))
@@ -1194,10 +1386,14 @@ fn main() {
             brand_icon_preference_root,
         ))
         .manage(ptt_state)
+        .manage(Arc::clone(&consent_monitor_state))
         .setup(move |app| {
-            let window = app
-                .get_webview_window(MAIN_WINDOW_LABEL)
-                .ok_or_else(|| std::io::Error::other("main WebviewWindow is missing"))?;
+            let window = create_main_window(
+                app.handle(),
+                webview_data_directory,
+                &permission_state,
+            )?;
+            attach_main_window_close_handler(app.handle(), &window);
             let plan = app
                 .state::<PendingStartup>()
                 .0
@@ -1207,60 +1403,17 @@ fn main() {
 
             build_tray(app)?;
             spawn_tray_brand_icon_animation(app.handle().clone());
-            if is_primary {
-                let intent_handle = app.handle().clone();
-                if let Err(error) = instance::start_primary_intent_server(move |_intent| {
-                    if let Some(window) = intent_handle.get_webview_window(MAIN_WINDOW_LABEL) {
-                        let _ = window.show();
-                        let _ = window.unminimize();
-                        let _ = window.set_focus();
-                    }
-                }) {
-                    eprintln!("primary intent server unavailable: {error}");
-                }
-            }
-            let window_event_handle = app.handle().clone();
-            window.on_window_event(move |event| {
-                if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                    api.prevent_close();
-                    window_event_handle
-                        .state::<PttHotkeyState>()
-                        .release_if_held(unix_ms_now());
-                    dispatch_tray_intent(
-                        &window_event_handle,
-                        tray_policy::TrayIntent::CloseWindowX,
-                    );
-                    let hint = window_event_handle.state::<CloseHintState>();
-                    if !hint.shown_hide_hint.swap(true, Ordering::AcqRel) {
-                        if let Some(tray) = window_event_handle.tray_by_id(TRAY_ICON_ID) {
-                            let _ = tray.set_tooltip(Some(tray_policy::truncate_tooltip(
-                                tray_policy::HIDDEN_TO_TRAY_SENTENCE,
-                            )));
-                        }
-                        #[cfg(windows)]
-                        {
-                            if !show_tray_balloon(
-                                &window_event_handle,
-                                tray_policy::HIDE_BALLOON_TITLE,
-                                tray_policy::HIDE_BALLOON_BODY,
-                            ) {
-                                eprintln!("托盘气泡提示发送失败，已仅保留托盘图标提示。");
-                            }
-                        }
-                        eprintln!("GameBuddy 已最小化到托盘；右键托盘图标选择“退出”可彻底退出。");
-                    }
-                }
-            });
 
             let (initial_origin, renewal_route) = match &plan {
                 Some(StartupPlan::BootstrapReady {
                     clean_url, renewal, ..
                 }) => (
                     webview_policy::loopback_origin_from_url(clean_url),
-                    renewal.clone(),
+                    *renewal.clone(),
                 ),
                 _ => (None, RenewalRoute::AttachedExternal),
             };
+            permission_state.set_expected_origin(initial_origin.clone());
             if let Some(origin) = initial_origin
                 && let Ok(mut slot) = active_origin.lock()
             {
@@ -1277,23 +1430,96 @@ fn main() {
                 renewal_runtime,
             )?;
 
+            if let Some(StartupPlan::BootstrapReady {
+                revocation_token,
+                operational_root,
+                expected_host_pid,
+                ..
+            }) = &plan
+            {
+                match (revocation_token.as_ref(), operational_root.as_ref()) {
+                    (Some(token), Some(root)) => {
+                        let coordinator =
+                            Arc::new(consent_revocation::ConsentRevocationCoordinator::new(
+                                Arc::clone(&permission_state),
+                                Arc::new(SidecarVoiceAdmissionControl {
+                                    app: app.handle().clone(),
+                                }),
+                                Arc::new(WebViewForcedStopActuator {
+                                    window: window.clone(),
+                                }),
+                            ));
+                        let config = consent_revocation::MonitorConfig::production(
+                            root.clone(),
+                            token.clone(),
+                            *expected_host_pid,
+                        );
+                        match consent_revocation::spawn_monitor(config, Arc::clone(&coordinator)) {
+                            Ok(handle) => setup_consent_monitor_state.store(handle),
+                            Err(error) => {
+                                eprintln!(
+                                    "{{\"event\":\"consent_revocation_monitor\",\"status\":\"unavailable\",\"error\":\"{error}\"}}"
+                                );
+                                let _ = coordinator.fail_closed(
+                                    consent_revocation::FailClosedReason::HostUnreachable,
+                                    unix_ms_now(),
+                                );
+                            }
+                        }
+                    }
+                    _ => {
+                        eprintln!(
+                            "{{\"event\":\"consent_revocation_monitor\",\"status\":\"missing_handoff\",\"action\":\"fail_closed\"}}"
+                        );
+                        permission_state.revoke_all_admissions();
+                        let control = SidecarVoiceAdmissionControl {
+                            app: app.handle().clone(),
+                        };
+                        let applied = voice_supervisor::VoiceAdmissionControl::apply_live_admissions(
+                            &control,
+                            voice_supervisor::VoiceAdmissions::NONE,
+                            i64::try_from(unix_ms_now()).unwrap_or(i64::MAX),
+                        );
+                        eprintln!(
+                            "{{\"event\":\"consent_revocation_projection\",\"revision\":\"none\",\"failClosed\":\"host_unreachable\",\"cloudTtsAdmitted\":{},\"captureAdmitted\":{},\"permissionMicAccepted\":false,\"permissionOpenMicEnabled\":false,\"forcedStopTriggered\":false,\"forcedStop\":\"none\",\"voice\":\"{}\"}}",
+                            applied.live_admissions.cloud_tts_admitted,
+                            applied.live_admissions.capture_admitted,
+                            applied.action.as_str()
+                        );
+                    }
+                }
+            }
+
             match plan {
                 Some(StartupPlan::BootstrapReady {
-                    clean_url,
-                    cookie,
-                    renewal: _,
+                    clean_url, cookie, ..
                 }) => {
                     clear_error_data_url(&allowed_error_data_url);
-                    launch_bootstrapped(window, cookie, clean_url, allowed_error_data_url)
+                    launch_bootstrapped(window.clone(), cookie, clean_url, allowed_error_data_url)
                 }
                 Some(StartupPlan::ErrorHtml(html)) => {
                     navigate_to_error_html(&window, &allowed_error_data_url, &html)
                 }
                 None => {}
             }
+            window.show()?;
+            if is_primary {
+                let intent_handle = app.handle().clone();
+                if let Err(error) = instance::start_primary_intent_server(move |_intent| {
+                    if let Some(window) = intent_handle.get_webview_window(MAIN_WINDOW_LABEL) {
+                        let _ = window.show();
+                        let _ = window.unminimize();
+                        let _ = window.set_focus();
+                    }
+                }) {
+                    eprintln!("primary intent server unavailable: {error}");
+                }
+            }
             Ok(())
         })
         .run(tauri::generate_context!());
+    ptt_sender.shutdown();
+    consent_monitor_state.shutdown();
     if let Err(error) = result {
         eprintln!("GameBuddy Tauri spike shell failed to run: {error}");
         drop(primary_lease);
@@ -1479,5 +1705,166 @@ mod tests {
             .expect_err("missing discovery must fail closed");
         assert_eq!(error.code, "renewal_discovery_unavailable");
         assert!(!error.detail.is_empty());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn webview_data_directory_lives_under_durable_data_root_for_purge_parity() {
+        use crate::layout;
+        use std::collections::BTreeMap;
+        let root = std::env::temp_dir().join(format!(
+            "gamebuddy-webview-data-dir-test-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+        let local_path = root.join("Local");
+        let prog_path = local_path.join("Programs").join("GameBuddy");
+        std::fs::create_dir_all(&prog_path).expect("create temp program root");
+        std::fs::create_dir_all(local_path.join("GameBuddy")).expect("create temp product root");
+        let local = local_path.to_string_lossy().into_owned();
+        let mut values = BTreeMap::new();
+        values.insert(
+            layout::ROOT_REGISTRATION_SCHEMA_VALUE.to_owned(),
+            layout::RegistrationValue::string(layout::ROOT_REGISTRATION_SCHEMA),
+        );
+        values.insert(
+            layout::ROOT_REGISTRATION_PROGRAM_ROOT_VALUE.to_owned(),
+            layout::RegistrationValue::string(prog_path.to_string_lossy().into_owned()),
+        );
+        let registration = layout::parse_registration_values(&values).expect("parse registration");
+        layout::provision_mutable_roots(&registration, &local).expect("provision mutable roots");
+        let derived = layout::derive(&registration, &local).expect("derive layout");
+        assert_eq!(
+            super::webview_data_directory_for_layout(&derived),
+            derived.data_root().join("EBWebView")
+        );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn main_window_stays_hidden_until_close_handler_attaches_and_close_x_hides_to_tray() {
+        use super::{
+            CloseHintState, MAIN_WINDOW_LABEL, PttHotkeyState, attach_main_window_close_handler,
+            create_main_window,
+        };
+        use crate::{ptt_hotkey, tray_policy};
+        use std::sync::atomic::{AtomicBool, Ordering};
+        use std::sync::mpsc;
+        use std::sync::{Arc, Mutex};
+        use std::time::Duration;
+        use tauri::Manager;
+
+        const WM_CLOSE: u32 = 0x0010;
+
+        let data_dir = std::env::temp_dir().join(format!(
+            "gamebuddy-main-window-lifecycle-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&data_dir);
+        let data_dir_for_setup = data_dir.clone();
+        let (ready_tx, ready_rx) = mpsc::channel();
+        let exited = Arc::new(AtomicBool::new(false));
+        let exited_for_run = Arc::clone(&exited);
+        let exited_for_helper = Arc::clone(&exited);
+
+        let controller = Arc::new(Mutex::new(ptt_hotkey::PttHotkeyController::new(
+            ptt_hotkey::PttBinding::default(),
+        )));
+        let ptt_state = PttHotkeyState {
+            controller,
+            hook: Mutex::new(None),
+            sender: Arc::new(ptt_hotkey::PttControlSender::new(None)),
+        };
+
+        let app = tauri::Builder::default()
+            .any_thread()
+            .manage(ptt_state)
+            .manage(CloseHintState {
+                shown_hide_hint: AtomicBool::new(false),
+            })
+            .manage(tray_policy::TrayPolicy::new(None))
+            .setup(move |app| {
+                let permission_state =
+                    Arc::new(super::webview_permission::WebViewPermissionState::new());
+                let window = create_main_window(
+                    app.handle(),
+                    Some(data_dir_for_setup.clone()),
+                    &permission_state,
+                )?;
+                let visible_before_handler = window.is_visible()?;
+                attach_main_window_close_handler(app.handle(), &window);
+                window.show()?;
+                let visible_after_show = window.is_visible()?;
+                let hwnd = window.hwnd()?.0 as isize;
+                ready_tx
+                    .send((
+                        hwnd,
+                        visible_before_handler,
+                        visible_after_show,
+                        app.handle().clone(),
+                    ))
+                    .ok();
+                Ok(())
+            })
+            .build(tauri::generate_context!())
+            .expect("build app");
+
+        let helper = std::thread::spawn(move || {
+            let (hwnd, visible_before_handler, visible_after_show, handle) = ready_rx
+                .recv_timeout(Duration::from_secs(10))
+                .expect("main window ready");
+            // SAFETY: PostMessageW targets the HWND reported by the live main window with null parameters.
+            let posted = unsafe {
+                windows_sys::Win32::UI::WindowsAndMessaging::PostMessageW(hwnd as _, WM_CLOSE, 0, 0)
+            };
+            assert!(posted != 0, "PostMessageW(WM_CLOSE) failed");
+            std::thread::sleep(Duration::from_millis(500));
+            // SAFETY: IsWindowVisible inspects the same live HWND without dereferencing application pointers.
+            let hidden_after_close =
+                unsafe { windows_sys::Win32::UI::WindowsAndMessaging::IsWindowVisible(hwnd as _) }
+                    == 0;
+            let alive_after_close = !exited_for_helper.load(Ordering::Acquire);
+            if let Some(window) = handle.get_webview_window(MAIN_WINDOW_LABEL) {
+                let _ = window.destroy();
+            }
+            handle.exit(0);
+            (
+                visible_before_handler,
+                visible_after_show,
+                hidden_after_close,
+                alive_after_close,
+            )
+        });
+
+        app.run_return(move |_app, event| {
+            if matches!(event, tauri::RunEvent::Exit) {
+                exited_for_run.store(true, Ordering::Release);
+            }
+        });
+        let (visible_before_handler, visible_after_show, hidden_after_close, alive_after_close) =
+            helper.join().expect("helper");
+        assert!(
+            !visible_before_handler,
+            "main window must stay hidden before attach_main_window_close_handler so early Close-X cannot destroy it"
+        );
+        assert!(
+            visible_after_show,
+            "main window must show after its close-to-tray handler is attached"
+        );
+        assert!(hidden_after_close, "Close-X must hide the main window");
+        assert!(
+            alive_after_close,
+            "Close-X must hide to tray and keep the primary process alive"
+        );
+        let mut removed = false;
+        for _ in 0..50 {
+            if std::fs::remove_dir_all(&data_dir).is_ok() || !data_dir.exists() {
+                removed = true;
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        assert!(removed, "test temp webview data dir cleanup failed");
     }
 }

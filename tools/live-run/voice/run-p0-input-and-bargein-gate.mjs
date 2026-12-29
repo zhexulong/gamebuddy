@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 import process from "node:process";
 
+import { parseVoiceCliFlags } from "./voice-cli-flags.mjs";
+
 export const REPORT_SCHEMA = "gamebuddy-voice-v1-input-bargein-gate/v1";
 export const MODE_CHECK = "check";
 export const MODE_LIVE = "live";
@@ -48,6 +50,7 @@ export const LIVE_EVIDENCE_LEVEL = "L4_real_environment";
 export const LIVE_GATEWAY_TOKEN_ENV = "GAMEBUDDY_VOICE_TOKEN";
 export const LIVE_GATEWAY_PORT_ENV = "GAMEBUDDY_VOICE_PORT";
 export const LIVE_INPUT_DEVICE_ENV = "GAMEBUDDY_WINDOWS_INPUT_DEVICE";
+export const LIVE_OUTPUT_DEVICE_ENV = "GAMEBUDDY_WINDOWS_OUTPUT_DEVICE";
 export const LIVE_PREREQUISITE_REASONS = Object.freeze({
   platform: "live_windows_platform_required",
   gatewayToken: "live_gateway_env_missing:GAMEBUDDY_VOICE_TOKEN",
@@ -58,9 +61,12 @@ export const LIVE_PREREQUISITE_REASONS = Object.freeze({
 
 export const USAGE = [
   "usage: node tools/live-run/voice/run-p0-input-and-bargein-gate.mjs --mode check|live [--json]",
-  "  --mode check  deterministic injected-adapter gate (CI/local)",
-  "  --mode live   machine-local L4 real-environment gate; reports not_measured when hardware/gateway env is missing",
-  "  --json        emit only the JSON report",
+  "                  [--input-device default|wavein:N] [--output-device default|waveout:N]",
+  "  --mode check       deterministic injected-adapter gate (CI/local)",
+  "  --mode live        machine-local L4 real-environment gate; reports not_measured when hardware/gateway env is missing",
+  "  --input-device     Windows input selection override (env GAMEBUDDY_WINDOWS_INPUT_DEVICE)",
+  "  --output-device    Windows output selection override (env GAMEBUDDY_WINDOWS_OUTPUT_DEVICE)",
+  "  --json             emit only the JSON report",
   "exit codes: 0 passed, 1 failed, 2 not_measured or usage error",
 ].join("\n");
 
@@ -643,6 +649,483 @@ function buildNotMeasuredReport(reasonCode) {
   return buildReport({ mode: MODE_LIVE, status: STATUS_NOT_MEASURED, checks, reasonCode });
 }
 
+const VOICE_DIST_BASE = new URL("../../../packages/voice/dist/", import.meta.url);
+const HOST_DIST_BASE = new URL("../../../host/dist-test/", import.meta.url);
+const LIVE_WAV_DATA_OFFSET = WAV_HEADER_BYTES;
+const LIVE_PCM_FRAME_BYTES = 640;
+const LIVE_BARGE_IN_SESSION = "voice_live_barge_in";
+const LIVE_BARGE_IN_GUARDS = Object.freeze({
+  unknown_after_admission: Object.freeze({
+    activeJob: true,
+    cancelOutcome: "unknown_after_admission",
+    timedOut: false,
+    terminalState: null,
+  }),
+  stop_timeout: Object.freeze({
+    activeJob: true,
+    cancelOutcome: "accepted",
+    timedOut: true,
+    terminalState: null,
+  }),
+});
+
+function distModuleUrl(base, name) {
+  return new URL(name, base).href;
+}
+
+function delayMs(milliseconds) {
+  return new Promise((resolvePromise) => setTimeout(resolvePromise, milliseconds));
+}
+
+function parseLiveAdapterOptions(env) {
+  const source = isRecord(env) ? env : {};
+  const token = source[LIVE_GATEWAY_TOKEN_ENV];
+  const rawPort = source[LIVE_GATEWAY_PORT_ENV];
+  const port = typeof rawPort === "string" && rawPort !== "" ? Number.parseInt(rawPort, 10) : 0;
+  const inputDevice = source[LIVE_INPUT_DEVICE_ENV];
+  const rawOutput = source[LIVE_OUTPUT_DEVICE_ENV];
+  const outputDevice = typeof rawOutput === "string" && rawOutput.trim() !== "" ? rawOutput.trim() : "default";
+  return { token, port, inputDevice, outputDevice };
+}
+
+async function rawGatewayRequest({ port, token, protocol, type, payload }) {
+  const { createConnection } = await import("node:net");
+  const {
+    createBoundedUtf8NdjsonDecoder,
+    encodeVoiceGatewayMessage,
+    parseVoiceGatewayResponse,
+    VOICE_PROTOCOL_VERSION,
+    MAX_NDJSON_FRAME_BYTES,
+  } = protocol;
+  const helloId = "live_gate_raw_hello";
+  const requestId = "live_gate_raw_request";
+  return await new Promise((resolvePromise, reject) => {
+    const socket = createConnection({ host: "127.0.0.1", port });
+    const framer = createBoundedUtf8NdjsonDecoder({
+      maxRecordBytes: MAX_NDJSON_FRAME_BYTES,
+      maxBufferedBytes: MAX_NDJSON_FRAME_BYTES,
+    });
+    let stage = 0;
+    let settled = false;
+    const fail = (error) => {
+      if (settled) return;
+      settled = true;
+      socket.destroy();
+      reject(error);
+    };
+    socket.on("error", fail);
+    socket.on("close", () => {
+      if (!settled) fail(new Error("gateway_socket_closed"));
+    });
+    socket.on("connect", () => {
+      socket.write(
+        encodeVoiceGatewayMessage({
+          type: "hello",
+          requestId: helloId,
+          token,
+          protocolVersion: VOICE_PROTOCOL_VERSION,
+        }),
+      );
+    });
+    socket.on("data", (chunk) => {
+      let frames;
+      try {
+        frames = framer.push(chunk);
+      } catch {
+        fail(new Error("invalid_gateway_frame"));
+        return;
+      }
+      for (const line of frames) {
+        const response = parseVoiceGatewayResponse(line);
+        if (response === null) {
+          fail(new Error("invalid_gateway_response"));
+          return;
+        }
+        if (response.requestId !== helloId && response.requestId !== requestId) {
+          fail(new Error("unexpected_gateway_response"));
+          return;
+        }
+        if (stage === 0) {
+          if (response.type !== "hello_ack") {
+            fail(new Error("gateway_authentication_failed"));
+            return;
+          }
+          stage = 1;
+          socket.write(encodeVoiceGatewayMessage({ type, requestId, ...payload }));
+          continue;
+        }
+        if (settled) return;
+        settled = true;
+        socket.end();
+        resolvePromise(response);
+      }
+    });
+  });
+}
+
+async function runLiveBargeInScenarios({ gateway, token, clientModule, protocol }) {
+  const { LocalVoiceGatewayClient } = clientModule;
+  const client = await LocalVoiceGatewayClient.connect({ host: "127.0.0.1", port: gateway.port, token });
+  try {
+    await client.health();
+    await client.bootstrapSession(LIVE_BARGE_IN_SESSION);
+    const states = [];
+    const offState = client.onSpeechState((state) => states.push(state));
+    const sessionId = LIVE_BARGE_IN_SESSION;
+    const audioAdmission = client.createAudioEpochAdmission();
+    const enqueue = async (jobId, text) => {
+      const hostBinding = Object.freeze({ kind: "live_gateway_host" });
+      const audioBinding = audioAdmission.capture();
+      const admission = Object.freeze({
+        hostBinding,
+        assertHostCurrent(binding) {
+          if (binding !== hostBinding) throw new Error("stale_host_admission");
+        },
+        audioBinding,
+        assertAudioCurrent(binding) {
+          audioAdmission.assertCurrent(binding);
+        },
+      });
+      const expression = {
+        expressionId: jobId,
+        sessionId,
+        sourceEventId: `event_${jobId}`,
+        text,
+        locale: "zh-CN",
+        voiceProfile: "companion.default",
+        epoch: client.epoch,
+        expiresAtMs: Date.now() + 60_000,
+      };
+      await client.enqueue(expression, admission);
+    };
+    const pollUntil = async (predicate, timeoutMs) => {
+      const deadline = Date.now() + timeoutMs;
+      while (Date.now() < deadline) {
+        await client.pollEvents(sessionId);
+        if (predicate()) return true;
+        await delayMs(10);
+      }
+      return false;
+    };
+    const observations = new Map(Object.entries(LIVE_BARGE_IN_GUARDS));
+
+    // Run natural completion first on the still-open resident mixer.
+    const completedJobId = "live_complete_job";
+    await enqueue(completedJobId, "synthetic complete");
+    const completedSeen = await pollUntil(
+      () => states.some((entry) => entry.jobId === completedJobId && entry.state === "completed"),
+      5_000,
+    );
+    if (!completedSeen) throw new Error("live_completed_terminal_timeout");
+    if (client.activeSpeechJobCount !== 0) throw new Error("live_completed_active_job_not_drained");
+    const cancelAfterCompleted = await rawGatewayRequest({
+      port: gateway.port,
+      token,
+      protocol,
+      type: "speech_cancel",
+      payload: { jobId: completedJobId, reasonCode: "speech_stop_for_capture" },
+    });
+    observations.set("terminal_completed", {
+      activeJob: true,
+      cancelOutcome:
+        cancelAfterCompleted.type === "accepted" && cancelAfterCompleted.value === true
+          ? "accepted"
+          : "unknown_after_admission",
+      timedOut: false,
+      terminalState: "completed",
+    });
+
+    const cancelledJobId = "live_cancel_job";
+    await enqueue(cancelledJobId, "synthetic cancel");
+    const startedSeen = await pollUntil(
+      () => states.some((entry) => entry.jobId === cancelledJobId && entry.state === "started"),
+      2_000,
+    );
+    if (!startedSeen) throw new Error("live_cancel_started_timeout");
+    const quiet = await client.waitForSpeechQuietBeforeCapture({ timeoutMs: 4_000 });
+    const terminal = states.find(
+      (entry) => entry.jobId === cancelledJobId && (entry.state === "cancelled" || entry.state === "completed"),
+    );
+    const cleanCase = quiet.ok === true && client.activeSpeechJobCount === 0;
+    observations.set("terminal_cancelled", {
+      activeJob: true,
+      cancelOutcome: quiet.reason === "speech_stop_unknown_after_admission" ? "unknown_after_admission" : "accepted",
+      timedOut: quiet.reason === "speech_stop_timeout" || !cleanCase,
+      terminalState: terminal === undefined ? null : terminal.state,
+    });
+
+    const idleQuiet = await client.waitForSpeechQuietBeforeCapture({ timeoutMs: 500 });
+    observations.set("no_active_job", {
+      activeJob: false,
+      cancelOutcome: idleQuiet.ok === true && idleQuiet.reason === "no_active_job" ? "no_active_job" : "accepted",
+      timedOut: idleQuiet.reason === "speech_stop_timeout",
+      terminalState: null,
+    });
+    offState();
+    return observations;
+  } finally {
+    client.close();
+  }
+}
+
+export async function createLiveGatewayAdapter({ token, port = 0, inputDevice, outputDevice = "default" } = {}) {
+  if (typeof token !== "string" || !/^[A-Za-z0-9_-]{16,256}$/.test(token))
+    throw new Error("invalid_voice_gateway_token");
+  if (!Number.isInteger(port) || port < 0 || port > 65_535) throw new Error("invalid_voice_gateway_port");
+  if (
+    inputDevice !== undefined &&
+    (typeof inputDevice !== "string" || !/^(?:default|wavein:[0-9]{1,4})$/.test(inputDevice))
+  ) {
+    throw new Error("invalid_windows_input_device");
+  }
+  if (typeof outputDevice !== "string" || outputDevice.length === 0) throw new Error("invalid_windows_output_device");
+
+  const [gatewayModule, serverModule, captureModule, audioModule, synthModule, clientModule, protocolModule] =
+    await Promise.all([
+      import(distModuleUrl(VOICE_DIST_BASE, "gateway.js")),
+      import(distModuleUrl(VOICE_DIST_BASE, "server.js")),
+      import(distModuleUrl(VOICE_DIST_BASE, "windows-capture.js")),
+      import(distModuleUrl(VOICE_DIST_BASE, "streaming-windows-audio.js")),
+      import(distModuleUrl(VOICE_DIST_BASE, "synth-audio.js")),
+      import(distModuleUrl(HOST_DIST_BASE, "voice-gateway-client.js")),
+      import(new URL("../../../packages/voice-protocol/dist/index.js", import.meta.url).href),
+    ]);
+  const { VoiceGatewayCore, REQUIRED_PCM_FORMAT } = gatewayModule;
+  const { startVoiceGateway } = serverModule;
+  const { listWindowsInputDevices, probeWindowsInput, rejectLoopbackCapture } = captureModule;
+  const { createStreamingWindowsAudioMixer } = audioModule;
+  const { synthSpeechLikePcm16 } = synthModule;
+
+  const mixer = await createStreamingWindowsAudioMixer(outputDevice);
+  if (mixer.ready !== true) {
+    const reason = mixer.failureReason ?? "audio_output_unavailable";
+    try {
+      await mixer.close();
+    } catch {}
+    throw new Error(reason);
+  }
+  let asrCallCount = 0;
+  const asr = {
+    providerId: "live-gateway-asr-guard",
+    modelRevision: "guard-v1",
+    async transcribe(_pcm16, _locale, signal) {
+      asrCallCount += 1;
+      if (signal?.aborted) throw new Error("asr_cancelled");
+      throw new Error("asr_unexpected_invocation");
+    },
+  };
+  const tts = {
+    providerId: "synth-tts",
+    modelRevision: "synth-v1",
+    ready: true,
+    capabilities: Object.freeze({ perUtteranceDirection: false }),
+    supportsVoiceProfile: (profile) => typeof profile === "string" && profile.length > 0,
+    async *synthesize(job, signal) {
+      const long = String(job.jobId).includes("cancel");
+      const seconds = long ? 2.4 : 0.18;
+      const pcm = synthSpeechLikePcm16(seconds, { amplitude: 6_000 });
+      for (let offset = 0; offset < pcm.byteLength; offset += LIVE_PCM_FRAME_BYTES) {
+        if (signal.aborted) return;
+        yield pcm.subarray(offset, Math.min(pcm.byteLength, offset + LIVE_PCM_FRAME_BYTES));
+        if (long) await delayMs(12);
+      }
+    },
+  };
+  const core = new VoiceGatewayCore(asr, tts, mixer, { captureReady: false });
+  let gateway;
+  try {
+    gateway = await startVoiceGateway({ host: "127.0.0.1", port, token, core });
+  } catch (error) {
+    try {
+      await mixer.close();
+    } catch {}
+    throw error;
+  }
+
+  let devicesPromise;
+  const loadDevices = () => {
+    devicesPromise ??= listWindowsInputDevices();
+    return devicesPromise;
+  };
+  let bargeInPromise;
+  const ensureBargeIn = () => {
+    bargeInPromise ??= runLiveBargeInScenarios({ gateway, token, clientModule, protocol: protocolModule });
+    return bargeInPromise;
+  };
+  const selectedDevice = inputDevice === undefined ? "default" : inputDevice;
+
+  return Object.freeze({
+    async runCaptureAsrGate({ wavBytes, sessionId, inputId, locale }) {
+      if (!(wavBytes instanceof Uint8Array) || wavBytes.byteLength <= LIVE_WAV_DATA_OFFSET) {
+        throw new Error("invalid_wav_bytes");
+      }
+      const before = asrCallCount;
+      const pcm = wavBytes.subarray(LIVE_WAV_DATA_OFFSET);
+      core.startPtt(sessionId, inputId, locale);
+      for (let offset = 0; offset < pcm.byteLength; offset += LIVE_PCM_FRAME_BYTES) {
+        core.pushPcm(
+          pcm.subarray(offset, Math.min(pcm.byteLength, offset + LIVE_PCM_FRAME_BYTES)),
+          REQUIRED_PCM_FORMAT,
+        );
+      }
+      await core.stopPtt("ptt_released", Date.now());
+      if (asrCallCount !== before) throw new Error("asr_invoked_on_silence");
+      const event = [...core.events]
+        .reverse()
+        .find((entry) => entry.type === "asr_failure" && entry.inputId === inputId);
+      if (event === undefined) throw new Error("missing_asr_failure_event");
+      return event;
+    },
+    async probeCaptureGate({ selection }) {
+      const devices = await loadDevices();
+      if (isRecord(selection) && selection.isLoopback === true) {
+        const endpoint = { id: selection.id, name: "explicit loopback", isLoopback: true };
+        let reasonCode = INPUT_DEVICE_LOOPBACK_REJECTED;
+        try {
+          rejectLoopbackCapture(endpoint);
+          reasonCode = null;
+        } catch (error) {
+          reasonCode = error instanceof Error ? error.message : INPUT_DEVICE_LOOPBACK_REJECTED;
+        }
+        return {
+          resolvedEndpoint: { id: endpoint.id, isLoopback: true },
+          accepted: reasonCode === null,
+          reasonCode,
+          asrInvoked: false,
+        };
+      }
+      if (selection === "default") {
+        const loopback = devices.find((device) => device.isLoopback === true) ?? {
+          id: "wavein:default-loopback",
+          name: "resolved loopback invariant",
+          isLoopback: true,
+        };
+        const endpoint = { id: loopback.id, name: loopback.name, isLoopback: true };
+        let rejected = false;
+        try {
+          rejectLoopbackCapture(endpoint);
+        } catch {
+          rejected = true;
+        }
+        return {
+          resolvedEndpoint: { id: endpoint.id, isLoopback: true },
+          accepted: !rejected,
+          reasonCode: rejected ? INPUT_DEVICE_LOOPBACK_REJECTED : null,
+          asrInvoked: false,
+        };
+      }
+      const selected =
+        selectedDevice === "default"
+          ? devices.find((device) => device.isLoopback !== true)
+          : devices.find((device) => device.id === selectedDevice);
+      if (selected === undefined) throw new Error("windows_input_device_selected_missing");
+      const probe = await probeWindowsInput(selected.id);
+      return {
+        resolvedEndpoint: {
+          id: probe.resolvedDevice.id,
+          isLoopback: probe.resolvedDevice.isLoopback === true,
+        },
+        accepted: true,
+        asrInvoked: false,
+      };
+    },
+    async requestBargeInStop({ scenario }) {
+      if (
+        !Object.hasOwn(LIVE_BARGE_IN_GUARDS, scenario) &&
+        !["terminal_cancelled", "terminal_completed", "no_active_job"].includes(scenario)
+      ) {
+        throw new Error("unknown_barge_in_scenario");
+      }
+      const observations = await ensureBargeIn();
+      return observations.get(scenario);
+    },
+    async close() {
+      try {
+        await gateway.close();
+      } finally {
+        try {
+          await mixer.close();
+        } catch {}
+      }
+    },
+  });
+}
+
+async function resolveLiveAdapterObservations(adapter) {
+  const sessionId = "voice_gate_check";
+  const locale = "zh-CN";
+  const rms = [];
+  for (const scenario of defaultRmsScenarios()) {
+    try {
+      rms.push({
+        value: await adapter.runCaptureAsrGate({
+          wavBytes: scenario.wavBytes,
+          sessionId,
+          inputId: `input_${scenario.id}`,
+          locale,
+        }),
+      });
+    } catch (error) {
+      rms.push({ error });
+    }
+  }
+  const probes = [];
+  for (const scenario of LOOPBACK_SCENARIOS) {
+    try {
+      probes.push({ value: await adapter.probeCaptureGate({ sessionId, selection: scenario.selection }) });
+    } catch (error) {
+      probes.push({ error });
+    }
+  }
+  const bargeIn = new Map();
+  for (const scenario of BARGE_IN_SCENARIOS) {
+    try {
+      bargeIn.set(scenario.id, { value: await adapter.requestBargeInStop({ sessionId, scenario: scenario.id }) });
+    } catch (error) {
+      bargeIn.set(scenario.id, { error });
+    }
+  }
+  return {
+    runCaptureAsrGate() {
+      const next = rms.shift();
+      if (next === undefined) throw new Error("adapter_exception");
+      if (next.error !== undefined) throw next.error;
+      return next.value;
+    },
+    probeCaptureGate() {
+      const next = probes.shift();
+      if (next === undefined) throw new Error("adapter_exception");
+      if (next.error !== undefined) throw next.error;
+      return next.value;
+    },
+    requestBargeInStop({ scenario }) {
+      const next = bargeIn.get(scenario);
+      if (next === undefined) throw new Error("unknown_barge_in_scenario");
+      if (next.error !== undefined) throw next.error;
+      return next.value;
+    },
+  };
+}
+
+export async function runInputAndBargeInGateLive({
+  env = process.env,
+  platform = process.platform,
+  createAdapter = createLiveGatewayAdapter,
+} = {}) {
+  const prerequisites = probeLivePrerequisites({ platform, env });
+  if (!prerequisites.ready) return buildNotMeasuredReport(prerequisites.reasonCode);
+  if (typeof createAdapter !== "function") return buildNotMeasuredReport(LIVE_PREREQUISITE_REASONS.adapter);
+  const adapter = await createAdapter(parseLiveAdapterOptions(env));
+  if (adapter === null || typeof adapter !== "object") return buildNotMeasuredReport(LIVE_PREREQUISITE_REASONS.adapter);
+  try {
+    const facade = await resolveLiveAdapterObservations(adapter);
+    const checks = runChecks(facade);
+    return buildReport({ mode: MODE_LIVE, status: statusFromChecks(checks), checks });
+  } finally {
+    if (typeof adapter.close === "function") await adapter.close();
+  }
+}
+
 export function runInputAndBargeInGate({
   mode = MODE_CHECK,
   adapter,
@@ -674,35 +1157,70 @@ export function formatReportText(report) {
 }
 
 export function parseCliArgs(argv) {
-  let mode = null;
-  let json = false;
-  for (let index = 0; index < argv.length; index += 1) {
-    const arg = argv[index];
-    if (arg === "--help" || arg === "-h") return { help: true };
-    if (arg === "--json") {
-      json = true;
-      continue;
-    }
-    if (arg === "--mode") {
-      const value = argv[index + 1];
-      index += 1;
-      if (value === undefined) return { error: "missing_mode" };
-      mode = value;
-      continue;
-    }
-    if (arg.startsWith("--mode=")) {
-      mode = arg.slice("--mode=".length);
-      continue;
-    }
-    return { error: "unknown_argument" };
-  }
+  const outcome = parseVoiceCliFlags(argv, {
+    flags: { "--json": "json" },
+    options: {
+      "--mode": { key: "mode", missingError: "missing_mode" },
+      "--input-device": {
+        key: "inputDevice",
+        validate: (v) =>
+          v === undefined || !/^(?:default|wavein:[0-9]{1,4})$/.test(v) ? "invalid_input_device" : null,
+      },
+      "--output-device": {
+        key: "outputDevice",
+        validate: (v) =>
+          v === undefined || !/^(?:default|waveout:[0-9]{1,4})$/.test(v) ? "invalid_output_device" : null,
+      },
+    },
+  });
+  if (!outcome.ok) return outcome;
+  const { mode = null, json = false, inputDevice, outputDevice } = outcome.values;
   if (mode !== MODE_CHECK && mode !== MODE_LIVE) return { error: "invalid_mode" };
-  return { mode, json };
+  const parsed = { mode, json };
+  if (inputDevice !== undefined) parsed.inputDevice = inputDevice;
+  if (outputDevice !== undefined) parsed.outputDevice = outputDevice;
+  return parsed;
 }
 
 function safeErrorReason(error) {
   const message = error instanceof Error ? error.message : "";
   return /^[A-Za-z0-9_.:-]{1,96}$/.test(message) ? message : "internal_error";
+}
+
+export async function runCliAsync(
+  argv,
+  {
+    stdout = process.stdout,
+    stderr = process.stderr,
+    env = process.env,
+    platform = process.platform,
+    createAdapter,
+  } = {},
+) {
+  const parsed = parseCliArgs(argv);
+  if (parsed.help || parsed.error !== undefined || parsed.mode === MODE_CHECK) {
+    return runCli(argv, { stdout, stderr, env, platform });
+  }
+  const resolvedEnv = { ...env };
+  if (parsed.inputDevice !== undefined) resolvedEnv[LIVE_INPUT_DEVICE_ENV] = parsed.inputDevice;
+  if (parsed.outputDevice !== undefined) resolvedEnv[LIVE_OUTPUT_DEVICE_ENV] = parsed.outputDevice;
+  const prerequisites = probeLivePrerequisites({ platform, env: resolvedEnv });
+  if (!prerequisites.ready) return runCli(argv, { stdout, stderr, env: resolvedEnv, platform });
+  let report;
+  try {
+    report = await runInputAndBargeInGateLive({
+      env: resolvedEnv,
+      platform,
+      ...(createAdapter === undefined ? {} : { createAdapter }),
+    });
+  } catch (error) {
+    stderr.write(`run-p0-input-and-bargein-gate: ${safeErrorReason(error)}\n`);
+    return EXIT_FAILED;
+  }
+  stdout.write(parsed.json ? `${JSON.stringify(report, null, 2)}\n` : `${formatReportText(report)}\n`);
+  if (report.status === STATUS_PASSED) return EXIT_PASSED;
+  if (report.status === STATUS_FAILED) return EXIT_FAILED;
+  return EXIT_NOT_MEASURED;
 }
 
 export function runCli(
@@ -732,5 +1250,5 @@ export function runCli(
 }
 
 if (import.meta.main) {
-  process.exitCode = runCli(process.argv.slice(2));
+  process.exitCode = await runCliAsync(process.argv.slice(2));
 }

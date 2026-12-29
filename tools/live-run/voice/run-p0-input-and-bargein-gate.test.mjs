@@ -34,6 +34,7 @@ import {
   STATUS_PASSED,
   buildAsrFailureEvent,
   createCheckModeAdapter,
+  createLiveGatewayAdapter,
   createLowNoiseWav,
   createSilenceWav,
   defaultRmsScenarios,
@@ -45,7 +46,9 @@ import {
   parseCliArgs,
   probeLivePrerequisites,
   runCli,
+  runCliAsync,
   runInputAndBargeInGate,
+  runInputAndBargeInGateLive,
 } from "./run-p0-input-and-bargein-gate.mjs";
 
 const SCRIPT_PATH = fileURLToPath(new URL("./run-p0-input-and-bargein-gate.mjs", import.meta.url));
@@ -567,4 +570,175 @@ test("runCli reports explicit non-pass code and not_measured JSON for live witho
   const report = JSON.parse(out.join(""));
   assert.equal(report.status, STATUS_NOT_MEASURED);
   assert.equal(report.reasonCode, LIVE_PREREQUISITE_REASONS.gatewayToken);
+});
+
+function createAsyncFakeAdapter() {
+  const base = createCheckModeAdapter();
+  return {
+    closed: false,
+    async runCaptureAsrGate(params) {
+      return base.runCaptureAsrGate(params);
+    },
+    async probeCaptureGate(params) {
+      return base.probeCaptureGate(params);
+    },
+    async requestBargeInStop(params) {
+      return base.requestBargeInStop(params);
+    },
+    async close() {
+      this.closed = true;
+    },
+  };
+}
+
+test("createLiveGatewayAdapter is exported for the real Windows voice runtime", () => {
+  assert.equal(typeof createLiveGatewayAdapter, "function");
+});
+
+test("CLI parsing accepts Windows input/output device overrides for live mode", () => {
+  assert.deepEqual(
+    parseCliArgs(["--mode", "live", "--json", "--input-device", "wavein:0", "--output-device", "waveout:1"]),
+    {
+      mode: "live",
+      json: true,
+      inputDevice: "wavein:0",
+      outputDevice: "waveout:1",
+    },
+  );
+  assert.equal(parseCliArgs(["--mode", "live", "--input-device", "wavein:bad"]).error, "invalid_input_device");
+  assert.equal(parseCliArgs(["--mode", "live", "--output-device", "waveout:bad"]).error, "invalid_output_device");
+});
+
+test("runCliAsync passes CLI device overrides to the live adapter factory", async () => {
+  const out = [];
+  const err = [];
+  let receivedOptions;
+  const adapter = createAsyncFakeAdapter();
+  const code = await runCliAsync(
+    ["--mode", "live", "--json", "--input-device", "wavein:0", "--output-device", "waveout:1"],
+    {
+      stdout: { write: (chunk) => out.push(chunk) },
+      stderr: { write: (chunk) => err.push(chunk) },
+      env: { [LIVE_GATEWAY_TOKEN_ENV]: "live_token_value_1234567890" },
+      platform: "win32",
+      createAdapter: async (options) => {
+        receivedOptions = options;
+        return adapter;
+      },
+    },
+  );
+  assert.equal(code, EXIT_PASSED);
+  assert.deepEqual(err, []);
+  assert.deepEqual(receivedOptions, {
+    token: "live_token_value_1234567890",
+    port: 0,
+    inputDevice: "wavein:0",
+    outputDevice: "waveout:1",
+  });
+  assert.equal(JSON.parse(out.join("")).status, STATUS_PASSED);
+});
+
+test("runInputAndBargeInGateLive reports not_measured when live prerequisites are absent", async () => {
+  const report = await runInputAndBargeInGateLive({ platform: "win32", env: {} });
+  assert.equal(report.mode, "live");
+  assert.equal(report.evidenceLevel, LIVE_EVIDENCE_LEVEL);
+  assert.equal(report.status, STATUS_NOT_MEASURED);
+  assert.equal(report.reasonCode, LIVE_PREREQUISITE_REASONS.gatewayToken);
+  assert.deepEqual(
+    report.checks.map((entry) => entry.id),
+    CHECK_IDS,
+  );
+});
+
+test("runInputAndBargeInGateLive awaits async adapter observations and closes it", async () => {
+  const env = {
+    [LIVE_GATEWAY_TOKEN_ENV]: "live_token_value_1234567890",
+    [LIVE_INPUT_DEVICE_ENV]: "wavein:0",
+  };
+  let receivedOptions;
+  const adapter = createAsyncFakeAdapter();
+  const report = await runInputAndBargeInGateLive({
+    platform: "win32",
+    env,
+    createAdapter: async (options) => {
+      receivedOptions = options;
+      return adapter;
+    },
+  });
+  assert.deepEqual(receivedOptions, {
+    token: "live_token_value_1234567890",
+    port: 0,
+    inputDevice: "wavein:0",
+    outputDevice: "default",
+  });
+  assert.equal(report.mode, "live");
+  assert.equal(report.evidenceLevel, LIVE_EVIDENCE_LEVEL);
+  assert.equal(report.status, STATUS_PASSED);
+  assert.deepEqual(
+    report.checks.map((entry) => entry.id),
+    CHECK_IDS,
+  );
+  assert.equal(adapter.closed, true);
+  assert.equal(JSON.stringify(report).includes("live_token_value_1234567890"), false);
+});
+
+test("runInputAndBargeInGateLive stays not_measured when adapter creation yields nothing", async () => {
+  const env = {
+    [LIVE_GATEWAY_TOKEN_ENV]: "live_token_value_1234567890",
+    [LIVE_INPUT_DEVICE_ENV]: "wavein:0",
+  };
+  const report = await runInputAndBargeInGateLive({
+    platform: "win32",
+    env,
+    createAdapter: async () => null,
+  });
+  assert.equal(report.status, STATUS_NOT_MEASURED);
+  assert.equal(report.reasonCode, LIVE_PREREQUISITE_REASONS.adapter);
+});
+
+test("runInputAndBargeInGateLive fails closed when an async adapter method throws", async () => {
+  const env = {
+    [LIVE_GATEWAY_TOKEN_ENV]: "live_token_value_1234567890",
+    [LIVE_INPUT_DEVICE_ENV]: "wavein:0",
+  };
+  const adapter = {
+    async runCaptureAsrGate() {
+      throw new Error("adapter_exception");
+    },
+    async probeCaptureGate() {
+      throw new Error("adapter_exception");
+    },
+    async requestBargeInStop() {
+      throw new Error("adapter_exception");
+    },
+  };
+  const report = await runInputAndBargeInGateLive({
+    platform: "win32",
+    env,
+    createAdapter: async () => adapter,
+  });
+  assert.equal(report.status, STATUS_FAILED);
+  for (const check of report.checks) assert.equal(check.status, STATUS_FAILED);
+});
+
+test("runCliAsync live mode awaits the real adapter path and returns exit 0", async () => {
+  const out = [];
+  const err = [];
+  const adapter = createAsyncFakeAdapter();
+  const code = await runCliAsync(["--mode", "live", "--json"], {
+    stdout: { write: (chunk) => out.push(chunk) },
+    stderr: { write: (chunk) => err.push(chunk) },
+    env: {
+      [LIVE_GATEWAY_TOKEN_ENV]: "live_token_value_1234567890",
+      [LIVE_INPUT_DEVICE_ENV]: "wavein:0",
+    },
+    platform: "win32",
+    createAdapter: async () => adapter,
+  });
+  assert.equal(code, EXIT_PASSED);
+  assert.deepEqual(err, []);
+  const report = JSON.parse(out.join(""));
+  assert.equal(report.mode, "live");
+  assert.equal(report.status, STATUS_PASSED);
+  assert.equal(adapter.closed, true);
 });

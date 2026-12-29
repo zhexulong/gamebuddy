@@ -55,10 +55,14 @@ export async function createStreamingWindowsAudioMixer(
   // statistics (frame-completion gap distribution). Keep its parse result so
   // a live/rehearsal harness can assert stutter objectively without ears.
   let childStdout = "";
-  child.stdout.setEncoding("utf8");
-  child.stdout.on("data", (chunk: string) => {
-    childStdout += chunk;
+  let readySettled = false;
+  let resolveReady: (() => void) | undefined;
+  let rejectReady: ((error: Error) => void) | undefined;
+  const readyPromise = new Promise<void>((resolvePromise, rejectPromise) => {
+    resolveReady = resolvePromise;
+    rejectReady = rejectPromise;
   });
+  readyPromise.catch(() => undefined);
   let playoutStats: PlayoutStats | undefined;
   const captureStats = (): void => {
     if (playoutStats !== undefined) return;
@@ -88,19 +92,47 @@ export async function createStreamingWindowsAudioMixer(
       /* non-JSON progress noise */
     }
   };
-  child.stdout.on("data", captureStats);
+  const isReadyLine = (line: string): boolean => {
+    if (!line.startsWith('{"state":"stream_ready"')) return false;
+    try {
+      const parsed = JSON.parse(line) as Record<string, unknown>;
+      return parsed.state === "stream_ready" && parsed.mode === "stream";
+    } catch {
+      return false;
+    }
+  };
+  child.stdout.setEncoding("utf8");
+  child.stdout.on("data", (chunk: string) => {
+    childStdout += chunk;
+    captureStats();
+    if (readySettled) return;
+    const line = childStdout
+      .split(/\r?\n/)
+      .map((part) => part.trim())
+      .find((part) => isReadyLine(part));
+    if (line !== undefined) {
+      readySettled = true;
+      resolveReady?.();
+    }
+  });
 
   let failed: string | undefined;
   let closed = false;
   let pending: Readonly<{ reject(error: Error): void }> | undefined;
   let bytesQueued = 0;
+  let startupTimer: ReturnType<typeof setTimeout> | undefined;
 
   const fail = (reason: string, error?: Error): void => {
     if (failed !== undefined) return;
     failed = reason;
+    if (startupTimer !== undefined) clearTimeout(startupTimer);
     const reject = pending?.reject;
     pending = undefined;
     reject?.(error ?? new Error(reason));
+    if (!readySettled) {
+      readySettled = true;
+      rejectReady?.(error ?? new Error(reason));
+    }
     try {
       child.stdin.end();
     } catch {
@@ -114,24 +146,14 @@ export async function createStreamingWindowsAudioMixer(
     fail(childStderr.length > 0 ? safeReason(childStderr) : `windows_stream_exit_${code ?? -1}`);
   });
 
-  // Startup: wait until the child either accepts its first frame or dies. The
-  // child opens the device before reading stdin, so surviving this window
-  // means the device asserted. A 10ms silent frame is used as the probe.
-  await new Promise<void>((resolvePromise, rejectPromise) => {
-    pending = { reject: rejectPromise };
-    const timer = setTimeout(() => {
-      if (failed === undefined) fail("windows_stream_startup_timeout");
-    }, STARTUP_TIMEOUT_MS);
-    child.stdin.write(encodeFrame(new Uint8Array(320)), (error) => {
-      if (error !== undefined && error !== null) {
-        clearTimeout(timer);
-        fail("windows_stream_write_failed", error);
-        return;
-      }
-      clearTimeout(timer);
-      resolvePromise();
-    });
-  }).catch((error: unknown) => {
+  // Startup: wait until the child prints the device-open ready line. The
+  // render child owns the device before that frame, so no audio probe is
+  // needed and playout stats only cover real played frames.
+  startupTimer = setTimeout(() => {
+    if (failed === undefined) fail("windows_stream_startup_timeout");
+  }, STARTUP_TIMEOUT_MS);
+  await readyPromise.catch((error: unknown) => {
+    if (startupTimer !== undefined) clearTimeout(startupTimer);
     try {
       child.kill();
     } catch {
@@ -139,6 +161,8 @@ export async function createStreamingWindowsAudioMixer(
     }
     throw error;
   });
+  if (startupTimer !== undefined) clearTimeout(startupTimer);
+  pending = undefined;
 
       const play = (_jobId: string, _epoch: number, pcm16: Uint8Array): Promise<void> => {
     if (closed) return Promise.reject(new Error("windows_stream_closed"));

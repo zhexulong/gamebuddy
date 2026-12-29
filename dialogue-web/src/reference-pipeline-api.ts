@@ -157,6 +157,10 @@ type WorldInfoStateV1 = Readonly<{
   items: readonly WorldInfoItemV1[];
 }>;
 
+export type VoicePartialTranscriptPayloadV1 = Readonly<{ text: string }>;
+
+export type VoiceAsrFailurePayloadV1 = Readonly<{ reasonCode: string; noSpeech: boolean }>;
+
 export type BrowserEventV1 =
   | Readonly<{
       apiVersion: 1;
@@ -197,6 +201,22 @@ export type BrowserEventV1 =
       selectionGeneration: number;
       eventType: "stream.resync_required";
       payload: Readonly<{ reason: ChatResyncReasonV1 }>;
+    }>
+  | Readonly<{
+      apiVersion: 1;
+      epoch: string;
+      sequence: number;
+      selectionGeneration: number;
+      eventType: "voice.partial_transcript";
+      payload: VoicePartialTranscriptPayloadV1;
+    }>
+  | Readonly<{
+      apiVersion: 1;
+      epoch: string;
+      sequence: number;
+      selectionGeneration: number;
+      eventType: "voice.asr_failure";
+      payload: VoiceAsrFailurePayloadV1;
     }>;
 
 type TavernBrowserOperationV1 = Readonly<{
@@ -317,6 +337,9 @@ const IDEMPOTENCY_KEY_PATTERN = /^[A-Za-z0-9_-]{22}$/;
 const ROUTE_ID_PATTERN = /^[a-z][a-z0-9._-]*$/;
 const MAX_TEXT_UTF8_BYTES = 16_384;
 const MAX_ARRAY_ITEMS = 100;
+export const MAX_VOICE_PARTIAL_TRANSCRIPT_CHARS = 1_000;
+export const MAX_VOICE_ASR_FAILURE_REASON_CODE_CHARS = 96;
+const VOICE_ASR_FAILURE_REASON_CODE_PATTERN = /^[A-Za-z0-9_:-]+$/;
 
 const MESSAGE_ROLES = ["player", "companion"] as const;
 const MESSAGE_LOCALES = ["en", "zh-CN", "und"] as const;
@@ -502,7 +525,7 @@ export const SNAPSHOT_KEYS_WITH_VOICE = [...SNAPSHOT_KEYS, "voice"] as const;
 const VOICE_SURFACE_KEYS = ["state"] as const;
 const VOICE_SURFACE_STATES = ["unavailable", "ready", "listening", "capturing", "speaking"] as const;
 /**
- * The five `eventType` members `BrowserEventV1Schema` declares. Named once because two things read
+ * The seven `eventType` members `BrowserEventV1Schema` declares. Named once because two things read
  * it - the `EventSource` listener list below and the payload dispatch - and because a contract that
  * grows an event type must fail the drift gate rather than be silently unsubscribed.
  */
@@ -512,6 +535,8 @@ const EVENT_TYPES = [
   "draft.changed",
   "turn.state_changed",
   "stream.resync_required",
+  "voice.partial_transcript",
+  "voice.asr_failure",
 ] as const;
 /** The languages `SubmitMessageCommandV1Schema` accepts (`BrowserMessageV1` additionally carries `und`). */
 const SUBMIT_LOCALES = ["en", "zh-CN"] as const;
@@ -821,7 +846,32 @@ function isBrowserEvent(value: unknown): value is BrowserEventV1 {
       hasExactKeys(value.payload, ["reason"]) &&
       isOneOf(value.payload.reason, RESYNC_REASONS)
     );
+  if (value.eventType === "voice.partial_transcript") return isVoicePartialTranscriptPayload(value.payload);
+  if (value.eventType === "voice.asr_failure") return isVoiceAsrFailurePayload(value.payload);
   return false;
+}
+
+function isVoicePartialTranscriptPayload(value: unknown): value is VoicePartialTranscriptPayloadV1 {
+  return (
+    isRecord(value) &&
+    hasExactKeys(value, ["text"]) &&
+    typeof value.text === "string" &&
+    value.text.length >= 1 &&
+    value.text.length <= MAX_VOICE_PARTIAL_TRANSCRIPT_CHARS &&
+    isNfcUtf8Text(value.text)
+  );
+}
+
+function isVoiceAsrFailurePayload(value: unknown): value is VoiceAsrFailurePayloadV1 {
+  return (
+    isRecord(value) &&
+    hasExactKeys(value, ["reasonCode", "noSpeech"]) &&
+    typeof value.reasonCode === "string" &&
+    value.reasonCode.length >= 1 &&
+    value.reasonCode.length <= MAX_VOICE_ASR_FAILURE_REASON_CODE_CHARS &&
+    VOICE_ASR_FAILURE_REASON_CODE_PATTERN.test(value.reasonCode) &&
+    typeof value.noSpeech === "boolean"
+  );
 }
 
 function isSnapshot(value: unknown): value is TavernStateSnapshotV1 {

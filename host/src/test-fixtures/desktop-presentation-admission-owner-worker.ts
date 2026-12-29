@@ -12,6 +12,13 @@ import { composeGameProfile, GameBrowserFixtureV1 } from "../game-browser-contra
 import { DEFAULT_IDENTITY_PROFILE, identityProfileHash, validateIdentityProfile } from "../identity-profile.js";
 import { resolveRuntimePaths } from "../runtime-identity.js";
 import type { BrowserMessageV1 } from "../tavern/browser-contract/index.js";
+import type { FinalVoiceInput } from "../voice.js";
+import type { VoiceAsrFailure, VoicePartialTranscript } from "../voice-gateway-client.js";
+import { createDesktopVoiceIngress, type DesktopVoiceIngressPort } from "../voice-ingress.js";
+import {
+  attemptPresentationAdmission,
+  probePresentationAdmission,
+} from "./desktop-presentation-admission-worker-shared.js";
 import { sliceBrowserMessagesPage, type ChatMessagesPageQuery } from "../tavern/chat-messages-page.js";
 import { searchBrowserMessages, type ChatMessagesSearchQuery } from "../tavern/chat-messages-search.js";
 import type { GamePresentationProjection } from "../integration-catalog.js";
@@ -92,6 +99,15 @@ let laneCloseCount = 0;
 let laneClosesBeforeReadResume = 0;
 let laneReadResumedAfterLaneClose = false;
 let laneReadFailure: string | null = null;
+const voiceDraft: { revision: number; text: string | null; reads: number } = { revision: 1, text: null, reads: 0 };
+const voiceSubmittedCommands: unknown[] = [];
+const closeOrder: string[] = [];
+const voiceMounted = Object.freeze({
+  chatThreadId: `chat-${"3".repeat(16)}`,
+  chatSurfaceSessionId: `surface-${"3".repeat(16)}`,
+});
+let voiceActiveGeneration = 1;
+let voiceSelectionReads = 0;
 let laneReadEntered: () => void = () => undefined;
 const laneReadEnteredGate = new Promise<void>((resolve) => {
   laneReadEntered = resolve;
@@ -107,13 +123,13 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
  * but the select route reads the mounted lease's own generation and handle projection, so those two
  * facts must be real enough for the route to resolve the Chat the browser named.
  */
-function structuralLane(chatThreadId: string, chatSurfaceSessionId: string): never {
+function structuralLane(chatThreadId: string, chatSurfaceSessionId: string, selectionGeneration = 1): never {
   return Object.freeze({
     chatThreadId,
     chatSurfaceSessionId,
     browserProjection: Object.freeze({
       chatHandle: laneChatHandle,
-      selectionGeneration: 1,
+      selectionGeneration,
       selectionStateRevision: "lane-state-revision",
       projectChatHandle: () => laneChatHandle,
       projectCompanionHandle: () => "DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDA",
@@ -229,7 +245,10 @@ const fakeManagementService = Object.freeze({
   renameChatTitle: async () => {
     throw new Error("unused_rename");
   },
-  readDraft: async () => Object.freeze({ apiVersion: 1, revision: 1, text: null }),
+  readDraft: async () => {
+    voiceDraft.reads += 1;
+    return Object.freeze({ apiVersion: 1, revision: voiceDraft.revision, text: voiceDraft.text });
+  },
   saveDraft: async () => {
     throw new Error("unused_draft_save");
   },
@@ -237,6 +256,7 @@ const fakeManagementService = Object.freeze({
     throw new Error("unused_draft_discard");
   },
   close: async () => {
+    closeOrder.push("management-close");
     laneCloseCount += 1;
     laneThreads?.close?.();
     counts.managementClosed += 1;
@@ -389,6 +409,10 @@ const chatSelectionStub = Object.freeze({
   async startMountedChatRuntime() {
     if (scenario === "switch-during-read")
       return structuralLane(laneMounted.chatThreadId, laneMounted.chatSurfaceSessionId);
+    if (scenario === "voice-ingress") {
+      voiceSelectionReads += 1;
+      return structuralLane(voiceMounted.chatThreadId, voiceMounted.chatSurfaceSessionId, voiceActiveGeneration);
+    }
     throw new Error("chat_selection_unused");
   },
 });
@@ -405,6 +429,91 @@ const chatCatalogStub = Object.freeze({
     return false;
   },
 });
+
+const voiceListeners = {
+  final: new Set<(input: FinalVoiceInput) => void>(),
+  partial: new Set<(partial: VoicePartialTranscript) => void>(),
+  asr: new Set<(failure: VoiceAsrFailure) => void>(),
+};
+const voiceState = {
+  bootstrapCalls: 0,
+  pollCalls: 0,
+  unsubscribeCalls: { final: 0, partial: 0, asr: 0 },
+};
+let voiceDetachRecorded = false;
+function recordVoiceDetach(): void {
+  if (voiceDetachRecorded) return;
+  voiceDetachRecorded = true;
+  closeOrder.push("voice-stop");
+}
+const voicePort: DesktopVoiceIngressPort = {
+  bootstrapSession: async () => {
+    voiceState.bootstrapCalls += 1;
+  },
+  pollEvents: async () => {
+    voiceState.pollCalls += 1;
+  },
+  onFinalTranscript: (listener) => {
+    voiceListeners.final.add(listener);
+    return () => {
+      voiceListeners.final.delete(listener);
+      voiceState.unsubscribeCalls.final += 1;
+      recordVoiceDetach();
+    };
+  },
+  onPartialTranscript: (listener) => {
+    voiceListeners.partial.add(listener);
+    return () => {
+      voiceListeners.partial.delete(listener);
+      voiceState.unsubscribeCalls.partial += 1;
+      recordVoiceDetach();
+    };
+  },
+  onAsrFailure: (listener) => {
+    voiceListeners.asr.add(listener);
+    return () => {
+      voiceListeners.asr.delete(listener);
+      voiceState.unsubscribeCalls.asr += 1;
+      recordVoiceDetach();
+    };
+  },
+};
+const voiceIngress = createDesktopVoiceIngress(voicePort, "desktop_ptt");
+
+function voiceFinalInput(inputId: string, text: string): FinalVoiceInput {
+  return {
+    sessionId: "desktop_ptt",
+    sourceEventId: `source_${inputId}`,
+    inputId,
+    text,
+    locale: "zh-CN",
+    providerId: "fake-asr",
+    modelRevision: "v1",
+    timestampMs: 10,
+    actualFormat: { sampleRate: 16_000, channels: 1, encoding: "pcm_s16le" },
+  };
+}
+
+function voiceAsrFailure(): VoiceAsrFailure {
+  return {
+    sessionId: "desktop_ptt",
+    inputId: "voice_input_001",
+    locale: "zh-CN",
+    providerId: "fake-asr",
+    modelRevision: "v1",
+    reasonCode: "asr_no_speech",
+    timestampMs: 10,
+    noSpeech: true,
+  };
+}
+
+async function waitForVoice(predicate: () => boolean, label: string): Promise<void> {
+  const deadline = Date.now() + 2_000;
+  while (!predicate()) {
+    if (Date.now() > deadline) throw new Error(`voice_fixture_wait_timeout:${label}`);
+    await sleep(10);
+  }
+}
 
 async function main(): Promise<void> {
   const moduleDirectory = dirname(fileURLToPath(import.meta.url));
@@ -434,8 +543,9 @@ async function main(): Promise<void> {
         tavernProfileIdObservedByService = options?.profile?.profileId ?? null;
         serviceSawSharedStream = options?.eventStream === eventStream;
         return Object.freeze({
-          submitAfterResponseCommit: async () => {
-            throw new Error("unused_submit");
+          submitAfterResponseCommit: async (command: unknown) => {
+            if (scenario !== "voice-ingress") throw new Error("unused_submit");
+            voiceSubmittedCommands.push(command);
           },
           readSubmissionStatus: async () => {
             throw new Error("unused_status");
@@ -444,6 +554,7 @@ async function main(): Promise<void> {
             throw new Error("unused_cancel");
           },
           close: async () => {
+            closeOrder.push("pipeline-close");
             counts.serviceClosed += 1;
           },
         });
@@ -583,8 +694,8 @@ async function main(): Promise<void> {
   }
   let admission: Awaited<ReturnType<typeof startDesktopPresentationAdmission>> | undefined;
   try {
-    try {
-      admission = await startDesktopPresentationAdmission({
+    admission = await attemptPresentationAdmission(observations, constructionFailure, () =>
+      startDesktopPresentationAdmission({
         manifest: Object.freeze({
           runtimeRoot: observations.runtimeRoot,
           principal: fixturePrincipal,
@@ -597,25 +708,19 @@ async function main(): Promise<void> {
             ? structuralLane(laneMounted.chatThreadId, laneMounted.chatSurfaceSessionId)
             : scenario === "route-reachability"
               ? routeReachabilityLane()
-              : (Object.freeze({}) as never),
+              : scenario === "voice-ingress"
+                ? structuralLane(voiceMounted.chatThreadId, voiceMounted.chatSurfaceSessionId, 1)
+                : (Object.freeze({}) as never),
         chatSelection: chatSelectionStub,
         chatCatalog: chatCatalogStub,
         presentation,
         inspector: inspector(),
-      });
-      observations.outcome = "resolved";
-    } catch (error) {
-      observations.outcome = "rejected";
-      observations.propagatedOriginalFailure = error === constructionFailure;
-      observations.errorMessage = error instanceof Error ? error.message : String(error);
-    }
+        ...(scenario === "voice-ingress" ? { voiceIngress } : {}),
+      }),
+    );
     if (admission !== undefined) {
-      const origin = new URL(admission.launchUrl).origin;
-      observations.launchUrlMatchesToken =
-        admission.launchUrl === `${origin}/#profile=composed-reference-game&boot=${bootstrapToken}`;
-      const shell = await fetch(`${origin}/`);
-      observations.shellStatus = shell.status;
-      observations.shellServesArtifact = (await shell.text()).includes("app-abcdef12.js");
+      const { origin, shellBody } = await probePresentationAdmission(observations, admission, bootstrapToken);
+      observations.shellServesArtifact = shellBody.includes("app-abcdef12.js");
       const bootstrap = await fetch(`${origin}/api/composed-reference-game/v1/bootstrap`, {
         method: "POST",
         headers: { Origin: origin, "Content-Type": "application/json" },
@@ -733,6 +838,57 @@ async function main(): Promise<void> {
           observations.managementChatsBody = chats.status === 200 ? await chats.json() : null;
         }
       }
+      if (scenario === "voice-ingress") {
+        await waitForVoice(() => voiceState.bootstrapCalls === 1 && voiceState.pollCalls >= 1, "voice-bootstrap-poll");
+        observations.voiceBootstrapCalls = voiceState.bootstrapCalls;
+        observations.voicePollCallsBeforeEvents = voiceState.pollCalls;
+        observations.voiceListenersBeforeClose = {
+          final: voiceListeners.final.size,
+          partial: voiceListeners.partial.size,
+          asr: voiceListeners.asr.size,
+        };
+        for (const listener of [...voiceListeners.partial]) {
+          listener({ sessionId: "desktop_ptt", inputId: "voice_input_001", text: "最新中间态" });
+        }
+        for (const listener of [...voiceListeners.asr]) listener(voiceAsrFailure());
+        const replay = eventStream!.subscribe({ epoch: eventStream!.epoch, after: 0, generation: 1 });
+        observations.voiceEventTypes = replay.kind === "replay" ? replay.events.map((event) => event.eventType) : null;
+
+        for (const listener of [...voiceListeners.final]) listener(voiceFinalInput("voice_input_001", "去农场看看"));
+        await waitForVoice(() => voiceSubmittedCommands.length === 1, "voice-submit");
+        const submitted = voiceSubmittedCommands[0] as {
+          readonly apiVersion?: unknown;
+          readonly selectionGeneration?: unknown;
+          readonly text?: unknown;
+          readonly locale?: unknown;
+          readonly expectedDraftRevision?: unknown;
+        };
+        observations.voiceSubmittedCommand = {
+          apiVersion: submitted.apiVersion,
+          selectionGeneration: submitted.selectionGeneration,
+          text: submitted.text,
+          locale: submitted.locale,
+          expectedDraftRevision: submitted.expectedDraftRevision,
+        };
+        observations.voiceDraftReadsAfterSubmit = voiceDraft.reads;
+
+        voiceDraft.revision = 2;
+        voiceDraft.text = "玩家草稿";
+        for (const listener of [...voiceListeners.final]) listener(voiceFinalInput("voice_input_002", "不要覆盖草稿"));
+        await waitForVoice(() => voiceDraft.reads >= 2, "voice-kept-non-empty-draft");
+        await sleep(20);
+        observations.voiceSubmittedCountAfterNonEmptyDraft = voiceSubmittedCommands.length;
+        observations.voiceDraftAfterNonEmpty = { revision: voiceDraft.revision, text: voiceDraft.text };
+
+        const draftReadsBeforeStale = voiceDraft.reads;
+        voiceActiveGeneration = 2;
+        for (const listener of [...voiceListeners.final]) listener(voiceFinalInput("voice_input_003", "过期语音"));
+        await waitForVoice(() => voiceSelectionReads >= 3, "voice-stale-selection-read");
+        await sleep(20);
+        observations.voiceSubmittedCountAfterStale = voiceSubmittedCommands.length;
+        observations.voiceDraftReadsDuringStale = voiceDraft.reads - draftReadsBeforeStale;
+        observations.voiceSelectionReads = voiceSelectionReads;
+      }
       observations.issuerBoundBeforeClose = issuerBound;
       await Promise.all([admission.close(), admission.close()]);
       observations.listenerClosedAfterClose = await fetch(`${origin}/`).then(
@@ -740,6 +896,21 @@ async function main(): Promise<void> {
         () => true,
       );
       observations.serviceClosedAfterClose = counts.serviceClosed;
+      if (scenario === "voice-ingress") {
+        const pollsAtClose = voiceState.pollCalls;
+        await sleep(260);
+        observations.voiceCloseOrder = closeOrder;
+        observations.voiceUnsubscribeCalls = voiceState.unsubscribeCalls;
+        observations.voiceListenerCountsAfterClose = {
+          final: voiceListeners.final.size,
+          partial: voiceListeners.partial.size,
+          asr: voiceListeners.asr.size,
+        };
+        observations.voicePollCallsAfterCloseWait = voiceState.pollCalls;
+        observations.voicePollCallsAtClose = pollsAtClose;
+        observations.voicePollingStoppedAfterClose = voiceState.pollCalls === pollsAtClose;
+        observations.voiceSubmittedCountAfterClose = voiceSubmittedCommands.length;
+      }
     }
   } finally {
     if (admission === undefined) {

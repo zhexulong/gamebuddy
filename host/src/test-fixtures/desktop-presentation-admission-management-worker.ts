@@ -11,6 +11,10 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { TavernBrowserFixtureV1 } from "../tavern/browser-contract/index.js";
 import { createChatEventStream } from "../tavern/chat-event-stream.js";
 import { createTestWindowsReparseInspector } from "../windows-reparse-inspector/index.test-support.js";
+import {
+  attemptPresentationAdmission,
+  probePresentationAdmission,
+} from "./desktop-presentation-admission-worker-shared.js";
 
 /**
  * Hermetic fixture for the composition-owned Tavern-management presentation
@@ -379,8 +383,8 @@ async function main(): Promise<void> {
   };
   let admission: Awaited<ReturnType<typeof startTavernManagementPresentationAdmission>> | undefined;
   try {
-    try {
-      admission = await startTavernManagementPresentationAdmission({
+    admission = await attemptPresentationAdmission(observations, constructionFailure, () =>
+      startTavernManagementPresentationAdmission({
         manifest: Object.freeze({
           runtimeRoot: observations.runtimeRoot,
           principal: Object.freeze({
@@ -396,20 +400,11 @@ async function main(): Promise<void> {
         chatSelection: chatSelectionStub,
         chatCatalog: chatCatalogStub,
         inspector: inspector(),
-      });
-      observations.outcome = "resolved";
-    } catch (error) {
-      observations.outcome = "rejected";
-      observations.propagatedOriginalFailure = error === constructionFailure;
-      observations.errorMessage = error instanceof Error ? error.message : String(error);
-    }
+      }),
+    );
     if (admission !== undefined) {
-      const origin = new URL(admission.launchUrl).origin;
-      observations.launchUrlMatchesToken =
-        admission.launchUrl === `${origin}/#profile=composed-reference-game&boot=${bootstrapToken}`;
-      const shell = await fetch(`${origin}/`);
-      observations.shellStatus = shell.status;
-      observations.shellServesArtifact = (await shell.text()).includes("app-abcdef12.js");
+      const { origin, shellBody } = await probePresentationAdmission(observations, admission, bootstrapToken);
+      observations.shellServesArtifact = shellBody.includes("app-abcdef12.js");
       // The one app bootstraps through the composed broker: the nested Chat
       // projection carries the reference Chat Core profile identity and no game
       // projection was supplied, so the composed root's Game projection is null.

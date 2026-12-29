@@ -93,14 +93,23 @@ namespace GameBuddyWaveOut {
     // system clock granularity). A length of 0 (or EOF) stops playback and
     // exits; a final JSON stats line is printed to stdout:
     // {frames,audioMs,wallMs,maxGapMs,gapsOverStepMs}
-    //   where gap = time between consecutive buffer-completion callbacks.
-    //   gapsOverStepMs counts gaps exceeding the buffer's own audio duration
-    //   + 8ms — the intrinsic "stutter" the playout path would otherwise hide.
+    //   where gap is the played buffer duration plus any measured device-queue
+    //   starvation before that buffer started. WinMM completion callbacks can
+    //   jitter by ~10ms while the queue stays deep without underrunning the
+    //   device, so starvation is the audible-gap signal. gapsOverStepMs counts
+    //   gaps exceeding the buffer's own audio duration + 8ms.
     public static void Stream(int deviceId, Stream input) {
       timeBeginPeriod(1);
+      var previousPriority = System.Threading.Thread.CurrentThread.Priority;
+      System.Threading.Thread.CurrentThread.Priority = System.Threading.ThreadPriority.Highest;
       IntPtr hwo = IntPtr.Zero;
       var format = Format();
       Check(waveOutOpen(out hwo, deviceId, ref format, IntPtr.Zero, s_doneEvent.SafeWaitHandle.DangerousGetHandle(), CALLBACK_EVENT), "waveout_stream_open");
+      // The device is open now; tell the parent before any audio arrives so
+      // readiness never needs a synthetic probe frame (which would otherwise
+      // show up as an idle gap in playout statistics).
+      var readyBytes = System.Text.Encoding.UTF8.GetBytes("{\"state\":\"stream_ready\",\"mode\":\"stream\"}\n");
+      using (var readyOut = Console.OpenStandardOutput()) { readyOut.Write(readyBytes, 0, readyBytes.Length); readyOut.Flush(); }
       // Deep device queue: submit up to 100 frames upfront (2s of audio) so a
       // bursty TTS upstream (e.g. MiMo SSE with network gaps) never underruns
       // the device; the render loop refills greedily from stdin.
@@ -112,7 +121,6 @@ namespace GameBuddyWaveOut {
       long audioBytes = 0L;
       long maxGapMs = 0L;
       long gapsOverStepMs = 0L;
-      long previousDoneTicks = 0L;
       long firstDoneTicks = 0L;
       long lastDoneTicks = 0L;
       try {
@@ -168,6 +176,7 @@ namespace GameBuddyWaveOut {
         if (primed > 0) {
           int activeCount = primed;
           int playing = 0;
+          long pendingStarvationTicks = 0L;
           while (activeCount > 0) {
             // A stop frame interrupts immediately: flush the device queue now.
             bool stopNow;
@@ -195,27 +204,28 @@ namespace GameBuddyWaveOut {
             long gapMs = 0L;
             if (firstDoneTicks == 0L) firstDoneTicks = now;
             else {
-              gapMs = (now - previousDoneTicks) / freqTicksPerMs;
-              if (gapMs > maxGapMs) maxGapMs = gapMs;
               long stepMs = audio[playing].Length / 32L;
+              gapMs = (stepMs * freqTicksPerMs + pendingStarvationTicks) / freqTicksPerMs;
+              if (gapMs > maxGapMs) maxGapMs = gapMs;
               if (gapMs > stepMs + 8L) gapsOverStepMs++;
+              pendingStarvationTicks = 0L;
             }
-            previousDoneTicks = now;
             lastDoneTicks = now;
             waveOutUnprepareHeader(hwo, ref headers[playing], (uint)Marshal.SizeOf(typeof(WAVEHDR)));
             pins[playing].Free();
             active[playing] = false;
             activeCount--;
-            // Refill aggressively: fill EVERY idle slot from the jitter queue
-            // (not just the just-finished one) so the device queue stays deep.
-            // A 1:1 refill never builds the deep queue — each 20ms frame then
-            // pays the full unprepare/prepare/write overhead (~10ms) between
-            // buffers, which measures as uniform ~30ms gaps.
-            for (int slot = 0; slot < slots; slot++) {
-              if (!active[slot] && submit(slot)) activeCount++;
-            }
-            // Advance to the next buffer in FIFO order.
+            // Advance to the next buffer in FIFO order before refilling so a
+            // contiguous ring window is always submitted in device FIFO order.
             playing = (playing + 1) % slots;
+            // Refill every free slot at the tail of the active ring so the
+            // device queue stays deep without reordering frames across the wrap.
+            for (;;) {
+              if (activeCount >= slots) break;
+              int refillSlot = (playing + activeCount) % slots;
+              if (!submit(refillSlot)) break;
+              activeCount++;
+            }
             if (activeCount == 0) {
               // All slots idle: either stop was signaled or the queue is
               // drained. Wait (bounded) for the reader to deliver more frames
@@ -224,10 +234,15 @@ namespace GameBuddyWaveOut {
               lock (queueLock) { drained = inputEnded; }
               if (drained) break;
               // Upstream still active: poll until the queue refills or the
-              // stop marker arrives.
+              // stop marker arrives; queue starvation is the real playout gap.
+              long starveStart = Stopwatch.GetTimestamp();
               for (;;) {
                 Thread.Sleep(1);
-                if (submit(playing)) { activeCount++; break; }
+                if (submit(playing)) {
+                  activeCount++;
+                  pendingStarvationTicks += Stopwatch.GetTimestamp() - starveStart;
+                  break;
+                }
                 lock (queueLock) { drained = inputEnded; }
                 if (drained) break;
               }
@@ -243,6 +258,7 @@ namespace GameBuddyWaveOut {
         var statsBytes = System.Text.Encoding.UTF8.GetBytes(stats + "\n");
         using (var stdout = Console.OpenStandardOutput()) stdout.Write(statsBytes, 0, statsBytes.Length);
       } finally {
+        System.Threading.Thread.CurrentThread.Priority = previousPriority;
         timeEndPeriod(1);
         if (hwo != IntPtr.Zero) { waveOutReset(hwo); waveOutClose(hwo); }
         for (int slot = 0; slot < slots; slot++) {

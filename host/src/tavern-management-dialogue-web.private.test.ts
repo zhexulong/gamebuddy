@@ -56,6 +56,13 @@ import {
   MAX_BODY_BYTES,
   startTavernManagementDialogueWebServer,
 } from "./tavern-management-dialogue-web.js";
+import {
+  createVoicePlaybackCapabilityRegistry,
+  VOICE_PLAYBACK_OPERATIONS,
+  VOICE_PLAYBACK_STREAM_ID_HEADER,
+  VOICE_PLAYBACK_STREAM_ID_PATTERN,
+  VoicePlaybackFrameDecoder,
+} from "./voice-playback-bridge.js";
 
 const token = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
 const handle = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
@@ -3548,6 +3555,159 @@ test("management broker slides active renewal at 1h55m and 3h50m past hour 4 and
     assert.equal((await readState(secondCookie)).status, 401);
   } finally {
     await handler.close();
+  }
+});
+
+const voicePlaybackProfile = composeTavernProfile({
+  profileId: "gamebuddy.tavern-management.chat-list-title",
+  releaseTier: "tavern_management",
+  routeIds: [...profile.routeIds, "voice.playback.open", "voice.playback.stream", "voice.playback.observe"],
+  operationIds: [...profile.operationIds, "voice.playback.open", "voice.playback.stream", "voice.playback.observe"],
+  navigationItemIds: ["chat"],
+});
+
+test("voice playback HTTP open then stream then observe keeps the stream observable until observe releases it", async () => {
+  const recorder = { lists: 0, renames: 0, draftReads: 0, draftSaves: 0, draftDiscards: 0, closes: 0 };
+  const registry = createVoicePlaybackCapabilityRegistry();
+  const server = await startTavernManagementDialogueWebServer({
+    managementStateFacade: facade,
+    managementService: service(recorder),
+    worldInfoService: worldInfoService(),
+    profile: voicePlaybackProfile,
+    playerPreferenceStore: voicePreferenceStore,
+    bootstrapToken: token,
+    voicePlaybackRegistry: registry,
+  });
+  try {
+    const origin = server.origin;
+    const bootstrap = await fetch(`${origin}/api/tavern/v1/bootstrap`, {
+      method: "POST",
+      headers: { Origin: origin, "Content-Type": "application/json" },
+      body: JSON.stringify({ apiVersion: 1, bootstrapToken: token }),
+    });
+    assert.equal(bootstrap.status, 200);
+    const snapshot = (await bootstrap.json()) as { csrfToken: string };
+    const cookie = bootstrap.headers.get("set-cookie")!.split(";", 1)[0]!;
+    const mutationHeaders = {
+      Origin: origin,
+      Cookie: cookie,
+      "Sec-Fetch-Site": "same-origin",
+      "Content-Type": "application/json",
+      "X-CSRF-Token": snapshot.csrfToken,
+    };
+    const slices = [{ text: "早上好", startFrame: 0, endFrame: 320 }];
+    const opened = await fetch(`${origin}/api/tavern/v1/voice/playback/open`, {
+      method: "POST",
+      headers: mutationHeaders,
+      body: JSON.stringify({ speechJobId: "speech_http_1", playbackEpoch: 7, textFrameSlices: slices }),
+    });
+    assert.equal(opened.status, 200);
+    const openWire = (await opened.json()) as {
+      operation: string;
+      streamId: string;
+      speechJobId: string;
+      playbackEpoch: number;
+      frameFormat: { sampleRate: number; channels: number; encoding: string };
+    };
+    assert.equal(openWire.operation, VOICE_PLAYBACK_OPERATIONS.open);
+    assert.equal(openWire.speechJobId, "speech_http_1");
+    assert.equal(openWire.playbackEpoch, 7);
+    assert.deepEqual(openWire.frameFormat, { sampleRate: 16_000, channels: 1, encoding: "pcm_s16le" });
+    assert.match(openWire.streamId, VOICE_PLAYBACK_STREAM_ID_PATTERN);
+    assert.equal(openWire.operation, "voice.playback.open");
+
+    const stream = registry.get(openWire.streamId);
+    assert.ok(stream !== undefined, "open must register the stream capability");
+    const pcm = Buffer.alloc(1_280, 0x21);
+    assert.equal(stream.pushPcm(pcm).ok, true);
+    assert.equal(stream.end(), true);
+
+    const streamResponse = await fetch(`${origin}/api/tavern/v1/voice/playback/stream`, {
+      headers: {
+        Origin: origin,
+        Cookie: cookie,
+        "Sec-Fetch-Site": "same-origin",
+        [VOICE_PLAYBACK_STREAM_ID_HEADER]: openWire.streamId,
+      },
+    });
+    assert.equal(streamResponse.status, 200);
+    assert.equal(streamResponse.headers.get("content-type"), "application/octet-stream");
+    assert.equal(streamResponse.headers.get("cache-control"), "no-store");
+    const frameBytes = new Uint8Array(await streamResponse.arrayBuffer());
+    const decoder = new VoicePlaybackFrameDecoder({
+      playbackEpoch: 7,
+      speechJobId: "speech_http_1",
+      nextFrameSequence: 0,
+    });
+    const decoded = decoder.push(frameBytes);
+    assert.equal(decoded.ok, true);
+    if (!decoded.ok) return;
+    assert.deepEqual(
+      decoded.frames.map((frame) => [frame.frameType, frame.frameSequence, frame.payloadLength]),
+      [
+        ["data", 0, 640],
+        ["data", 1, 640],
+        ["end", 2, 0],
+      ],
+    );
+    assert.deepEqual(decoded.frames[0]!.payload, pcm.subarray(0, 640));
+    assert.deepEqual(decoded.frames[1]!.payload, pcm.subarray(640, 1_280));
+
+    assert.equal(
+      registry.size(),
+      1,
+      "a clean end frame must not release the capability before the observe report is posted",
+    );
+    const observeBody = {
+      speechJobId: "speech_http_1",
+      playbackEpoch: 7,
+      framesRendered: 160,
+      terminalStatus: "completed" as const,
+    };
+    const observed = await fetch(`${origin}/api/tavern/v1/voice/playback/observe`, {
+      method: "POST",
+      headers: mutationHeaders,
+      body: JSON.stringify(observeBody),
+    });
+    assert.equal(observed.status, 200);
+    const observeWire = (await observed.json()) as {
+      operation: string;
+      observation: {
+        speechJobId: string;
+        audioEndMs: number;
+        terminalStatus: string;
+        truncatedText?: string;
+      };
+    };
+    assert.equal(observeWire.operation, VOICE_PLAYBACK_OPERATIONS.observe);
+    assert.deepEqual(observeWire.observation, {
+      speechJobId: "speech_http_1",
+      audioEndMs: 10,
+      truncatedText: "早...[被打断]",
+      terminalStatus: "completed",
+    });
+    assert.equal(registry.size(), 0, "observe is the one release point after the stream ends");
+
+    const secondObserve = await fetch(`${origin}/api/tavern/v1/voice/playback/observe`, {
+      method: "POST",
+      headers: mutationHeaders,
+      body: JSON.stringify(observeBody),
+    });
+    assert.equal(secondObserve.status, 404);
+    assert.equal(((await secondObserve.json()) as { code: string }).code, "state_reconciliation_required");
+
+    const foreignStream = await fetch(`${origin}/api/tavern/v1/voice/playback/stream`, {
+      headers: {
+        Origin: origin,
+        Cookie: cookie,
+        "Sec-Fetch-Site": "same-origin",
+        [VOICE_PLAYBACK_STREAM_ID_HEADER]: "A".repeat(43),
+      },
+    });
+    assert.equal(foreignStream.status, 404);
+    assert.equal(((await foreignStream.json()) as { code: string }).code, "state_reconciliation_required");
+  } finally {
+    await server.close();
   }
 });
 

@@ -5,7 +5,9 @@ import {
   MAX_PROFILE_BACKUP_IMPORT_DOCUMENT_BYTES,
 } from "../../profile-backup/profile-backup-limits.js";
 import { TavernAppearanceChoiceV1Schema } from "./tavern-appearance-choices.generated.js";
+import { TavernVoicePlaybackTerminalStatusV1Schema } from "./voice-playback-terminal-statuses.generated.js";
 import { ApiVersion, MAX_GAME_PROMPT_ADDITION_CHARS, Revision, strictObject } from "./schema-primitives.js";
+export { TavernVoicePlaybackTerminalStatusV1Schema };
 
 /**
  * `profile.backup.export`: the whole profile as one archive, or a refusal that names what it could
@@ -278,4 +280,52 @@ export const TavernUiLanguagePreferenceV1Schema = strictObject({
 export const TavernUiLanguagePreferenceCommandV1Schema = strictObject({
   expectedRevision: Revision,
   locale: TavernUiLocaleV1Schema,
+});
+
+export const TavernVoicePlaybackFrameFormatV1Schema = strictObject({
+  sampleRate: Type.Literal(16_000),
+  channels: Type.Literal(1),
+  encoding: Type.Literal("pcm_s16le"),
+});
+export const TavernVoicePlaybackSpeechJobIdV1Schema = Type.String({
+  minLength: 1,
+  maxLength: 128,
+  pattern: "^[A-Za-z0-9_.-]+$",
+});
+export const TavernVoicePlaybackTextFrameSliceV1Schema = strictObject({
+  text: Type.String({ maxLength: 16_384 }),
+  startFrame: Type.Integer({ minimum: 0, maximum: Number.MAX_SAFE_INTEGER }),
+  endFrame: Type.Integer({ minimum: 1, maximum: Number.MAX_SAFE_INTEGER }),
+});
+export const TavernVoicePlaybackOpenCommandV1Schema = strictObject({
+  speechJobId: TavernVoicePlaybackSpeechJobIdV1Schema,
+  playbackEpoch: Revision,
+  textFrameSlices: Type.Optional(Type.Array(TavernVoicePlaybackTextFrameSliceV1Schema, { maxItems: 4096 })),
+});
+export const TavernVoicePlaybackOpenV1Schema = strictObject({
+  operation: Type.Literal("voice.playback.open"),
+  streamId: Type.String({ pattern: "^[A-Za-z0-9_-]{22,128}$" }),
+  speechJobId: TavernVoicePlaybackSpeechJobIdV1Schema,
+  playbackEpoch: Revision,
+  frameFormat: TavernVoicePlaybackFrameFormatV1Schema,
+});
+export const TavernVoicePlaybackObserveCommandV1Schema = strictObject({
+  speechJobId: TavernVoicePlaybackSpeechJobIdV1Schema,
+  playbackEpoch: Revision,
+  framesRendered: Type.Integer({ minimum: 0, maximum: Number.MAX_SAFE_INTEGER }),
+  terminalStatus: TavernVoicePlaybackTerminalStatusV1Schema,
+});
+export const TavernVoicePlaybackObservationV1Schema = strictObject({
+  speechJobId: TavernVoicePlaybackSpeechJobIdV1Schema,
+  audioEndMs: Type.Integer({ minimum: 0, maximum: Number.MAX_SAFE_INTEGER }),
+  truncatedText: Type.Optional(Type.String({ maxLength: 4000 })),
+  terminalStatus: TavernVoicePlaybackTerminalStatusV1Schema,
+});
+export const TavernVoicePlaybackObserveV1Schema = strictObject({
+  operation: Type.Literal("voice.playback.observe"),
+  observation: TavernVoicePlaybackObservationV1Schema,
+});
+export const TavernVoicePlaybackStreamV1Schema = Type.Unsafe<Uint8Array>({
+  type: "string",
+  contentEncoding: "binary",
 });

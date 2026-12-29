@@ -2,10 +2,18 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { cp, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { connect, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import test from "node:test";
+import test, { type TestContext } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
+
+import {
+  createDesktopPttControlPipePath,
+  encodePttControlFrame,
+  PTT_CONTROL_FRAME_SCHEMA,
+  PTT_CONTROL_PROTOCOL_VERSION,
+} from "../../desktop-ptt-control-pipe.internal.js";
 
 import { assertStatementOrder, functionBody } from "../../test-support/function-body-order.test-support.js";
 import { readSourceShape } from "../../test-support/source-shape.test-support.js";
@@ -16,6 +24,12 @@ const sourceRoot = resolve(packageRoot, "src");
 const compiledRoot = resolve(sourceDirectory, "..", "..");
 const nodeExecutable = process.env.GAMEBUDDY_HOST_TEST_NODE ?? process.execPath;
 const CHILD_SETTLE_TIMEOUT_MS = 20_000;
+
+function requireWindowsRootAdmission(t: TestContext): boolean {
+  if (process.platform === "win32") return true;
+  t.skip("Windows-only root admission");
+  return false;
+}
 
 function compiledArtifact(...segments: readonly string[]): string {
   const path = resolve(compiledRoot, ...segments);
@@ -60,6 +74,26 @@ async function prepareDesktopHostLaunch() {
 const cleanExitReason = Object.freeze({ schema: "gamebuddy-desktop-host-exit/v1", outcome: "clean", reason: "clean_exit", steps: [] });
 async function createDesktopProductComposition(_rootLayoutCapability, input) {
   if (fixture.scenario === "composition-failure") throw new Error("composition_construction_failed");
+  if (fixture.probeVoiceInputDevices === true) {
+    const readInputDevices = input?.listVoiceInputDevices;
+    process.stderr.write("wire_voice_input_devices:" + (typeof readInputDevices === "function" ? JSON.stringify(await readInputDevices()) : "missing") + "\\n");
+  }
+  if (fixture.probeVoiceIngress === true) {
+    const ingress = input?.voiceIngress;
+    if (ingress === undefined) {
+      process.stderr.write("wire_voice_ingress:missing\\n");
+    } else {
+      const detachFinal = ingress.onFinalTranscript(() => undefined);
+      const detachPartial = ingress.onPartialTranscript(() => undefined);
+      const detachFailure = ingress.onAsrFailure(() => undefined);
+      await ingress.bootstrapSession();
+      await ingress.pollEvents();
+      detachFinal();
+      detachPartial();
+      detachFailure();
+      process.stderr.write("wire_voice_ingress:ok\\n");
+    }
+  }
   process.stderr.write("wire_assembly_surface:" + (input?.surface === undefined ? "default" : input.surface) + "\\n");
   input?.publishLaunchUrl?.(renewal ? "http://127.0.0.1:4444/#profile=composed-reference-game&boot=fixture-bootstrap-token-0123456789" : "http://127.0.0.1:4444/#profile=reference&boot=fixture");
   if (renewal) input?.publishRenewalBootstrapTokenIssuer?.(() => "fixture-renewal-token-0123456789abcdef");
@@ -76,6 +110,72 @@ try {
 }
 `;
 
+const voiceBootstrapStubSource = `import { connect } from "node:net";
+const fixture = JSON.parse(process.env.GAMEBUDDY_WIRE_FIXTURE ?? "{}");
+const log = (line) => process.stderr.write(line + "\\n");
+export async function connectHealthyVoiceGateway() {
+  if (fixture.voice !== true) throw new Error("wire_fixture_voice_stub_unused");
+  return {
+    createVoiceSurfaceReader: () => () => ({ state: "ready" }),
+    createChatVoiceStreamingSink: () => ({
+      begin: async () => {},
+      append: async () => {},
+      finalize: async () => {},
+      cancel: async () => {},
+    }),
+    listOutputDevices: async () => [],
+    listInputDevices: async () => [{ id: "wasapi:{0.0.1.00000000}.{wire}", name: "Wire Mic", isLoopback: false }],
+    bootstrapSession: async (sessionId) => {
+      log("wire_voice_bootstrap_session:" + sessionId);
+    },
+    pollEvents: async (sessionId) => {
+      log("wire_voice_poll_events:" + sessionId);
+    },
+    onFinalTranscript: () => () => {},
+    onPartialTranscript: () => () => {},
+    onAsrFailure: () => () => {},
+    waitForSpeechQuietBeforeCapture: async (options) => {
+      log("wire_voice_wait_quiet:" + options.timeoutMs);
+      return fixture.voiceQuietOk === false
+        ? { ok: false, reason: "speech_stop_timeout" }
+        : { ok: true, reason: "no_active_job" };
+    },
+    pttStart: async (options) => {
+      log("wire_voice_ptt_start:" + options.sessionId);
+    },
+    pttStop: async () => {
+      log("wire_voice_ptt_stop");
+    },
+    close: async () => {
+      if (typeof fixture.pttPipePath === "string") {
+        const probe = await new Promise((resolveProbe) => {
+          const socket = connect(fixture.pttPipePath);
+          const timer = setTimeout(() => {
+            socket.destroy();
+            resolveProbe("timeout");
+          }, 500);
+          socket.once("connect", () => {
+            clearTimeout(timer);
+            socket.destroy();
+            resolveProbe("open");
+          });
+          socket.once("error", () => {
+            clearTimeout(timer);
+            resolveProbe("closed");
+          });
+        });
+        log("wire_voice_close:ptt_pipe_" + probe);
+      } else {
+        log("wire_voice_close");
+      }
+    },
+  };
+}
+export async function connectHealthyVoiceGatewayWith() {
+  throw new Error("wire_fixture_voice_stub_unused");
+}
+`;
+
 type WireFixtureResult = Readonly<{
   acknowledgement: string | undefined;
   lines: readonly string[];
@@ -89,6 +189,10 @@ type WireFixtureResult = Readonly<{
   discoveryPresentWhileServing: boolean | null;
   discoveryRecordWhileServing: Record<string, unknown> | undefined;
   discoveryPresentAfterExit: boolean;
+  revocationEndpointPresentWhileServing: boolean | null;
+  revocationEndpointRecordWhileServing: Record<string, unknown> | undefined;
+  revocationEndpointRawWhileServing: string | undefined;
+  revocationEndpointPresentAfterExit: boolean;
 }>;
 
 async function runWireFixture(
@@ -105,6 +209,13 @@ async function runWireFixture(
     modOutcome?: string;
     inboundMessage?: boolean;
     renewal?: boolean;
+    voice?: boolean;
+    voiceQuietOk?: boolean;
+    pttControlPipe?: string;
+    revocationToken?: string;
+    probeVoiceInputDevices?: boolean;
+    probeVoiceIngress?: boolean;
+    duringServing?: (state: Readonly<{ stderr: () => string }>) => Promise<void>;
   }> = {},
 ): Promise<WireFixtureResult> {
   const fixtureRoot = await mkdtemp(join(await realpath(tmpdir()), "gamebuddy-wire-"));
@@ -199,6 +310,17 @@ export async function inspectWindowsPathSecurity(capability, absolutePath) {
       join(moduleDirectory, "desktop-bootstrap-renewal.internal.js"),
     );
     await cp(
+      compiledArtifact("desktop-ptt-control-pipe.internal.js"),
+      join(moduleDirectory, "desktop-ptt-control-pipe.internal.js"),
+    );
+    await cp(
+      compiledArtifact("desktop-consent-revocation-stream.internal.js"),
+      join(moduleDirectory, "desktop-consent-revocation-stream.internal.js"),
+    );
+    await cp(compiledArtifact("voice-ingress.js"), join(moduleDirectory, "voice-ingress.js"));
+    await cp(compiledArtifact("voice.js"), join(moduleDirectory, "voice.js"));
+    await cp(compiledArtifact("voice-polling.js"), join(moduleDirectory, "voice-polling.js"));
+    await cp(
       compiledArtifact("windows-native-helper-client.js"),
       join(moduleDirectory, "windows-native-helper-client.js"),
     );
@@ -221,9 +343,26 @@ export async function inspectWindowsPathSecurity(capability, absolutePath) {
       join(moduleDirectory, "composition", "desktop-host-composition.js"),
       "export async function prepareDesktopHostLaunch() { throw new Error('wire_fixture_stub_unused'); }\nexport async function createDesktopProductComposition() { throw new Error('wire_fixture_stub_unused'); }\n",
     );
+    await mkdir(join(moduleDirectory, "settings"), { recursive: true });
     await writeFile(
-      join(moduleDirectory, "voice-bootstrap.js"),
-      'export async function connectHealthyVoiceGateway() { throw new Error("wire_fixture_voice_stub_unused"); }\nexport async function connectHealthyVoiceGatewayWith() { throw new Error("wire_fixture_voice_stub_unused"); }\n',
+      join(moduleDirectory, "settings", "player-preference-store.js"),
+      `export function playerPreferencePath(runtimeRoot) { return runtimeRoot + "/settings/player-preference.json"; }\n` +
+        `const preference = Object.freeze({ revision: 0, consent: "undecided", disclosureVersion: null, micConsent: "undecided", micDisclosureVersion: null });\n` +
+        `export class PlayerPreferenceStore {\n` +
+        `  constructor(path) { this.path = path; }\n` +
+        `  async read() { return preference; }\n` +
+        `  subscribeRevision() { return () => undefined; }\n` +
+        `}\n`,
+    );
+    await writeFile(join(moduleDirectory, "voice-bootstrap.js"), voiceBootstrapStubSource);
+    await writeFile(
+      join(moduleDirectory, "voice-playback-bridge.js"),
+      `export const VOICE_PLAYBACK_BRIDGE_URL_ENV = "GAMEBUDDY_VOICE_PLAYBACK_BRIDGE_URL";\n` +
+        `export const VOICE_PLAYBACK_BRIDGE_TOKEN_ENV = "GAMEBUDDY_VOICE_PLAYBACK_BRIDGE_TOKEN";\n` +
+        `export const VOICE_PLAYBACK_BRIDGE_TOKEN_PATTERN = /^[A-Za-z0-9_-]{16,256}$/;\n` +
+        `export function parseVoicePlaybackBridgeUrl(raw) { const u = new URL(raw); return Object.freeze({ host: "127.0.0.1", port: Number(u.port) }); }\n` +
+        `export function createVoicePlaybackCapabilityRegistry() { return Object.freeze({ async close() {} }); }\n` +
+        `export async function startVoicePlaybackBridgeIngest() { return Object.freeze({ url: "tcp://127.0.0.1:1", async close() {} }); }\n`,
     );
     const manifestPath = join(fixtureRoot, "deployment-manifest.json");
     await writeFile(
@@ -252,6 +391,11 @@ export async function inspectWindowsPathSecurity(capability, absolutePath) {
       compositionUrl: pathToFileURL(join(moduleDirectory, "composition", "desktop-host-composition.js")).href,
       modOutcome: options.modOutcome,
       renewal: options.renewal === true,
+      voice: options.voice === true,
+      voiceQuietOk: options.voiceQuietOk,
+      pttPipePath: options.pttControlPipe,
+      probeVoiceInputDevices: options.probeVoiceInputDevices === true,
+      probeVoiceIngress: options.probeVoiceIngress === true,
     };
     worker = spawn(nodeExecutable, ["--experimental-test-module-mocks", workerPath], {
       stdio: ["pipe", "pipe", "pipe", "ipc"],
@@ -264,10 +408,18 @@ export async function inspectWindowsPathSecurity(capability, absolutePath) {
         ...(options.nonceSha256 === undefined
           ? {}
           : { GAMEBUDDY_TAVERN_NARRATIVE_GATE_NONCE_SHA256: options.nonceSha256 }),
+        ...(options.voice === true
+          ? { GAMEBUDDY_VOICE_PORT: "6553", GAMEBUDDY_VOICE_TOKEN: "voice_wire_token_0123456789" }
+          : {}),
+        ...(options.pttControlPipe === undefined ? {} : { GAMEBUDDY_DESKTOP_PTT_CONTROL_PIPE: options.pttControlPipe }),
+        ...(options.revocationToken === undefined
+          ? {}
+          : { GAMEBUDDY_DESKTOP_REVOCATION_TOKEN: options.revocationToken }),
       },
     });
     const liveMarkerPath = join(rootLayout.operationalRoot, "host-live.json");
     const discoveryPath = join(rootLayout.operationalRoot, "host-discovery.json");
+    const revocationEndpointPath = join(rootLayout.operationalRoot, "consent-revocation-endpoint.json");
     const messages: Record<string, unknown>[] = [];
     worker.on("message", (message: unknown) => {
       messages.push(message as Record<string, unknown>);
@@ -323,16 +475,27 @@ export async function inspectWindowsPathSecurity(capability, absolutePath) {
     let liveMarkerPresentWhileServing: boolean | null = null;
     let discoveryPresentWhileServing: boolean | null = null;
     let discoveryRecordWhileServing: Record<string, unknown> | undefined;
+    let revocationEndpointPresentWhileServing: boolean | null = null;
+    let revocationEndpointRecordWhileServing: Record<string, unknown> | undefined;
+    let revocationEndpointRawWhileServing: string | undefined;
     if (acknowledgement !== undefined) {
       liveMarkerPresentWhileServing = existsSync(liveMarkerPath);
       discoveryPresentWhileServing = existsSync(discoveryPath);
       if (discoveryPresentWhileServing) {
         discoveryRecordWhileServing = JSON.parse(readFileSync(discoveryPath, "utf8")) as Record<string, unknown>;
       }
+      revocationEndpointPresentWhileServing = existsSync(revocationEndpointPath);
+      if (revocationEndpointPresentWhileServing) {
+        revocationEndpointRawWhileServing = readFileSync(revocationEndpointPath, "utf8");
+        revocationEndpointRecordWhileServing = JSON.parse(revocationEndpointRawWhileServing) as Record<string, unknown>;
+      }
       if (options.inboundMessage === true) {
         worker.send({ not: "an-order" });
         await new Promise((resolveWait) => setTimeout(resolveWait, 300));
         exitCodeWhileServing = worker.exitCode;
+      }
+      if (options.duringServing !== undefined) {
+        await options.duringServing({ stderr: () => stderr });
       }
       if (!worker.stdin!.destroyed) worker.stdin!.end();
     }
@@ -361,6 +524,10 @@ export async function inspectWindowsPathSecurity(capability, absolutePath) {
       discoveryPresentWhileServing,
       discoveryRecordWhileServing,
       discoveryPresentAfterExit: existsSync(discoveryPath),
+      revocationEndpointPresentWhileServing,
+      revocationEndpointRecordWhileServing,
+      revocationEndpointRawWhileServing,
+      revocationEndpointPresentAfterExit: existsSync(revocationEndpointPath),
     };
   } finally {
     if (worker !== undefined && worker.exitCode === null) {
@@ -606,6 +773,165 @@ test("desktop bootstrap helper publishes the renewal discovery record while serv
   assert.match(failed.stderr, /ack_write_failed/);
   assert.equal(failed.discoveryPresentAfterExit, false);
 });
+
+test("desktop bootstrap helper forwards the voice input-device enumeration into the composition assembly input", async (t) => {
+  if (!requireWindowsRootAdmission(t)) return;
+  const result = await runWireFixture("success", { voice: true, probeVoiceInputDevices: true });
+  assert.equal(JSON.parse(result.acknowledgement!).status, "accepted");
+  assert.ok(
+    result.stderr.includes(
+      'wire_voice_input_devices:[{"id":"wasapi:{0.0.1.00000000}.{wire}","name":"Wire Mic","isLoopback":false}]',
+    ),
+    result.stderr,
+  );
+});
+
+test("desktop bootstrap helper forwards the narrow voice ingress bridge into the composition assembly input", async (t) => {
+  if (!requireWindowsRootAdmission(t)) return;
+  const result = await runWireFixture("success", { voice: true, probeVoiceIngress: true });
+  assert.equal(JSON.parse(result.acknowledgement!).status, "accepted");
+  assert.ok(result.stderr.includes("wire_voice_bootstrap_session:desktop_ptt"), result.stderr);
+  assert.ok(result.stderr.includes("wire_voice_poll_events:desktop_ptt"), result.stderr);
+  assert.ok(result.stderr.includes("wire_voice_ingress:ok"), result.stderr);
+});
+
+test("desktop bootstrap helper rejects PTT start while speech is not quiet and reclaims the control pipe before closing voice", async (t) => {
+  if (!requireWindowsRootAdmission(t)) return;
+  const pipePath = createDesktopPttControlPipePath();
+  const result = await runWireFixture("success", {
+    voice: true,
+    voiceQuietOk: false,
+    pttControlPipe: pipePath,
+    duringServing: async ({ stderr }) => {
+      const socket = await openWirePipe(pipePath);
+      try {
+        socket.write(
+          encodePttControlFrame({
+            schema: PTT_CONTROL_FRAME_SCHEMA,
+            protocolVersion: PTT_CONTROL_PROTOCOL_VERSION,
+            type: "ptt_start",
+            triggeredAtMs: 1_000,
+          }),
+        );
+        await waitForWireStderr(stderr, /wire_voice_wait_quiet:3000/);
+        await new Promise((resolveWait) => setTimeout(resolveWait, 100));
+        assert.doesNotMatch(stderr(), /wire_voice_ptt_start/);
+        socket.write(
+          encodePttControlFrame({
+            schema: PTT_CONTROL_FRAME_SCHEMA,
+            protocolVersion: PTT_CONTROL_PROTOCOL_VERSION,
+            type: "ptt_stop",
+            triggeredAtMs: 1_100,
+          }),
+        );
+        await new Promise((resolveWait) => setTimeout(resolveWait, 100));
+        assert.doesNotMatch(stderr(), /wire_voice_ptt_stop/);
+      } finally {
+        socket.destroy();
+      }
+    },
+  });
+  assert.equal(JSON.parse(result.acknowledgement!).status, "accepted");
+  assert.match(result.stderr, /wire_voice_close:ptt_pipe_closed/);
+  await assert.rejects(() => openWirePipe(pipePath), /ENOENT|ECONNREFUSED|connect/i);
+});
+
+test("desktop bootstrap helper drives PTT start after speech is quiet and stop through the voice client", async (t) => {
+  if (!requireWindowsRootAdmission(t)) return;
+  const pipePath = createDesktopPttControlPipePath();
+  const result = await runWireFixture("success", {
+    voice: true,
+    pttControlPipe: pipePath,
+    duringServing: async ({ stderr }) => {
+      const socket = await openWirePipe(pipePath);
+      try {
+        socket.write(
+          encodePttControlFrame({
+            schema: PTT_CONTROL_FRAME_SCHEMA,
+            protocolVersion: PTT_CONTROL_PROTOCOL_VERSION,
+            type: "ptt_start",
+            triggeredAtMs: 1_000,
+          }),
+        );
+        await waitForWireStderr(stderr, /wire_voice_ptt_start:desktop_ptt/);
+        const startedLog = stderr();
+        assert.match(startedLog, /wire_voice_wait_quiet:3000/);
+        assert.ok(
+          startedLog.indexOf("wire_voice_wait_quiet:3000") < startedLog.indexOf("wire_voice_ptt_start:desktop_ptt"),
+        );
+        socket.write(
+          encodePttControlFrame({
+            schema: PTT_CONTROL_FRAME_SCHEMA,
+            protocolVersion: PTT_CONTROL_PROTOCOL_VERSION,
+            type: "ptt_stop",
+            triggeredAtMs: 1_100,
+          }),
+        );
+        await waitForWireStderr(stderr, /wire_voice_ptt_stop/);
+      } finally {
+        socket.destroy();
+      }
+    },
+  });
+  assert.equal(JSON.parse(result.acknowledgement!).status, "accepted");
+  assert.match(result.stderr, /wire_voice_close:ptt_pipe_closed/);
+});
+
+test("desktop bootstrap helper serves the consent revocation endpoint for a valid env token and removes it on exit", async (t) => {
+  if (!requireWindowsRootAdmission(t)) return;
+  const token = "b".repeat(64);
+  const result = await runWireFixture("success", { revocationToken: token });
+  assert.equal(JSON.parse(result.acknowledgement!).status, "accepted");
+  assert.equal(result.revocationEndpointPresentWhileServing, true);
+  assert.equal(result.revocationEndpointPresentAfterExit, false);
+  assert.equal(result.revocationEndpointRawWhileServing?.includes(token), false);
+  const endpoint = result.revocationEndpointRecordWhileServing!;
+  assert.deepEqual(Object.keys(endpoint), ["schema", "pid", "port", "recordedAtUnixMs"]);
+  assert.equal(endpoint.schema, "gamebuddy-desktop-consent-revocation-endpoint/v1");
+  assert.equal(typeof endpoint.pid, "number");
+  assert.equal(Number.isInteger(endpoint.pid) && (endpoint.pid as number) > 0, true);
+  assert.equal(typeof endpoint.port, "number");
+  assert.equal((endpoint.port as number) > 0, true);
+  assert.equal(typeof endpoint.recordedAtUnixMs, "number");
+
+  for (const invalid of ["not-hex", "", "a".repeat(16)]) {
+    const refused = await runWireFixture("success", { revocationToken: invalid });
+    assert.equal(refused.acknowledgement, undefined);
+    assert.match(refused.stderr, /(?:^|\n)desktop_runtime_bootstrap_unavailable:revocation_token_env_invalid\n$/);
+    assert.equal(refused.exitCode, 1);
+    assert.equal(refused.revocationEndpointPresentAfterExit, false);
+  }
+});
+
+async function openWirePipe(pipePath: string): Promise<Socket> {
+  return await new Promise<Socket>((resolvePipe, rejectPipe) => {
+    const socket = connect(pipePath);
+    const timer = setTimeout(() => {
+      socket.destroy();
+      rejectPipe(new Error("wire_ptt_pipe_connect_timeout"));
+    }, 5_000);
+    const onError = (error: Error): void => {
+      clearTimeout(timer);
+      socket.destroy();
+      rejectPipe(error);
+    };
+    socket.once("connect", () => {
+      clearTimeout(timer);
+      socket.off("error", onError);
+      socket.on("error", () => undefined);
+      resolvePipe(socket);
+    });
+    socket.once("error", onError);
+  });
+}
+
+async function waitForWireStderr(read: () => string, pattern: RegExp, timeoutMs = 5_000): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (!pattern.test(read())) {
+    if (Date.now() > deadline) throw new Error(`wire_stderr_wait_timeout:${pattern.source}:${read()}`);
+    await new Promise((resolveWait) => setTimeout(resolveWait, 10));
+  }
+}
 
 function findPackageRoot(directory: string): string {
   let candidate = directory;

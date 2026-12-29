@@ -48,8 +48,8 @@ export const MIMO_TTS_VOICE_METADATA: Readonly<Record<MimoTtsVoice, Readonly<{ l
  * the exact voice + style strings, so no caller hand-assembles voice/style.
  */
 export const MIMO_TTS_PERSONAS = Object.freeze({
-  /** 17 岁屏幕少女/鲸鱼娘(深度求索娘卡):最年轻的少女音,慢半拍软糯。 */
-  soft_maid: Object.freeze({ voice: "冰糖", style: "慢半拍、软糯可爱的少女语气;偶尔害羞结巴,带一点小尾巴摇晃的可爱感" }),
+  /** 17 岁屏幕少女/鲸鱼娘(深度求索娘卡):清甜软糯、自然流畅的陪伴少女音。 */
+  soft_maid: Object.freeze({ voice: "冰糖", style: "自然柔和、软糯清甜的动漫陪伴少女语气,语速平稳流畅、吐字清晰,温柔亲切,带一点活泼的可爱感" }),
   /** 温婉治愈系女仆(备选):轻柔舒缓、安静陪伴。 */
   gentle_maid: Object.freeze({ voice: "茉莉", style: "温婉知性、轻声细语、治愈系的安静女仆语气" }),
   /** 元气青春音(中性少年/元气向)。 */

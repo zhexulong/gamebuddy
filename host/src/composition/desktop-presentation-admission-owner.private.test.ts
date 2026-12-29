@@ -61,6 +61,30 @@ type PresentationAdmissionObservations = Readonly<{
   laneReadFailure?: string | null;
   laneSelectStatus?: number;
   laneSelectBody?: string;
+  voiceBootstrapCalls?: number;
+  voicePollCallsBeforeEvents?: number;
+  voiceListenersBeforeClose?: Readonly<{ final: number; partial: number; asr: number }>;
+  voiceEventTypes?: readonly string[] | null;
+  voiceSubmittedCommand?: Readonly<{
+    apiVersion?: unknown;
+    selectionGeneration?: unknown;
+    text?: unknown;
+    locale?: unknown;
+    expectedDraftRevision?: unknown;
+  }>;
+  voiceDraftReadsAfterSubmit?: number;
+  voiceSubmittedCountAfterNonEmptyDraft?: number;
+  voiceDraftAfterNonEmpty?: Readonly<{ revision: number; text: string | null }>;
+  voiceSubmittedCountAfterStale?: number;
+  voiceDraftReadsDuringStale?: number;
+  voiceSelectionReads?: number;
+  voiceCloseOrder?: readonly string[];
+  voiceUnsubscribeCalls?: Readonly<{ final: number; partial: number; asr: number }>;
+  voiceListenerCountsAfterClose?: Readonly<{ final: number; partial: number; asr: number }>;
+  voicePollCallsAtClose?: number;
+  voicePollCallsAfterCloseWait?: number;
+  voicePollingStoppedAfterClose?: boolean;
+  voiceSubmittedCountAfterClose?: number;
 }>;
 
 function runChatOnlyPresentationAdmissionFixture(
@@ -192,7 +216,7 @@ function runFixture(
 }
 
 function runPresentationAdmissionFixture(
-  scenario: "start-close" | "unverified-artifact" | "facade-failure" | "switch-during-read",
+  scenario: "start-close" | "unverified-artifact" | "facade-failure" | "switch-during-read" | "voice-ingress",
 ): Promise<PresentationAdmissionObservations> {
   const fixturePath = resolve(
     dirname(fileURLToPath(import.meta.url)),
@@ -291,6 +315,50 @@ test("a turn-level Chat switch waits for the read already inside the lane it rep
   // previous lane rather than leaking it.
   assert.equal(observed.managementClosed, 2);
   assert.equal(observed.serviceClosed, 2);
+});
+
+test("the mounted Chat lane owns voice ingress auto-submit, draft preservation, transient events, and polling drain on close", async () => {
+  const observed = await runPresentationAdmissionFixture("voice-ingress");
+
+  assert.equal(observed.outcome, "resolved");
+  assert.equal(observed.voiceBootstrapCalls, 1);
+  assert.ok((observed.voicePollCallsBeforeEvents ?? 0) >= 1);
+  assert.deepEqual(observed.voiceListenersBeforeClose, { final: 1, partial: 1, asr: 1 });
+  assert.deepEqual(observed.voiceEventTypes, ["voice.partial_transcript", "voice.asr_failure"]);
+  assert.deepEqual(observed.voiceSubmittedCommand, {
+    apiVersion: 1,
+    selectionGeneration: 1,
+    text: "去农场看看",
+    locale: "zh-CN",
+    expectedDraftRevision: 1,
+  });
+  assert.equal(observed.voiceDraftReadsAfterSubmit, 1);
+  assert.equal(observed.voiceSubmittedCountAfterNonEmptyDraft, 1);
+  assert.deepEqual(observed.voiceDraftAfterNonEmpty, { revision: 2, text: "玩家草稿" });
+  assert.equal(observed.voiceSubmittedCountAfterStale, 1);
+  assert.equal(observed.voiceDraftReadsDuringStale, 0);
+  assert.equal(observed.voiceSelectionReads, 3);
+  assert.equal(observed.voiceSubmittedCountAfterClose, 1);
+  const order = observed.voiceCloseOrder ?? [];
+  const voiceStopIndex = order.indexOf("voice-stop");
+  const managementCloseIndex = order.indexOf("management-close");
+  const pipelineCloseIndex = order.indexOf("pipeline-close");
+  assert.ok(voiceStopIndex >= 0, `voice lane stop was not observed in close order: ${order.join(",")}`);
+  assert.ok(
+    managementCloseIndex > voiceStopIndex,
+    `voice polling must drain before management stores close: ${order.join(",")}`,
+  );
+  assert.ok(
+    pipelineCloseIndex > voiceStopIndex,
+    `voice polling must drain before the pipeline service closes: ${order.join(",")}`,
+  );
+  assert.deepEqual(observed.voiceUnsubscribeCalls, { final: 1, partial: 1, asr: 1 });
+  assert.deepEqual(observed.voiceListenerCountsAfterClose, { final: 0, partial: 0, asr: 0 });
+  assert.equal(
+    observed.voicePollingStoppedAfterClose,
+    true,
+    `poll calls at close ${observed.voicePollCallsAtClose} vs after wait ${observed.voicePollCallsAfterCloseWait}`,
+  );
 });
 
 test("presentation admission owner drains the Chat pipeline service and propagates an unverified artifact failure", async () => {

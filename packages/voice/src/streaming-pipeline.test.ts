@@ -4,6 +4,7 @@ import test from "node:test";
 import type { SpeechJob, TtsProvider } from "./gateway.js";
 import { int16Samples, maxSampleJump, RecordingMixer, trailingSilenceRatio } from "./unattended-playback.js";
 import { DEFAULT_SAMPLE_RATE, synthSinePcm16 } from "./synth-audio.js";
+import { ACCUMULATOR_MS } from "./streaming-chunker.js";
 import { createStreamingSpeechPipeline } from "./streaming-pipeline.js";
 
 const MICRO_CHUNK_BYTES = ((DEFAULT_SAMPLE_RATE * 20) / 1_000) * 2; // 640 bytes at 16kHz
@@ -114,11 +115,11 @@ test("unattended: long text without punctuation still emits (anti-swallow accumu
   const mixer = new RecordingMixer();
   const pipeline = await createStreamingSpeechPipeline({ tts: synthTts(60), mixer });
   try {
-    // Virtual clock: deltas arrive every 110ms (> ACCUMULATOR_MS), so the
-    // 100ms accumulator promotes an unterminated tail into a partial sentence.
+    // Virtual clock: advance past ACCUMULATOR_MS so the accumulator promotes
+    // an unterminated tail into a partial sentence.
     await pipeline.pushText("没有标点的一句话第一段", 0);
-    await pipeline.pushText("第二段内容", 110);
-    await pipeline.pushText("第三段内容", 220);
+    await pipeline.pushText("第二段内容", ACCUMULATOR_MS + 10);
+    await pipeline.pushText("第三段内容", (ACCUMULATOR_MS + 10) * 2);
     await pipeline.flush();
     await pipeline.pumpToIdle();
     assert.ok(mixer.plays.length > 0, "accumulator must emit partial sentences rather than swallow text");
@@ -153,6 +154,68 @@ test("unattended: pumpToIdle waits for background synthesis to finish", async ()
     assert.equal(mixer.plays.length > 0, true);
     assert.equal(pipeline.pendingWork, false, "no work may remain after pumpToIdle");
   } finally {
+    await pipeline.close();
+  }
+});
+
+test("unattended: sentence N+1 starts synthesizing while sentence N is still pending, with identical FIFO playout order", async () => {
+  const mixer = new RecordingMixer();
+  const starts: string[] = [];
+  let active = 0;
+  let maxActive = 0;
+  let firstCall = true;
+  let releaseFirst!: () => void;
+  let released = false;
+  const firstGate = new Promise<void>((resolvePromise) => {
+    releaseFirst = () => {
+      released = true;
+      resolvePromise();
+    };
+  });
+  const tts: TtsProvider = {
+    providerId: "overlap-tts",
+    modelRevision: "overlap-v1",
+    ready: true,
+    async *synthesize(job, signal) {
+      starts.push(job.text);
+      active += 1;
+      maxActive = Math.max(maxActive, active);
+      try {
+        if (firstCall) {
+          firstCall = false;
+          yield new Uint8Array(MICRO_CHUNK_BYTES).fill(1);
+          await firstGate;
+          if (signal.aborted) return;
+          yield new Uint8Array(MICRO_CHUNK_BYTES).fill(2);
+          return;
+        }
+        yield new Uint8Array(MICRO_CHUNK_BYTES).fill(3);
+        yield new Uint8Array(MICRO_CHUNK_BYTES).fill(4);
+      } finally {
+        active -= 1;
+      }
+    },
+  };
+  const pipeline = await createStreamingSpeechPipeline({ tts, mixer });
+  try {
+    await pipeline.pushText("第一句。第二句。");
+    await pipeline.flush();
+    const deadline = Date.now() + 1_500;
+    while (starts.length < 2 && Date.now() < deadline) {
+      await new Promise((resolvePromise) => setTimeout(resolvePromise, 1));
+    }
+    assert.deepEqual(starts, ["第一句。", "第二句。"], "second sentence must begin synthesizing before the first resolves");
+    assert.equal(maxActive, 2, "exactly two TTS calls may be in flight (concurrency=2)");
+    assert.equal(released, false, "sentence N is still blocked when N+1 has started");
+    releaseFirst();
+    await pipeline.pumpToIdle();
+    const expected = new Uint8Array(MICRO_CHUNK_BYTES * 4);
+    for (let chunk = 0; chunk < 4; chunk += 1) {
+      expected.fill(chunk + 1, chunk * MICRO_CHUNK_BYTES, (chunk + 1) * MICRO_CHUNK_BYTES);
+    }
+    assert.deepEqual([...mixer.pcm], [...expected], "ordered buffer must preserve exact sentence FIFO PCM order");
+  } finally {
+    if (!released) releaseFirst();
     await pipeline.close();
   }
 });

@@ -213,6 +213,26 @@ test("Host bootstrap reaches private composition construction for a valid root a
       join(generationRoot, "desktop-bootstrap-renewal.internal.js"),
     );
     await cp(
+      resolve(sourceDirectory, "..", "..", "desktop-ptt-control-pipe.internal.js"),
+      join(generationRoot, "desktop-ptt-control-pipe.internal.js"),
+    );
+    await cp(
+      resolve(sourceDirectory, "..", "..", "desktop-consent-revocation-stream.internal.js"),
+      join(generationRoot, "desktop-consent-revocation-stream.internal.js"),
+    );
+    await cp(resolve(sourceDirectory, "..", "..", "voice-ingress.js"), join(generationRoot, "voice-ingress.js"));
+    await cp(resolve(sourceDirectory, "..", "..", "voice.js"), join(generationRoot, "voice.js"));
+    await cp(resolve(sourceDirectory, "..", "..", "voice-polling.js"), join(generationRoot, "voice-polling.js"));
+    await writeFile(
+      join(generationRoot, "voice-playback-bridge.js"),
+      `export const VOICE_PLAYBACK_BRIDGE_URL_ENV = "GAMEBUDDY_VOICE_PLAYBACK_BRIDGE_URL";\n` +
+        `export const VOICE_PLAYBACK_BRIDGE_TOKEN_ENV = "GAMEBUDDY_VOICE_PLAYBACK_BRIDGE_TOKEN";\n` +
+        `export const VOICE_PLAYBACK_BRIDGE_TOKEN_PATTERN = /^[A-Za-z0-9_-]{16,256}$/;\n` +
+        `export function parseVoicePlaybackBridgeUrl(raw) { const u = new URL(raw); return Object.freeze({ host: "127.0.0.1", port: Number(u.port) }); }\n` +
+        `export function createVoicePlaybackCapabilityRegistry() { return Object.freeze({ async close() {} }); }\n` +
+        `export async function startVoicePlaybackBridgeIngest() { return Object.freeze({ url: "tcp://127.0.0.1:1", async close() {} }); }\n`,
+    );
+    await cp(
       resolve(sourceDirectory, "..", "..", "windows-native-helper-client.js"),
       join(generationRoot, "windows-native-helper-client.js"),
     );

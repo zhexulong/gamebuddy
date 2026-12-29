@@ -1,7 +1,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $true)]
-    [ValidateSet('list', 'probe', 'capture', 'stop')]
+    [ValidateSet('list', 'probe', 'capture', 'stop', 'resident')]
     [string]$Mode,
     [string]$Device = 'default',
     [string]$PcmPath,
@@ -29,6 +29,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Text;
 using System.Threading;
 
 namespace GameBuddyWaveIn {
@@ -342,9 +343,223 @@ namespace GameBuddyWaveIn {
     }
     public sealed class CaptureResult { public byte[] Bytes; public uint DeviceId; public string DeviceName; public bool IsLoopback; public string EndpointDataFlow; public string EndpointFormFactor; public string EndpointId; }
     public static void Stop(string eventName){using(var stop=new EventWaitHandle(false,EventResetMode.ManualReset,eventName)){stop.Set();}}
+
+    static readonly object ResidentGate = new object();
+    static readonly Queue<string> ResidentCommands = new Queue<string>();
+    static readonly AutoResetEvent ResidentCaptureSignal = new AutoResetEvent(false);
+    static string ResidentActiveRequestId = null;
+    static int ResidentStopKind = 0;
+    static string ResidentPendingStopRequestId = null;
+    static int ResidentPendingStopKind = 0;
+    static int ResidentDeviceId = -1;
+    static bool ResidentInputClosed = false;
+    static StreamWriter ResidentWriter = null;
+
+    static string ResidentJson(string value) {
+      if (value == null) return "\"\"";
+      StringBuilder builder = new StringBuilder("\"");
+      for (int i = 0; i < value.Length; i++) {
+        char c = value[i];
+        if (c == '\\') builder.Append("\\\\");
+        else if (c == '\"') builder.Append("\\\"");
+        else if (c == '\r') builder.Append("\\r");
+        else if (c == '\n') builder.Append("\\n");
+        else if (c == '\t') builder.Append("\\t");
+        else if (c < 0x20) builder.Append("\\u" + ((int)c).ToString("x4"));
+        else builder.Append(c);
+      }
+      builder.Append("\"");
+      return builder.ToString();
+    }
+
+    static void ResidentLine(string line) {
+      lock (ResidentGate) { if (ResidentWriter != null) { ResidentWriter.WriteLine(line); ResidentWriter.Flush(); } }
+    }
+
+    static string ResidentSafeReason(Exception error) {
+      string message = error == null || error.Message == null ? "" : error.Message;
+      if (message.Length == 0 || message.Length > 80) return "resident_capture_failed";
+      for (int i = 0; i < message.Length; i++) {
+        char c = message[i];
+        bool ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == ':' || c == '-';
+        if (!ok) return "resident_capture_failed";
+      }
+      return message;
+    }
+
+    static string ResidentDecodePath(string value) {
+      return Encoding.UTF8.GetString(Convert.FromBase64String(value));
+    }
+
+    static void ResidentReadLoop(Stream input) {
+      StreamReader reader = null;
+      try {
+        reader = new StreamReader(input, new UTF8Encoding(false), false, 4096);
+        string line;
+        while ((line = reader.ReadLine()) != null) {
+          if (line.StartsWith("stop|", StringComparison.Ordinal) || line.StartsWith("cancel|", StringComparison.Ordinal)) {
+            string requestId = line.Substring(line.IndexOf('|') + 1);
+            lock (ResidentGate) {
+              if (ResidentActiveRequestId != null && ResidentActiveRequestId == requestId) {
+                ResidentStopKind = line.StartsWith("stop|", StringComparison.Ordinal) ? 1 : 2;
+                ResidentCaptureSignal.Set();
+              } else if (ResidentActiveRequestId == null) {
+                ResidentPendingStopRequestId = requestId;
+                ResidentPendingStopKind = line.StartsWith("stop|", StringComparison.Ordinal) ? 1 : 2;
+              }
+            }
+          } else {
+            lock (ResidentGate) {
+              ResidentCommands.Enqueue(line);
+              Monitor.PulseAll(ResidentGate);
+            }
+          }
+        }
+      } catch { }
+      finally {
+        try { if (reader != null) reader.Dispose(); } catch { }
+        lock (ResidentGate) {
+          ResidentInputClosed = true;
+          Monitor.PulseAll(ResidentGate);
+          if (ResidentActiveRequestId != null) { ResidentStopKind = 2; ResidentCaptureSignal.Set(); }
+        }
+      }
+    }
+
+    static void ResidentHandleCapture(string line) {
+      string[] parts = line.Split('|');
+      string requestId = null;
+      try {
+        if (parts.Length != 6) throw new InvalidOperationException("resident_protocol_invalid");
+        requestId = parts[1];
+        if (requestId.Length == 0 || requestId.Length > 128) throw new InvalidOperationException("resident_request_invalid");
+        string pcmPath = ResidentDecodePath(parts[2]);
+        string readyPath = ResidentDecodePath(parts[3]);
+        string receiptPath = ResidentDecodePath(parts[4]);
+        int maxMs;
+        if (!Int32.TryParse(parts[5], out maxMs) || maxMs < 100 || maxMs > 60000) throw new InvalidOperationException("invalid_capture_duration");
+        lock (ResidentGate) {
+          ResidentActiveRequestId = requestId;
+          ResidentStopKind = 0;
+          ResidentCaptureSignal.Reset();
+          if (ResidentPendingStopRequestId == requestId) {
+            ResidentStopKind = ResidentPendingStopKind;
+            ResidentPendingStopRequestId = null;
+            ResidentPendingStopKind = 0;
+            ResidentCaptureSignal.Set();
+          } else {
+            ResidentPendingStopRequestId = null;
+            ResidentPendingStopKind = 0;
+          }
+        }
+        ResidentCapture(requestId, pcmPath, readyPath, receiptPath, maxMs);
+      } catch (Exception error) {
+        string reason = ResidentSafeReason(error);
+        if (requestId == null) ResidentLine("{\"state\":\"failed\",\"reason\":" + ResidentJson(reason) + "}");
+        else ResidentLine("{\"state\":\"failed\",\"requestId\":" + ResidentJson(requestId) + ",\"reason\":" + ResidentJson(reason) + "}");
+      } finally {
+        lock (ResidentGate) { ResidentActiveRequestId = null; ResidentStopKind = 0; }
+      }
+    }
+
+    static void ResidentCapture(string requestId, string pcmPath, string readyPath, string receiptPath, int milliseconds) {
+      byte[] bytes = new byte[Math.Min(960000, Math.Max(3200, (milliseconds * 32) + 3200))];
+      IntPtr handle = IntPtr.Zero;
+      GCHandle pin = default(GCHandle);
+      WAVEHDR header = new WAVEHDR();
+      bool prepared = false;
+      try {
+        WAVEFORMATEX format = Format();
+        Check(waveInOpen(out handle, ResidentDeviceId, ref format, IntPtr.Zero, IntPtr.Zero, 0), "wavein_open");
+        uint actualDevice;
+        Check(waveInGetID(handle, out actualDevice), "wavein_get_id");
+        WAVEINCAPS caps;
+        Check(waveInGetDevCaps((IntPtr)actualDevice, out caps, (uint)Marshal.SizeOf(typeof(WAVEINCAPS))), "wavein_get_caps");
+        pin = GCHandle.Alloc(bytes, GCHandleType.Pinned);
+        header.lpData = pin.AddrOfPinnedObject();
+        header.dwBufferLength = (uint)bytes.Length;
+        Check(waveInPrepareHeader(handle, ref header, (uint)Marshal.SizeOf(typeof(WAVEHDR))), "wavein_prepare");
+        prepared = true;
+        Check(waveInAddBuffer(handle, ref header, (uint)Marshal.SizeOf(typeof(WAVEHDR))), "wavein_add_buffer");
+        Check(waveInStart(handle), "wavein_start");
+        File.WriteAllText(readyPath, "ready");
+        DateTime deadline = DateTime.UtcNow.AddMilliseconds(milliseconds);
+        int kind = 0;
+        for (;;) {
+          lock (ResidentGate) { kind = ResidentStopKind; }
+          if (kind != 0) break;
+          if ((header.dwFlags & 1) != 0) break;
+          if (DateTime.UtcNow >= deadline) break;
+          ResidentCaptureSignal.WaitOne(2);
+        }
+        Check(waveInStop(handle), "wavein_stop");
+        int count = (int)header.dwBytesRecorded;
+        Check(waveInReset(handle), "wavein_reset");
+        if (kind == 2) {
+          ResidentLine("{\"state\":\"cancelled\",\"requestId\":" + ResidentJson(requestId) + "}");
+          return;
+        }
+        if (count <= 0 || count > bytes.Length || count % 2 != 0) throw new InvalidOperationException("wavein_no_pcm16");
+        byte[] output = new byte[count];
+        Buffer.BlockCopy(bytes, 0, output, 0, count);
+        string deviceName = caps.szPname ?? "unknown";
+        EndpointSnapshot endpoint = ResolveSingleEndpoint(ResidentDeviceId == -1 || actualDevice == 4294967295u, deviceName);
+        string resolvedId = actualDevice == 4294967295u ? "wavein:default" : "wavein:" + actualDevice;
+        string deviceSelection = ResidentDeviceId == -1 ? "default" : "wavein:" + ResidentDeviceId;
+        string receipt = "{\"state\":\"passed\",\"mode\":\"capture\",\"device\":" + ResidentJson(deviceSelection) + ",\"resolvedDeviceId\":" + ResidentJson(resolvedId) + ",\"resolvedDeviceName\":" + ResidentJson(deviceName) + ",\"pcm16Bytes\":" + output.Length + ",\"isLoopback\":" + (endpoint.IsLoopback ? "true" : "false") + ",\"endpointDataFlow\":" + ResidentJson(endpoint.DataFlow) + ",\"endpointFormFactor\":" + ResidentJson(endpoint.FormFactor) + ",\"endpointId\":" + ResidentJson(endpoint.EndpointId) + "}";
+        File.WriteAllBytes(pcmPath, output);
+        File.WriteAllText(receiptPath, receipt, new UTF8Encoding(false));
+        ResidentLine("{\"state\":\"passed\",\"mode\":\"resident\",\"requestId\":" + ResidentJson(requestId) + ",\"device\":" + ResidentJson(deviceSelection) + ",\"resolvedDeviceId\":" + ResidentJson(resolvedId) + ",\"resolvedDeviceName\":" + ResidentJson(deviceName) + ",\"pcm16Bytes\":" + output.Length + ",\"isLoopback\":" + (endpoint.IsLoopback ? "true" : "false") + ",\"endpointDataFlow\":" + ResidentJson(endpoint.DataFlow) + ",\"endpointFormFactor\":" + ResidentJson(endpoint.FormFactor) + ",\"endpointId\":" + ResidentJson(endpoint.EndpointId) + "}");
+      } finally {
+        if (handle != IntPtr.Zero) {
+          try { waveInStop(handle); } catch { }
+          try { waveInReset(handle); } catch { }
+          if (prepared) { try { waveInUnprepareHeader(handle, ref header, (uint)Marshal.SizeOf(typeof(WAVEHDR))); } catch { } }
+          try { waveInClose(handle); } catch { }
+        }
+        if (pin.IsAllocated) pin.Free();
+      }
+    }
+
+    public static void Resident(int device, Stream input, Stream output) {
+      lock (ResidentGate) {
+        ResidentCommands.Clear();
+        ResidentActiveRequestId = null;
+        ResidentStopKind = 0;
+        ResidentPendingStopRequestId = null;
+        ResidentPendingStopKind = 0;
+        ResidentDeviceId = device;
+        ResidentInputClosed = false;
+        ResidentWriter = new StreamWriter(output, new UTF8Encoding(false));
+        ResidentWriter.AutoFlush = true;
+      }
+      Thread reader = new Thread(() => ResidentReadLoop(input));
+      reader.IsBackground = true;
+      reader.Start();
+      ResidentLine("{\"state\":\"resident_ready\",\"mode\":\"resident\"}");
+      for (;;) {
+        string line = null;
+        lock (ResidentGate) {
+          while (ResidentCommands.Count == 0 && !ResidentInputClosed) Monitor.Wait(ResidentGate);
+          if (ResidentCommands.Count == 0 && ResidentInputClosed) break;
+          line = ResidentCommands.Dequeue();
+        }
+        if (line == "shutdown") break;
+        if (line.StartsWith("capture|", StringComparison.Ordinal)) { ResidentHandleCapture(line); continue; }
+        ResidentLine("{\"state\":\"failed\",\"reason\":\"resident_unknown_command\"}");
+      }
+      ResidentLine("{\"state\":\"resident_closed\",\"mode\":\"resident\"}");
+      lock (ResidentGate) { try { ResidentWriter.Flush(); } catch { } ResidentWriter = null; }
+    }
   }
 }
 '@
+}
+if ($Mode -eq 'resident') {
+  $stdin = [Console]::OpenStandardInput()
+  $stdout = [Console]::OpenStandardOutput()
+  try { [GameBuddyWaveIn.Native]::Resident($deviceId, $stdin, $stdout); exit 0 }
+  catch { Write-Error $_; exit 3 }
 }
 if ($Mode -eq 'list') {
   [GameBuddyWaveIn.Native]::List() | ForEach-Object {

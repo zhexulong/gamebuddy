@@ -6,9 +6,11 @@ import {
 } from "../composed-reference-game-browser-api";
 import { type Locale, messages } from "../i18n";
 import {
+  MAX_VOICE_PARTIAL_TRANSCRIPT_CHARS,
   type BrowserEventV1,
   type BrowserTurnV1,
   type ReferencePipelineApi,
+  type VoiceAsrFailurePayloadV1,
   TavernProblemError,
   TavernProtocolError,
 } from "../reference-pipeline-api";
@@ -55,6 +57,19 @@ const RETRY_CEILING_MS = 5_000;
  * reply the Host may not have kept.
  */
 const PREVIEW_HANDOFF_BUDGET_MS = 2_000;
+
+/** How long a transient voice preview or failure stays visible without a newer voice event. */
+export const VOICE_FEEDBACK_TTL_MS = 4_000;
+
+function boundVoicePreview(text: string): string {
+  if (text.length <= MAX_VOICE_PARTIAL_TRANSCRIPT_CHARS) return text;
+  let bounded = "";
+  for (const character of text) {
+    if (bounded.length + character.length > MAX_VOICE_PARTIAL_TRANSCRIPT_CHARS) break;
+    bounded += character;
+  }
+  return bounded;
+}
 
 /**
  * True when a failed read says something about the conversation rather than about the link.
@@ -105,9 +120,13 @@ export type ChatEventStreamInput = Readonly<{
   eventStreamEpoch: string | undefined;
 }>;
 
-/** The seams plus the sentence the hook itself owns, which the shell only reads. */
+/** The seams plus the feedback cells the hook itself owns, which the shell only reads. */
 export type ChatEventStreamLifecycle = ChatEventStreamInput &
-  Readonly<{ setStreamNotice: (notice: string | null) => void }>;
+  Readonly<{
+    setStreamNotice: (notice: string | null) => void;
+    setVoicePartial: Dispatch<SetStateAction<string | null>>;
+    setVoiceFailure: Dispatch<SetStateAction<VoiceAsrFailurePayloadV1 | null>>;
+  }>;
 
 /**
  * The live cursor, armed for one epoch of one mounted conversation.
@@ -127,6 +146,8 @@ export function startChatEventStream(input: ChatEventStreamLifecycle): () => voi
     turnKeyRef,
     setPreview,
     setStreamNotice,
+    setVoicePartial,
+    setVoiceFailure,
     commit,
     commitChatProblem,
   } = input;
@@ -284,6 +305,51 @@ export function startChatEventStream(input: ChatEventStreamLifecycle): () => voi
    * is not owed to the transcript.
    */
   let previewHandoffTimer: number | null = null;
+  let voicePartialValue: string | null = null;
+  let voiceFailureValue: VoiceAsrFailurePayloadV1 | null = null;
+  let voiceFeedbackTimer: number | null = null;
+  const clearVoiceFeedbackTimer = (): void => {
+    if (voiceFeedbackTimer !== null) {
+      window.clearTimeout(voiceFeedbackTimer);
+      voiceFeedbackTimer = null;
+    }
+  };
+  const clearVoiceFeedback = (): void => {
+    clearVoiceFeedbackTimer();
+    if (voicePartialValue !== null) {
+      voicePartialValue = null;
+      setVoicePartial(null);
+    }
+    if (voiceFailureValue !== null) {
+      voiceFailureValue = null;
+      setVoiceFailure(null);
+    }
+  };
+  const armVoiceFeedbackTtl = (): void => {
+    clearVoiceFeedbackTimer();
+    voiceFeedbackTimer = window.setTimeout(() => {
+      voiceFeedbackTimer = null;
+      clearVoiceFeedback();
+    }, VOICE_FEEDBACK_TTL_MS);
+  };
+  const showVoicePartial = (text: string): void => {
+    const bounded = boundVoicePreview(text);
+    voicePartialValue = bounded;
+    setVoicePartial(bounded);
+    if (voiceFailureValue !== null) {
+      voiceFailureValue = null;
+      setVoiceFailure(null);
+    }
+    armVoiceFeedbackTtl();
+  };
+  const showVoiceFailure = (failure: VoiceAsrFailurePayloadV1): void => {
+    voicePartialValue = null;
+    setVoicePartial(null);
+    const next = Object.freeze({ reasonCode: failure.reasonCode, noSpeech: failure.noSpeech });
+    voiceFailureValue = next;
+    setVoiceFailure(next);
+    armVoiceFeedbackTtl();
+  };
   const holdPreviewUntilReconcile = (): void => {
     if (previewHandoffTimer !== null) return;
     previewHandoffTimer = window.setTimeout(() => {
@@ -383,9 +449,18 @@ export function startChatEventStream(input: ChatEventStreamLifecycle): () => voi
           });
           return;
         }
+        if (event.eventType === "voice.partial_transcript") {
+          showVoicePartial(event.payload.text);
+          return;
+        }
+        if (event.eventType === "voice.asr_failure") {
+          showVoiceFailure(event.payload);
+          return;
+        }
         if (event.eventType === "message.committed") {
           // The reply is durable; the row that shows it is in the read below, so the preview is
           // held for that one handoff instead of vanishing here (see `holdPreviewUntilReconcile`).
+          clearVoiceFeedback();
           holdPreviewUntilReconcile();
         } else if (event.eventType === "turn.state_changed") {
           /* The mark mapping lives in `turn-timings`: it is a fact about the contract's state union. */
@@ -393,6 +468,7 @@ export function startChatEventStream(input: ChatEventStreamLifecycle): () => voi
           // The same rule a read applies, from the frame's own turn: a state change that leaves this
           // turn open replaces no words, and one that ends it - completed, cancelled, failed - takes
           // the partial reply with it, because a settled turn owes the transcript nothing.
+          clearVoiceFeedback();
           settlePreview(event.payload);
           if (settled) turnKeyRef.current = null;
         }
@@ -436,6 +512,7 @@ export function startChatEventStream(input: ChatEventStreamLifecycle): () => voi
     closeSource();
     if (retryTimer !== null) window.clearTimeout(retryTimer);
     if (previewHandoffTimer !== null) window.clearTimeout(previewHandoffTimer);
+    clearVoiceFeedback();
   };
 }
 
@@ -445,7 +522,13 @@ export function startChatEventStream(input: ChatEventStreamLifecycle): () => voi
  * The dependency array is the inline effect's, unchanged: an epoch switch, a Chat switch (which bumps
  * `eventStreamEpoch`) or a new `commit` tears the cursor down and rebuilds it on the new position.
  */
-export function useChatEventStream(input: ChatEventStreamInput): string | null {
+export type ChatEventStreamState = Readonly<{
+  streamNotice: string | null;
+  voicePartial: string | null;
+  voiceFailure: VoiceAsrFailurePayloadV1 | null;
+}>;
+
+export function useChatEventStream(input: ChatEventStreamInput): ChatEventStreamState {
   /**
    * The live cursor's reconnect read that could not be taken, in the surface's own sync sentence.
    *
@@ -456,12 +539,15 @@ export function useChatEventStream(input: ChatEventStreamInput): string | null {
    * because that class replaces the surface with its problem view instead.
    */
   const [streamNotice, setStreamNotice] = useState<string | null>(null);
+  const [voicePartial, setVoicePartial] = useState<string | null>(null);
+  const [voiceFailure, setVoiceFailure] = useState<VoiceAsrFailurePayloadV1 | null>(null);
   const { view, commit, eventStreamEpoch } = input;
-  useEffect(
-    () => startChatEventStream({ ...input, setStreamNotice }),
+  useEffect(() => {
+    setVoicePartial(null);
+    setVoiceFailure(null);
+    return startChatEventStream({ ...input, setStreamNotice, setVoicePartial, setVoiceFailure });
     // `input` itself is recreated every render and is not the effect's identity: the three values
     // below are, exactly as they were inline (`[view.kind, commit, eventStreamEpoch]`).
-    [view.kind, commit, eventStreamEpoch],
-  );
-  return streamNotice;
+  }, [view.kind, commit, eventStreamEpoch]);
+  return { streamNotice, voicePartial, voiceFailure };
 }

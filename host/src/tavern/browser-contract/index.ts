@@ -81,6 +81,8 @@ import {
   BoundedText,
   IDENTITY_PROFILE_TEXT_MAX_LENGTH,
   IdempotencyKey,
+  MAX_VOICE_ASR_FAILURE_REASON_CODE_CHARS,
+  MAX_VOICE_PARTIAL_TRANSCRIPT_CHARS,
   MAX_BEHAVIOUR_HOOKS,
   MODEL_ID_MAX_LENGTH,
   MODEL_ID_PATTERN,
@@ -97,6 +99,8 @@ export {
   TAVERN_BROWSER_API_VERSION,
   MAX_TEXT_UTF8_BYTES,
   MAX_GAME_PROMPT_ADDITION_CHARS,
+  MAX_VOICE_ASR_FAILURE_REASON_CODE_CHARS,
+  MAX_VOICE_PARTIAL_TRANSCRIPT_CHARS,
   IDENTITY_PROFILE_TEXT_MAX_LENGTH,
 } from "./schema-primitives.js";
 
@@ -246,6 +250,15 @@ import {
   type TavernUiLocaleV1Schema,
   TavernVoiceDevicesV1Schema,
   type TavernVoiceInputDeviceV1Schema,
+  TavernVoicePlaybackFrameFormatV1Schema,
+  TavernVoicePlaybackObservationV1Schema,
+  TavernVoicePlaybackObserveCommandV1Schema,
+  TavernVoicePlaybackObserveV1Schema,
+  TavernVoicePlaybackOpenCommandV1Schema,
+  TavernVoicePlaybackOpenV1Schema,
+  TavernVoicePlaybackStreamV1Schema,
+  TavernVoicePlaybackTerminalStatusV1Schema,
+  TavernVoicePlaybackTextFrameSliceV1Schema,
   TavernVoicePreferenceConsentCommandV1Schema,
   TavernVoicePreferenceV1Schema,
 } from "./settings-schemas.js";
@@ -274,6 +287,15 @@ export {
   TavernVoiceDevicesV1Schema,
   TavernVoiceInputDeviceV1Schema,
   TavernVoicePersonaV1Schema,
+  TavernVoicePlaybackFrameFormatV1Schema,
+  TavernVoicePlaybackObservationV1Schema,
+  TavernVoicePlaybackObserveCommandV1Schema,
+  TavernVoicePlaybackObserveV1Schema,
+  TavernVoicePlaybackOpenCommandV1Schema,
+  TavernVoicePlaybackOpenV1Schema,
+  TavernVoicePlaybackStreamV1Schema,
+  TavernVoicePlaybackTerminalStatusV1Schema,
+  TavernVoicePlaybackTextFrameSliceV1Schema,
   TavernVoicePreferenceConsentCommandV1Schema,
   TavernVoicePreferenceV1Schema,
 } from "./settings-schemas.js";
@@ -970,6 +992,9 @@ const OperationId = Type.Union([
   Type.Literal("settings.voice.read"),
   Type.Literal("settings.voice.consent"),
   Type.Literal("settings.voice.devices"),
+  Type.Literal("voice.playback.open"),
+  Type.Literal("voice.playback.stream"),
+  Type.Literal("voice.playback.observe"),
   Type.Literal("settings.language.read"),
   Type.Literal("settings.language.update"),
   Type.Literal("settings.delivery.read"),
@@ -1573,6 +1598,21 @@ const CompanionDeltaV1Schema = strictObject({
   turnHandle: OpaqueHandle,
   delta: BoundedText,
 });
+const VoicePartialTranscriptPayloadV1Schema = strictObject({
+  text: Type.String({
+    minLength: 1,
+    maxLength: MAX_VOICE_PARTIAL_TRANSCRIPT_CHARS,
+    format: "tavern-browser-nfc-utf8-text-v1",
+  }),
+});
+const VoiceAsrFailurePayloadV1Schema = strictObject({
+  reasonCode: Type.String({
+    minLength: 1,
+    maxLength: MAX_VOICE_ASR_FAILURE_REASON_CODE_CHARS,
+    pattern: "^[A-Za-z0-9_:-]+$",
+  }),
+  noSpeech: Type.Boolean(),
+});
 export const BrowserEventV1Schema = Type.Union([
   strictObject({ ...EventBase, eventType: Type.Literal("companion.delta"), payload: CompanionDeltaV1Schema }),
   strictObject({ ...EventBase, eventType: Type.Literal("message.committed"), payload: BrowserMessageV1Schema }),
@@ -1585,9 +1625,17 @@ export const BrowserEventV1Schema = Type.Union([
   strictObject({
     ...EventBase,
     eventType: Type.Literal("stream.resync_required"),
-    payload: strictObject({
-      reason: BrowserEventResyncReasonV1Schema,
-    }),
+    payload: strictObject({ reason: BrowserEventResyncReasonV1Schema }),
+  }),
+  strictObject({
+    ...EventBase,
+    eventType: Type.Literal("voice.partial_transcript"),
+    payload: VoicePartialTranscriptPayloadV1Schema,
+  }),
+  strictObject({
+    ...EventBase,
+    eventType: Type.Literal("voice.asr_failure"),
+    payload: VoiceAsrFailurePayloadV1Schema,
   }),
 ]);
 
@@ -1685,6 +1733,9 @@ if (
 const EmptyHeaders = strictObject({});
 const CsrfHeaders = strictObject({ "x-csrf-token": OpaqueHandle });
 const IdempotentCsrfHeaders = strictObject({ "x-csrf-token": OpaqueHandle, "idempotency-key": IdempotencyKey });
+const VoicePlaybackStreamHeaders = strictObject({
+  "x-gamebuddy-playback-stream": Type.String({ pattern: "^[A-Za-z0-9_-]{22,128}$" }),
+});
 const BootstrapRequest = strictObject({ apiVersion: ApiVersion, bootstrapToken: OpaqueHandle });
 const TurnPath = strictObject({ turnHandle: OpaqueHandle });
 const ConnectionPath = strictObject({ connectionId: OpaqueHandle });
@@ -3033,6 +3084,50 @@ const RouteDescriptors = Object.freeze([
     request: PresetEntrySetEnabledCommandV1Schema,
     success: { status: 200, contentType: "application/json", schema: PresetAssemblyReadV1Schema },
   }),
+  route({
+    routeId: "voice.playback.open",
+    method: "POST",
+    path: "/api/tavern/v1/voice/playback/open",
+    operationId: "voice.playback.open",
+    auth: "browser_session",
+    origin: "same-origin",
+    csrf: "required",
+    idempotency: "none",
+    headers: CsrfHeaders,
+    pathParams: noPath,
+    query: noQuery,
+    request: TavernVoicePlaybackOpenCommandV1Schema,
+    success: { status: 200, contentType: "application/json", schema: TavernVoicePlaybackOpenV1Schema },
+  }),
+  route({
+    routeId: "voice.playback.stream",
+    method: "GET",
+    path: "/api/tavern/v1/voice/playback/stream",
+    operationId: "voice.playback.stream",
+    auth: "browser_session",
+    origin: "same-origin",
+    csrf: "none",
+    idempotency: "none",
+    headers: VoicePlaybackStreamHeaders,
+    pathParams: noPath,
+    query: noQuery,
+    success: { status: 200, contentType: "application/octet-stream", schema: TavernVoicePlaybackStreamV1Schema },
+  }),
+  route({
+    routeId: "voice.playback.observe",
+    method: "POST",
+    path: "/api/tavern/v1/voice/playback/observe",
+    operationId: "voice.playback.observe",
+    auth: "browser_session",
+    origin: "same-origin",
+    csrf: "required",
+    idempotency: "none",
+    headers: CsrfHeaders,
+    pathParams: noPath,
+    query: noQuery,
+    request: TavernVoicePlaybackObserveCommandV1Schema,
+    success: { status: 200, contentType: "application/json", schema: TavernVoicePlaybackObserveV1Schema },
+  }),
 ]);
 
 export const TavernBrowserContractV1 = Object.freeze({
@@ -3057,6 +3152,14 @@ export const TavernBrowserContractV1 = Object.freeze({
     TavernVoiceSurfaceStateV1Schema,
     TavernVoicePreferenceV1Schema,
     TavernVoiceDevicesV1Schema,
+    TavernVoicePlaybackTerminalStatusV1Schema,
+    TavernVoicePlaybackFrameFormatV1Schema,
+    TavernVoicePlaybackTextFrameSliceV1Schema,
+    TavernVoicePlaybackOpenCommandV1Schema,
+    TavernVoicePlaybackOpenV1Schema,
+    TavernVoicePlaybackObserveCommandV1Schema,
+    TavernVoicePlaybackObservationV1Schema,
+    TavernVoicePlaybackObserveV1Schema,
     TavernVoicePreferenceConsentCommandV1Schema,
     TavernLanguagePreferenceV1Schema,
     TavernLanguagePreferenceCommandV1Schema,
@@ -3221,6 +3324,11 @@ export type TavernStateSnapshotV1 = Static<typeof TavernStateSnapshotV1Schema>;
 export type TavernVoiceSurfaceStateV1 = Static<typeof TavernVoiceSurfaceStateV1Schema>;
 export type TavernVoicePreferenceV1 = Static<typeof TavernVoicePreferenceV1Schema>;
 export type TavernVoiceDevicesV1 = Static<typeof TavernVoiceDevicesV1Schema>;
+export type TavernVoicePlaybackOpenCommandV1 = Static<typeof TavernVoicePlaybackOpenCommandV1Schema>;
+export type TavernVoicePlaybackOpenV1 = Static<typeof TavernVoicePlaybackOpenV1Schema>;
+export type TavernVoicePlaybackObserveCommandV1 = Static<typeof TavernVoicePlaybackObserveCommandV1Schema>;
+export type TavernVoicePlaybackObserveV1 = Static<typeof TavernVoicePlaybackObserveV1Schema>;
+export type TavernVoicePlaybackObservationV1 = Static<typeof TavernVoicePlaybackObservationV1Schema>;
 export type TavernVoiceInputDeviceV1 = Static<typeof TavernVoiceInputDeviceV1Schema>;
 export type TavernVoicePreferenceConsentCommandV1 = Static<typeof TavernVoicePreferenceConsentCommandV1Schema>;
 export type TavernLanguagePreferenceV1 = Static<typeof TavernLanguagePreferenceV1Schema>;

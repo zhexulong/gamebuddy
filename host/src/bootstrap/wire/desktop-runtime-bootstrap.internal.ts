@@ -32,6 +32,28 @@ import {
 import { parseStrictJson } from "../../strict-json-reader.js";
 import { applyPendingProfileBackupRestore } from "../../profile-backup/profile-backup-restore.js";
 import { connectHealthyVoiceGateway } from "../../voice-bootstrap.js";
+import type { LocalVoiceGatewayClient } from "../../voice-gateway-client.js";
+import { createDesktopVoiceIngress, DESKTOP_VOICE_SESSION_ID, type DesktopVoiceIngress } from "../../voice-ingress.js";
+import {
+  createVoicePlaybackCapabilityRegistry,
+  parseVoicePlaybackBridgeUrl,
+  startVoicePlaybackBridgeIngest,
+  VOICE_PLAYBACK_BRIDGE_TOKEN_ENV,
+  VOICE_PLAYBACK_BRIDGE_TOKEN_PATTERN,
+  VOICE_PLAYBACK_BRIDGE_URL_ENV,
+  type VoicePlaybackCapabilityRegistry,
+} from "../../voice-playback-bridge.js";
+import type { TavernVoiceInputDeviceV1 } from "../../tavern/browser-contract/index.js";
+import {
+  createDesktopPttControlArbiter,
+  startDesktopPttControlPipeServer,
+  type DesktopPttControlPipeServer,
+} from "../../desktop-ptt-control-pipe.internal.js";
+import {
+  isValidDesktopConsentRevocationToken,
+  startDesktopConsentRevocationStream,
+  type DesktopConsentRevocationStream,
+} from "../../desktop-consent-revocation-stream.internal.js";
 import type { VoiceSurfaceReader } from "../../tavern/reference-pipeline-state.js";
 import {
   createPublishedWindowsReparseInspector,
@@ -109,6 +131,8 @@ async function runAdmittedHostBootstrap(artifactRoot: string, controller: Deskto
   }
   try {
     await writeStatus("voice-surface");
+    const voicePlaybackRegistry = createVoicePlaybackCapabilityRegistry();
+    const voicePlaybackBridge = await startOptionalVoicePlaybackBridge(voicePlaybackRegistry);
     const voice = await connectOptionalVoiceSurface();
     await writeStatus("deployment-manifest");
     // The composed surface's readiness is one fact with two private observers: the
@@ -129,6 +153,9 @@ async function runAdmittedHostBootstrap(artifactRoot: string, controller: Deskto
       voice?.reader,
       voice?.speechSink,
       voice?.listOutputDevices,
+      voice?.listInputDevices,
+      voice?.voiceIngress,
+      voicePlaybackRegistry,
       rootLayout.operationalRoot,
       (issuer) => {
         renewalBootstrapTokenIssuer = issuer;
@@ -159,10 +186,17 @@ async function runAdmittedHostBootstrap(artifactRoot: string, controller: Deskto
     let exitFailure: unknown;
     let termination: ReturnType<typeof waitForTermination> | undefined;
     let renewal: DesktopBootstrapRenewal | undefined;
+    let pttControlPipe: DesktopPttControlPipeServer | undefined;
+    let consentRevocationStream: DesktopConsentRevocationStream | undefined;
     let reason: DesktopHostExitReason;
     try {
       try {
         termination = waitForTermination();
+        if (voice !== undefined) pttControlPipe = await startOptionalDesktopPttControlPipe(voice);
+        consentRevocationStream = await startOptionalDesktopConsentRevocationStream(
+          rootLayout.operationalRoot,
+          assemblyInput.manifest.runtimeRoot,
+        );
         // ONE channel proves the Desktop which started this process still exists: the controller
         // channel, which the launcher holds open for the whole run and closes on a quit. Its EOF is
         // what a quit closes, and ADR-0012 §6.3/§9.3 makes it the only trigger this process has - no
@@ -180,8 +214,9 @@ async function runAdmittedHostBootstrap(artifactRoot: string, controller: Deskto
       } catch (error) {
         exitFailure = error;
       }
-      reason = await reclaimDesktopHostExit(composition, voice, termination);
+      reason = await reclaimDesktopHostExit(composition, voice, voicePlaybackBridge, pttControlPipe, termination);
     } finally {
+      await consentRevocationStream?.close();
       await renewal?.close();
     }
     if (reason.outcome === "clean" && exitFailure === undefined) return;
@@ -203,8 +238,8 @@ async function runAdmittedHostBootstrap(artifactRoot: string, controller: Deskto
  * Runs the complete exit reclamation and returns its one report.
  *
  * The composition owns the steps its children are; this entry owns the two
- * resources it created itself - the optional Voice client and the termination
- * watchers. The composition runs first because
+ * resources it created itself - the optional Voice client with its PTT control
+ * pipe and the termination watchers. The composition runs first because
  * `release_termination_watchers` is what finally lets the process exit, and it may
  * only run once nothing is left that could still want to react to the owner
  * channel's end.
@@ -212,11 +247,30 @@ async function runAdmittedHostBootstrap(artifactRoot: string, controller: Deskto
 async function reclaimDesktopHostExit(
   composition: DesktopPrivateHostComposition,
   voice: Awaited<ReturnType<typeof connectOptionalVoiceSurface>>,
+  voicePlaybackBridge: DesktopVoicePlaybackBridge | undefined,
+  pttControlPipe: DesktopPttControlPipeServer | undefined,
   termination: ReturnType<typeof waitForTermination> | undefined,
 ): Promise<DesktopHostExitReason> {
   const compositionReason = await composition.close();
   const operations: DesktopHostReclamationOperation[] = [
-    { step: "release_voice_client", ...(voice === undefined ? {} : { close: () => voice.close() }) },
+    {
+      step: "release_voice_client",
+      ...(voice === undefined && pttControlPipe === undefined && voicePlaybackBridge === undefined
+        ? {}
+        : {
+            close: async () => {
+              try {
+                await pttControlPipe?.close();
+              } finally {
+                try {
+                  await voice?.close();
+                } finally {
+                  await voicePlaybackBridge?.close();
+                }
+              }
+            },
+          }),
+    },
     {
       step: "release_termination_watchers",
       ...(termination === undefined
@@ -542,6 +596,9 @@ async function loadDesktopHostAssemblyInput(
   voiceSurface?: VoiceSurfaceReader,
   speechSink?: import("../../voice.js").ChatVoiceSpeechPublisher,
   listVoiceOutputDevices?: () => Promise<readonly Readonly<{ id: string; name: string }>[]>,
+  listVoiceInputDevices?: () => Promise<readonly TavernVoiceInputDeviceV1[]>,
+  voiceIngress?: DesktopVoiceIngress,
+  voicePlaybackRegistry?: VoicePlaybackCapabilityRegistry,
   diagnosticsDir?: string,
   publishRenewalBootstrapTokenIssuer?: (issue: DesktopBootstrapRenewalBootstrapTokenIssuer) => void,
 ): Promise<DesktopHostAssemblyInput> {
@@ -570,11 +627,97 @@ async function loadDesktopHostAssemblyInput(
     ...(tavernNarrativeGateNonceSha256 === undefined ? {} : { tavernNarrativeGateNonceSha256 }),
     ...(voiceSurface === undefined ? {} : { voiceSurface }),
     ...(speechSink === undefined ? {} : { speechSink }),
+    ...(voiceIngress === undefined ? {} : { voiceIngress }),
+    ...(voicePlaybackRegistry === undefined ? {} : { voicePlaybackRegistry }),
     ...(listVoiceOutputDevices === undefined ? {} : { listVoiceOutputDevices }),
+    ...(listVoiceInputDevices === undefined ? {} : { listVoiceInputDevices }),
     ...(diagnosticsDir === undefined ? {} : { diagnosticsDir }),
     ...(publishRenewalBootstrapTokenIssuer === undefined ? {} : { publishRenewalBootstrapTokenIssuer }),
     publishLaunchUrl,
   });
+}
+
+type DesktopVoicePlaybackBridge = Readonly<{
+  close(): Promise<void>;
+}>;
+
+async function startOptionalVoicePlaybackBridge(
+  registry: VoicePlaybackCapabilityRegistry,
+): Promise<DesktopVoicePlaybackBridge | undefined> {
+  const url = process.env[VOICE_PLAYBACK_BRIDGE_URL_ENV];
+  const token = process.env[VOICE_PLAYBACK_BRIDGE_TOKEN_ENV];
+  if (url === undefined && token === undefined) return undefined;
+  if (
+    url === undefined ||
+    url.length === 0 ||
+    token === undefined ||
+    !VOICE_PLAYBACK_BRIDGE_TOKEN_PATTERN.test(token)
+  ) {
+    throw unavailable("voice_playback_bridge_env_invalid");
+  }
+  let endpoint: Readonly<{ host: "127.0.0.1"; port: number }>;
+  try {
+    endpoint = parseVoicePlaybackBridgeUrl(url);
+  } catch {
+    throw unavailable("voice_playback_bridge_url_invalid");
+  }
+  let ingest: Awaited<ReturnType<typeof startVoicePlaybackBridgeIngest>>;
+  try {
+    ingest = await startVoicePlaybackBridgeIngest({ registry, token, host: endpoint.host, port: endpoint.port });
+  } catch {
+    throw unavailable("voice_playback_bridge_listen_failed");
+  }
+  return Object.freeze({
+    close: async () => {
+      try {
+        await ingest.close();
+      } finally {
+        await registry.close();
+      }
+    },
+  });
+}
+
+type DesktopOptionalVoiceSurface = Readonly<{
+  reader: VoiceSurfaceReader;
+  speechSink?: import("../../voice.js").ChatVoiceSpeechPublisher;
+  voiceIngress: DesktopVoiceIngress;
+  listOutputDevices?: () => Promise<readonly Readonly<{ id: string; name: string }>[]>;
+  listInputDevices: () => ReturnType<LocalVoiceGatewayClient["listInputDevices"]>;
+  waitForSpeechQuietBeforeCapture: LocalVoiceGatewayClient["waitForSpeechQuietBeforeCapture"];
+  pttStart: LocalVoiceGatewayClient["pttStart"];
+  pttStop: LocalVoiceGatewayClient["pttStop"];
+  close(): Promise<void>;
+}>;
+
+async function startOptionalDesktopConsentRevocationStream(
+  operationalRoot: string,
+  runtimeRoot: string,
+): Promise<DesktopConsentRevocationStream | undefined> {
+  const token = process.env.GAMEBUDDY_DESKTOP_REVOCATION_TOKEN;
+  if (token === undefined) return undefined;
+  if (!isValidDesktopConsentRevocationToken(token)) throw unavailable("revocation_token_env_invalid");
+  return await startDesktopConsentRevocationStream({ operationalRoot, runtimeRoot, token });
+}
+
+async function startOptionalDesktopPttControlPipe(
+  voice: DesktopOptionalVoiceSurface,
+): Promise<DesktopPttControlPipeServer | undefined> {
+  const pipePath = process.env.GAMEBUDDY_DESKTOP_PTT_CONTROL_PIPE;
+  if (pipePath === undefined || pipePath.length === 0) return undefined;
+  const arbiter = createDesktopPttControlArbiter({
+    onStart: async () => {
+      const quiet = await voice.waitForSpeechQuietBeforeCapture({ timeoutMs: 3_000 });
+      if (!quiet.ok) return false;
+      await voice.pttStart({ sessionId: DESKTOP_VOICE_SESSION_ID });
+      return true;
+    },
+    onStop: async () => {
+      await voice.pttStop();
+    },
+    onTypingState: async () => undefined,
+  });
+  return await startDesktopPttControlPipeServer({ arbiter, pipePath });
 }
 
 /**
@@ -585,17 +728,7 @@ async function loadDesktopHostAssemblyInput(
  * back to no reader (browser shows no mic icon) and never blocks the Desktop
  * composition.
  */
-async function connectOptionalVoiceSurface(): Promise<
-  | Readonly<{
-      reader: VoiceSurfaceReader;
-      /** Host-owned streaming speech sink for the Chat presentation; absent when no voice client. */
-      speechSink?: import("../../voice.js").ChatVoiceSpeechPublisher;
-      /** Read-only output endpoint enumeration for the settings surface. */
-      listOutputDevices?: () => Promise<readonly Readonly<{ id: string; name: string }>[]>;
-      close(): Promise<void>;
-    }>
-  | undefined
-> {
+async function connectOptionalVoiceSurface(): Promise<DesktopOptionalVoiceSurface | undefined> {
   const port = process.env.GAMEBUDDY_VOICE_PORT;
   const token = process.env.GAMEBUDDY_VOICE_TOKEN;
   if (port === undefined || token === undefined || !/^\d+$/.test(port) || !/^[A-Za-z0-9_-]{16,256}$/.test(token))
@@ -611,7 +744,12 @@ async function connectOptionalVoiceSurface(): Promise<
     return Object.freeze({
       reader: client.createVoiceSurfaceReader(),
       speechSink: client.createChatVoiceStreamingSink(),
+      voiceIngress: createDesktopVoiceIngress(client, DESKTOP_VOICE_SESSION_ID),
       listOutputDevices: () => client.listOutputDevices(),
+      listInputDevices: () => client.listInputDevices(),
+      waitForSpeechQuietBeforeCapture: (options) => client.waitForSpeechQuietBeforeCapture(options),
+      pttStart: (options) => client.pttStart(options),
+      pttStop: (options) => client.pttStop(options),
       close: async () => {
         client.close();
       },

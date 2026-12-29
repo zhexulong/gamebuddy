@@ -6,16 +6,21 @@ import { fileURLToPath } from "node:url";
 
 import type { ComposedReferenceGameBrowserRootV1 } from "../composed-reference-game-browser-api";
 import { messages } from "../i18n";
-import type {
-  BrowserEventV1,
-  BrowserMessageV1,
-  BrowserTurnV1,
-  ReferencePipelineApi,
-  TavernStateSnapshotV1,
+import {
+  MAX_VOICE_ASR_FAILURE_REASON_CODE_CHARS,
+  MAX_VOICE_PARTIAL_TRANSCRIPT_CHARS,
+  TavernProtocolError,
+  validateEvent,
+  type BrowserEventV1,
+  type BrowserMessageV1,
+  type BrowserTurnV1,
+  type ReferencePipelineApi,
+  type TavernStateSnapshotV1,
+  type VoiceAsrFailurePayloadV1,
 } from "../reference-pipeline-api";
 import { ReferencePipelineSessionError, createReferencePipelineSession } from "../reference-pipeline-session";
 import type { ReadyView, ViewState } from "./composed-reference-game-view";
-import { startChatEventStream } from "./use-chat-event-stream";
+import { startChatEventStream, VOICE_FEEDBACK_TTL_MS } from "./use-chat-event-stream";
 import type { ComposedPreviewV1 } from "./use-composed-bootstrap";
 
 /**
@@ -136,6 +141,28 @@ function committedFrame(sequence: number): BrowserEventV1 {
   };
 }
 
+function partialFrame(sequence: number, text: string): BrowserEventV1 {
+  return {
+    apiVersion: 1,
+    epoch: EPOCH,
+    sequence,
+    selectionGeneration: 1,
+    eventType: "voice.partial_transcript",
+    payload: { text },
+  };
+}
+
+function asrFailureFrame(sequence: number, reasonCode: string, noSpeech: boolean): BrowserEventV1 {
+  return {
+    apiVersion: 1,
+    epoch: EPOCH,
+    sequence,
+    selectionGeneration: 1,
+    eventType: "voice.asr_failure",
+    payload: { reasonCode, noSpeech },
+  };
+}
+
 function turnFrame(sequence: number, state: BrowserTurnV1["state"]): BrowserEventV1 {
   return {
     apiVersion: 1,
@@ -177,6 +204,8 @@ function harness(view: ViewState) {
   // The streaming preview, as the shell holds it: one cell the stream writes through the setter's
   // own two shapes, so a test reads exactly what the player would be watching.
   const previewCell: { current: ComposedPreviewV1 | null } = { current: null };
+  const voicePartialCell: { current: string | null } = { current: null };
+  const voiceFailureCell: { current: VoiceAsrFailurePayloadV1 | null } = { current: null };
   let answer: () => Promise<TavernStateSnapshotV1> = () =>
     Promise.resolve((view.kind === "ready" ? view.root.chat : null) ?? snapshot());
 
@@ -230,6 +259,12 @@ function harness(view: ViewState) {
     setPreview: (next) => {
       previewCell.current = typeof next === "function" ? next(previewCell.current) : next;
     },
+    setVoicePartial: (next) => {
+      voicePartialCell.current = typeof next === "function" ? next(voicePartialCell.current) : next;
+    },
+    setVoiceFailure: (next) => {
+      voiceFailureCell.current = typeof next === "function" ? next(voiceFailureCell.current) : next;
+    },
     setStreamNotice: (notice) => {
       notices.push(notice);
     },
@@ -253,6 +288,8 @@ function harness(view: ViewState) {
     reads,
     /** The reply the player is watching right now, or null when no preview stands. */
     preview: () => previewCell.current,
+    voicePartial: () => voicePartialCell.current,
+    voiceFailure: () => voiceFailureCell.current,
     answer: (next: () => Promise<TavernStateSnapshotV1>) => {
       answer = next;
     },
@@ -493,6 +530,171 @@ void test("a turn state change spends the preview only when that turn is over", 
   await settle();
   assert.equal(h.preview(), null, "a cancelled turn's partial reply stayed on screen");
   h.stop();
+});
+
+void test("validateEvent accepts the bounded voice partial and asr failure shapes only", () => {
+  const base = { apiVersion: 1, epoch: "A".repeat(43), sequence: 1, selectionGeneration: 1 };
+  const partial = { ...base, eventType: "voice.partial_transcript", payload: { text: "latest interim" } };
+  assert.deepEqual(validateEvent(partial), partial);
+  const boundaryPartial = { ...partial, payload: { text: "a".repeat(MAX_VOICE_PARTIAL_TRANSCRIPT_CHARS) } };
+  assert.deepEqual(validateEvent(boundaryPartial), boundaryPartial);
+  assert.throws(
+    () => validateEvent({ ...partial, payload: { text: "a".repeat(MAX_VOICE_PARTIAL_TRANSCRIPT_CHARS + 1) } }),
+    TavernProtocolError,
+  );
+  assert.throws(() => validateEvent({ ...partial, payload: { text: "" } }), TavernProtocolError);
+  assert.throws(() => validateEvent({ ...partial, payload: { text: "ok", extra: true } }), TavernProtocolError);
+
+  const asrFailure = {
+    ...base,
+    eventType: "voice.asr_failure",
+    payload: { reasonCode: "asr_no_speech", noSpeech: true },
+  };
+  assert.deepEqual(validateEvent(asrFailure), asrFailure);
+  const boundaryReasonCode = "a".repeat(MAX_VOICE_ASR_FAILURE_REASON_CODE_CHARS);
+  assert.deepEqual(validateEvent({ ...asrFailure, payload: { reasonCode: boundaryReasonCode, noSpeech: false } }), {
+    ...asrFailure,
+    payload: { reasonCode: boundaryReasonCode, noSpeech: false },
+  });
+  for (const payload of [
+    { reasonCode: "a".repeat(MAX_VOICE_ASR_FAILURE_REASON_CODE_CHARS + 1), noSpeech: false },
+    { reasonCode: "", noSpeech: false },
+    { reasonCode: "invalid reason!", noSpeech: false },
+    { reasonCode: "asr_no_speech", noSpeech: "true" },
+    { reasonCode: "asr_no_speech" },
+    { reasonCode: "asr_no_speech", noSpeech: true, extra: true },
+  ]) {
+    assert.throws(
+      () => validateEvent({ ...asrFailure, payload }),
+      TavernProtocolError,
+      `voice failure payload must reject ${JSON.stringify(payload)}`,
+    );
+  }
+});
+
+void test("the session reducer accepts ordered voice events and rejects malformed voice payloads", () => {
+  const session = createReferencePipelineSession(snapshot());
+  const partial = {
+    apiVersion: 1,
+    epoch: EPOCH,
+    sequence: 1,
+    selectionGeneration: 1,
+    eventType: "voice.partial_transcript",
+    payload: { text: "half spoken" },
+  } as const;
+  const accepted = session.applyEvent(partial);
+  assert.equal(accepted.snapshot, session.snapshot);
+  const failure = {
+    apiVersion: 1,
+    epoch: EPOCH,
+    sequence: 2,
+    selectionGeneration: 1,
+    eventType: "voice.asr_failure",
+    payload: { reasonCode: "asr_runtime_failed", noSpeech: false },
+  } as const;
+  const advanced = accepted.applyEvent(failure);
+  assert.equal(advanced.snapshot, session.snapshot);
+  assert.throws(
+    () =>
+      advanced.applyEvent({
+        apiVersion: 1,
+        epoch: EPOCH,
+        sequence: 3,
+        selectionGeneration: 1,
+        eventType: "voice.asr_failure",
+        payload: { reasonCode: "invalid reason!", noSpeech: false } as never,
+      }),
+    (error: unknown) => error instanceof ReferencePipelineSessionError && error.code === "stream_resync_required",
+  );
+});
+
+void test("voice partial transcripts update transient preview text without touching reply or draft", async () => {
+  const h = harness(ready(snapshot()));
+  h.sources[0].options.onEvent(partialFrame(1, HALF_REPLY), "cursor-2");
+  await settle();
+  assert.equal(h.voicePartial(), HALF_REPLY);
+  assert.equal(h.voiceFailure(), null);
+  assert.equal(h.preview(), null, "a voice partial transcript is not the companion reply");
+  assert.deepEqual(h.committed, [], "a voice partial transcript never commits to chat history");
+  assert.equal(h.reads.count, 0, "a transient voice frame requires no state reread");
+
+  h.sources[0].options.onEvent(partialFrame(2, "second phrase"), "cursor-3");
+  await settle();
+  assert.equal(h.voicePartial(), "second phrase");
+  assert.equal(h.committed.length, 0);
+
+  h.sources[0].options.onEvent(partialFrame(3, "a".repeat(MAX_VOICE_PARTIAL_TRANSCRIPT_CHARS + 50)), "cursor-4");
+  await settle();
+  assert.equal(h.voicePartial()?.length, MAX_VOICE_PARTIAL_TRANSCRIPT_CHARS);
+  assert.equal(h.preview(), null);
+  assert.equal(h.reads.count, 0);
+  h.stop();
+});
+
+void test("voice asr failure clears partial feedback, distinguishes noSpeech, and preserves the reply preview", async () => {
+  const h = harness(ready(snapshot()));
+  h.sources[0].options.onEvent(deltaFrame(1, HALF_REPLY), "cursor-2");
+  await settle();
+  h.sources[0].options.onEvent(partialFrame(2, "half spoken"), "cursor-3");
+  await settle();
+  assert.equal(h.voicePartial(), "half spoken");
+
+  h.sources[0].options.onEvent(asrFailureFrame(3, "asr_no_speech", true), "cursor-4");
+  await settle();
+  assert.equal(h.voicePartial(), null);
+  assert.deepEqual(h.voiceFailure(), { reasonCode: "asr_no_speech", noSpeech: true });
+  assert.equal(h.preview()?.text, HALF_REPLY, "voice failure must not discard the reply being streamed");
+  assert.deepEqual(h.committed, []);
+  assert.equal(h.reads.count, 0);
+
+  h.sources[0].options.onEvent(asrFailureFrame(4, "asr_runtime_failed", false), "cursor-5");
+  await settle();
+  assert.deepEqual(h.voiceFailure(), { reasonCode: "asr_runtime_failed", noSpeech: false });
+
+  h.sources[0].options.onEvent(partialFrame(5, "speak again"), "cursor-6");
+  await settle();
+  assert.equal(h.voicePartial(), "speak again");
+  assert.equal(h.voiceFailure(), null, "the next partial transcript clears the previous failure");
+  assert.equal(h.preview()?.text, HALF_REPLY);
+  h.stop();
+
+  const labels = messages("en");
+  const zhLabels = messages("zh-CN");
+  assert.notEqual(labels.voiceFailureNoSpeech, labels.voiceFailure);
+  assert.notEqual(zhLabels.voiceFailureNoSpeech, zhLabels.voiceFailure);
+});
+
+void test("voice feedback clears on message.committed, turn.state_changed, selection reset, and TTL expiry", async () => {
+  const h = harness(ready(snapshot()));
+  h.sources[0].options.onEvent(partialFrame(1, "first phrase"), "cursor-2");
+  await settle();
+  assert.equal(h.voicePartial(), "first phrase");
+  assert.equal(h.timers.length, 1);
+  assert.equal(h.timers[0].delay, VOICE_FEEDBACK_TTL_MS);
+  h.timers[0].fire();
+  assert.equal(h.voicePartial(), null, "the transient preview expires after its bounded TTL");
+
+  h.sources[0].options.onEvent(partialFrame(2, "second phrase"), "cursor-3");
+  await settle();
+  h.sources[0].options.onEvent(turnFrame(3, "running"), "cursor-4");
+  await settle();
+  assert.equal(h.voicePartial(), null, "turn.state_changed clears the transient voice preview");
+
+  h.sources[0].options.onEvent(asrFailureFrame(4, "asr_runtime_failed", false), "cursor-5");
+  await settle();
+  assert.deepEqual(h.voiceFailure(), { reasonCode: "asr_runtime_failed", noSpeech: false });
+  h.answer(() => Promise.resolve(snapshot(EPOCH, "cursor-6")));
+  h.sources[0].options.onEvent(committedFrame(5), "cursor-6");
+  await settle();
+  assert.equal(h.voiceFailure(), null, "message.committed clears the transient voice failure");
+  h.stop();
+
+  const second = harness(ready(snapshot()));
+  second.sources[0].options.onEvent(partialFrame(1, "third phrase"), "cursor-2");
+  await settle();
+  assert.equal(second.voicePartial(), "third phrase");
+  second.stop();
+  assert.equal(second.voicePartial(), null, "selection reset/cleanup clears transient voice feedback");
 });
 
 void test("the shell has no second copy of the stream", () => {

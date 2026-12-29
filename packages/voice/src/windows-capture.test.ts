@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import test from "node:test";
@@ -9,6 +10,7 @@ import {
   listWindowsInputDevices,
   probeWindowsInput,
   rejectLoopbackCapture,
+  type ResidentCaptureSpawn,
   WindowsCaptureCleanupError,
   WindowsPttCapture,
 } from "./windows-capture.js";
@@ -392,5 +394,268 @@ test("server rejects protocol PCM injection when a local hardware capture adapte
     assert.ok(gateway.capabilities.ready === false);
   } finally {
     await gateway.close();
+  }
+});
+
+
+class FakeResidentStream extends EventEmitter {
+  setEncoding() {
+    return this;
+  }
+  emitLine(value: unknown) {
+    this.emit("data", `${JSON.stringify(value)}\n`);
+  }
+}
+
+class FakeResidentChild extends EventEmitter {
+  readonly stdout = new FakeResidentStream();
+  readonly stderr = new FakeResidentStream();
+  readonly stdin: {
+    write(line: string, callback?: (error?: Error | null) => void): boolean;
+    end(): void;
+  };
+  killed = false;
+  constructor(
+    private readonly onLine: (line: string, child: FakeResidentChild) => void,
+    private readonly onEnd: (child: FakeResidentChild) => void,
+    emitReady = true,
+  ) {
+    super();
+    this.stdin = {
+      write: (line, callback) => {
+        this.onLine(line.trim(), this);
+        callback?.(undefined);
+        return true;
+      },
+      end: () => this.onEnd(this),
+    };
+    if (emitReady) setImmediate(() => this.stdout.emitLine({ state: "resident_ready", mode: "resident" }));
+  }
+  kill() {
+    this.killed = true;
+    setImmediate(() => this.emit("close", null));
+  }
+  emitClose(code: number | null) {
+    this.emit("close", code);
+  }
+}
+
+function createResidentHarness(options: Readonly<{ failFirstStop?: boolean; failBeforeReady?: boolean }> = {}) {
+  let spawnCount = 0;
+  let ambientOpenCount = 0;
+  let currentOpen = 0;
+  const captures: Array<{
+    requestId: string;
+    pcmPath: string;
+    readyPath: string;
+    receiptPath: string;
+    directory: string;
+    closedBy?: "stop" | "cancel";
+  }> = [];
+  const stopCommands: string[] = [];
+  const cancelCommands: string[] = [];
+  const shutdownSignals: number[] = [];
+  const stdinEnds: number[] = [];
+  const workers: FakeResidentChild[] = [];
+  let active: (typeof captures)[number] | undefined;
+
+  const spawnFn: ResidentCaptureSpawn = () => {
+    spawnCount += 1;
+    const workerIndex = spawnCount;
+    const failStartup = options.failBeforeReady === true && workerIndex === 1;
+    let failedOnStop = false;
+    const child = new FakeResidentChild(
+      (line, self) => {
+        if (line.startsWith("capture|")) {
+          const parts = line.split("|");
+          const requestId = parts[1]!;
+          const decode = (value: string) => Buffer.from(value, "base64").toString("utf8");
+          const pcmPath = decode(parts[2]!);
+          const readyPath = decode(parts[3]!);
+          const receiptPath = decode(parts[4]!);
+          ambientOpenCount += 1;
+          currentOpen += 1;
+          active = { requestId, pcmPath, readyPath, receiptPath, directory: dirname(pcmPath) };
+          captures.push(active);
+          void writeFile(readyPath, "ready");
+          return;
+        }
+        if (line.startsWith("stop|")) {
+          const requestId = line.slice("stop|".length);
+          stopCommands.push(requestId);
+          if (options.failFirstStop === true && workerIndex === 1 && !failedOnStop) {
+            failedOnStop = true;
+            currentOpen = Math.max(0, currentOpen - 1);
+            if (active?.requestId === requestId) active.closedBy = "stop";
+            active = undefined;
+            self.stdout.emitLine({ state: "failed", requestId, reason: "wavein_no_pcm16" });
+            self.emitClose(3);
+            return;
+          }
+          const capture = active;
+          if (capture === undefined || capture.requestId !== requestId) return;
+          capture.closedBy = "stop";
+          currentOpen = Math.max(0, currentOpen - 1);
+          active = undefined;
+          void Promise.all([
+            writeFile(capture.pcmPath, Buffer.from([1, 2, 3, 4])),
+            writeFile(
+              capture.receiptPath,
+              '{"state":"passed","resolvedDeviceId":"wavein:0","resolvedDeviceName":"Microphone","isLoopback":false}',
+            ),
+          ]).then(() => {
+            self.stdout.emitLine({
+              state: "passed",
+              mode: "resident",
+              requestId,
+              resolvedDeviceId: "wavein:0",
+              resolvedDeviceName: "Microphone",
+              pcm16Bytes: 4,
+              isLoopback: false,
+            });
+          });
+          return;
+        }
+        if (line.startsWith("cancel|")) {
+          const requestId = line.slice("cancel|".length);
+          cancelCommands.push(requestId);
+          if (active?.requestId === requestId) {
+            active.closedBy = "cancel";
+            currentOpen = Math.max(0, currentOpen - 1);
+            active = undefined;
+          }
+          self.stdout.emitLine({ state: "cancelled", requestId });
+          return;
+        }
+        if (line === "shutdown") {
+          shutdownSignals.push(workerIndex);
+          self.stdout.emitLine({ state: "resident_closed", mode: "resident" });
+          self.emitClose(0);
+        }
+      },
+      (self) => {
+        stdinEnds.push(workerIndex);
+        setImmediate(() => self.emitClose(0));
+      },
+      !failStartup,
+    );
+    if (failStartup) {
+      setImmediate(() => child.emit("error", new Error("spawn_failed")));
+    }
+    workers.push(child);
+    return child;
+  };
+  return {
+    spawnFn,
+    captures,
+    stopCommands,
+    cancelCommands,
+    shutdownSignals,
+    stdinEnds,
+    workers,
+    get spawnCount() {
+      return spawnCount;
+    },
+    get ambientOpenCount() {
+      return ambientOpenCount;
+    },
+    get currentOpen() {
+      return currentOpen;
+    },
+  };
+}
+
+test("resident capture warm-up opens no device and one worker is reused across multiple turns", async () => {
+  const harness = createResidentHarness();
+  const capture = new WindowsPttCapture("default", undefined, {
+    resident: { spawn: harness.spawnFn, readyTimeoutMs: 1_000, closeTimeoutMs: 50 },
+    wait: async () => undefined,
+  });
+  try {
+    await capture.warmUp();
+    assert.equal(harness.spawnCount, 1);
+    assert.equal(harness.captures.length, 0, "warm-up must never issue a capture command");
+    assert.equal(harness.ambientOpenCount, 0, "zero ambient device opens while idle");
+    assert.equal(capture.active, false);
+
+    for (let turn = 1; turn <= 2; turn += 1) {
+      await capture.start();
+      assert.equal(capture.active, true);
+      assert.equal(harness.ambientOpenCount, turn);
+      assert.equal(harness.currentOpen, 1);
+      const pcm = await capture.stop();
+      assert.deepEqual([...pcm], [1, 2, 3, 4]);
+      assert.equal(capture.active, false);
+      assert.equal(harness.currentOpen, 0, "device must close at turn stop");
+      assert.deepEqual(capture.lastResolvedDevice, {
+        id: "wavein:0",
+        name: "Microphone",
+        isLoopback: false,
+      });
+      assert.equal(harness.captures[turn - 1]!.closedBy, "stop");
+      assert.equal(harness.stopCommands.length, turn);
+      await assert.rejects(() => stat(harness.captures[turn - 1]!.directory), /ENOENT/);
+    }
+    assert.equal(harness.spawnCount, 1, "the same pre-compiled resident worker must serve every turn");
+    assert.equal(harness.shutdownSignals.length, 0);
+    await capture.close();
+    assert.equal(harness.shutdownSignals.length, 1);
+    assert.equal(harness.workers[0]!.killed, false);
+    assert.equal(harness.currentOpen, 0);
+  } finally {
+    await capture.close().catch(() => undefined);
+  }
+});
+
+test("resident capture fails closed on native error and restarts with a fresh worker on the next turn", async () => {
+  const harness = createResidentHarness({ failFirstStop: true });
+  const capture = new WindowsPttCapture("default", undefined, {
+    resident: { spawn: harness.spawnFn, readyTimeoutMs: 1_000, closeTimeoutMs: 50 },
+    wait: async () => undefined,
+  });
+  try {
+    await capture.warmUp();
+    await capture.start();
+    const failedDirectory = harness.captures[0]!.directory;
+    await assert.rejects(() => capture.stop(), (error: unknown) => {
+      assert.ok(error instanceof Error);
+      return true;
+    });
+    assert.equal(capture.active, false);
+    assert.equal(harness.currentOpen, 0);
+    assert.equal(harness.workers[0]!.killed, true, "failed worker must be torn down");
+    await assert.rejects(() => stat(failedDirectory), /ENOENT/);
+    await capture.start();
+    const pcm = await capture.stop();
+    assert.deepEqual([...pcm], [1, 2, 3, 4]);
+    assert.equal(harness.spawnCount, 2, "next turn must use a fresh worker after failure");
+    assert.equal(capture.active, false);
+  } finally {
+    await capture.close().catch(() => undefined);
+  }
+});
+
+test("resident capture startup failure rejects without capture and close cancels/cleans an active turn", async () => {
+  const harness = createResidentHarness({ failBeforeReady: true });
+  const capture = new WindowsPttCapture("default", undefined, {
+    resident: { spawn: harness.spawnFn, readyTimeoutMs: 1_000, closeTimeoutMs: 50 },
+    wait: async () => undefined,
+  });
+  try {
+    await assert.rejects(() => capture.warmUp(), /windows_capture_resident_spawn_failed/);
+    assert.equal(harness.captures.length, 0, "failed startup must never open the device");
+    assert.equal(capture.active, false);
+    await capture.warmUp();
+    assert.equal(harness.spawnCount, 2, "warm-up recovers with a fresh worker after startup failure");
+    await capture.start();
+    assert.equal(harness.captures.length, 1);
+    const directory = harness.captures[0]!.directory;
+    await capture.close();
+    assert.equal(harness.cancelCommands.length, 1);
+    assert.equal(harness.currentOpen, 0);
+    assert.equal(capture.active, false);
+    await assert.rejects(() => stat(directory), /ENOENT/);
+  } finally {
+    await capture.close().catch(() => undefined);
   }
 });

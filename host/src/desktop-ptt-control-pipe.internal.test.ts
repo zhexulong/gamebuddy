@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { connect, type Socket } from "node:net";
-import test from "node:test";
+import test, { type TestContext } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 
 import {
@@ -27,6 +27,14 @@ const TYPING_TRUE_1700 =
   '{"schema":"gamebuddy-desktop-ptt-control/v1","protocolVersion":1,"type":"typing_state","webEditingFocused":true,"heartbeatAtMs":1700}\n';
 const TYPING_FALSE_1800 =
   '{"schema":"gamebuddy-desktop-ptt-control/v1","protocolVersion":1,"type":"typing_state","webEditingFocused":false,"heartbeatAtMs":1800}\n';
+
+function requireWindowsNamedPipe(t: TestContext): boolean {
+  if (process.platform === "win32") return true;
+  t.skip(
+    "the real Windows named pipe control surface cannot be constructed on a POSIX host; CI's windows-latest `pnpm test` job is where it runs.",
+  );
+  return false;
+}
 
 function startFrame(triggeredAtMs: number): PttControlFrame {
   return Object.freeze({
@@ -359,7 +367,7 @@ test("ptt arbiter serializes concurrent overlapping starts behind one async call
 });
 
 test("real Windows named pipe round trip drives start, overlap, stop, typing_state and closes cleanly", async (t) => {
-  if (process.platform !== "win32") return t.skip("Windows named pipe ptt control");
+  if (!requireWindowsNamedPipe(t)) return;
   const started: number[] = [];
   const stopped: number[] = [];
   const typing: Array<Readonly<{ webEditingFocused: boolean; heartbeatAtMs: number }>> = [];
@@ -418,7 +426,7 @@ test("real Windows named pipe round trip drives start, overlap, stop, typing_sta
 });
 
 test("real Windows named pipe rejects malformed frames and oversized partial frames by closing the socket", async (t) => {
-  if (process.platform !== "win32") return t.skip("Windows named pipe ptt control");
+  if (!requireWindowsNamedPipe(t)) return;
   const received: PttControlFrame[] = [];
   const handle = await startDesktopPttControlPipeServer({
     arbiter: {

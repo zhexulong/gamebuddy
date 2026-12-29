@@ -11,14 +11,23 @@
  *    emits the sentence immediately — first-chunk latency is bounded by
  *    sentence arrival, not by the accumulation window.
  *  - If no boundary completes within ACCUMULATOR_MS, the buffered text emits
- *    as a partial sentence so playback is never starved (anti-swallow/deadlock
- *    guard): a pending tail is never discarded by waiting for a terminator.
+ *    as a partial sentence once it is long enough or reaches a clause pause,
+ *    so tiny unpunctuated fragments keep waiting for prosody context while
+ *    playback is never starved (anti-swallow/deadlock guard): a pending tail
+ *    is never discarded by waiting for a terminator. MAX_ACCUMULATOR_WAIT_MS
+ *    is the hard ceiling that flushes even a stalled short tail.
  *  - A single unterminated sentence longer than MAX_CHUNK_LENGTH is hard-cut
  *    so one long clause cannot block the stream.
  *  - Markdown fenced code blocks and symbol-only noise are skipped: they are
  *    not speakable expressions.
  */
-export const ACCUMULATOR_MS = 100;
+import { createReasoningStreamFilter } from "./speakable-text.js";
+
+export const ACCUMULATOR_MS = 350;
+/** Hard ceiling so a stalled short tail always reaches TTS (anti-swallow bound). */
+export const MAX_ACCUMULATOR_WAIT_MS = 1_200;
+/** Short unpunctuated fragments below this length wait for more context. */
+export const MIN_PARTIAL_CLAUSE_LENGTH = 5;
 export const MAX_CHUNK_LENGTH = 200;
 /** MiMo emotion/direction tags are short, punctuation-free tokens; longer parenthesised spans are action beats. */
 export const MAX_TAG_LENGTH = 12;
@@ -26,7 +35,8 @@ export const MAX_TAG_LENGTH = 12;
 export type SentenceChunk = Readonly<{ text: string; complete: boolean }>;
 
 const FENCE_OPEN_RE = /^\s*(?:```|~~~)\s*$/;
-const SYMBOL_NOISE_RE = /^[\s`~*_\-=+|<>#\[\](){}.:;"'…—•·]*$/;
+const SYMBOL_NOISE_RE = /^[\p{P}\p{S}\s]*$/u;
+const PAUSE_DELIMITER_RE = /[\s，、,;；]/u;
 
 export class StreamingSentenceChunker {
   #buffer = "";
@@ -35,6 +45,7 @@ export class StreamingSentenceChunker {
   #fenceActive = false;
   #actionBeatActive = false;
   #boldActive = false;
+  #reasoning = createReasoningStreamFilter();
 
   public constructor(locale = "zh-CN") {
     this.#segmenter = new Intl.Segmenter(locale, { granularity: "sentence" });
@@ -50,6 +61,7 @@ export class StreamingSentenceChunker {
     this.#fenceActive = false;
     this.#actionBeatActive = false;
     this.#boldActive = false;
+    this.#reasoning.reset();
   }
 
   /**
@@ -59,30 +71,40 @@ export class StreamingSentenceChunker {
    */
   public push(text: string, nowMs: number): readonly SentenceChunk[] {
     if (text.length === 0) return [];
-    this.#buffer += text;
-    // Markdown fenced code is not speakable: strip fenced regions before any
-    // segmentation so a fence boundary can never form a sentence edge.
-    this.#buffer = this.#stripFenced(this.#buffer);
-    // Character-card action beats (*...*) are stage direction, not speech:
-    // strip them exactly like fenced regions so a beat boundary can never
-    // form a sentence edge either. **emphasis** survives (it is spoken
-    // content, not a beat) exactly like extractSpeakableText.
-    this.#buffer = this.#stripActionBeats(this.#buffer);
-    // Parenthesised spans: short MiMo tags survive, sentence-like action
-    // beats are stripped (same rule as extractSpeakableText, streamed).
-    this.#buffer = this.#stripParenBeats(this.#buffer);
-    if (this.#firstPushMs === undefined) this.#firstPushMs = nowMs;
+    const speakableDelta = this.#reasoning.push(text);
+    if (speakableDelta.length > 0) {
+      // Stateful strippers (*...*, fenced blocks) process only the arriving delta
+      // before joining #buffer, so buffered text can never be re-toggled.
+      let cleanDelta = this.#stripFenced(speakableDelta);
+      cleanDelta = this.#stripActionBeats(cleanDelta);
+      if (cleanDelta.length > 0) {
+        this.#buffer += cleanDelta;
+        this.#buffer = stripUnmatchedClosingParens(this.#stripParenBeats(this.#buffer));
+        if (this.#buffer.length === 0) return [];
+        if (this.#firstPushMs === undefined) this.#firstPushMs = nowMs;
+      }
+    }
+    if (this.#buffer.length === 0) return [];
     const chunks: SentenceChunk[] = [];
 
     // Drain every completed sentence first so punctuation never waits on the
-    // accumulation window.
-    let boundary = this.#firstBoundary(this.#buffer);
-    while (boundary !== null) {
+    // accumulation window, stopping before any unclosed parenthesised beat and
+    // keeping tag-only expressions attached to the dialogue that follows them.
+    let searchFrom = 0;
+    for (;;) {
+      const boundary = this.#firstBoundary(this.#buffer, searchFrom);
+      if (boundary === null) break;
       const sentence = this.#buffer.slice(0, boundary);
       const candidate = sentence.trim();
+      if (isTagOnlyExpression(candidate)) {
+        searchFrom = boundary;
+        continue;
+      }
       this.#buffer = this.#buffer.slice(boundary);
-      if (isSpeakable(candidate)) chunks.push(Object.freeze({ text: candidate, complete: true }));
-      boundary = this.#firstBoundary(this.#buffer);
+      searchFrom = 0;
+      if (isSpeakable(candidate) && !isTagOnlyExpression(candidate)) {
+        chunks.push(Object.freeze({ text: candidate, complete: true }));
+      }
       this.#firstPushMs = nowMs;
     }
 
@@ -92,7 +114,9 @@ export class StreamingSentenceChunker {
       const hardCut = this.#buffer.slice(0, MAX_CHUNK_LENGTH);
       const candidate = hardCut.trim();
       this.#buffer = this.#buffer.slice(MAX_CHUNK_LENGTH);
-      if (isSpeakable(candidate)) chunks.push(Object.freeze({ text: candidate, complete: false }));
+      if (isSpeakable(candidate) && !isTagOnlyExpression(candidate)) {
+        chunks.push(Object.freeze({ text: candidate, complete: false }));
+      }
       this.#firstPushMs = nowMs;
     }
     if (
@@ -100,26 +124,52 @@ export class StreamingSentenceChunker {
       nowMs - this.#firstPushMs >= ACCUMULATOR_MS &&
       this.#buffer.trim().length > 0
     ) {
-      const candidate = this.#buffer.trim();
-      this.#buffer = "";
-      this.#firstPushMs = undefined;
-      if (isSpeakable(candidate)) chunks.push(Object.freeze({ text: candidate, complete: false }));
+      const elapsedMs = nowMs - this.#firstPushMs;
+      const holdIndex = firstUnclosedParenIndex(this.#buffer);
+      const emitText = holdIndex === null ? this.#buffer : this.#buffer.slice(0, holdIndex);
+      const candidate = emitText.trim();
+      const readyForPartial =
+        elapsedMs >= MAX_ACCUMULATOR_WAIT_MS ||
+        candidate.length >= MIN_PARTIAL_CLAUSE_LENGTH ||
+        PAUSE_DELIMITER_RE.test(candidate);
+      if (!readyForPartial) return chunks;
+      if (holdIndex === null && isTagOnlyExpression(candidate)) {
+        return chunks;
+      }
+      if (holdIndex === null) {
+        this.#buffer = "";
+        this.#firstPushMs = undefined;
+      } else {
+        this.#buffer = this.#buffer.slice(holdIndex);
+      }
+      if (isSpeakable(candidate) && !isTagOnlyExpression(candidate)) {
+        chunks.push(Object.freeze({ text: candidate, complete: false }));
+      }
     }
     return chunks;
   }
 
   /** Emit any remaining buffered text as a final partial chunk. */
   public flush(): readonly SentenceChunk[] {
-    const candidate = this.#buffer.trim();
+    let tail = this.#reasoning.flush();
+    if (tail.length > 0) {
+      tail = this.#stripFenced(tail);
+      tail = this.#stripActionBeats(tail);
+      this.#buffer += tail;
+    }
+    const stripped = stripUnmatchedClosingParens(this.#stripParenBeats(this.#buffer));
+    const holdIndex = firstUnclosedParenIndex(stripped);
+    const closedPrefix = holdIndex === null ? stripped : stripped.slice(0, holdIndex);
+    const candidate = closedPrefix.trim();
     this.#buffer = "";
     this.#firstPushMs = undefined;
-    return isSpeakable(candidate)
+    return isSpeakable(candidate) && !isTagOnlyExpression(candidate)
       ? [Object.freeze({ text: candidate, complete: false })]
       : [];
   }
 
   #stripFenced(text: string): string {
-    if (!text.includes("`") && !text.includes("~")) return text;
+    if (!this.#fenceActive && !text.includes("`") && !text.includes("~")) return text;
     const kept: string[] = [];
     let start = 0;
     for (;;) {
@@ -152,7 +202,7 @@ export class StreamingSentenceChunker {
    * a beat or emphasis.
    */
   #stripActionBeats(text: string): string {
-    if (!text.includes("*")) return text;
+    if (!this.#actionBeatActive && !this.#boldActive && !text.includes("*")) return text;
     const out: string[] = [];
     let i = 0;
     while (i < text.length) {
@@ -216,17 +266,66 @@ export class StreamingSentenceChunker {
     return out.join("");
   }
 
-  #firstBoundary(text: string): number | null {
-    for (const segment of this.#segmenter.segment(text)) {
+  #firstBoundary(text: string, fromIndex = 0): number | null {
+    const parenCeiling = firstUnclosedParenIndex(text);
+    const searchable = parenCeiling === null ? text : text.slice(0, parenCeiling);
+    if (searchable.length <= fromIndex) return null;
+    for (const segment of this.#segmenter.segment(searchable)) {
+      const end = segment.index + segment.segment.length;
+      if (end <= fromIndex) continue;
       // A sentence segment is authoritative only when it ends in a terminator;
       // the terminator belongs to the emitted sentence, not the next one.
       const value = segment.segment;
       if (value.length > 0 && /(?:[。．.!?！？；;\n…]|["'”’」』）)]\s*)$/.test(value)) {
-        return segment.index + value.length;
+        return end;
       }
     }
     return null;
   }
+}
+
+function isTagOnlyExpression(candidate: string): boolean {
+  if (candidate.length === 0) return false;
+  if (!/(?:[（(][^()（）]+[）)]|\[[^\[\]]+\])/u.test(candidate)) return false;
+  const remainder = candidate.replace(/(?:[（(][^()（）]+[）)]|\[[^\[\]]+\]|[\p{P}\p{S}\s])+/gu, "");
+  return remainder.length === 0;
+}
+
+function firstUnclosedParenIndex(text: string): number | null {
+  for (let i = 0; i < text.length; i += 1) {
+    const ch = text[i];
+    if (ch === "(" || ch === "（") {
+      const closer = ch === "(" ? ")" : "）";
+      const end = text.indexOf(closer, i + 1);
+      if (end < 0) return i;
+      i = end;
+    }
+  }
+  return null;
+}
+
+function stripUnmatchedClosingParens(text: string): string {
+  if (!text.includes(")") && !text.includes("）")) return text;
+  const out: string[] = [];
+  for (let i = 0; i < text.length; i += 1) {
+    const ch = text[i];
+    if (ch === "(" || ch === "（") {
+      const closer = ch === "(" ? ")" : "）";
+      const end = text.indexOf(closer, i + 1);
+      if (end < 0) {
+        out.push(text.slice(i));
+        break;
+      }
+      out.push(text.slice(i, end + 1));
+      i = end;
+      continue;
+    }
+    if (ch === ")" || ch === "）") {
+      continue;
+    }
+    out.push(ch);
+  }
+  return out.join("");
 }
 
 function isSpeakable(candidate: string): boolean {

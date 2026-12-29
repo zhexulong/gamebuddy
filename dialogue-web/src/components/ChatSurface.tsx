@@ -2,7 +2,7 @@ import { MessageSquare } from "lucide-react";
 import { useCallback, useEffect, useState, type RefObject } from "react";
 import { type ChatMessagesSearchHitV1, chatTranscriptRevisionKey } from "../chat-messages-search-api";
 import type { Messages } from "../i18n";
-import type { BrowserMessageV1 } from "../reference-pipeline-api";
+import type { BrowserMessageV1, VoiceAsrFailurePayloadV1 } from "../reference-pipeline-api";
 import { armedRows, awaitingFirstWord, replyHasNoModel, isTurnInFlight, type ChatUIState } from "./chat-ui-state";
 import { Composer, type ComposerDraftActions, type ComposerSettingsAction, type VoiceSurfaceStateV1 } from "./Composer";
 import { SurfaceView } from "./SurfaceView";
@@ -56,6 +56,8 @@ export function ChatSurface({
   onStop,
   onOpenSettings,
   voice,
+  voicePartial = null,
+  voiceFailure = null,
   settingsAction,
   draftActions,
   composerFieldRef,
@@ -129,6 +131,8 @@ export function ChatSurface({
   /** Opens the Settings surface (the connection section is its first block). */
   onOpenSettings: () => void;
   voice?: VoiceSurfaceStateV1 | null;
+  voicePartial?: string | null;
+  voiceFailure?: VoiceAsrFailurePayloadV1 | null;
   settingsAction: ComposerSettingsAction;
   draftActions: ComposerDraftActions;
   /**
@@ -241,6 +245,16 @@ export function ChatSurface({
         // their unsent draft lives - so the surface says which read stood instead of replacing it.
         <p className="reference-turn-notice" role="status" data-testid="chat-arrival-notice">
           {arrivalNotice}
+        </p>
+      )}
+      {voicePartial !== null && (
+        <p className="reference-turn-notice" role="status" data-voice-partial="">
+          {voicePartial}
+        </p>
+      )}
+      {voiceFailure !== null && (
+        <p className="reference-turn-notice" role="status" data-voice-failure-reason={voiceFailure.reasonCode}>
+          {voiceFailure.noSpeech ? labels.voiceFailureNoSpeech : labels.voiceFailure}
         </p>
       )}
       {notice !== null && (

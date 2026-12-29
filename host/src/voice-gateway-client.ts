@@ -23,14 +23,19 @@ import {
   type VoiceInputDeviceInfo,
 } from "@gamebuddy/voice-protocol";
 
-import type {
-  FinalVoiceInput,
-  VoiceAudioEpochAdmission,
-  VoiceAudioEpochBinding,
-  VoiceEnqueueAdmission,
-  VoiceExpression,
-  VoiceSpeechPort,
+import { MAX_VOICE_PARTIAL_TRANSCRIPT_CHARS } from "./tavern/browser-contract/schema-primitives.js";
+
+import {
+  VOICE_ASR_NO_SPEECH_REASON,
+  type FinalVoiceInput,
+  type VoiceAudioEpochAdmission,
+  type VoiceAudioEpochBinding,
+  type VoiceEnqueueAdmission,
+  type VoiceExpression,
+  type VoiceSpeechPort,
 } from "./voice.js";
+
+export { VOICE_ASR_NO_SPEECH_REASON };
 
 /**
  * Opaque construction capability for the semantic Game entry. Its branded
@@ -54,8 +59,7 @@ type GameVoicePresentationPayload = Readonly<{
 
 const GAME_VOICE_PRESENTATIONS = new WeakMap<object, GameVoicePresentationPayload>();
 
-export const VOICE_ASR_NO_SPEECH_REASON = "asr_no_speech";
-export const MAX_PARTIAL_TRANSCRIPT_LENGTH = 1_000;
+export const MAX_PARTIAL_TRANSCRIPT_LENGTH = MAX_VOICE_PARTIAL_TRANSCRIPT_CHARS;
 
 export type VoicePartialTranscript = Readonly<{
   sessionId: string;
@@ -470,6 +474,34 @@ export class LocalVoiceGatewayClient implements VoiceSpeechPort {
         }),
       ),
     );
+  }
+
+  public async pttStart(options: Readonly<{ sessionId: string; inputId?: string; locale?: string }>): Promise<void> {
+    const response = await this.request("ptt_start", {
+      sessionId: options.sessionId,
+      ...(options.inputId === undefined ? {} : { inputId: options.inputId }),
+      ...(options.locale === undefined ? {} : { locale: options.locale }),
+    });
+    if (response.type !== "accepted" || response.value === false)
+      throw new Error(response.type === "error" ? response.reasonCode : "voice_ptt_start_rejected");
+  }
+
+  public async pttStop(options: Readonly<{ reasonCode?: string }> = {}): Promise<void> {
+    const response = await this.request(
+      "ptt_stop",
+      options.reasonCode === undefined ? {} : { reasonCode: options.reasonCode },
+    );
+    if (response.type !== "accepted" || response.value === false)
+      throw new Error(response.type === "error" ? response.reasonCode : "voice_ptt_stop_rejected");
+  }
+
+  public async captureCancel(options: Readonly<{ reasonCode?: string }> = {}): Promise<void> {
+    const response = await this.request(
+      "capture_cancel",
+      options.reasonCode === undefined ? {} : { reasonCode: options.reasonCode },
+    );
+    if (response.type !== "accepted" || response.value === false)
+      throw new Error(response.type === "error" ? response.reasonCode : "voice_capture_cancel_rejected");
   }
 
   public async health(voiceProfile?: string): Promise<

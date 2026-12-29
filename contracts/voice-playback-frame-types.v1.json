@@ -1,0 +1,17 @@
+{
+  "schema": "vocabulary-contract/v1",
+  "purpose": "The GBPB Voice playback frame types shared by the Host bridge and the browser playback client.",
+  "members": ["data", "cancel", "end"],
+  "outputs": {
+    "host": {
+      "path": "host/src/voice-playback-frame-types.generated.ts",
+      "symbol": "VOICE_PLAYBACK_FRAME_TYPES",
+      "type": "VoicePlaybackFrameType"
+    },
+    "ts": {
+      "path": "dialogue-web/src/voice-playback-frame-types.generated.ts",
+      "symbol": "VOICE_PLAYBACK_FRAME_TYPES",
+      "type": "VoicePlaybackFrameType"
+    }
+  }
+}
