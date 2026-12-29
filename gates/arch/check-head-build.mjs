@@ -244,6 +244,7 @@ const REPOSITORY_ROOT = findRepositoryRoot(import.meta.url);
 /** The two layers' own inputs, declared here so a moved project is one edit and the header cannot drift from the code. */
 export const HOST_TYPESCRIPT = "host/node_modules/typescript/lib/tsc.js";
 export const HOST_PROJECT = "host/tsconfig.json";
+export const WORKSPACE_PACKAGE_PROJECTS = ["packages/voice-protocol/tsconfig.json"];
 
 /**
  * The Host's own suite: the project its tests are compiled from, the preload every compiled test runs under, and the
@@ -514,6 +515,56 @@ export function runLayer({ layer, root, run = spawnSync, timeoutMs = LAYER_TIMEO
 /** Every layer's verdict, in the order they are declared: nothing is skipped to save time. */
 function readLayers({ layers, root, run, timeoutMs }) {
   return layers.map((layer) => runLayer({ layer, root, run, timeoutMs }));
+}
+
+/**
+ * Compiles workspace packages consumed via relative pnpm symlinks inside the detached worktree
+ * from committed bytes before Host type-checking or compiled Host tests resolve them.
+ */
+export function buildWorkspacePackages({
+  worktree,
+  run = spawnSync,
+  timeoutMs = LAYER_TIMEOUT_MS,
+  logDirectory = tmpdir(),
+}) {
+  const projects = WORKSPACE_PACKAGE_PROJECTS.filter((project) => existsSync(join(worktree, project)));
+  if (projects.length === 0 || !existsSync(join(worktree, HOST_TYPESCRIPT))) return null;
+  for (const project of projects) {
+    const { outcome, ms, lines } = runToLog({
+      command: process.execPath,
+      args: [HOST_TYPESCRIPT, "--project", project],
+      cwd: worktree,
+      run,
+      timeoutMs,
+      logPath: join(logDirectory, `head-build-workspace-${process.pid}.log`),
+    });
+    const diagnostics = [...new Set(lines.filter((line) => HOST_DIAGNOSTIC.test(line)))];
+    if (outcome.error?.code === "ETIMEDOUT") {
+      killTree(outcome.pid);
+      return {
+        name: "host",
+        outcome: "failed",
+        exitCode: null,
+        ms,
+        diagnostics,
+        notCovered: [],
+        tail: lines.slice(-3),
+        reason: `head_build_layer_timeout:host:${timeoutMs}ms`,
+      };
+    }
+    const exitCode = typeof outcome.status === "number" ? outcome.status : 1;
+    if (exitCode !== 0)
+      return {
+        name: "host",
+        outcome: "failed",
+        exitCode,
+        ms,
+        diagnostics,
+        notCovered: [],
+        tail: lines.slice(-3),
+      };
+  }
+  return { outcome: "passed" };
 }
 
 //
@@ -1014,6 +1065,10 @@ export function junctionPlan({ worktree, root = REPOSITORY_ROOT }) {
     { link: join(worktree, "node_modules"), target: join(root, "node_modules") },
     { link: join(worktree, "host", "node_modules"), target: join(root, "host", "node_modules") },
     { link: join(worktree, "dialogue-web", "node_modules"), target: join(root, "dialogue-web", "node_modules") },
+    {
+      link: join(worktree, "packages", "voice-protocol", "node_modules"),
+      target: join(root, "packages", "voice-protocol", "node_modules"),
+    },
   ].filter((entry) => existsSync(entry.target));
 }
 
@@ -1111,7 +1166,13 @@ function measureCommit({ git, run, layers, timeoutMs, fileTimeoutMs, updateBasel
   const refused = worktreeBlockedReason({ git, worktree, revision });
   if (refused !== null) return blockedReading(rev, refused.blocked.code, refused.blocked.detail);
   linkSubmoduleTrees({ git, worktree, root, revision });
-  const read = readLayers({ layers: layers ?? buildLayers(), root: worktree, run, timeoutMs });
+  const workspace = layers === null ? buildWorkspacePackages({ worktree, run, timeoutMs }) : null;
+  const targetLayers =
+    workspace?.outcome === "failed"
+      ? buildLayers().filter((layer) => layer.name !== "host")
+      : (layers ?? buildLayers());
+  const layerResults = readLayers({ layers: targetLayers, root: worktree, run, timeoutMs });
+  const read = workspace?.outcome === "failed" ? [workspace, ...layerResults] : layerResults;
   const errors = read.reduce((total, layer) => total + layer.diagnostics.length, 0);
   const host = read.find((layer) => layer.name === "host");
   const tests =

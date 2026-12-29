@@ -44,6 +44,7 @@ import { dirname, join } from "node:path";
 import test from "node:test";
 
 import {
+  buildWorkspacePackages,
   headTestsLines,
   junctionPlan,
   linkNativeHelperPairs,
@@ -845,4 +846,36 @@ test("junctionPlan includes dialogue-web/node_modules when present so head_tests
       join(worktree, "dialogue-web", "node_modules"),
     ],
   );
+});
+
+test("buildWorkspacePackages compiles committed workspace tsconfig before Host runs and reports diagnostics on failure", () => {
+  const worktree = scratch("workspace-pkg-wt");
+  mkdirSync(join(worktree, "host", "node_modules", "typescript", "lib"), { recursive: true });
+  mkdirSync(join(worktree, "packages", "voice-protocol"), { recursive: true });
+  writeFileSync(join(worktree, "host", "node_modules", "typescript", "lib", "tsc.js"), "");
+  writeFileSync(join(worktree, "packages", "voice-protocol", "tsconfig.json"), "{}");
+
+  const calls = [];
+  const passed = buildWorkspacePackages({
+    worktree,
+    run: (command, args) => {
+      calls.push([command, ...args]);
+      return { status: 0, error: null };
+    },
+  });
+  assert.equal(passed?.outcome, "passed");
+  assert.equal(calls.length, 1);
+  assert.deepEqual(calls[0].slice(-2), ["--project", "packages/voice-protocol/tsconfig.json"]);
+
+  const failed = buildWorkspacePackages({
+    worktree,
+    run: (_command, _args, options) => {
+      writeSync(options.stdio[1], "packages/voice-protocol/src/v2.ts(10,3): error TS2322: bad\n");
+      return { status: 2, error: null };
+    },
+  });
+  assert.equal(failed?.outcome, "failed");
+  assert.equal(failed?.name, "host");
+  assert.equal(failed?.exitCode, 2);
+  assert.equal(failed?.diagnostics.length, 1);
 });
