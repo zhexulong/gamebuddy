@@ -158,6 +158,10 @@ test("Host bootstrap reaches private composition construction for a valid root a
       join(generationRoot, "voice-bootstrap.js"),
       'export async function connectHealthyVoiceGateway() { throw new Error("fixture_voice_unused"); }\nexport async function connectHealthyVoiceGatewayWith() { throw new Error("fixture_voice_unused"); }\n',
     );
+    await writeFile(
+      join(generationRoot, "extension-loader.js"),
+      "export async function loadInstalledExtensionBindingsFromRoots() { return { loaded: [], rejected: [] }; }\n",
+    );
     await cp(
       resolve(sourceDirectory, "..", "..", "windows-reparse-inspector"),
       join(generationRoot, "windows-reparse-inspector"),
