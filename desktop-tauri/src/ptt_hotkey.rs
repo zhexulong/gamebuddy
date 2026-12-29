@@ -217,9 +217,10 @@ fn format_hotkey_virtual_key(virtual_key: u16) -> String {
     if (VK_F1..=(VK_F1 + 23)).contains(&virtual_key) {
         return format!("F{}", (virtual_key - VK_F1) + 1);
     }
-    if (b'A'..=b'Z').contains(&(virtual_key as u8)) || (b'0'..=b'9').contains(&(virtual_key as u8))
+    if let Ok(byte) = u8::try_from(virtual_key)
+        && (byte.is_ascii_uppercase() || byte.is_ascii_digit())
     {
-        return String::from(virtual_key as u8 as char);
+        return String::from(byte as char);
     }
     format!("0x{virtual_key:02X}")
 }
