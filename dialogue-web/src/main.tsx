@@ -21,19 +21,20 @@ import "./ui-polish-v10.css";
 /**
  * The one browser entry point.
  *
- * This product ships a single frontend, so the fragment marker is a fixed
- * identity rather than a surface selector: the Host generates it
- * (`#profile=composed-reference-game&boot=…`), the app keeps it across the
- * one-time bootstrap redeem, and a reload re-selects the same app through the
- * session cookie. A fragment that does not name this product's own identity is
- * not this product's surface, so nothing is mounted for it.
+ * The Host mounts this frontend under a profile fragment
+ * (`#profile=<profile-id>&boot=…`); the app keeps the fragment across the
+ * one-time bootstrap redeem, and a reload re-selects the app through the
+ * session cookie. The profile marker is a generic token rather than a fixed
+ * game identity so an installed extension surface can select the same shell;
+ * a fragment with no valid token mounts nothing.
  */
-const PROFILE = "composed-reference-game";
+const PROFILE_PATTERN = /^[a-z][a-z0-9-]{0,63}$/u;
 
 const rootElement = document.getElementById("root");
 if (rootElement) {
   const hashParams = new URLSearchParams(window.location.hash.slice(1));
-  if (hashParams.get("profile") === PROFILE) {
+  const profile = hashParams.get("profile");
+  if (profile !== null && PROFILE_PATTERN.test(profile)) {
     createRoot(rootElement).render(<ComposedReferenceGameApp />);
   }
 }

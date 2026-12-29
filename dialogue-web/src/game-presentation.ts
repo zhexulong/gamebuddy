@@ -281,6 +281,7 @@ export function installationDiscoveryFailureState(code: string | null): Installa
  */
 export function installationSelectionState(
   status: StardewInstallationMutationV1["status"],
+  reason: string | undefined = undefined,
 ): InstallationDiscoveryState {
   switch (status) {
     case "registered":
@@ -288,12 +289,8 @@ export function installationSelectionState(
       return "confirmed";
     case "cancelled":
       return "cancelled";
-    case "mod_loader_missing":
-      return "mod-loader-missing";
-    case "not_stardew_installation":
-      return "not-stardew-installation";
-    case "reparse_point":
-      return "reparse-point";
+    case "refused":
+      return REFUSED_REASON_STATES[reason ?? ""] ?? "selection-unavailable";
     case "expired":
       return "expired";
     case "unavailable":
@@ -302,6 +299,12 @@ export function installationSelectionState(
       return assertNever(status);
   }
 }
+
+const REFUSED_REASON_STATES: Readonly<Record<string, InstallationDiscoveryState>> = Object.freeze({
+  mod_loader_missing: "mod-loader-missing",
+  not_stardew_installation: "not-stardew-installation",
+  reparse_point: "reparse-point",
+});
 
 /** The localized label for an installation-discovery state (design/104 §5.1/§6). */
 export function installationStateLabel(labels: Messages, state: InstallationDiscoveryState): string {
@@ -432,7 +435,7 @@ export function orderCandidatesByReadiness<T extends { readonly modLoader: "pres
  * The candidate's own note, as player text.
  *
  * The Host's projection publishes exactly one note or none - the redacted path
- * notice (`host/src/games/stardew/provider.ts`, `projectDiscoveryReadResult`) -
+ * notice (`host/src/extensions/stardew/provider.ts`, `projectDiscoveryReadResult`) -
  * and every other display path it read is collapsed to `null`. So a note is the
  * fact that the path the scan used is not shown, and the panel says that in the
  * player's language instead of repeating the Host's English sentence.

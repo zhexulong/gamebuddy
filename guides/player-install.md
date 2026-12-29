@@ -22,14 +22,14 @@
 ```bash
 pnpm install
 pnpm build
-pnpm build:player-distribution
-# desktop/dist/setup/GameBuddy.Setup.exe
+pnpm --dir host run build:player-release
+# desktop/dist/release/GameBuddy.Setup.exe
 ```
 
 干净机验收（Windows Sandbox，可选）：
 
 ```bash
-pnpm run:sandbox-level3 -- --setup desktop/dist/setup/GameBuddy.Setup.exe
+pnpm run:sandbox-level3 -- --setup desktop/dist/release/GameBuddy.Setup.exe
 ```
 
 ## 首次运行

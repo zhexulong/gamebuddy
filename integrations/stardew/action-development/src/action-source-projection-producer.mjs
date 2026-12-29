@@ -134,17 +134,17 @@ const ACTION_SOURCE_PATHS = Object.freeze([
   },
   {
     category: "host_registry",
-    path: "host/src/games/stardew/tools/action-registry.ts",
+    path: "host/src/extensions/stardew/tools/action-registry.ts",
     maxBytes: 256 * 1024,
   },
   {
     category: "host_game_tools",
-    path: "host/src/games/stardew/tools/game-tools.ts",
+    path: "host/src/extensions/stardew/tools/game-tools.ts",
     maxBytes: 256 * 1024,
   },
   {
     category: "host_protocol",
-    path: "host/src/games/stardew/bridge/protocol.ts",
+    path: "host/src/extensions/stardew/bridge/protocol.ts",
     maxBytes: 512 * 1024,
   },
   {

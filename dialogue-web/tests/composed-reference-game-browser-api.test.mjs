@@ -467,21 +467,20 @@ test("the client mirror decodes every selection refusal the contract declares, b
       "accepted",
       "cancelled",
       "expired",
-      "mod_loader_missing",
-      "not_stardew_installation",
+      "refused",
       "registered",
-      "reparse_point",
       "unavailable",
     ],
     "the contract's declared statuses are read from its own declaration",
   );
   for (const status of members) {
-    const recorder = transport(jsonResponse(root()), jsonResponse({ apiVersion: 1, status }));
+    const payload = status === "refused" ? { apiVersion: 1, status, reason: "mod_loader_missing" } : { apiVersion: 1, status };
+    const recorder = transport(jsonResponse(root()), jsonResponse(payload));
     const api = createComposedReferenceGameBrowserApi(recorder.fetch);
     await api.bootstrap(HANDLE);
     assert.deepEqual(
       await api.openStardewInstallationPicker(),
-      { apiVersion: 1, status },
+      payload,
       `the mirror must decode the contract's declared ${status}`,
     );
   }

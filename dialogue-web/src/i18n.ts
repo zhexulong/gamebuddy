@@ -1351,7 +1351,7 @@ const en = {
   // parentheses are the player's own punctuation rather than the Host's.
   gameInstallationCandidateLocation: "{{name}} ({{location}})",
   // The Host redacts the installation's path and says so in its own English
-  // (`host/src/games/stardew/provider.ts`); the panel states that fact itself.
+  // (`host/src/extensions/stardew/provider.ts`); the panel states that fact itself.
   gameInstallationHintPathHidden: "Folder path hidden.",
 
   // Game data disclosure. The dump is what the composed state route publishes

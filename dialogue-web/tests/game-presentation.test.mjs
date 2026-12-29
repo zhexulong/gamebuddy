@@ -718,7 +718,7 @@ function selectionStatuses(file, what, aliasName) {
   };
   visit(sourceFile);
   assert.notEqual(members, null, `${what}: ${aliasName} declares no string-literal status union`);
-  assert.ok(members.length >= 8, `${what}: derived ${members.length} member(s), so the parse is wrong`);
+  assert.ok(members.length >= 6, `${what}: derived ${members.length} member(s), so the parse is wrong`);
   return members;
 }
 
@@ -728,8 +728,25 @@ function hostSelectionStatuses() {
   const body = source.match(/export const GameDiscoveryMutationResultV1Schema = Type\.Union\(\[([\s\S]*?)\n\]\);/u)?.[1];
   assert.notEqual(body, undefined, "GameDiscoveryMutationResultV1Schema must be declared in the Host contract");
   const statuses = [...body.matchAll(/status: Type\.Literal\("([a-z_]+)"\)/gu)].map((match) => match[1]);
-  assert.ok(statuses.length >= 8, `derived ${statuses.length} Host selection status(es), so the parse is wrong`);
+  assert.ok(statuses.length >= 6, `derived ${statuses.length} Host selection status(es), so the parse is wrong`);
   return statuses;
+}
+
+/** The bounded refusal reasons the Stardew extension emits, read from its owner. */
+function hostExtensionRefusalReasons() {
+  const owner = join(
+    WEB_ROOT,
+    "..",
+    "host",
+    "src",
+    "extensions",
+    "stardew",
+    "player-launched-installation-owner.ts",
+  );
+  const body = readFileSync(owner, "utf8");
+  const reasons = [...body.matchAll(/reason: "([a-z][a-z0-9_]{0,63})"/gu)].map((match) => match[1]);
+  assert.ok(reasons.length >= 3, `derived ${reasons.length} extension refusal reason(s), so the parse is wrong`);
+  return [...new Set(reasons)].sort();
 }
 
 test("every selection answer the Host can send names its own panel state and its own sentence", () => {
@@ -748,16 +765,22 @@ test("every selection answer the Host can send names its own panel state and its
   const declaredStates = INSTALLATION_STATES;
   const table = [];
   const failures = [];
-  // The refusals, which are the members that carry a cause: each has to be its own state, because two
-  // causes a player must tell apart may not read as one sentence.
+  // Each refusal the Host can publish has to be its own state, because two causes a player must tell
+  // apart may not read as one sentence. Generic statuses and extension refusal reasons are both derived.
   const refusals = new Set();
-  for (const status of client) {
-    const state = installationSelectionState(status);
-    table.push(`${status.padEnd(24)} ${state}`);
+  const pairs = client.flatMap((status) =>
+    status === "refused"
+      ? hostExtensionRefusalReasons().map((reason) => ({ status, reason }))
+      : [{ status, reason: undefined }],
+  );
+  for (const { status, reason } of pairs) {
+    const state = installationSelectionState(status, reason);
+    table.push(`${(status + (reason === undefined ? "" : `:${reason}`)).padEnd(36)} ${state}`);
     if (!declaredStates.includes(state))
-      failures.push(`${status} maps to ${state}, which InstallationDiscoveryState does not declare`);
+      failures.push(`${status}${reason === undefined ? "" : `:${reason}`} maps to ${state}, which InstallationDiscoveryState does not declare`);
     if (status === "registered" || status === "accepted" || status === "cancelled") continue;
-    if (refusals.has(state)) failures.push(`${status} reads as the same state as another refusal: ${state}`);
+    if (refusals.has(state))
+      failures.push(`${status}${reason === undefined ? "" : `:${reason}`} reads as the same state as another refusal: ${state}`);
     refusals.add(state);
   }
   for (const locale of locales) {
@@ -772,10 +795,12 @@ test("every selection answer the Host can send names its own panel state and its
   }
   // A refusal that names no cause is the defect this gate exists for, so the unnamed member is the one
   // that must say nothing about the folder - and it is exactly one member.
-  const unnamed = client.filter((status) => installationSelectionState(status) === "selection-unavailable");
+  const unnamed = client.filter(
+    (status) => status !== "refused" && installationSelectionState(status) === "selection-unavailable",
+  );
   assert.deepEqual(unnamed, ["unavailable"], "the unnamed refusal is not the single member that names no cause");
   console.log(
-    `[selection answers] examined ${client.length} status(es) x ${locales.length} locale(s), ` +
+    `[selection answers] examined ${client.length} status(es) and ${pairs.length} answer(s) x ${locales.length} locale(s), ` +
       `${refusals.size} refusal state(s):\n  ${table.join("\n  ")}`,
   );
   assert.deepEqual(failures, [], "every selection answer names its own state and its own sentence");

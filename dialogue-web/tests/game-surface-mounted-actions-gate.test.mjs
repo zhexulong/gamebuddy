@@ -16,7 +16,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 
-import { createPlayerLaunchedGamePresentation } from "../../host/src/composition/stardew/player-launched-game-presentation.js";
+import { createPlayerLaunchedGamePresentation } from "../../host/src/extensions/stardew/player-launched-game-presentation.js";
 import { deriveGameSessionControls } from "../src/game-lifecycle-controls.ts";
 
 const CONTEXT = Object.freeze({
@@ -165,7 +165,7 @@ test("the player-launched Game surface offers only forward actions its mounted p
     if (typeof presentation.lifecycleActivationBindingSink.activate === "function")
       mountedOperations.add("lifecycle.activate");
 
-    for (const preserved of ["game.state.read", "game.stardew.settings.read", "game.stardew.settings.update"])
+    for (const preserved of ["game.state.read", "game.settings.read", "game.settings.update"])
       assert.ok(mountedOperations.has(preserved), `the player-launched profile still mounts ${preserved}`);
 
     const findings = [];

@@ -482,8 +482,8 @@ public sealed class DeclaredToolSelectionTests
 
     private const string ResourceToolActions = "integrations/stardew/farmhandexecutioncontroller.resourcetoolactions.cs";
     private const string FarmingConstructionActions = "integrations/stardew/farmhandexecutioncontroller.farmingconstructionactions.cs";
-    private const string HostCompletionContracts = "host/src/games/stardew/stardew-completion-contracts.ts";
-    private const string HostTreeEvidenceKeys = "host/src/games/stardew/stardew-completion-evidence-primitives.ts";
+    private const string HostCompletionContracts = "host/src/extensions/stardew/stardew-completion-contracts.ts";
+    private const string HostTreeEvidenceKeys = "host/src/extensions/stardew/stardew-completion-evidence-primitives.ts";
 
     /// <summary>
     /// An actor whose tool is at Clint's, installed as <c>Game1.player</c> for the duration. The resolver reads the

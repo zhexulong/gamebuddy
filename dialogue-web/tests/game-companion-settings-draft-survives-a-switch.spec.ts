@@ -48,7 +48,7 @@ async function mount(page: Page): Promise<void> {
   await page.route("**/api/composed-reference-game/v1/game/installation/discovery", (route) =>
     route.fulfill(jsonOk({ apiVersion: 1, candidates: [], diagnostics: [] })),
   );
-  await page.route("**/api/composed-reference-game/v1/game/stardew/settings", (route) =>
+  await page.route("**/api/composed-reference-game/v1/game/settings", (route) =>
     route.fulfill(jsonOk(playerSettings)),
   );
   await page.goto(`/#profile=composed-reference-game&boot=${token}`);

@@ -184,14 +184,14 @@ const WITHHELD_SCALAR_KEYS: Readonly<Record<string, string>> = Object.freeze({
 
 export const PROJECTION_SOURCES = Object.freeze([
   "host/src/fact-brief.ts",
-  "host/src/games/stardew/bridge/snapshot-projection.ts",
+  "host/src/extensions/stardew/bridge/snapshot-projection.ts",
 ]);
 `,
   tools: "Copy the expectedTargetId from the worldObjectTargets entries of the MOST RECENT observe result.",
   perTurnFields: new Set(),
   projectionSources: new Map([
     ["host/src/fact-brief.ts", ""],
-    ["host/src/games/stardew/bridge/snapshot-projection.ts", ""],
+    ["host/src/extensions/stardew/bridge/snapshot-projection.ts", ""],
   ]),
 });
 
@@ -818,7 +818,7 @@ test("the real tree is measured, and every red it reports is named", { skip: DEC
     report.findings.filter((finding) => finding.kind === "consumption" || finding.kind === "quadrant"),
     [],
   );
-  // Printed and counted, never red. Re-measured 2026-12-04: `PendingLevelUpChoices` left this list - `host/src/games/stardew/tools/game-tools.ts`
+  // Printed and counted, never red. Re-measured 2026-12-04: `PendingLevelUpChoices` left this list - `host/src/extensions/stardew/tools/game-tools.ts`
   // reads it now - so the list itself is the reading.
   assert.deepEqual(report.consumption.withoutConsumer, [
     "ArtifactSpotFarmSourceCount", "PresentationLocale", "CurrentToolSlotItem", "FixedInteractionPointsOmitted",
@@ -1197,7 +1197,7 @@ test("a published scalar no consumer reads is red, exactly as a family would be"
     "the fixture's inventory names neither projection nor withholding for it, so it is a decision nobody made",
   );
   const unclassified = report.findings.find((finding) => finding.kind === "consumption");
-  assert.match(unclassified.detail, /host\/src\/games\/stardew\/bridge\/snapshot-projection-coverage\.ts/u);
+  assert.match(unclassified.detail, /host\/src\/extensions\/stardew\/bridge\/snapshot-projection-coverage\.ts/u);
   assert.equal(unclassified.id, null, "an unclassified field cannot be baselined away");
 
   // The same field, declared withheld, is classified and stops reding - so the check is about the decision, not

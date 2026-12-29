@@ -1524,7 +1524,7 @@
         "closesWhen": "the body loop reports the navigation hold through `WorldModel.DescribeNavigationHold` instead of minting the collapsed word itself"
       },
       {
-        "file": "host/src/games/stardew/stardew-action-remedy.ts",
+        "file": "host/src/extensions/stardew/stardew-action-remedy.ts",
         "verdict": "second_spelling_owed",
         "what": "the remedy table carries a case for the collapsed hold word (line 1045, `case \"player_not_actionable\":`): the Host mints nothing here, it names the countermeasure for a word the Mod still produces, so the second spelling is the one the Mod's own producers mint",
         "owner": "host-game-surface",
@@ -1536,7 +1536,7 @@
         "id": "snapshot.actionable",
         "form": "!snapshot.actionable",
         "whyForbidden": "a derived boolean collapses every hold into one word: `player_not_actionable` came to mean menu, cutscene, faint, eating and tool swing at once, leaving an Agent no countermeasure to choose",
-        "history": "host/src/games/stardew/stardew-action-remedy.ts:5 - the Host answered a held body with this and nothing else"
+        "history": "host/src/extensions/stardew/stardew-action-remedy.ts:5 - the Host answered a held body with this and nothing else"
       },
       {
         "id": "snapshot.actionable_guard",

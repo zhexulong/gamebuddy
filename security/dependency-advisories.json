@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "artifactKind": "dependency_advisory_snapshot",
   "snapshotId": "minimatch-11.0.3-zero-advisories",
-  "generatedAt": "2026-12-27T21:16:06.435Z",
+  "generatedAt": "2026-12-29T07:22:43.297Z",
   "scanner": {
     "identity": "pnpm-audit",
     "version": "pnpm@11.1.3",
@@ -12,7 +12,7 @@
   "lockfiles": {
     "pnpm-lock.yaml": {
       "present": true,
-      "sha256": "f6e1132023b36955c5e3229f1f454499c35a97ed62adc7ff2e49aabb02c976dd"
+      "sha256": "dbde23890eda7296d38bdce5d12264c02b20cbd26e89f5509de13a7aee5a4a52"
     },
     "vendor/magic-context/bun.lock": {
       "present": true,

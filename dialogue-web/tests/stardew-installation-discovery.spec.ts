@@ -315,7 +315,7 @@ test.describe("B2 installation discovery: route-mocked UI behavior", () => {
     await mountGameDrawerRoutes(page);
     await page.route(DRAFT_ROUTE, (route) => route.fulfill(jsonOk({ apiVersion: 1, revision: 4, text: "A durable delegated draft." })));
     await page.route(DISCOVERY_ROUTE, (route) => route.fulfill(jsonOk(foundInstallation)));
-    await page.route(PICKER_ROUTE, (route) => route.fulfill(jsonOk({ apiVersion: 1, status: "not_stardew_installation" })));
+    await page.route(PICKER_ROUTE, (route) => route.fulfill(jsonOk({ apiVersion: 1, status: "refused", reason: "not_stardew_installation" })));
     await page.goto(`/#profile=composed-reference-game&boot=${token}`);
     await openGameDrawer(page);
     const setup = panel(page);
@@ -335,7 +335,7 @@ test.describe("B2 installation discovery: route-mocked UI behavior", () => {
 
     // The confirmed candidate reaches the same refusal and says the same thing.
     await page.unroute(PICKER_ROUTE);
-    await page.route(CONFIRM_ROUTE, (route) => route.fulfill(jsonOk({ apiVersion: 1, status: "not_stardew_installation" })));
+    await page.route(CONFIRM_ROUTE, (route) => route.fulfill(jsonOk({ apiVersion: 1, status: "refused", reason: "not_stardew_installation" })));
     await setup.getByRole("button", { name: "Confirm", exact: true }).click();
     await expect(setup).toHaveAttribute("data-state", "not-stardew-installation");
 
@@ -741,7 +741,7 @@ test.describe("B2 installation discovery: route-mocked UI behavior", () => {
    *
    * The panel used to print what the Host mints: `known-location` as the source
    * chip and `Detected installation (path hidden)` as its note, in English, on a
-   * Chinese surface (`host/src/games/stardew/provider.ts` mints the second). The
+   * Chinese surface (`host/src/extensions/stardew/provider.ts` mints the second). The
    * failure this catches: a wire member a player cannot read, in either language,
    * and - for a source this build has no sentence for - a panel that would rather
    * print the member than say the one thing it knows.
@@ -1111,8 +1111,8 @@ test.describe("B2 installation discovery: route-mocked UI behavior", () => {
     await mountGameDrawerRoutes(page);
     await page.route(DRAFT_ROUTE, (route) => route.fulfill(jsonOk({ apiVersion: 1, revision: 4, text: "A durable delegated draft." })));
     await page.route(DISCOVERY_ROUTE, (route) => route.fulfill(jsonOk(foundInstallation)));
-    await page.route(CONFIRM_ROUTE, (route) => route.fulfill(jsonOk({ apiVersion: 1, status: "mod_loader_missing" })));
-    await page.route(PICKER_ROUTE, (route) => route.fulfill(jsonOk({ apiVersion: 1, status: "mod_loader_missing" })));
+    await page.route(CONFIRM_ROUTE, (route) => route.fulfill(jsonOk({ apiVersion: 1, status: "refused", reason: "mod_loader_missing" })));
+    await page.route(PICKER_ROUTE, (route) => route.fulfill(jsonOk({ apiVersion: 1, status: "refused", reason: "mod_loader_missing" })));
     await page.goto(`/#profile=composed-reference-game&boot=${token}`);
     await openGameDrawer(page);
     const setup = panel(page);
@@ -1206,7 +1206,7 @@ test.describe("B2 installation discovery: route-mocked UI behavior", () => {
    *
    * The three readings below are the rule rather than a wish, and the second is the one the shipped wire
    * actually produces: `GameDiscoveryMutationResultV1Schema` (`host/src/game-browser-contract/index.ts:322`)
-   * declares no `companionMod`, and `projectDiscoveryMutationResult` (`host/src/games/stardew/provider.ts:94`)
+   * declares no `companionMod`, and `projectDiscoveryMutationResult` (`host/src/extensions/stardew/provider.ts:94`)
    * builds only `{ apiVersion, status }` - so today's reply answers `registered` and says nothing about the Mod.
    * Silence is not a deployment: it may not read as "the companion is in your game folder".
    */

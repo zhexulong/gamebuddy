@@ -141,14 +141,10 @@ const GAME_CLIENT = join(WEB, "composed-reference-game-browser-api.ts");
 /**
  * THE SPREADS A DECLARATION NAMES, and the file each one is declared in.
  *
- * The game's own codes moved out of the front end into `packages/stardew-problem-vocabulary`, so the mirror is now its own
- * literals plus the spread it names. Reading only the literals would have counted 21 of 29 and reported the eight moved codes
- * as drift - the population has to follow the declaration, not the file it happens to sit in. A spread whose owner is not
- * named here throws, so a future one cannot silently leave the population.
+ * The game mirror now declares its literals directly in `composed-reference-game-browser-api.ts`; any future
+ * spread still has to name its owner here so it cannot silently leave the population.
  */
-const SPREAD_DECLARATIONS = Object.freeze({
-  STARDEW_PROBLEM_CODES: join(REPO, "packages/stardew-problem-vocabulary", "src", "index.ts"),
-});
+const SPREAD_DECLARATIONS = Object.freeze({});
 
 /**
  * The management surface's own mapper module. `problem-code.12` reads it two ways: it drives

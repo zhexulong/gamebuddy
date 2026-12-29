@@ -6,11 +6,6 @@ import {
   type GameProblemCode,
 } from "./composed-reference-game-browser-api";
 import type { Messages } from "./i18n";
-import {
-  STARDEW_GAME_CAUSE_LABEL_KEYS,
-  STARDEW_PROBLEM_VIEW_ROWS,
-  type StardewProblemCode,
-} from "@gamebuddy/stardew-problem-vocabulary";
 import type { TavernProblemCode } from "./reference-pipeline-api";
 import { PROBLEM_CODES, TavernProblemError, TavernProtocolError } from "./reference-pipeline-api";
 import { ReferencePipelineSessionError } from "./reference-pipeline-session";
@@ -712,16 +707,7 @@ type GameProblemView = Readonly<{
  * reached the catalogue through `labels[key]` read none of them - ten keys became "declared and no source reads it". The
  * MAPPING (which coordinator cause reads which clause) is the game's and lives in the package; the wording is here.
  */
-const STARDEW_CAUSE_SENTENCES: Readonly<Record<string, (labels: Messages) => string>> = Object.freeze({});
-
-export const GAME_CAUSE_CLAUSES: Readonly<Record<string, (labels: Messages) => string>> = Object.freeze(
-  Object.fromEntries(
-    Object.entries(STARDEW_GAME_CAUSE_LABEL_KEYS).map(([cause, labelKey]) => [
-      cause,
-      STARDEW_CAUSE_SENTENCES[labelKey],
-    ]),
-  ),
-);
+export const GAME_CAUSE_CLAUSES: Readonly<Record<string, (labels: Messages) => string>> = Object.freeze({});
 
 /**
  * What a bounded cause means, in the words a player reads — or the honest admission that we do not
@@ -826,26 +812,6 @@ const gameUnavailable: GameProblemView = {
  * Every member of the game contract's `GameProblemCode` union, and what the player reads for it.
  * The annotation is the exhaustiveness proof, exactly as it is above.
  */
-/**
- * The game's rows, resolved against this module's own sentences.
- *
- * `STARDEW_PROBLEM_VIEW_ROWS` says which code reads which sentence and whether the code means "refused" or "unsettled";
- * the wording is here because it resolves the catalogue. The cast is safe by construction: the record is keyed by the
- * package's own union, and the annotation on `GAME_PROBLEM_VIEWS` below still proves the merge is exhaustive.
- */
-const STARDEW_PROBLEM_SENTENCES: Readonly<Record<string, ProblemSentence>> = Object.freeze({
-  revisionConflict,
-});
-
-const stardewProblemViews = Object.fromEntries(
-  Object.entries(STARDEW_PROBLEM_VIEW_ROWS).map(([code, row]) => [
-    code,
-    row.outcome === "unsettled"
-      ? unsettled(STARDEW_PROBLEM_SENTENCES[row.sentenceKey])
-      : refused(STARDEW_PROBLEM_SENTENCES[row.sentenceKey]),
-  ]),
-) as Record<StardewProblemCode, GameProblemView>;
-
 const GAME_PROBLEM_VIEWS: Readonly<Record<GameProblemCode, GameProblemView>> = {
   unauthorized: refused(sessionExpired),
   csrf_failed: refused(sessionExpired),
@@ -863,10 +829,7 @@ const GAME_PROBLEM_VIEWS: Readonly<Record<GameProblemCode, GameProblemView>> = {
   malformed_request: refused(gameRequestRejected),
   not_found: refused(gameRouteUnavailable),
   state_unavailable: unsettled(gameStateUnavailable),
-  // THE STARDEW ROWS COME FROM THE GAME'S OWN TABLE. The sentences are this module's (they resolve the catalogue); which code
-  // reads which sentence, and whether the code means "refused" or "unsettled", is the game's fact. A code the package adds is a
-  // type error here until it has words, which is the exhaustiveness this table exists for.
-  ...stardewProblemViews,
+  settings_revision_conflict: refused(revisionConflict),
 };
 
 /** The codes the game contract declares, for the untyped boundary below the map. */

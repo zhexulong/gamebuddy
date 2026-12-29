@@ -19,16 +19,16 @@
     }
   },
   "gameSettingsChain": {
-    "schema": "host/src/composition/stardew/browser/settings.ts",
-    "store": "host/src/games/stardew/stardew-player-settings.ts",
+    "schema": "host/src/extensions/stardew/browser/settings.ts",
+    "store": "host/src/extensions/stardew/stardew-player-settings.ts",
     "panel": "dialogue-web/src/components/GamePlayerSettings.tsx",
-    "runtimeConsumer": "host/src/composition/stardew/player-launched-companion-target.ts",
-    "liveFrame": "host/src/games/stardew/stardew-mod-action-policy-projection.ts",
+    "runtimeConsumer": "host/src/extensions/stardew/player-launched-companion-target.ts",
+    "liveFrame": "host/src/extensions/stardew/stardew-mod-action-policy-projection.ts",
     "modPolicyReceiver": "integrations/stardew/ModEntry.cs"
   },
   "sources": {
     "modConfig": "integrations/stardew/ModConfig.cs",
-    "stardewPlayerSettings": "host/src/games/stardew/stardew-player-settings.ts",
+    "stardewPlayerSettings": "host/src/extensions/stardew/stardew-player-settings.ts",
     "playerPreference": "host/src/settings/player-preference-store.ts"
   },
   "fields": [
@@ -275,6 +275,29 @@
       "name": "autoCurateMemories",
       "class": "player_setting",
       "domain": "memory"
+    },
+    {
+      "source": "playerPreference",
+      "name": "inputDevice",
+      "class": "player_setting",
+      "domain": "voice"
+    },
+    {
+      "source": "playerPreference",
+      "name": "micDisclosureVersion",
+      "class": "player_setting",
+      "domain": "voice"
+    },
+    {
+      "source": "playerPreference",
+      "name": "micConsent",
+      "class": "player_setting",
+      "domain": "voice"
+    },
+    {
+      "source": "playerPreference",
+      "name": "micDecidedAtMs",
+      "class": "runtime_binding"
     }
   ]
 }

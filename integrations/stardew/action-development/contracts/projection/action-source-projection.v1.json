@@ -25,15 +25,15 @@
     },
     {
       "category": "host_registry",
-      "path": "host/src/games/stardew/tools/action-registry.ts"
+      "path": "host/src/extensions/stardew/tools/action-registry.ts"
     },
     {
       "category": "host_game_tools",
-      "path": "host/src/games/stardew/tools/game-tools.ts"
+      "path": "host/src/extensions/stardew/tools/game-tools.ts"
     },
     {
       "category": "host_protocol",
-      "path": "host/src/games/stardew/bridge/protocol.ts"
+      "path": "host/src/extensions/stardew/bridge/protocol.ts"
     },
     {
       "category": "protocol_schema",

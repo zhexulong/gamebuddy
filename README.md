@@ -86,14 +86,14 @@ GameBuddy 围绕 **AIRP（AI Role-Play）长会话**来搭建：角色不是某�
 ```bash
 pnpm install
 pnpm build
-pnpm build:player-distribution
-# 产物：desktop/dist/setup/GameBuddy.Setup.exe
+pnpm --dir host build:player-release
+# 产物：desktop/dist/release/GameBuddy.Setup.exe
 ```
 
 干净机安装验收（可选，需要 Windows Sandbox）：
 
 ```bash
-pnpm run:sandbox-level3 -- --setup desktop/dist/setup/GameBuddy.Setup.exe
+pnpm run:sandbox-level3 -- --setup desktop/dist/release/GameBuddy.Setup.exe
 ```
 
 ---
@@ -119,8 +119,7 @@ pnpm install
 pnpm build
 
 # 桌面外壳 / 安装包
-pnpm build:desktop-launcher
-pnpm build:player-distribution
+pnpm --dir host build:player-release
 
 # 本地分层门禁（无游戏、无网络、无模型；第一个红灯的 rung 就是原因）
 pnpm prelive

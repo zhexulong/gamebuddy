@@ -22,11 +22,8 @@ pnpm build          # Host + 前端
 桌面组合是产品的真实入口：Chat、Tavern 管理与 Game 表面都由同一个 Desktop composition 组装。
 
 ```bash
-# 构建桌面外壳
-pnpm build:desktop-launcher
-
-# 打包玩家载荷 / 安装包
-pnpm build:player-distribution
+# 构建玩家发行物（Tauri 桌面外壳 + setup-rs 安装器 + 封装载荷）
+pnpm --dir host run build:player-release
 ```
 
 只跑某个 workspace：
@@ -67,11 +64,11 @@ pnpm --dir host test   # Host 编译产物测试（Node runner）
 ## 安装包与沙盒
 
 ```bash
-pnpm build:player-distribution
-pnpm check:sandbox-acceptance -- --setup desktop/dist/setup/GameBuddy.Setup.exe
+pnpm --dir host run build:player-release
+pnpm check:sandbox-acceptance -- --setup desktop/dist/release/GameBuddy.Setup.exe
 
 # 真实 Windows Sandbox（干净机，无 Node/.NET/checkout）
-pnpm run:sandbox-level3 -- --setup desktop/dist/setup/GameBuddy.Setup.exe
+pnpm run:sandbox-level3 -- --setup desktop/dist/release/GameBuddy.Setup.exe
 
 # 沙盒自身的接线与判定规则
 pnpm test:sandbox-configs

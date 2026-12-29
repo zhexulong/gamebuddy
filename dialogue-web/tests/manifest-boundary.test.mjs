@@ -71,7 +71,6 @@ test("Dialogue Web runtime boundary keeps the Vite toolchain build-only", async 
   // renderer needs, and the browser problem-vocabulary package the Game client
   // reads at runtime. Everything else stays build/test-only.
   assert.deepEqual(runtimeDependencies, [
-    "@gamebuddy/stardew-problem-vocabulary",
     "dompurify",
     "lucide-react",
     "marked",

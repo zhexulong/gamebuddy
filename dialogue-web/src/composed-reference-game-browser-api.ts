@@ -4,9 +4,7 @@ import { assertNever } from "./assert-never.js";
 // reason `management-pipeline-api.ts` imports them: this module emits nothing for either, and the guard beside the
 // platform member re-spells the members the Host contract declares.
 import { APPEARANCE_CHOICES, type AppearanceChoice } from "./appearance.js";
-// THE STARDEW PROBLEM CODES ARE THE GAME'S, so they live in the package named for the game and this module spreads them into
-// the contract's own union.
-import { STARDEW_PROBLEM_CODES } from "@gamebuddy/stardew-problem-vocabulary";
+// The browser-side game problem vocabulary mirrors the Host contract's closed union.
 import { COMPANION_MOD_OUTCOMES } from "./companion-mod-outcomes.generated.js";
 import { GAME_RESYNC_REASONS, type GameResyncReasonV1 } from "./game-event-stream-resync-reasons.generated.js";
 import type { Locale } from "./i18n.js";
@@ -148,7 +146,7 @@ export const GAME_PROBLEM_CODES = [
   "malformed_request",
   "not_found",
   "state_unavailable",
-  ...STARDEW_PROBLEM_CODES,
+  "settings_revision_conflict",
 ] as const;
 export type GameProblemCode = (typeof GAME_PROBLEM_CODES)[number];
 
@@ -558,7 +556,6 @@ export class ComposedReferenceGameProblemError extends Error {
  * One action family the player may withhold, and whether they have. Checked means
  * the companion may use it; the surface unticks to withhold.
  */
-// source-expiry: wave3-settings-ui-split
 export type StardewActionFamilyV1 = Readonly<{ familyId: string; denied: boolean }>;
 
 /** The player's own Stardew settings: one revision, one family list, one night floor. */
@@ -625,15 +622,9 @@ export type StardewInstallationDiscoveryV1 = Readonly<{
 
 export type StardewInstallationMutationV1 = Readonly<{
   apiVersion: 1;
-  status:
-    | "accepted"
-    | "registered"
-    | "cancelled"
-    | "unavailable"
-    | "expired"
-    | "mod_loader_missing"
-    | "not_stardew_installation"
-    | "reparse_point";
+  status: "accepted" | "registered" | "cancelled" | "unavailable" | "expired" | "refused";
+  /** Bounded extension-owned refusal reason, present exactly when status is `refused`. */
+  reason?: string;
   /**
    * What happened to the companion Mod in the folder that was just registered.
    *
@@ -688,7 +679,6 @@ export type ComposedReferenceGameBrowserApi = Readonly<{
   readGameState(): Promise<GameBrowserStateV1>;
   /** The installed extension manifests under the Host's extension root, discovered read-only. */
   readExtensions(): Promise<ComposedExtensionsDiscoveryV1>;
-  // source-expiry: wave3-settings-ui-split
   /** The player's own Stardew settings: the one settings route group the Game surface owns. */
   readStardewPlayerSettings(): Promise<StardewPlayerSettingsV1>;
   saveStardewPlayerSettings(request: StardewPlayerSettingsRequestV1): Promise<StardewPlayerSettingsV1>;
@@ -933,26 +923,27 @@ function validateStardewInstallationDiscovery(value: unknown): StardewInstallati
 function validateStardewInstallationMutation(value: unknown): StardewInstallationMutationV1 {
   if (
     !isRecord(value) ||
-    !(hasExactKeys(value, ["apiVersion", "status"]) || hasExactKeys(value, ["apiVersion", "status", "companionMod"])) ||
     value.apiVersion !== 1 ||
-    ![
-      "accepted",
-      "registered",
-      "cancelled",
-      "unavailable",
-      "expired",
-      "mod_loader_missing",
-      "not_stardew_installation",
-      "reparse_point",
-    ].includes(value.status as string)
+    !["accepted", "registered", "cancelled", "unavailable", "expired", "refused"].includes(value.status as string)
   )
     throw new ComposedReferenceGameProtocolError("invalid_stardew_installation_mutation");
   const status = value.status as StardewInstallationMutationV1["status"];
-  if (value.companionMod !== undefined) {
+  if (status === "refused") {
     if (
-      status !== "registered" ||
-      !(COMPANION_MOD_OUTCOMES as readonly string[]).includes(value.companionMod as string)
+      !hasExactKeys(value, ["apiVersion", "status", "reason"]) ||
+      !isBoundedString(value.reason, 1, 64) ||
+      !/^[a-z][a-z0-9_]{0,63}$/u.test(value.reason)
     )
+      throw new ComposedReferenceGameProtocolError("invalid_stardew_installation_mutation");
+    return Object.freeze({ apiVersion: 1, status, reason: value.reason as string });
+  }
+  if (status === "registered") {
+    if (
+      !(hasExactKeys(value, ["apiVersion", "status"]) || hasExactKeys(value, ["apiVersion", "status", "companionMod"]))
+    )
+      throw new ComposedReferenceGameProtocolError("invalid_stardew_installation_mutation");
+    if (value.companionMod === undefined) return Object.freeze({ apiVersion: 1, status });
+    if (!(COMPANION_MOD_OUTCOMES as readonly string[]).includes(value.companionMod as string))
       throw new ComposedReferenceGameProtocolError("invalid_stardew_installation_mutation");
     return Object.freeze({
       apiVersion: 1,
@@ -960,6 +951,8 @@ function validateStardewInstallationMutation(value: unknown): StardewInstallatio
       companionMod: value.companionMod as StardewInstallationMutationV1["companionMod"],
     });
   }
+  if (!hasExactKeys(value, ["apiVersion", "status"]))
+    throw new ComposedReferenceGameProtocolError("invalid_stardew_installation_mutation");
   return Object.freeze({ apiVersion: 1, status });
 }
 
@@ -1399,7 +1392,7 @@ export function createComposedReferenceGameBrowserApi(
     async readStardewPlayerSettings(): Promise<StardewPlayerSettingsV1> {
       return exchange(
         fetchLike,
-        "/api/composed-reference-game/v1/game/stardew/settings",
+        "/api/composed-reference-game/v1/game/settings",
         { method: "GET" },
         validateStardewPlayerSettings,
       );
@@ -1423,7 +1416,7 @@ export function createComposedReferenceGameBrowserApi(
       if (csrfToken === undefined) throw new ComposedReferenceGameProtocolError("missing_composed_session");
       return exchange(
         fetchLike,
-        "/api/composed-reference-game/v1/game/stardew/settings",
+        "/api/composed-reference-game/v1/game/settings",
         {
           method: "POST",
           headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken },

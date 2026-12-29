@@ -155,7 +155,7 @@ export async function readAllPublishedExecutionStardewActionIds(options) {
  * The action FAMILY each Mod registration declares, read from the registration table itself.
  *
  * The family is the second argument of every `E(...)` / `Registration(...)` row, so this is the Mod's own
- * vocabulary rather than a taxonomy a caller wrote down: `host/src/games/stardew/stardew-action-families.ts`
+ * vocabulary rather than a taxonomy a caller wrote down: `host/src/extensions/stardew/stardew-action-families.ts`
  * names the same table as the authority for the family names it offers a player, and this reads the same rows
  * for the action each one holds. A hand-written map here would be a second spelling of the catalog, and it
  * would go stale the way the hand-written experimental list did.

@@ -73,7 +73,7 @@ async function mount(page: Page, denied: readonly string[], families: readonly s
   await page.route("**/api/composed-reference-game/v1/game/installation/discovery", (route) =>
     route.fulfill(jsonOk({ apiVersion: 1, candidates: [], diagnostics: [] })),
   );
-  await page.route("**/api/composed-reference-game/v1/game/stardew/settings", (route) => {
+  await page.route("**/api/composed-reference-game/v1/game/settings", (route) => {
     if (route.request().method() !== "POST") return route.fulfill(jsonOk(settingsRecord(denied, families)));
     const body = route.request().postDataJSON() as { deniedActionFamilies: readonly string[] };
     writes.push({ families: body.deniedActionFamilies });

@@ -139,7 +139,7 @@ const SMAPI_DOWNLOAD_URL = "https://smapi.io";
  * mention the Mod may not be rendered as a deployment that worked, and that is the state the shipped wire
  * produces today: `GameDiscoveryMutationResultV1Schema` declares no `companionMod`
  * (`host/src/game-browser-contract/index.ts:322`), so `projectDiscoveryMutationResult`
- * (`host/src/games/stardew/provider.ts:94`) answers `registered` and says nothing about the Mod.
+ * (`host/src/extensions/stardew/provider.ts:94`) answers `registered` and says nothing about the Mod.
  */
 type CompanionModReport = NonNullable<StardewInstallationMutationV1["companionMod"]> | "not-reported";
 
@@ -263,7 +263,7 @@ export function StardewInstallationDiscovery({ api, labels, onAdmitted, onUnconf
       // player as a different cause's sentence - which is what a chain of `if`s ending in
       // a generic refusal let happen.
       if ("status" in result) {
-        setState(installationSelectionState(result.status));
+        setState(installationSelectionState(result.status, result.reason));
         return;
       }
       setState("error");

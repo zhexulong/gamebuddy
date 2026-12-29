@@ -221,7 +221,7 @@ async function mountShell(page: Page, options: MountOptions = {}): Promise<void>
   await page.route("**/api/composed-reference-game/v1/session/renew", (route) =>
     route.fulfill(jsonOk({ apiVersion: 1, csrfToken, browserSession: { expiresAtMs: Date.now() + 7_200_000 } })),
   );
-  await page.route("**/api/composed-reference-game/v1/game/stardew/settings", (route) =>
+  await page.route("**/api/composed-reference-game/v1/game/settings", (route) =>
     route.fulfill(
       jsonOk({
         apiVersion: 1,
