@@ -322,11 +322,122 @@ function readerAliases(tree) {
   return aliases;
 }
 
+/** Path-joining calls whose literal segments name one path rather than a set of paths. */
+const PATH_JOIN_CALLS = new Set(["join", "resolve"]);
+
+/** The local namespace names bound from `node:path`, so `path.join(...)` is not an array method. */
+function pathNamespaceNames(source) {
+  const names = new Set();
+  for (const match of source.matchAll(/import\s+([^;]+?)\s+from\s+["'](?:node:)?path["']/gu)) {
+    const clause = match[1].trim();
+    const namespace = /^\*\s+as\s+([A-Za-z_$][\w$]*)/u.exec(clause);
+    if (namespace !== null) names.add(namespace[1]);
+    else if (!clause.startsWith("{")) {
+      const defaultName = /^([A-Za-z_$][\w$]*)/u.exec(clause);
+      if (defaultName !== null) names.add(defaultName[1]);
+    }
+  }
+  return names;
+}
+
+/** The segments a `join(...)`/`resolve(...)` call spells, or `null` when the callee is not a path join. */
+function pathJoinSegments(node, namespaces, bindings) {
+  const callee = node.childForFieldName("function");
+  let joins = false;
+  if (callee?.type === "identifier") joins = PATH_JOIN_CALLS.has(callee.text);
+  else if (callee?.type === "member_expression") {
+    const property = callee.childForFieldName("property")?.text;
+    const object = callee.childForFieldName("object");
+    joins =
+      object?.type === "identifier" &&
+      (object.text === "path" || namespaces.has(object.text)) &&
+      property !== undefined &&
+      PATH_JOIN_CALLS.has(property);
+  }
+  if (!joins) return null;
+  const args = node.childForFieldName("arguments")?.namedChildren ?? [];
+  if (args[0]?.type === "member_expression") return null;
+  const segments = [];
+  for (const argument of args) {
+    if (argument.type === "string") {
+      const text = argument.text.slice(1, -1);
+      if (text !== "") segments.push(text);
+    } else if (argument.type === "template_string" && !/[$`\n\\]/u.test(argument.text.slice(1, -1))) {
+      const text = argument.text.slice(1, -1);
+      if (text !== "") segments.push(text);
+    } else if (argument.type === "identifier" && bindings.has(argument.text)) {
+      segments.push(...bindings.get(argument.text));
+    } else if (argument.type === "call_expression") {
+      const nested = pathJoinSegments(argument, namespaces, bindings);
+      if (nested !== null) segments.push(...nested);
+    }
+  }
+  return segments;
+}
+
+/** Local names bound to a joined path, so `join(lockDir, "x")` resolves to the path `lockDir` names. */
+function pathBindings(tree, namespaces) {
+  const bindings = new Map();
+  const ambiguous = new Set();
+  let inFunction = 0;
+  const visit = (node) => {
+    if (FUNCTION_BODIES.has(node.type)) {
+      inFunction += 1;
+      for (const child of node.namedChildren) visit(child);
+      inFunction -= 1;
+      return;
+    }
+    if (node.type === "variable_declarator" && inFunction > 0) {
+      const name = node.childForFieldName("name");
+      const value = node.childForFieldName("value");
+      if (name?.type === "identifier" && value?.type === "call_expression" && !ambiguous.has(name.text)) {
+        const segments = pathJoinSegments(value, namespaces, bindings);
+        if (segments !== null && segments.length > 0) {
+          const existing = bindings.get(name.text);
+          if (existing === undefined) bindings.set(name.text, segments);
+          else if (existing.join("/") !== segments.join("/")) {
+            bindings.delete(name.text);
+            ambiguous.add(name.text);
+          }
+        }
+      }
+    }
+    for (const child of node.namedChildren) visit(child);
+  };
+  visit(tree.rootNode);
+  return bindings;
+}
+
 /** The path-shaped literals inside an argument list, in source order, deduplicated. */
-function pathLiterals(argument, extensions) {
-  const found = new Set();
-  for (const text of quotedLiterals(argument)) if (isPathShaped(text, extensions)) found.add(text);
-  return [...found];
+function pathLiterals(argumentNode, argument, extensions, namespaces, bindings, collapseJoins = true) {
+  const found = [];
+  const spans = [];
+  const offset = argumentNode?.startIndex ?? 0;
+  const visit = (node) => {
+    if (node.type !== "call_expression") {
+      for (const child of node.namedChildren) visit(child);
+      return;
+    }
+    const segments = collapseJoins ? pathJoinSegments(node, namespaces, bindings) : null;
+    if (segments === null) {
+      for (const child of node.namedChildren) visit(child);
+      return;
+    }
+    spans.push([node.startIndex - offset, node.endIndex - offset]);
+    const joined = segments.join("/");
+    if (joined !== "" && isPathShaped(joined, extensions))
+      found.push({ start: node.startIndex - offset, path: joined });
+  };
+  if (argumentNode !== null && argumentNode !== undefined) visit(argumentNode);
+  for (const match of String(argument ?? "").matchAll(QUOTED)) {
+    const start = match.index ?? 0;
+    const end = start + match[0].length;
+    if (spans.some(([spanStart, spanEnd]) => start >= spanStart && end <= spanEnd)) continue;
+    const text = match[1] ?? match[2] ?? match[3] ?? "";
+    if (text !== "" && isPathShaped(text, extensions)) found.push({ start, path: text });
+  }
+  found.sort((left, right) => left.start - right.start);
+  return [...new Set(found.map((entry) => entry.path))];
 }
 
 /** Every name a reader's argument mentions, for the "the path is a name this file did not declare" test. */
@@ -377,9 +488,11 @@ async function evidenceIn({ root, file, extensions }) {
   if (source === null) return reading;
   if (grammarWasmFor(file) === null) return reading;
   const imports = importedNames(source);
+  const namespaces = pathNamespaceNames(source);
   reading.imports = relativeImports(source);
   const tree = await parseJavaScript(source, file);
   const aliases = readerAliases(tree);
+  const bindings = pathBindings(tree, namespaces);
   const comments = [];
   // A population written down as a table (`const FILES = ["a", "b"]`) is hand-listed even when the read call that
   // consumes it names a loop variable: only a MODULE-LEVEL table counts, because one inside a function body is that
@@ -421,11 +534,12 @@ async function evidenceIn({ root, file, extensions }) {
     }
     if (node.type === "call_expression") {
       const named = calleeName(node);
-      const argument = node.childForFieldName("arguments")?.text ?? "";
+      const argumentNode = node.childForFieldName("arguments");
+      const argument = argumentNode?.text ?? "";
       // The reader the source CALLS may be a name it bound to the reader: `read(p)` where `read = readFile`.
       const via = named === null ? undefined : aliases.get(named);
       const name = READER_CALLS.has(named) ? named : (via ?? null);
-      const literals = pathLiterals(argument, extensions);
+      const literals = pathLiterals(argumentNode, argument, extensions, namespaces, bindings, !SPAWN_CALLS.has(name));
       // The name the source CALLED the reader by, when it was not the reader's own: `read(p)` for `readFile`.
       const calledAs = named !== name ? named : null;
       // A read whose directory is the function's own parameter: named, so a reader can see what this cannot follow.

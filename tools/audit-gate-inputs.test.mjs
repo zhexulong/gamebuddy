@@ -693,3 +693,45 @@ test("the checked-in causes explain every real member, and a real member without
   );
   assert.match(noReason.findings[0].detail, /^check:diff — the row says ""$/u);
 });
+
+test("a path join in a reader argument is one joined path, not a hand-listed pair", async (t) => {
+  const root = fixtureTree(t, {
+    "package.json": scripts([
+      ["check:joined", "node tools/check-joined.mjs"],
+      ["check:path-joined", "node tools/check-path-joined.mjs"],
+      ["check:two-joins", "node tools/check-two-joins.mjs"],
+    ]),
+    "tools/check-joined.mjs": `import { readFileSync } from "node:fs";
+import { join } from "node:path";
+const root = process.cwd();
+readFileSync(join(root, ".stardew-fixture-profile.lock", "transaction.json"), "utf8");
+process.stdout.write(JSON.stringify({ gate: "joined", status: "passed" }) + "\\n");
+`,
+    "tools/check-path-joined.mjs": `import { readFileSync } from "node:fs";
+import path from "node:path";
+const root = process.cwd();
+readFileSync(path.join(root, ".stardew-fixture-profile.lock", "transaction.json"), "utf8");
+process.stdout.write(JSON.stringify({ gate: "path-joined", status: "passed" }) + "\\n");
+`,
+    "tools/check-two-joins.mjs": `import { readFileSync } from "node:fs";
+import { join } from "node:path";
+const root = process.cwd();
+readFileSync(join(root, "host", "a.ts"), "utf8");
+readFileSync(join(root, "host", "b.ts"), "utf8");
+process.stdout.write(JSON.stringify({ gate: "two-joins", status: "passed" }) + "\\n");
+`,
+  });
+  const { byId } = await readingOf(root);
+
+  for (const id of ["check:joined", "check:path-joined"]) {
+    const gate = byId.get(id);
+    assert.equal(gate.source, "authority", `${id}: one joined path is a fixed input`);
+    assert.equal(gate.because, "fixed_input:.stardew-fixture-profile.lock/transaction.json");
+    assert.deepEqual(gate.reads, [".stardew-fixture-profile.lock/transaction.json"]);
+  }
+
+  const twoJoins = byId.get("check:two-joins");
+  assert.equal(twoJoins.source, "hand-listed");
+  assert.equal(twoJoins.because, "literal_paths:2");
+  assert.deepEqual(twoJoins.reads, ["host/a.ts", "host/b.ts"]);
+});
