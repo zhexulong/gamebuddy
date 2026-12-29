@@ -8,7 +8,7 @@
  * under `ref/external/StardewValleyDecompiled/Stardew Valley/StardewValley`,
  * never from a hand-maintained list of items.
  *
- * Missing decompiled tree -> exit 2 (`not_measured`), never a fake pass.
+ * Missing decompiled tree -> `stardew_geometry_coverage_skipped:` + exit 0 (counted `not_measured` by `check-ci-coverage.mjs`), never a fake pass.
  *
  * red-proof: inject  synthetic temp tree with an unexposed `Object.GetSprinklerTiles`
  *   fails with `geometry_method_unexposed:Object.GetSprinklerTiles` (and running
@@ -179,8 +179,8 @@ function main() {
 
   const result = evaluateGeometryCoverage({ decompiledDir, contentQueryPath });
   if (result.status === "not_measured") {
-    process.stdout.write(`not_measured: ${result.reason}\n`);
-    process.exit(2);
+    process.stdout.write(`stardew_geometry_coverage_skipped: ${result.reason}\n`);
+    process.exit(0);
   }
   process.stdout.write(
     `stardew_geometry_coverage: examined ${result.examined} · exposed ${result.exposed.length} · excluded ${result.excluded.length} · findings ${result.findings.length}\n`,
