@@ -11,8 +11,8 @@ import type { ComposedReferenceGameBrowserRootV1 } from "../composed-reference-g
 import {
   CHARACTERS_PANEL,
   CHAT_PANEL,
-  LEGACY_CHATS_HASH_VALUE,
   GAME_PANEL,
+  LEGACY_CHATS_HASH_VALUE,
   MEMORY_PANEL,
   PANEL_PARAM,
   PRESETS_PANEL,
@@ -23,6 +23,8 @@ import type { Locale } from "../i18n";
 import { applyDocumentLocale, messages, persistLocale, resolveLocale } from "../i18n";
 import type { BrowserDraftV1, TavernStateSnapshotV1 } from "../reference-pipeline-api";
 import { createReferencePipelineSession, ReferencePipelineSessionError } from "../reference-pipeline-session";
+import { VOICE_PLAYBACK_WORKLET_URL } from "../voice-playback-bridge";
+import { installStopMicrophoneHook } from "../voice-runtime-registry";
 import { type WorldInfoBindingSource, worldInfoBindingSource } from "../world-info-binding-source";
 import { AppBar } from "./AppBar";
 import { CharactersSurface } from "./CharactersSurface";
@@ -50,9 +52,9 @@ import { type ChatMutationKind, createMessageMutation, type MessageMutationOutco
 import { PresetAssemblySurface } from "./PresetAssemblySurface";
 import { ProblemView } from "./ProblemView";
 import { SessionRenewalBanner } from "./SessionRenewalBanner";
-import { createSessionCoordinatedManagementPipelineApi } from "./session-coordinated-clients";
 import { SettingsSurface } from "./SettingsSurface";
 import { SkipLink } from "./SkipLink";
+import { createSessionCoordinatedManagementPipelineApi } from "./session-coordinated-clients";
 import { LEADING_SURFACE_COUNT, surfaceBarEntries } from "./surface-bar-entries";
 import { SurfaceDrafts } from "./surface-drafts";
 import { createTurnMutation } from "./turn-mutation";
@@ -61,6 +63,14 @@ import { useAppearance } from "./use-appearance";
 import { useArrivalReread } from "./use-arrival-reread";
 import { useChatEventStream } from "./use-chat-event-stream";
 import { type ComposedPreviewV1, readShellRoot, terminalTurn, useComposedBootstrap } from "./use-composed-bootstrap";
+
+const stopMicrophone = installStopMicrophoneHook();
+if (typeof window !== "undefined") {
+  (window as unknown as { __GAMEBUDDY_VOICE_RUNTIME__?: unknown }).__GAMEBUDDY_VOICE_RUNTIME__ = Object.freeze({
+    stopMicrophone,
+    playbackWorkletUrl: VOICE_PLAYBACK_WORKLET_URL,
+  });
+}
 
 /**
  * Same-origin composed reference-game shell. The composed root is the authority the mount commits - the

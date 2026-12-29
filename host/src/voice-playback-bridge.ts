@@ -8,19 +8,17 @@ import {
   isSpeechJobTerminalStatus,
   type SpeechJobTerminalStatus,
 } from "@gamebuddy/voice-protocol";
-
+import {
+  admitBrokerMutation,
+  type BrokerMutationAdmission,
+  isRecord,
+  isSameOriginMutation,
+  isSameOriginRead,
+} from "./session-broker-auth.js";
 import type { VoicePlaybackFrameRejection } from "./voice-playback-frame-rejections.generated.js";
 import { VOICE_PLAYBACK_FRAME_TYPES, type VoicePlaybackFrameType } from "./voice-playback-frame-types.generated.js";
 import { VOICE_PLAYBACK_OBSERVE_COMMAND_KEYS } from "./voice-playback-observe-command-keys.generated.js";
 import { VOICE_PLAYBACK_TEXT_FRAME_SLICE_KEYS } from "./voice-playback-text-frame-slice-keys.generated.js";
-
-import {
-  admitBrokerMutation,
-  isRecord,
-  isSameOriginMutation,
-  isSameOriginRead,
-  type BrokerMutationAdmission,
-} from "./session-broker-auth.js";
 
 export const VOICE_PLAYBACK_SAMPLE_RATE = 16_000;
 export const VOICE_PLAYBACK_CHANNELS = 1;
@@ -33,7 +31,7 @@ export const VOICE_PLAYBACK_FORMAT = Object.freeze({
 export const VOICE_PLAYBACK_BYTES_PER_SECOND = 32_000;
 export const VOICE_PLAYBACK_MAX_QUEUED_BYTES = 64_000;
 export const VOICE_PLAYBACK_MAX_QUEUED_DURATION_MS = 2_000;
-export const VOICE_PLAYBACK_BACKPRESSURE_TIMEOUT_MS = 2_000;
+export const VOICE_PLAYBACK_BACKPRESSURE_TIMEOUT_MS = 2_000; // policy-anchor: contracts/policy-bounds.v1.json
 export const VOICE_PLAYBACK_BACKPRESSURE_TERMINAL_STATUS = "cancelled" as const;
 export const VOICE_PLAYBACK_FRAME_PAYLOAD_BYTES = 640;
 export const VOICE_PLAYBACK_FRAME_MAGIC = "GBPB";
@@ -169,7 +167,7 @@ export function decodeVoicePlaybackFrame(
   const headerBytes = FRAME_HEADER_MIN_BYTES + speechJobIdLength;
   if (buffer.length < headerBytes) return rejectFrame("frame_too_short");
   const speechJobId = buffer.subarray(23, 23 + speechJobIdLength).toString("ascii");
-  if (!isOpaqueId(speechJobId) || !/^[\x20-\x7e]+$/.test(speechJobId)) {
+  if (!(isOpaqueId(speechJobId) && /^[\x20-\x7e]+$/.test(speechJobId))) {
     return rejectFrame("speech_job_id_invalid");
   }
   const payloadLengthOffset = 23 + speechJobIdLength;
@@ -287,7 +285,7 @@ function hasExactKeys(
 }
 
 export function isValidVoicePlaybackTextFrameSlice(value: unknown): value is VoicePlaybackTextFrameSlice {
-  if (!isRecord(value) || !hasExactKeys(value, VOICE_PLAYBACK_TEXT_FRAME_SLICE_KEYS)) return false;
+  if (!(isRecord(value) && hasExactKeys(value, VOICE_PLAYBACK_TEXT_FRAME_SLICE_KEYS))) return false;
   return (
     typeof value.text === "string" &&
     Number.isSafeInteger(value.startFrame) &&
@@ -860,7 +858,7 @@ export async function sendVoicePlaybackStream(
     }
     void (async () => {
       try {
-        while (!closed && !response.destroyed && !response.writableEnded) {
+        while (!(closed || response.destroyed || response.writableEnded)) {
           const frame = stream.takeFrame();
           if (frame !== undefined) {
             const bytes = encodeVoicePlaybackFrame({
@@ -878,7 +876,7 @@ export async function sendVoicePlaybackStream(
           await new Promise<void>((resolveWait) => setTimeout(resolveWait, 4));
         }
       } finally {
-        if (!response.writableEnded && !response.destroyed) response.end();
+        if (!(response.writableEnded || response.destroyed)) response.end();
         if (!closed) releaseIfOpen();
         finish();
       }
@@ -900,7 +898,7 @@ function parseOpenBody(value: unknown):
       textFrameSlices?: readonly VoicePlaybackTextFrameSlice[];
     }>
   | undefined {
-  if (!isRecord(value) || !hasExactKeys(value, ["speechJobId", "playbackEpoch"], ["textFrameSlices"])) {
+  if (!(isRecord(value) && hasExactKeys(value, ["speechJobId", "playbackEpoch"], ["textFrameSlices"]))) {
     return undefined;
   }
   if (!isOpaqueId(value.speechJobId)) return undefined;
@@ -921,7 +919,7 @@ function parseOpenBody(value: unknown):
 }
 
 function parseObserveBody(value: unknown): VoicePlaybackObserveBody | undefined {
-  if (!isRecord(value) || !hasExactKeys(value, VOICE_PLAYBACK_OBSERVE_COMMAND_KEYS)) {
+  if (!(isRecord(value) && hasExactKeys(value, VOICE_PLAYBACK_OBSERVE_COMMAND_KEYS))) {
     return undefined;
   }
   if (!isOpaqueId(value.speechJobId)) return undefined;

@@ -78,7 +78,7 @@ function listSourceFiles(directory) {
         walk(path);
         continue;
       }
-      if (!entry.isFile() || !hasScannedExtension(entry.name)) continue;
+      if (!(entry.isFile() && hasScannedExtension(entry.name))) continue;
       if (statSync(path).size > MAX_SCANNED_BYTES) continue;
       files.push(path);
     }
@@ -351,6 +351,170 @@ export const DECLARED = Object.freeze([
     sites: 1,
     reason:
       "`finish(true)` commits the failed page-read flag through `setState`, which the transcript header renders to the player",
+  }),
+  Object.freeze({
+    path: "dialogue-web/src/components/use-voice-runtime.ts",
+    witness: "// A controller that refused disable is already disarmed in the registry.",
+    sites: 1,
+    reason:
+      "best-effort teardown inside handleDisarm; stopMicrophoneTracks and notifyOpenMic(false) run unconditionally below",
+  }),
+  Object.freeze({
+    path: "dialogue-web/src/components/use-voice-runtime.ts",
+    witness: "// The disarm acknowledgement still reports the registry's stopped tracks.",
+    sites: 1,
+    reason: "best-effort playback stopAll during handleDisarm; microphone tracks are still stopped below",
+  }),
+  Object.freeze({
+    path: "dialogue-web/src/components/use-voice-runtime.ts",
+    witness: "// Replacing the capture device still drops the previous controller from use.",
+    sites: 1,
+    reason: "best-effort disable of the replaced capture controller right before creating the new controller",
+  }),
+  Object.freeze({
+    path: "dialogue-web/src/components/use-voice-runtime.ts",
+    witness: "// Disarm below remains the authority even when consent propagation throws.",
+    sites: 1,
+    reason:
+      "best-effort consent sync during revocation; controller.disable(), stopMicrophoneTracks(), and notifyOpenMic(false) follow immediately",
+  }),
+  Object.freeze({
+    path: "dialogue-web/src/components/use-voice-runtime.ts",
+    witness: "// The registry has already stopped every registered capture resource.",
+    sites: 1,
+    reason:
+      "best-effort controller disable during revocation; registry track stop and notifyOpenMic(false) always follow",
+  }),
+  Object.freeze({
+    path: "dialogue-web/src/components/use-voice-runtime.ts",
+    witness: "// Revocation still leaves the microphone disarmed when playback is already closed.",
+    sites: 1,
+    reason: "best-effort playback stopAll during revocation after microphone capture is already disarmed",
+  }),
+  Object.freeze({
+    path: "dialogue-web/src/components/use-voice-runtime.ts",
+    witness: "// Disabling an already-gone controller still leaves every track stopped below.",
+    sites: 1,
+    reason:
+      "best-effort disable when toggling open-mic off; stopMicrophoneTracks and notifyOpenMic(false) execute below",
+  }),
+  Object.freeze({
+    path: "dialogue-web/src/components/use-voice-runtime.ts",
+    witness: "// The refusal already leaves the open mic off.",
+    sites: 1,
+    reason:
+      "cleanup disable inside enable() failure catch that immediately calls stopMicrophoneTracks, notifyOpenMic(false), and reportFailure()",
+  }),
+  Object.freeze({
+    path: "dialogue-web/src/components/use-voice-runtime.ts",
+    witness: "// A superseded activation stays disarmed.",
+    sites: 1,
+    reason: "cleanup disable when an async enable() finishes after a newer revocation/toggle generation superseded it",
+  }),
+  Object.freeze({
+    path: "dialogue-web/src/components/use-voice-runtime.ts",
+    witness: "// Unmount cleanup still stops every registered capture resource below.",
+    sites: 1,
+    reason: "unmount dispose cleanup; stopMicrophoneTracks and notifyOpenMic(false) follow unconditionally",
+  }),
+  Object.freeze({
+    path: "dialogue-web/src/components/use-voice-runtime.ts",
+    witness: "// Disposal has no panel left to surface a playback close failure to.",
+    sites: 1,
+    reason: "best-effort playback stopAll during component unmount disposal",
+  }),
+  Object.freeze({
+    path: "dialogue-web/src/voice-open-mic.ts",
+    witness: "// A disconnected source node is already inert.",
+    sites: 1,
+    reason: "best-effort AudioNode disconnect during disable() teardown",
+  }),
+  Object.freeze({
+    path: "dialogue-web/src/voice-open-mic.ts",
+    witness: "// A track that refuses stop is still no longer tracked by this controller.",
+    sites: 1,
+    reason: "best-effort MediaStreamTrack.stop() during disable() teardown",
+  }),
+  Object.freeze({
+    path: "dialogue-web/src/voice-open-mic.ts",
+    witness: "// The late-denied stream still loses every track.",
+    sites: 1,
+    reason: "cleanup stopping a late getUserMedia stream right before throwing OpenMicRefusalError",
+  }),
+  Object.freeze({
+    path: "dialogue-web/src/voice-open-mic.ts",
+    witness: "// A cancelled scheduler handle is already inert.",
+    sites: 1,
+    reason: "best-effort timer/animation frame cancellation during VAD loop teardown",
+  }),
+  Object.freeze({
+    path: "dialogue-web/src/voice-playback-api.ts",
+    witness: "{ return false; }",
+    sites: 1,
+    reason:
+      "`false` is the type-guard predicate answer, and validateVoicePlaybackOpenCommand throws TavernProtocolError for it",
+  }),
+  Object.freeze({
+    path: "dialogue-web/src/voice-playback-api.ts",
+    witness: "{ return undefined; }",
+    sites: 1,
+    reason:
+      "same readJson contract as management/reference API clients: undefined triggers TavernProtocolError in response validation",
+  }),
+  Object.freeze({
+    path: "dialogue-web/src/voice-playback-bridge.ts",
+    witness: "// The graph failure is the caller's answer; the terminal observation is best-effort release.",
+    sites: 1,
+    reason: "best-effort Host observation when audio graph init fails; the catch immediately rethrows the graph error",
+  }),
+  Object.freeze({
+    path: "dialogue-web/src/voice-playback-bridge.ts",
+    witness: "// A closed context has already silenced its worklet.",
+    sites: 1,
+    reason: "best-effort worklet cancel message inside stopAll(); the audio graph is closed immediately after",
+  }),
+  Object.freeze({
+    path: "dialogue-web/src/voice-playback-bridge.ts",
+    witness: "// The context may already be gone.",
+    sites: 3,
+    reason:
+      "best-effort worklet cancel message in #runSession (which calls this.#settle with rejectWith: error) and #failSession teardowns",
+  }),
+  Object.freeze({
+    path: "dialogue-web/src/voice-playback-bridge.ts",
+    witness: "// The graph is already closed.",
+    sites: 1,
+    reason: "best-effort fallback worklet reset inside `#armTerminalTimeout`",
+  }),
+  Object.freeze({
+    path: "dialogue-web/src/voice-playback-bridge.ts",
+    witness: "// Closing the context is the stop of last resort.",
+    sites: 1,
+    reason: "best-effort AudioNode disconnect inside `#closeAudioGraph` teardown",
+  }),
+  Object.freeze({
+    path: "dialogue-web/src/voice-playback-bridge.ts",
+    witness: "// An already-disconnected gain node is silent.",
+    sites: 1,
+    reason: "best-effort GainNode disconnect inside `#closeAudioGraph` teardown",
+  }),
+  Object.freeze({
+    path: "dialogue-web/src/voice-runtime-registry.ts",
+    witness: "// A track that refuses stop still leaves the registry; the acknowledgement reports what stopped.",
+    sites: 1,
+    reason: "best-effort hardware MediaStreamTrack.stop() in stopMicrophoneTracks",
+  }),
+  Object.freeze({
+    path: "dialogue-web/src/voice-runtime-registry.ts",
+    witness: "// Closing an already-closed context is a no-op.",
+    sites: 1,
+    reason: "best-effort AudioContext.close() during capture/playback registry teardown",
+  }),
+  Object.freeze({
+    path: "dialogue-web/src/voice-runtime-registry.ts",
+    witness: "// One controller's disarm failure must not leave the remaining state armed.",
+    sites: 1,
+    reason: "best-effort handler teardown loop in stopAllVoiceRuntime so all remaining handlers still run",
   }),
 ]);
 

@@ -17,8 +17,6 @@ import "./ui-sessions-drawer.css";
 import "./ui-connection-presets.css";
 import "./ui-chat-search.css";
 import "./ui-polish-v10.css";
-import { installStopMicrophoneHook } from "./voice-runtime-registry";
-import { VOICE_PLAYBACK_WORKLET_URL } from "./voice-playback-bridge";
 
 /**
  * The one browser entry point.
@@ -32,13 +30,6 @@ import { VOICE_PLAYBACK_WORKLET_URL } from "./voice-playback-bridge";
  */
 const PROFILE_PATTERN = /^[a-z][a-z0-9-]{0,63}$/u;
 
-const stopMicrophone = installStopMicrophoneHook();
-if (typeof window !== "undefined") {
-  (window as unknown as { __GAMEBUDDY_VOICE_RUNTIME__?: unknown }).__GAMEBUDDY_VOICE_RUNTIME__ = Object.freeze({
-    stopMicrophone,
-    playbackWorkletUrl: VOICE_PLAYBACK_WORKLET_URL,
-  });
-}
 const rootElement = document.getElementById("root");
 if (rootElement) {
   const hashParams = new URLSearchParams(window.location.hash.slice(1));

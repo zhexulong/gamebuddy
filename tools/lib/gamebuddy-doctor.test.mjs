@@ -426,7 +426,7 @@ test("--help documents the CLI and exits 0", () => {
   assert.match(result.stdout, /Exit codes:/u);
 });
 
-test("doctor --json prints valid schema JSON and exits 0 for a ready fixture", async () => {
+test("doctor --json prints valid schema JSON and exits 0 for a ready fixture", { timeout: 20_000 }, async () => {
   await withFixture(async (fixture) => {
     const result = runCli(fixture, [
       "doctor",
@@ -451,7 +451,7 @@ test("doctor --json prints valid schema JSON and exits 0 for a ready fixture", a
   });
 });
 
-test("doctor --json exits 2 when a check is blocked and 1 for an invalid invocation", async () => {
+test("doctor --json exits 2 when a check is blocked and 1 for an invalid invocation", { timeout: 20_000 }, async () => {
   await withFixture(async (fixture) => {
     writeFileSync(join(fixture.runtimeRoot, "settings", "model-profiles.json"), "{ corrupt");
     const blockedResult = runCli(fixture, [

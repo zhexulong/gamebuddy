@@ -442,8 +442,8 @@ pub(crate) fn verify_pipe_server_owner_is_current_user(
     use std::ffi::c_void;
     use windows_sys::Win32::Security::Authorization::{GetSecurityInfo, SE_KERNEL_OBJECT};
     use windows_sys::Win32::Security::{
-        EqualSid, GetTokenInformation, OWNER_SECURITY_INFORMATION, TOKEN_QUERY, TOKEN_USER,
-        TokenUser,
+        EqualSid, GetTokenInformation, OWNER_SECURITY_INFORMATION, TOKEN_OWNER, TOKEN_QUERY,
+        TOKEN_USER, TokenOwner, TokenUser,
     };
     use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
 
@@ -459,23 +459,55 @@ pub(crate) fn verify_pipe_server_owner_is_current_user(
             return false;
         }
         let token = OwnedHandle::new(token);
-        let mut needed = 0_u32;
-        let _ = GetTokenInformation(token.raw(), TokenUser, std::ptr::null_mut(), 0, &mut needed);
-        if needed == 0 {
+        let mut user_needed = 0_u32;
+        let _ = GetTokenInformation(
+            token.raw(),
+            TokenUser,
+            std::ptr::null_mut(),
+            0,
+            &mut user_needed,
+        );
+        if user_needed == 0 {
             return false;
         }
-        let mut buffer = vec![0_u8; needed as usize];
+        let mut user_buffer = vec![0_u8; user_needed as usize];
         if GetTokenInformation(
             token.raw(),
             TokenUser,
-            buffer.as_mut_ptr() as *mut c_void,
-            needed,
-            &mut needed,
+            user_buffer.as_mut_ptr() as *mut c_void,
+            user_needed,
+            &mut user_needed,
         ) == 0
         {
             return false;
         }
-        let user = &*(buffer.as_ptr() as *const TOKEN_USER);
+        let user = &*(user_buffer.as_ptr() as *const TOKEN_USER);
+
+        // Elevated tokens default new kernel object ownership to `TokenOwner` (for example
+        // `BUILTIN\Administrators`) rather than `TokenUser`. Accept either SID from our token.
+        let mut owner_needed = 0_u32;
+        let _ = GetTokenInformation(
+            token.raw(),
+            TokenOwner,
+            std::ptr::null_mut(),
+            0,
+            &mut owner_needed,
+        );
+        let mut owner_buffer = vec![0_u8; owner_needed as usize];
+        let token_owner_sid = if owner_needed > 0
+            && GetTokenInformation(
+                token.raw(),
+                TokenOwner,
+                owner_buffer.as_mut_ptr() as *mut c_void,
+                owner_needed,
+                &mut owner_needed,
+            ) != 0
+        {
+            (*(owner_buffer.as_ptr() as *const TOKEN_OWNER)).Owner
+        } else {
+            std::ptr::null_mut()
+        };
+
         let mut owner = std::ptr::null_mut();
         let mut descriptor = std::ptr::null_mut();
         let status = GetSecurityInfo(
@@ -489,7 +521,10 @@ pub(crate) fn verify_pipe_server_owner_is_current_user(
             &mut descriptor,
         );
         let _descriptor = LocalAllocGuard::new(descriptor);
-        status == 0 && !owner.is_null() && EqualSid(owner, user.User.Sid) != 0
+        status == 0
+            && !owner.is_null()
+            && (EqualSid(owner, user.User.Sid) != 0
+                || (!token_owner_sid.is_null() && EqualSid(owner, token_owner_sid) != 0))
     }
 }
 

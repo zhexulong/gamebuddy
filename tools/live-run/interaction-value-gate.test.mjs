@@ -1118,7 +1118,7 @@ test("the runner publishes the gate on the run's own result, from the run's own 
   const source = readFileSync(new URL("./stardew/run-stardew-native-local-agent-ab-live.mjs", import.meta.url), "utf8");
 
   assert.match(source, /import \{ assessInteractionValue \} from "\.\.\/interaction-value-gate\.mjs";/u);
-  assert.match(source, /const interactionValue = assessInteractionValue\(\{/u);
+  assert.match(source, /^\s*(?:const\s+)?interactionValue = assessInteractionValue\(\{/mu);
   assert.match(source, /^\s+timelineFacts: factLog,$/mu, "the timeline is the run's own fact log");
   assert.match(
     source,

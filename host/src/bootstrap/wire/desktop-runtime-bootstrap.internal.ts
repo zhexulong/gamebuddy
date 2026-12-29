@@ -2,36 +2,42 @@ import { win32 } from "node:path";
 
 import {
   createDesktopProductComposition,
-  prepareDesktopHostLaunch,
   type DesktopHostAssemblyInput,
   type DesktopPrivateHostComposition,
   type DesktopRootLayoutCapability,
+  prepareDesktopHostLaunch,
 } from "../../composition/desktop-host-composition.js";
 import {
   boundedReclamationCode,
   buildDesktopHostExitReason,
   DESKTOP_HOST_DRAIN_DEADLINE_MS,
   DESKTOP_HOST_STEP_HANG_DEADLINE_MS,
-  runDesktopHostReclamation,
   type DesktopHostExitReason,
   type DesktopHostReclamationOperation,
+  runDesktopHostReclamation,
 } from "../../composition/desktop-host-reclamation.js";
-import {
-  clearDesktopHostLiveMarker,
-  DESKTOP_HOST_EXIT_RECORD_DIRECTORY,
-  publishDesktopHostLiveMarker,
-  recordDesktopHostExit,
-} from "./desktop-host-exit-record.internal.js";
 import { loadHostDeploymentManifest } from "../../deployment-manifest.js";
-import { loadInstalledExtensionBindingsFromRoots } from "../../extension-loader.js";
-import { createDesktopPresentationHandoffPublisher } from "../../desktop-presentation-handoff.internal.js";
 import {
-  startDesktopBootstrapRenewal,
   type DesktopBootstrapRenewal,
   type DesktopBootstrapRenewalBootstrapTokenIssuer,
+  startDesktopBootstrapRenewal,
 } from "../../desktop-bootstrap-renewal.internal.js";
-import { parseStrictJson } from "../../strict-json-reader.js";
+import {
+  type DesktopConsentRevocationStream,
+  isValidDesktopConsentRevocationToken,
+  startDesktopConsentRevocationStream,
+} from "../../desktop-consent-revocation-stream.internal.js";
+import { createDesktopPresentationHandoffPublisher } from "../../desktop-presentation-handoff.internal.js";
+import {
+  createDesktopPttControlArbiter,
+  type DesktopPttControlPipeServer,
+  startDesktopPttControlPipeServer,
+} from "../../desktop-ptt-control-pipe.internal.js";
+import { loadInstalledExtensionBindingsFromRoots } from "../../extension-loader.js";
 import { applyPendingProfileBackupRestore } from "../../profile-backup/profile-backup-restore.js";
+import { parseStrictJson } from "../../strict-json-reader.js";
+import type { TavernVoiceInputDeviceV1 } from "../../tavern/browser-contract/index.js";
+import type { VoiceSurfaceReader } from "../../tavern/reference-pipeline-state.js";
 import { connectHealthyVoiceGateway } from "../../voice-bootstrap.js";
 import type { LocalVoiceGatewayClient } from "../../voice-gateway-client.js";
 import { createDesktopVoiceIngress, DESKTOP_VOICE_SESSION_ID, type DesktopVoiceIngress } from "../../voice-ingress.js";
@@ -44,18 +50,6 @@ import {
   VOICE_PLAYBACK_BRIDGE_URL_ENV,
   type VoicePlaybackCapabilityRegistry,
 } from "../../voice-playback-bridge.js";
-import type { TavernVoiceInputDeviceV1 } from "../../tavern/browser-contract/index.js";
-import {
-  createDesktopPttControlArbiter,
-  startDesktopPttControlPipeServer,
-  type DesktopPttControlPipeServer,
-} from "../../desktop-ptt-control-pipe.internal.js";
-import {
-  isValidDesktopConsentRevocationToken,
-  startDesktopConsentRevocationStream,
-  type DesktopConsentRevocationStream,
-} from "../../desktop-consent-revocation-stream.internal.js";
-import type { VoiceSurfaceReader } from "../../tavern/reference-pipeline-state.js";
 import {
   createPublishedWindowsReparseInspector,
   inspectWindowsPathIdentityChain,
@@ -63,6 +57,12 @@ import {
   type WindowsPathObjectIdentity,
   type WindowsPathSecurity,
 } from "../../windows-reparse-inspector/index.js";
+import {
+  clearDesktopHostLiveMarker,
+  DESKTOP_HOST_EXIT_RECORD_DIRECTORY,
+  publishDesktopHostLiveMarker,
+  recordDesktopHostExit,
+} from "./desktop-host-exit-record.internal.js";
 
 const MAX_WIRE_BYTES = 32_768;
 const DESKTOP_BOOTSTRAP_REFUSAL_PREFIX = "desktop_runtime_bootstrap_unavailable:";
@@ -389,16 +389,18 @@ function openDesktopControllerChannel(): Promise<DesktopControllerChannel> {
 function parseBootstrapFrame(bytes: Buffer): DesktopHostBootstrapFrame {
   const value = parseOneWireDocument(bytes);
   if (
-    !isRecord(value) ||
-    !exactKeys(value, [
-      "schema",
-      "protocolVersion",
-      "bootstrapId",
-      "generation",
-      "inventoryDigest",
-      "runtimeAdmissionSha256",
-      "rootLayout",
-    ])
+    !(
+      isRecord(value) &&
+      exactKeys(value, [
+        "schema",
+        "protocolVersion",
+        "bootstrapId",
+        "generation",
+        "inventoryDigest",
+        "runtimeAdmissionSha256",
+        "rootLayout",
+      ])
+    )
   )
     throw unavailable("bootstrap_frame_shape_invalid");
   if (
@@ -451,8 +453,7 @@ function parseOneWireDocument(bytes: Buffer): unknown {
 
 function parseRootLayout(value: unknown): DesktopRootLayout {
   if (
-    !isRecord(value) ||
-    !exactKeys(value, ["schema", "programRoot", "dataRoot", "operationalRoot", "presentationRoot"])
+    !(isRecord(value) && exactKeys(value, ["schema", "programRoot", "dataRoot", "operationalRoot", "presentationRoot"]))
   )
     throw unavailable("root_layout_shape_invalid");
   if (
@@ -712,6 +713,7 @@ async function startOptionalDesktopPttControlPipe(
   if (pipePath === undefined || pipePath.length === 0) return undefined;
   const arbiter = createDesktopPttControlArbiter({
     onStart: async () => {
+      // policy-anchor: contracts/policy-bounds.v1.json
       const quiet = await voice.waitForSpeechQuietBeforeCapture({ timeoutMs: 3_000 });
       if (!quiet.ok) return false;
       await voice.pttStart({ sessionId: DESKTOP_VOICE_SESSION_ID });

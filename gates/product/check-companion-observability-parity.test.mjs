@@ -124,8 +124,8 @@ test("the states are the declaration's own five, and the events are the two cont
   );
   assert.deepEqual(
     reading.counts.events,
-    { tavern: 5, game: 2 },
-    "the two unions declare five and two event types; a new arm joins this population without an edit here",
+    { tavern: 7, game: 2 },
+    "the two unions declare seven and two event types; a new arm joins this population without an edit here",
   );
   assert.ok(reading.counts.factsOwed > 0, "no state owes a fact, so nothing was judged");
 });

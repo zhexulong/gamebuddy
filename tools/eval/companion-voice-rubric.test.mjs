@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import test from "node:test";
@@ -449,7 +449,7 @@ test("bindChatPresetOverride persists an overridden arm binding in the real Host
     loadHostTestModule("tavern/tavern-paths.js"),
   ]);
   bindWindowsStaleLockReclaimer(await createBuildWindowsStaleLockReclaimer());
-  const root = await mkdtemp(join(tmpdir(), "gb-rubric-chat-seam-real-"));
+  const root = await realpath(await mkdtemp(join(tmpdir(), "gb-rubric-chat-seam-real-")));
   try {
     const identity = {
       continuityId: "rubric_chat_real",
