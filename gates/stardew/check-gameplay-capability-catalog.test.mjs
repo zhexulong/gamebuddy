@@ -360,7 +360,10 @@ test(
 
 test("the family reader reads the Host declaration itself and blocks on a missing table", async () => {
   const families = await realFamilies();
-  assert.ok(families.size > 1, "the reader must find the table in host/src/extensions/stardew/tools/action-registry.ts");
+  assert.ok(
+    families.size > 1,
+    "the reader must find the table in host/src/extensions/stardew/tools/action-registry.ts",
+  );
   assert.deepEqual(families.get("tool_upgrade"), ["request_tool_upgrade", "claim_tool_upgrade"]);
   assert.throws(
     () => retiredMigrationFamiliesFromSource("export const UNRELATED = Object.freeze({});"),

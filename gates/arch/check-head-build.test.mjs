@@ -529,15 +529,7 @@ test("native helper linking covers host/native-rs and gates preloadBound on the 
   assert.equal(both.reclaimerBound, true);
   assert.equal(
     existsSync(
-      join(
-        worktreeBoth,
-        "host",
-        "native-rs",
-        "gamebuddy-win-helper",
-        ".dist",
-        "win-x64",
-        "gamebuddy-win-helper.exe",
-      ),
+      join(worktreeBoth, "host", "native-rs", "gamebuddy-win-helper", ".dist", "win-x64", "gamebuddy-win-helper.exe"),
     ),
     true,
   );

@@ -200,6 +200,7 @@ async function defaultBuildEmbeddedSetup({ payloadPath, spawn, environment = pro
     ],
     {
       label: "setup_rs_build",
+      cwd: dirname(SETUP_RS_MANIFEST),
       env: { ...environment, GAMEBUDDY_SETUP_PAYLOAD: payloadPath },
     },
   );

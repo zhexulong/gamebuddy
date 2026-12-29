@@ -52,10 +52,6 @@ export function installGameExtensionHostBinding(binding: GameExtensionHostBindin
   installed = binding;
 }
 
-export function installedGameExtensionHostBinding(): GameExtensionHostBinding | undefined {
-  return installed;
-}
-
 export function requireGameExtensionHostBinding(): GameExtensionHostBinding {
   if (installed === undefined) throw new Error("game_extension_unavailable");
   return installed;

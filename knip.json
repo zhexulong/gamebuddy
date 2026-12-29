@@ -160,6 +160,7 @@
         "src/voice-gateway-client.ts!",
         "src/extensions/stardew/stardew-attachment.ts!",
         "src/extensions/stardew/farmhand-companion-preview.ts!",
+        "src/extensions/stardew/stardew-extension-host-binding.ts!",
         "src/tavern/player-turn-acceptance.ts!",
         "src/tavern/provider-attempt-claim.ts!",
         "src/tavern/chat-provider-start.ts!",
@@ -225,6 +226,7 @@
     },
     "packages/voice": {
       "entry": [
+        "src/main.ts!",
         // Manual live gates and probes documented in packages/voice/docs/gates.md and README.md.
         "scripts/**/*.mjs",
         "tools/*.mjs"
