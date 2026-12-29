@@ -91,13 +91,15 @@ function createDraftTarget(
   return { state, target };
 }
 
+const LISTEN_DEADLINE_MS = 5_000;
+
 async function listen(handler: (socket: Socket) => void): Promise<Server> {
   const server = createServer(handler);
-  await new Promise<void>((resolvePromise, reject) => {
+  await new Promise<void>((resolvePromise, rejectPromise) => {
     const timer = setTimeout(() => {
       server.close();
-      reject(new Error("test_server_listen_timeout"));
-    }, 5_000);
+      rejectPromise(new Error("voice_delivery_test_listen_timeout"));
+    }, LISTEN_DEADLINE_MS);
     server
       .listen(0, "127.0.0.1", () => {
         clearTimeout(timer);
@@ -105,7 +107,7 @@ async function listen(handler: (socket: Socket) => void): Promise<Server> {
       })
       .once("error", (error) => {
         clearTimeout(timer);
-        reject(error);
+        rejectPromise(error);
       });
   });
   return server;

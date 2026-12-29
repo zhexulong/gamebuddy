@@ -90,7 +90,9 @@ export type BrowserEventV1 = Readonly<{
     | "message.committed"
     | "draft.changed"
     | "turn.state_changed"
-    | "stream.resync_required";
+    | "stream.resync_required"
+    | "voice.partial_transcript"
+    | "voice.asr_failure";
   payload: unknown;
 }>;
 
@@ -184,6 +186,10 @@ const PENDING_KEYS = new Set<string>([
   "stateRevision",
   "expectedDraftRevision",
 ]);
+const VOICE_PARTIAL_TRANSCRIPT_KEYS = ["text"] as const;
+const VOICE_ASR_FAILURE_KEYS = ["reasonCode", "noSpeech"] as const;
+const MAX_VOICE_ASR_FAILURE_REASON_CODE_CHARS = 96;
+const VOICE_ASR_FAILURE_REASON_CODE_PATTERN = /^[A-Za-z0-9_:-]+$/;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -201,6 +207,25 @@ function isNonEmptyString(value: unknown): value is string {
   return typeof value === "string" && value.length > 0;
 }
 
+function hasExactKeys(record: Record<string, unknown>, keys: readonly string[]): boolean {
+  const ownKeys = Object.keys(record);
+  return ownKeys.length === keys.length && keys.every((key) => ownKeys.includes(key));
+}
+
+function isVoicePartialTranscriptPayload(payload: Record<string, unknown>): boolean {
+  return hasExactKeys(payload, VOICE_PARTIAL_TRANSCRIPT_KEYS) && isNonEmptyString(payload.text);
+}
+
+function isVoiceAsrFailurePayload(payload: Record<string, unknown>): boolean {
+  return (
+    hasExactKeys(payload, VOICE_ASR_FAILURE_KEYS) &&
+    isNonEmptyString(payload.reasonCode) &&
+    payload.reasonCode.length <= MAX_VOICE_ASR_FAILURE_REASON_CODE_CHARS &&
+    VOICE_ASR_FAILURE_REASON_CODE_PATTERN.test(payload.reasonCode) &&
+    typeof payload.noSpeech === "boolean"
+  );
+}
+
 function isBrowserEvent(value: unknown): value is BrowserEventV1 {
   if (!isRecord(value) || value.apiVersion !== TAVERN_BROWSER_API_VERSION) return false;
   if (
@@ -210,6 +235,8 @@ function isBrowserEvent(value: unknown): value is BrowserEventV1 {
   )
     return false;
   if (!isNonEmptyString(value.eventType) || !isRecord(value.payload)) return false;
+  if (value.eventType === "voice.partial_transcript") return isVoicePartialTranscriptPayload(value.payload);
+  if (value.eventType === "voice.asr_failure") return isVoiceAsrFailurePayload(value.payload);
   return [
     "companion.delta",
     "message.committed",

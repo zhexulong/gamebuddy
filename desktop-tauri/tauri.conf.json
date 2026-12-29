@@ -10,6 +10,8 @@
     "windows": [
       {
         "label": "main",
+        "create": false,
+        "visible": false,
         "title": "GameBuddy",
         "width": 960,
         "height": 640,

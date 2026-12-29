@@ -1537,3 +1537,70 @@ test("waitForSpeechQuietBeforeCapture fails closed with speech_stop_timeout when
     await gatewayServer.close();
   }
 });
+test("pttStart, pttStop and captureCancel send validated requests and fail closed when rejected or disconnected", async () => {
+  const gateway = createScriptedGateway([]);
+  gateway.setHandler((socket, request) => {
+    if (request.type === "ptt_start") {
+      if (request.sessionId === "session_bad") {
+        reply(socket, request.requestId!, { type: "error", reasonCode: "capture_device_unavailable" });
+      } else {
+        reply(socket, request.requestId!, { type: "accepted", value: "input_ptt_01" });
+      }
+      return true;
+    }
+    if (request.type === "ptt_stop") {
+      reply(socket, request.requestId!, { type: "accepted", value: "看看农场" });
+      return true;
+    }
+    if (request.type === "capture_cancel") {
+      reply(socket, request.requestId!, { type: "accepted", value: true });
+      return true;
+    }
+    return false;
+  });
+  const gatewayServer = await gateway.start();
+  try {
+    const client = await LocalVoiceGatewayClient.connect({
+      port: gatewayServer.port,
+      token: "voice_token_1234567890",
+    });
+    await client.pttStart({ sessionId: "session_ptt", inputId: "input_01", locale: "zh-CN" });
+    await client.pttStop({ reasonCode: "ptt_released" });
+    await client.captureCancel({ reasonCode: "ptt_cancelled" });
+    const sent = gateway.requests.filter(
+      (request) => request.type === "ptt_start" || request.type === "ptt_stop" || request.type === "capture_cancel",
+    );
+    assert.equal(sent.length, 3);
+    assert.deepEqual(
+      {
+        type: sent[0]?.type,
+        sessionId: sent[0]?.sessionId,
+        inputId: sent[0]?.inputId,
+        locale: sent[0]?.locale,
+      },
+      { type: "ptt_start", sessionId: "session_ptt", inputId: "input_01", locale: "zh-CN" },
+    );
+    assert.deepEqual(
+      { type: sent[1]?.type, reasonCode: sent[1]?.reasonCode },
+      { type: "ptt_stop", reasonCode: "ptt_released" },
+    );
+    assert.deepEqual(
+      { type: sent[2]?.type, reasonCode: sent[2]?.reasonCode },
+      { type: "capture_cancel", reasonCode: "ptt_cancelled" },
+    );
+
+    await assert.rejects(() => client.pttStart({ sessionId: "session_bad" }), /capture_device_unavailable/);
+    await assert.rejects(() => client.pttStart({ sessionId: "invalid session" }), /invalid_voice_gateway_request/);
+    assert.equal(
+      gateway.requests.filter((request) => request.type === "ptt_start").length,
+      2,
+      "an invalid ptt_start request must not reach the gateway",
+    );
+    client.close();
+    await assert.rejects(() => client.pttStart({ sessionId: "session_ptt" }), /voice_gateway_disconnected/);
+    await assert.rejects(() => client.pttStop(), /voice_gateway_disconnected/);
+    await assert.rejects(() => client.captureCancel(), /voice_gateway_disconnected/);
+  } finally {
+    await gatewayServer.close();
+  }
+});

@@ -44,6 +44,7 @@ import {
 } from "./memory-field-ids";
 import { type MemoryMutationOutcome, SharedPremisesSection } from "./memory-shared-premises";
 import { type DraftField, useChoiceDraft, useDraft, useDraftOverAuthority, useOpenDraft } from "./surface-drafts";
+import { VoiceMicSettingsSection, type VoiceMicAction } from "./VoiceMicSettingsSection";
 
 export type { MemoryMutationOutcome } from "./memory-shared-premises";
 
@@ -1582,6 +1583,9 @@ export function VoiceSettingsPanel({
   onRevoke,
   onSelectDevice,
   onSelectPersona,
+  onMicAction,
+  openMicEnabled,
+  onOpenMicToggle,
 }: Readonly<{
   voiceView: VoiceView;
   labels: ReturnType<typeof messages>;
@@ -1589,6 +1593,9 @@ export function VoiceSettingsPanel({
   onRevoke: () => void;
   onSelectDevice: (deviceId: string | null) => void;
   onSelectPersona: (persona: string | null) => void;
+  onMicAction: (action: VoiceMicAction, value?: string | null) => void;
+  openMicEnabled?: boolean;
+  onOpenMicToggle?: (enabled: boolean) => void;
 }>): ReactElement {
   return (
     <details className="management-settings-section" data-voice-settings>
@@ -1648,10 +1655,7 @@ export function VoiceSettingsPanel({
               value={voiceView.preference.outputDevice ?? ""}
               onChange={(event) => onSelectDevice(event.target.value === "" ? null : event.target.value)}
             >
-              {/* The Windows default endpoint is always selectable and maps
-                  to `outputDevice: null` (resolve at each open), so a pinned
-                  endpoint can always be released — even when enumeration
-                  currently returns nothing. */}
+              {/* The Windows default is always selectable and maps to outputDevice: null, so a pin can always be released. */}
               <option value="">{labels.voiceDefaultOutput}</option>
               {(voiceView.devices?.devices ?? []).map((device) => (
                 <option key={device.id} value={device.id}>
@@ -1662,10 +1666,7 @@ export function VoiceSettingsPanel({
                 !(voiceView.devices?.devices ?? []).some(
                   (device) => device.id === voiceView.preference.outputDevice,
                 ) && (
-                  // The persisted pin outlives one enumeration (endpoint
-                  // unplugged or the gateway is temporarily unavailable). The
-                  // effective selection must stay visible instead of silently
-                  // rendering an empty select; it is shown, not re-offered.
+                  // The persisted pin outlives one enumeration; show it, never re-offer it.
                   <option key={voiceView.preference.outputDevice} value={voiceView.preference.outputDevice} disabled>
                     {labels.voicePinnedOutputUnlisted}
                   </option>
@@ -1681,11 +1682,7 @@ export function VoiceSettingsPanel({
               value={voiceView.preference.persona ?? ""}
               onChange={(event) => onSelectPersona(event.target.value === "" ? null : event.target.value)}
             >
-              {/* No persona is "System default", and the option names the
-                  persona that default resolves to: the launcher sends the
-                  product's own default persona for an unset choice, so the
-                  label says whose voice the player will hear instead of
-                  promising a default it does not name. */}
+              {/* The option names the persona default resolves to, so the player hears whose voice they get. */}
               <option value="">
                 {labels.voicePersonaDefault.replace("{{persona}}", personaLabel(DEFAULT_MIMO_PERSONA_ID, labels))}
               </option>
@@ -1695,9 +1692,7 @@ export function VoiceSettingsPanel({
                 </option>
               ))}
               {voiceView.preference.persona !== null && !isKnownPersona(voiceView.preference.persona) && (
-                // The extension can grow a persona this UI does not know: the
-                // persisted selection stays visible as its own id instead of
-                // rendering an empty select. Shown, not re-offered.
+                // An unknown persisted persona stays visible as its own id; shown, not re-offered.
                 <option key={voiceView.preference.persona} value={voiceView.preference.persona}>
                   {voiceView.preference.persona}
                 </option>
@@ -1705,6 +1700,13 @@ export function VoiceSettingsPanel({
             </select>
             <p className="management-settings-hint">{labels.voicePersonaHint}</p>
           </div>
+          <VoiceMicSettingsSection
+            voiceView={voiceView}
+            labels={labels}
+            onVoiceAction={onMicAction}
+            openMicEnabled={openMicEnabled}
+            onOpenMicToggle={onOpenMicToggle}
+          />
         </>
       )}
     </details>

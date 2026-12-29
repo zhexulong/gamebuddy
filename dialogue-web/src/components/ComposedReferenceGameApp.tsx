@@ -349,7 +349,7 @@ export function ComposedReferenceGameApp() {
     if (settledTurn !== null && terminalTurn(settledTurn)) turnKeyRef.current = null;
   }, [settledTurn]);
 
-  const streamNotice = useChatEventStream({
+  const { streamNotice, voicePartial, voiceFailure } = useChatEventStream({
     view,
     viewRef,
     tavernApiRef,
@@ -1535,6 +1535,8 @@ export function ComposedReferenceGameApp() {
                     onStop={() => void handleStop()}
                     onOpenSettings={openSettings}
                     voice={chatSession.snapshot.voice}
+                    voicePartial={voicePartial}
+                    voiceFailure={voiceFailure}
                     settingsAction={{
                       label: labels().chatModelSettings,
                       expanded: activeDrawer === "context",

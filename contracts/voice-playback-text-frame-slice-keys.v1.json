@@ -1,0 +1,17 @@
+{
+  "schema": "vocabulary-contract/v1",
+  "purpose": "The exact text frame slice keys shared by the Host bridge and the browser playback client validators.",
+  "members": ["text", "startFrame", "endFrame"],
+  "outputs": {
+    "host": {
+      "path": "host/src/voice-playback-text-frame-slice-keys.generated.ts",
+      "symbol": "VOICE_PLAYBACK_TEXT_FRAME_SLICE_KEYS",
+      "type": "VoicePlaybackTextFrameSliceKey"
+    },
+    "ts": {
+      "path": "dialogue-web/src/voice-playback-text-frame-slice-keys.generated.ts",
+      "symbol": "VOICE_PLAYBACK_TEXT_FRAME_SLICE_KEYS",
+      "type": "VoicePlaybackTextFrameSliceKey"
+    }
+  }
+}

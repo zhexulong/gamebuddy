@@ -9,6 +9,10 @@ import { TavernBrowserFixtureV1 } from "../tavern/browser-contract/index.js";
 import { createChatEventStream } from "../tavern/chat-event-stream.js";
 import { createTestWindowsReparseInspector } from "../windows-reparse-inspector/index.test-support.js";
 import { createSimulatedHelperChild } from "./simulated-helper-child.js";
+import {
+  attemptPresentationAdmission,
+  probePresentationAdmission,
+} from "./desktop-presentation-admission-worker-shared.js";
 
 /**
  * Hermetic fixture for the composition-owned Chat Core presentation entry
@@ -316,8 +320,8 @@ async function main(): Promise<void> {
   };
   let admission: Awaited<ReturnType<typeof startChatOnlyPresentationAdmission>> | undefined;
   try {
-    try {
-      admission = await startChatOnlyPresentationAdmission({
+    admission = await attemptPresentationAdmission(observations, constructionFailure, () =>
+      startChatOnlyPresentationAdmission({
         manifest: Object.freeze({
           runtimeRoot: "E:/fixture/runtime-root",
           principal: Object.freeze({
@@ -336,23 +340,17 @@ async function main(): Promise<void> {
         // Voice surface reader: exercises the additive v1 `voice` projection
         // through the real facade + real bootstrap route.
         voiceSurface: () => Object.freeze({ state: "ready" }),
-      });
-      observations.outcome = "resolved";
-    } catch (error) {
-      observations.outcome = "rejected";
-      observations.propagatedOriginalFailure = error === constructionFailure;
-      observations.errorMessage = error instanceof Error ? error.message : String(error);
-    }
+      }),
+    );
     if (admission !== undefined) {
-      const origin = new URL(admission.launchUrl).origin;
-      observations.launchUrlMatchesToken =
-        admission.launchUrl === `${origin}/#profile=composed-reference-game&boot=${bootstrapToken}`;
-      const shell = await fetch(`${origin}/`);
-      observations.shellStatus = shell.status;
+      const { origin, shellStatus, shellBody } = await probePresentationAdmission(
+        observations,
+        admission,
+        bootstrapToken,
+      );
       // A non-200 here is the whole failure, and the body is what names the reason: the static surface has several
       // refusals and they were indistinguishable from the status alone.
-      const shellBody = await shell.text();
-      if (shell.status !== 200) observations.shellRefusal = shellBody.slice(0, 400);
+      if (shellStatus !== 200) observations.shellRefusal = shellBody.slice(0, 400);
       observations.shellServesArtifact = shellBody.includes("app-abcdef12.js");
       // The one app bootstraps through the composed broker; the nested Chat
       // projection still carries the reference Chat Core profile identity.

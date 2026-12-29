@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { rm } from "node:fs/promises";
-import test, { describe } from "node:test";
+import test, { describe, type TestContext } from "node:test";
 import { canonicalTestRoot } from "../test-support/canonical-test-root.test-support.js";
 import type { MountedChatRuntimeLease } from "../continuity-semantic-production-coordinator/continuity-semantic-production-coordinator.js";
 import type { HostDeploymentManifest } from "../deployment-manifest.js";
@@ -14,6 +14,14 @@ import {
 } from "./reference-pipeline-state.js";
 
 const principal = Object.freeze({ playerId: "player_01", companionId: "companion_01", continuityId: "continuity_01" });
+
+function requireWindowsProductionCoordinator(t: TestContext): boolean {
+  if (process.platform === "win32") return true;
+  t.skip(
+    "the case mounts the real Windows production coordinator, which a POSIX host cannot construct; CI's windows-latest `pnpm test` job is where it runs.",
+  );
+  return false;
+}
 
 function manifest(root: string): HostDeploymentManifest {
   return Object.freeze({
@@ -472,12 +480,7 @@ describe("concurrent cases", { concurrency: 3 }, () => {
   });
 
   test("the voice surface forwards every transient state and fails closed on an unknown one", async (t) => {
-    if (process.platform !== "win32") {
-      t.skip(
-        "the case mounts the real Windows production coordinator, which a POSIX host cannot construct; CI's windows-latest `pnpm test` job is where it runs.",
-      );
-      return;
-    }
+    if (!requireWindowsProductionCoordinator(t)) return;
     const result = (await mounted(`
   const states = ["unavailable", "ready", "listening", "capturing", "speaking"];
   const voices = [];

@@ -254,6 +254,15 @@ test("MiMo rejects an unknown voice string at construction with a distinct fail 
   );
 });
 
+test("MiMo soft_maid persona keeps the natural smooth companion contract without stutter direction", () => {
+  assert.deepEqual(Object.keys(MIMO_TTS_PERSONAS), ["soft_maid", "gentle_maid", "energetic_youth", "steady_mature"]);
+  const resolved = resolveMimoTtsPersona("soft_maid");
+  assert.equal(resolved.voice, "冰糖");
+  assert.match(resolved.style, /自然柔和/);
+  assert.match(resolved.style, /流畅/);
+  assert.equal(/结巴|口吃|磕巴|口齿不清|慢半拍|停顿/.test(resolved.style), false);
+});
+
 test("MiMo persona preset resolves to the official voice and style hint at synthesis", async () => {
   const original = globalThis.fetch;
   let request: Request | undefined;

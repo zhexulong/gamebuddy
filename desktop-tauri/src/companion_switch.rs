@@ -22,6 +22,19 @@ pub(crate) const VERDICT_SCHEMA: &str = "gamebuddy-desktop-companion-switch/v1";
 pub(crate) const VERDICT_REFUSED_OUTCOME: &str = "companion_switch_refused";
 pub(crate) const RETAINED_VERDICTS: usize = 20;
 pub(crate) const PARKED_ROOT_REMEDY_ACTION: &str = "请先退出 GameBuddy，再把这个文件夹移出 parked-companions 目录并妥善保留；在确认文件夹内容之前，请不要删除 parked-companions/index.json 中对应这条目录的索引项。随后重新启动 GameBuddy 并再次选择她：如果该伙伴已没有停放的数据目录，切换会把她当作从未在此游玩过的伙伴并建立全新的基线。你的对话、记忆和游戏绑定都安全地保存在这个目录之外，不会被删除。";
+pub(crate) const FIRST_RUN_STAGING_MARKER_FILE_NAME: &str = "deployment-first-run-staging.json";
+const FIRST_RUN_STAGING_MARKER_SCHEMA: &str = "gamebuddy-deployment-first-run-staging/v1";
+const MANIFEST_SCHEMA_VERSION: i64 = 2;
+const MANIFEST_TOPOLOGY: &str = "independent_chat_and_game_surfaces";
+const MANIFEST_TOP_LEVEL_KEYS: [&str; 6] = [
+    "schemaVersion",
+    "topology",
+    "runtimeRoot",
+    "principal",
+    "bootstrapOperationId",
+    "authorityGeneration",
+];
+const MANIFEST_PRINCIPAL_KEYS: [&str; 3] = ["continuityId", "companionId", "playerId"];
 
 const REQUEST_KEYS: [&str; 6] = [
     "schemaVersion",
@@ -427,43 +440,6 @@ pub(crate) enum ReconcileOutcome {
     ParkedRootMissing,
     ParkedRootIncomplete,
     Restored { companion_id: String },
-}
-
-pub(crate) const FIRST_RUN_STAGING_FILE_NAME: &str = "deployment-first-run-staging.json";
-pub(crate) const FIRST_RUN_STAGING_SCHEMA: &str = "gamebuddy-deployment-first-run-staging/v1";
-
-pub(crate) fn establish_deployment_identity(
-    data_root: &Path,
-    operational_root: &Path,
-) -> Result<(), ReconcileError> {
-    let manifest_path = operational_root.join(crate::sidecar_launch::DEPLOYMENT_MANIFEST_FILE_NAME);
-    if manifest_path.is_file() {
-        return Ok(());
-    }
-    let identity_path = data_root.join(IDENTITY_FILE_NAME);
-    let values = match fs::symlink_metadata(&identity_path) {
-        Ok(_) => read_active_identity(data_root)?,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => {
-            let marker_path = data_root.join(FIRST_RUN_STAGING_FILE_NAME);
-            write_atomically(
-                &marker_path,
-                &format!("{{\"schemaVersion\":\"{FIRST_RUN_STAGING_SCHEMA}\"}}"),
-            )
-            .map_err(|_| ReconcileError::Io)?;
-            let minted = DeploymentIdentityValues {
-                continuity_id: format!("continuity-{}", crate::update::unique_token_hex()),
-                companion_id: format!("companion-{}", crate::update::unique_token_hex()),
-                player_id: format!("player-{}", crate::update::unique_token_hex()),
-                bootstrap_operation_id: format!("bootstrap-{}", crate::update::unique_token_hex()),
-                authority_generation: 1,
-            };
-            write_identity(data_root, &minted).map_err(|_| ReconcileError::Io)?;
-            minted
-        }
-        Err(_) => return Err(ReconcileError::IdentityUnreadable),
-    };
-    write_projection(operational_root, data_root, &values).map_err(|_| ReconcileError::Io)?;
-    Ok(())
 }
 
 pub(crate) fn reconcile_startup(data_root: &Path) -> Result<ReconcileOutcome, ReconcileError> {
@@ -986,6 +962,195 @@ fn civil_from_days(days: i64) -> (i64, u32, u32) {
     .unwrap_or(0);
     let year = if month <= 2 { year + 1 } else { year };
     (year, month, day)
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum DeploymentIdentityError {
+    Unavailable,
+    MintUnavailable,
+    EstablishUnavailable,
+    Conflict,
+}
+
+impl DeploymentIdentityError {
+    pub(crate) fn code(self) -> &'static str {
+        match self {
+            Self::Unavailable => "deployment_identity_unavailable",
+            Self::MintUnavailable => "deployment_identity_mint_unavailable",
+            Self::EstablishUnavailable => "deployment_identity_establish_unavailable",
+            Self::Conflict => "deployment_identity_conflict",
+        }
+    }
+
+    pub(crate) fn detail(self) -> &'static str {
+        match self {
+            Self::Unavailable => "deployment manifest is unreadable or invalid",
+            Self::MintUnavailable => "failed to mint initial deployment identity",
+            Self::EstablishUnavailable => {
+                "durable deployment identity record is unreadable or projection write failed"
+            }
+            Self::Conflict => {
+                "operational deployment manifest disagrees with durable deployment identity"
+            }
+        }
+    }
+}
+
+fn read_operational_manifest(
+    manifest_path: &Path,
+) -> Result<DeploymentIdentityValues, DeploymentIdentityError> {
+    let metadata =
+        fs::symlink_metadata(manifest_path).map_err(|_| DeploymentIdentityError::Unavailable)?;
+    if is_reparse(&metadata) || metadata.is_dir() {
+        return Err(DeploymentIdentityError::Unavailable);
+    }
+    let bytes = fs::read(manifest_path).map_err(|_| DeploymentIdentityError::Unavailable)?;
+    let entries = top_level_entries(&bytes).map_err(|_| DeploymentIdentityError::Unavailable)?;
+    if !exact_key_set(&entries, &MANIFEST_TOP_LEVEL_KEYS)
+        || entry_field(&entries, "schemaVersion").as_i64() != Some(MANIFEST_SCHEMA_VERSION)
+        || entry_field(&entries, "topology").as_str() != Some(MANIFEST_TOPOLOGY)
+    {
+        return Err(DeploymentIdentityError::Unavailable);
+    }
+    let runtime_root = entry_field(&entries, "runtimeRoot")
+        .as_str()
+        .filter(|value| !value.trim().is_empty())
+        .ok_or(DeploymentIdentityError::Unavailable)?;
+    let runtime_metadata = fs::symlink_metadata(Path::new(runtime_root))
+        .map_err(|_| DeploymentIdentityError::Unavailable)?;
+    if !runtime_metadata.is_dir() || is_reparse(&runtime_metadata) {
+        return Err(DeploymentIdentityError::Unavailable);
+    }
+    let principal_object = entry_field(&entries, "principal")
+        .as_object()
+        .ok_or(DeploymentIdentityError::Unavailable)?;
+    let principal_entries: Vec<(String, Value)> = principal_object
+        .iter()
+        .map(|(key, value)| (key.clone(), value.clone()))
+        .collect();
+    if !exact_key_set(&principal_entries, &MANIFEST_PRINCIPAL_KEYS) {
+        return Err(DeploymentIdentityError::Unavailable);
+    }
+    let principal_id = |key: &str| -> Result<String, DeploymentIdentityError> {
+        entry_field(&principal_entries, key)
+            .as_str()
+            .filter(|value| is_identifier(value))
+            .map(str::to_owned)
+            .ok_or(DeploymentIdentityError::Unavailable)
+    };
+    let bootstrap_operation_id = entry_field(&entries, "bootstrapOperationId")
+        .as_str()
+        .filter(|value| is_identifier(value))
+        .map(str::to_owned)
+        .ok_or(DeploymentIdentityError::Unavailable)?;
+    let authority_generation = entry_field(&entries, "authorityGeneration")
+        .as_i64()
+        .filter(|value| (1..=i64::from(i32::MAX)).contains(value))
+        .and_then(|value| i32::try_from(value).ok())
+        .ok_or(DeploymentIdentityError::Unavailable)?;
+    Ok(DeploymentIdentityValues {
+        continuity_id: principal_id("continuityId")?,
+        companion_id: principal_id("companionId")?,
+        player_id: principal_id("playerId")?,
+        bootstrap_operation_id,
+        authority_generation,
+    })
+}
+
+fn write_create_new_json_line(path: &Path, json: &str) -> io::Result<()> {
+    let mut file = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(path)?;
+    file.write_all(json.as_bytes())?;
+    file.write_all(b"\n")?;
+    file.sync_all()?;
+    Ok(())
+}
+
+fn mark_first_run_staging_incomplete(data_root: &Path) -> Result<(), DeploymentIdentityError> {
+    fs::create_dir_all(data_root).map_err(|_| DeploymentIdentityError::MintUnavailable)?;
+    let marker_path = data_root.join(FIRST_RUN_STAGING_MARKER_FILE_NAME);
+    let body = json!({ "schemaVersion": FIRST_RUN_STAGING_MARKER_SCHEMA }).to_string();
+    match write_create_new_json_line(&marker_path, &body) {
+        Ok(()) => Ok(()),
+        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
+            let metadata = fs::symlink_metadata(&marker_path)
+                .map_err(|_| DeploymentIdentityError::MintUnavailable)?;
+            if !metadata.is_dir() && !is_reparse(&metadata) {
+                Ok(())
+            } else {
+                Err(DeploymentIdentityError::MintUnavailable)
+            }
+        }
+        Err(_) => Err(DeploymentIdentityError::MintUnavailable),
+    }
+}
+
+pub(crate) fn clear_first_run_staging(data_root: &Path) {
+    let _ = fs::remove_file(data_root.join(FIRST_RUN_STAGING_MARKER_FILE_NAME));
+}
+
+fn mint_deployment_identity() -> DeploymentIdentityValues {
+    DeploymentIdentityValues {
+        continuity_id: format!("continuity-{}", crate::update::unique_token_hex()),
+        companion_id: format!("companion-{}", crate::update::unique_token_hex()),
+        player_id: format!("player-{}", crate::update::unique_token_hex()),
+        bootstrap_operation_id: format!("bootstrap-{}", crate::update::unique_token_hex()),
+        authority_generation: 1,
+    }
+}
+
+pub(crate) fn establish_deployment_identity(
+    data_root: &Path,
+    operational_root: &Path,
+) -> Result<bool, DeploymentIdentityError> {
+    let manifest_path = operational_root.join(crate::sidecar_launch::DEPLOYMENT_MANIFEST_FILE_NAME);
+    let record_path = data_root.join(IDENTITY_FILE_NAME);
+
+    match fs::symlink_metadata(&manifest_path) {
+        Ok(_) => {
+            let existing = read_operational_manifest(&manifest_path)?;
+            match fs::symlink_metadata(&record_path) {
+                Ok(_) => {
+                    let durable = read_active_identity(data_root)
+                        .map_err(|_| DeploymentIdentityError::EstablishUnavailable)?;
+                    if existing != durable {
+                        return Err(DeploymentIdentityError::Conflict);
+                    }
+                }
+                Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+                Err(_) => return Err(DeploymentIdentityError::EstablishUnavailable),
+            }
+            return Ok(false);
+        }
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+        Err(_) => return Err(DeploymentIdentityError::Unavailable),
+    }
+
+    match fs::symlink_metadata(&record_path) {
+        Ok(_) => {
+            let durable = read_active_identity(data_root)
+                .map_err(|_| DeploymentIdentityError::EstablishUnavailable)?;
+            fs::create_dir_all(operational_root)
+                .map_err(|_| DeploymentIdentityError::EstablishUnavailable)?;
+            write_create_new_json_line(&manifest_path, &projection_json(data_root, &durable))
+                .map_err(|_| DeploymentIdentityError::EstablishUnavailable)?;
+            return Ok(false);
+        }
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+        Err(_) => return Err(DeploymentIdentityError::EstablishUnavailable),
+    }
+
+    mark_first_run_staging_incomplete(data_root)?;
+    let minted = mint_deployment_identity();
+    write_create_new_json_line(&record_path, &identity_json(&minted))
+        .map_err(|_| DeploymentIdentityError::MintUnavailable)?;
+    fs::create_dir_all(operational_root)
+        .map_err(|_| DeploymentIdentityError::EstablishUnavailable)?;
+    write_create_new_json_line(&manifest_path, &projection_json(data_root, &minted))
+        .map_err(|_| DeploymentIdentityError::EstablishUnavailable)?;
+    Ok(true)
 }
 
 #[cfg(test)]
@@ -1655,5 +1820,62 @@ mod tests {
         assert!(PARKED_ROOT_REMEDY_ACTION.contains("安全地保存"));
         assert!(PARKED_ROOT_REMEDY_ACTION.contains("索引项"));
         assert!(PARKED_ROOT_REMEDY_ACTION.contains("不会被删除"));
+    }
+
+    #[test]
+    fn establish_deployment_identity_mints_projects_validates_and_rejects_conflicts() {
+        let scratch = Scratch::new("establish-identity");
+        let data = scratch.path.join("data");
+        let operational = scratch.path.join("operational");
+        fs::create_dir_all(&data).unwrap();
+        fs::create_dir_all(&operational).unwrap();
+
+        let minted = establish_deployment_identity(&data, &operational).expect("initial mint");
+        assert!(minted);
+        assert!(data.join(FIRST_RUN_STAGING_MARKER_FILE_NAME).is_file());
+        let record = read_active_identity(&data).expect("durable record readable");
+        let manifest_path = operational.join(crate::sidecar_launch::DEPLOYMENT_MANIFEST_FILE_NAME);
+        let manifest = read_operational_manifest(&manifest_path).expect("manifest readable");
+        assert_eq!(record, manifest);
+
+        clear_first_run_staging(&data);
+        assert!(!data.join(FIRST_RUN_STAGING_MARKER_FILE_NAME).exists());
+
+        // Removing the disposable manifest re-projects from durable record without minting.
+        let original_bytes = fs::read(&manifest_path).unwrap();
+        fs::remove_file(&manifest_path).unwrap();
+        let projected = establish_deployment_identity(&data, &operational).expect("re-project");
+        assert!(!projected);
+        assert!(!data.join(FIRST_RUN_STAGING_MARKER_FILE_NAME).exists());
+        assert_eq!(read_operational_manifest(&manifest_path).unwrap(), record);
+
+        // Existing valid manifest stays untouched byte-for-byte.
+        fs::write(&manifest_path, &original_bytes).unwrap();
+        let preserved =
+            establish_deployment_identity(&data, &operational).expect("existing preserved");
+        assert!(!preserved);
+        assert_eq!(fs::read(&manifest_path).unwrap(), original_bytes);
+
+        // Conflict between manifest and durable record is refused without overwriting either.
+        let other = DeploymentIdentityValues {
+            continuity_id: "continuity-other".to_owned(),
+            ..record.clone()
+        };
+        super::write_identity(&data, &other).unwrap();
+        assert_eq!(
+            establish_deployment_identity(&data, &operational).unwrap_err(),
+            DeploymentIdentityError::Conflict
+        );
+        assert_eq!(read_operational_manifest(&manifest_path).unwrap(), record);
+        assert_eq!(read_active_identity(&data).unwrap(), other);
+
+        // Corrupt durable record with missing manifest refuses closed instead of minting over it.
+        fs::remove_file(&manifest_path).unwrap();
+        fs::write(data.join(IDENTITY_FILE_NAME), b"{corrupt").unwrap();
+        assert_eq!(
+            establish_deployment_identity(&data, &operational).unwrap_err(),
+            DeploymentIdentityError::EstablishUnavailable
+        );
+        assert!(!manifest_path.exists());
     }
 }

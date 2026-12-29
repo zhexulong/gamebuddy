@@ -1,0 +1,30 @@
+{
+  "schema": "vocabulary-contract/v1",
+  "purpose": "The closed GBPB Voice playback frame rejection reasons shared by the Host bridge and the browser playback client.",
+  "members": [
+    "frame_too_short",
+    "magic_mismatch",
+    "version_unsupported",
+    "frame_type_unsupported",
+    "numeric_range",
+    "speech_job_id_invalid",
+    "payload_length_mismatch",
+    "odd_payload_length",
+    "control_frame_payload_present",
+    "epoch_mismatch",
+    "speech_job_id_mismatch",
+    "sequence_mismatch"
+  ],
+  "outputs": {
+    "host": {
+      "path": "host/src/voice-playback-frame-rejections.generated.ts",
+      "symbol": "VOICE_PLAYBACK_FRAME_REJECTIONS",
+      "type": "VoicePlaybackFrameRejection"
+    },
+    "ts": {
+      "path": "dialogue-web/src/voice-playback-frame-rejections.generated.ts",
+      "symbol": "VOICE_PLAYBACK_FRAME_REJECTIONS",
+      "type": "VoicePlaybackFrameRejection"
+    }
+  }
+}

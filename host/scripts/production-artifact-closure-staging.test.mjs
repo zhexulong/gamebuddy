@@ -98,6 +98,34 @@ async function fixture() {
     cleanup: async () => await rm(root, { recursive: true, force: true }) };
 }
 
+test("closureCacheIdentity includes workspace:* dependencies declared in pnpm-workspace.yaml", async () => {
+  const tree = await fixture();
+  try {
+    const cacheRoot = join(tree.root, "cache");
+    const protoDir = join(tree.repositoryRoot, "packages", "voice-protocol");
+    await mkdir(join(protoDir, "dist"), { recursive: true });
+    await writeFile(join(tree.repositoryRoot, "pnpm-workspace.yaml"), "packages:\n  - packages/*\n  - host\n");
+    await writeFile(join(protoDir, "package.json"), `${JSON.stringify({ name: "@example/proto", version: "0.0.0", exports: "./dist/index.js" })}\n`);
+    await writeFile(join(protoDir, "dist", "index.js"), "export const v = 1;\n");
+    await writeFile(
+      join(tree.hostRoot, "package.json"),
+      `${JSON.stringify({ name: "@gamebuddy/companion-host", dependencies: { typebox: "1.1.38", "@example/proto": "workspace:*" } })}\n`,
+    );
+
+    const first = await closureCacheIdentity({ hostRoot: tree.hostRoot, cacheRoot });
+    assert.ok(
+      first.inputs.some((input) => input.target === "packages/voice-protocol" && input.directory === true),
+      `expected packages/voice-protocol directory input, got: ${JSON.stringify(first.inputs.map((i) => i.target))}`,
+    );
+
+    await writeFile(join(protoDir, "dist", "index.js"), "export const v = 2;\n");
+    const second = await closureCacheIdentity({ hostRoot: tree.hostRoot, cacheRoot });
+    assert.notEqual(second.key, first.key, "changing a workspace:* package file must invalidate the closure cache key");
+  } finally {
+    await tree.cleanup();
+  }
+});
+
 test("a stored tree is served back while it verifies, and refused by name once it does not", async () => {
   const tree = await fixture();
   try {

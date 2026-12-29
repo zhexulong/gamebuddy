@@ -7,7 +7,6 @@
  * SSE, polling, timer, storage, or mocks. Routes under `/api/tavern/v1/` are served
  * by `tavern-management-dialogue-web.ts` using the shell's existing session.
  */
-
 import { CHAT_LIFECYCLE_STATUSES, type ChatLifecycleStatus } from "./chat-lifecycle-statuses.generated";
 import { isOptionalVoiceInputDevices, type TavernVoiceDevicesV1 } from "./voice-devices-v1";
 export type { TavernVoiceDevicesV1 };
@@ -20,6 +19,8 @@ import {
   type MEMORY_ROUTE_OPERATION_IDS,
 } from "./memory-curate-api";
 export * from "./memory-curate-api";
+export * from "./voice-playback-api";
+import { createVoicePlaybackTransport, type VoicePlaybackApiMethods } from "./voice-playback-api";
 // The interface language is the catalogue's own union, imported as a TYPE for the same reason the appearance is: this
 // module emits nothing for it and keeps its runtime closure. The guard below re-spells the members the catalogue
 // declares, and `i18n-parity-gate` holds the two to each other.
@@ -70,13 +71,10 @@ import {
 import { APPEARANCE_CHOICES, type AppearanceChoice } from "./tavern-appearance-choices.generated";
 import { NAVIGATION_ITEM_IDS } from "./tavern-navigation-item-ids.generated";
 import { TURN_PROBLEM_CODES, type TurnProblemCodeV1 } from "./turn-terminal-failure-reasons.generated";
-
 const TAVERN_BROWSER_API_VERSION = 1 as const;
 const TAVERN_BROWSER_CONTRACT = "tavern_browser_api/v1" as const;
 const MANAGEMENT_PROFILE_ID = "gamebuddy.tavern-management.chat-list-title" as const;
-
 // --- Frozen v1 DTO shapes (structural mirrors of host/src/tavern/browser-contract). ---
-
 /**
  * Additive v1 fact: the swipe/regenerate set a message belongs to.
  * Mirrors `BrowserSwipeInfoV1Schema`.
@@ -88,7 +86,6 @@ type BrowserSwipeInfoV1 = Readonly<{
   hasPrevious: boolean;
   hasNext: boolean;
 }>;
-
 // `swipeInfo`, `openingVariant` and `answeredEarlierWording` are `Type.Optional` in the Host contract
 // (host/src/tavern/browser-contract). They are declared-optional additive v1
 // facts, so a read that carries any of them is legal; the mirror must allow them
@@ -108,7 +105,6 @@ type BrowserMessageV1 = Readonly<{
    */
   answeredEarlierWording?: true;
 }>;
-
 type BrowserTurnV1 = Readonly<{
   handle: string;
   state: "queued" | "running" | "response_visible" | "stopping" | "completed" | "cancelled" | "failed";
@@ -141,6 +137,9 @@ type TavernBrowserOperationV1 = Readonly<{
     | "settings.voice.read"
     | "settings.voice.consent"
     | "settings.voice.devices"
+    | "voice.playback.open"
+    | "voice.playback.stream"
+    | "voice.playback.observe"
     | "settings.language.read"
     | "settings.language.update"
     | "settings.delivery.read"
@@ -264,7 +263,6 @@ type TavernBrowserOperationV1 = Readonly<{
   availability: "available" | "busy" | "unavailable";
   routeId: string;
 }>;
-
 type WorldInfoItemV1 = Readonly<{
   handle: string;
   title: string;
@@ -272,21 +270,18 @@ type WorldInfoItemV1 = Readonly<{
   selected: boolean;
   pending: boolean;
 }>;
-
 /** Safe opaque projection for binding World Info to the exact mounted Chat. */
 export type WorldInfoStateV1 = Readonly<{
   state: "none" | "selected" | "pending" | "unavailable";
   revision: string;
   items: readonly WorldInfoItemV1[];
 }>;
-
 export type SetWorldInfoBindingCommandV1 = Readonly<{
   apiVersion: 1;
   selectionGeneration: number;
   expectedRevision: string;
   sourceHandle: string | null;
 }>;
-
 /** One authored entry of a managed World Info item. */
 export type WorldInfoEntryV1 = Readonly<{
   scope: "companion" | "setting";
@@ -1445,6 +1440,9 @@ const OPERATION_IDS = [
   "settings.voice.read",
   "settings.voice.consent",
   "settings.voice.devices",
+  "voice.playback.open",
+  "voice.playback.stream",
+  "voice.playback.observe",
   "settings.language.read",
   "settings.language.update",
   "settings.delivery.read",
@@ -4478,7 +4476,8 @@ export type ManagementPipelineApi = Readonly<{
   /** GET /api/tavern/v1/import-history: the durable loss report for confirmed imports. */
   readStCardImportHistory(): Promise<StCardImportHistoryV1>;
 }> &
-  ReturnType<typeof createMemorySettingsApiMethods>;
+  ReturnType<typeof createMemorySettingsApiMethods> &
+  VoicePlaybackApiMethods;
 
 export type ManagementOperationObservation = Readonly<{
   operationId: string;
@@ -4909,6 +4908,7 @@ export function createManagementPipelineApi(
       );
     },
     ...createMemorySettingsApiMethods({ fetchLike, exchange, isOpaqueHandle }),
+    ...createVoicePlaybackTransport(fetchLike, onOperation),
     async readUiLanguagePreference(): Promise<TavernUiLanguagePreferenceV1> {
       return exchange(fetchLike, "GET", "/api/platform/v1/locale", 200, validateUiLanguagePreference);
     },

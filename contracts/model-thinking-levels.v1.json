@@ -12,6 +12,10 @@
       "path": "dialogue-web/src/model-thinking-levels.generated.ts",
       "symbol": "CONNECTION_THINKING_LEVELS",
       "type": "TavernConnectionThinkingLevelV1"
+    },
+    "mjs": {
+      "path": "tools/model-thinking-levels.generated.mjs",
+      "symbol": "COMPANION_THINKING_LEVELS"
     }
   }
 }

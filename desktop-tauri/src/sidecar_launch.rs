@@ -122,7 +122,7 @@ pub(crate) struct SidecarProcess {
     pub(crate) job: JobObject,
     pub(crate) child: Option<JobChild>,
     pub(crate) host_stdin: Option<HostStdin>,
-    pub(crate) voice_gateway: Option<voice_supervisor::VoiceGatewaySupervision>,
+    pub(crate) voice_gateway: Option<voice_supervisor::VoiceGatewaySupervisor>,
     pub(crate) shutdown_deadlines: Option<(i64, i64)>,
 }
 
@@ -454,20 +454,10 @@ pub(crate) fn plan_startup(
         layout.data_root(),
         layout.operational_root(),
     ) {
-        let code = match error {
-            companion_switch::ReconcileError::IdentityUnreadable => {
-                "deployment_identity_unavailable"
-            }
-            companion_switch::ReconcileError::ParkedIndexUnavailable
-            | companion_switch::ReconcileError::Io => "deployment_identity_establish_failed",
-        };
         return StartupPlan::ErrorHtml(
             FailureNotice::new(INVALID_INSTALL_HEADING, INVALID_INSTALL_LEAD)
-                .row("错误代码", code)
-                .row(
-                    "原因",
-                    format!("deployment identity establishment failed: {error:?}"),
-                )
+                .row("错误代码", error.code())
+                .row("原因", error.detail())
                 .row("安装位置", path_text(layout.program_root()))
                 .into_html(),
         );
@@ -1003,7 +993,17 @@ pub(crate) fn build_bootstrap_frame(
 pub(crate) fn build_host_environment(
     layout: &RootLayout,
     environment: &dyn Fn(&str) -> Option<String>,
+    ptt_control_pipe: &str,
+    revocation_token: &str,
 ) -> Result<Vec<(String, String)>, String> {
+    if !crate::ptt_hotkey::is_valid_ptt_control_pipe_path(ptt_control_pipe) {
+        return Err(
+            "PTT control pipe path must match \\\\.\\pipe\\gamebuddy-ptt-<16..=64 hex>".to_owned(),
+        );
+    }
+    if !crate::consent_revocation::is_valid_revocation_token(revocation_token) {
+        return Err("revocation token must be 32 hexadecimal characters".to_owned());
+    }
     let manifest_path = layout
         .operational_root()
         .join(DEPLOYMENT_MANIFEST_FILE_NAME);
@@ -1036,6 +1036,14 @@ pub(crate) fn build_host_environment(
     values.insert(
         "GAMEBUDDY_EMBEDDED_RUNTIME".to_owned(),
         HOST_EMBEDDED_RUNTIME.to_owned(),
+    );
+    values.insert(
+        crate::ptt_hotkey::PTT_CONTROL_PIPE_ENV.to_owned(),
+        ptt_control_pipe.to_owned(),
+    );
+    values.insert(
+        crate::consent_revocation::REVOCATION_TOKEN_ENV.to_owned(),
+        revocation_token.to_owned(),
     );
     Ok(values.into_iter().collect())
 }
@@ -1195,10 +1203,10 @@ mod windows_runtime {
             .collect()
     }
 
-    fn random_bootstrap_id() -> io::Result<String> {
-        let mut bytes = [0_u8; 32];
+    fn random_hex_bytes<const N: usize>() -> io::Result<String> {
+        let mut bytes = [0_u8; N];
         let byte_len = u32::try_from(bytes.len()).unwrap_or(0);
-        // SAFETY: BCryptGenRandom fills the fixed 32-byte array using the system preferred RNG.
+        // SAFETY: BCryptGenRandom fills the fixed N-byte array using the system preferred RNG.
         let status = unsafe {
             BCryptGenRandom(
                 null_mut(),
@@ -1212,12 +1220,38 @@ mod windows_runtime {
                 "BCryptGenRandom failed: {status:#x}"
             )));
         }
-        let mut output = String::with_capacity(64);
+        let mut output = String::with_capacity(N * 2);
         for byte in bytes {
             use std::fmt::Write as _;
             let _ = write!(&mut output, "{byte:02x}");
         }
         Ok(output)
+    }
+
+    fn random_bootstrap_id() -> io::Result<String> {
+        random_hex_bytes::<32>()
+    }
+
+    pub(super) fn random_revocation_token() -> io::Result<String> {
+        let token = random_hex_bytes::<16>()?;
+        if !crate::consent_revocation::is_valid_revocation_token(&token) {
+            return Err(io::Error::other("generated revocation token is invalid"));
+        }
+        Ok(token)
+    }
+
+    fn random_ptt_control_pipe_path() -> io::Result<String> {
+        let pipe_path = format!(
+            "{}{}",
+            crate::ptt_hotkey::PTT_CONTROL_PIPE_PREFIX,
+            random_hex_bytes::<16>()?
+        );
+        if !crate::ptt_hotkey::is_valid_ptt_control_pipe_path(&pipe_path) {
+            return Err(io::Error::other(
+                "generated PTT control pipe path is invalid",
+            ));
+        }
+        Ok(pipe_path)
     }
 
     fn create_pipe_pair() -> io::Result<(OwnedHandle, OwnedHandle)> {
@@ -1687,6 +1721,28 @@ mod windows_runtime {
                 return spawn_failure("host_bootstrap_frame_invalid", "spawn", error, generation);
             }
         };
+        let ptt_control_pipe = match random_ptt_control_pipe_path() {
+            Ok(value) => value,
+            Err(error) => {
+                return spawn_failure(
+                    "host_ptt_control_pipe_unavailable",
+                    "spawn",
+                    error.to_string(),
+                    generation,
+                );
+            }
+        };
+        let revocation_token = match random_revocation_token() {
+            Ok(value) => value,
+            Err(error) => {
+                return spawn_failure(
+                    "host_revocation_token_unavailable",
+                    "spawn",
+                    error.to_string(),
+                    generation,
+                );
+            }
+        };
         let (voice_gateway, voice_host_environment) =
             voice_supervisor::start_voice_gateway_on_startup(
                 voice_supervisor::VoiceGatewayStartup {
@@ -1700,7 +1756,12 @@ mod windows_runtime {
                 },
                 request.environment,
             );
-        let environment = match build_host_environment(layout, request.environment) {
+        let environment = match build_host_environment(
+            layout,
+            request.environment,
+            &ptt_control_pipe,
+            &revocation_token,
+        ) {
             Ok(mut environment) => {
                 for (key, value) in voice_host_environment {
                     environment.retain(|(existing, _)| existing != &key);
@@ -1836,6 +1897,7 @@ mod windows_runtime {
                         )
                     })?;
                 acknowledged_deadlines = Some((ack.drain_deadline_ms, ack.step_hang_deadline_ms));
+                companion_switch::clear_first_run_staging(layout.data_root());
                 match child.wait(0) {
                     Ok(Some(exit_code)) => {
                         return Err((
@@ -1950,7 +2012,7 @@ mod windows_runtime {
                     Some(session) => StartupPlan::BootstrapReady {
                         clean_url: session.clean_url,
                         cookie: session.cookie,
-                        renewal: crate::RenewalRoute::Spawned {
+                        renewal: Box::new(crate::RenewalRoute::Spawned {
                             discovery_path,
                             local_application_data: PathBuf::from(
                                 request.local_application_data.unwrap_or_default(),
@@ -1958,7 +2020,11 @@ mod windows_runtime {
                             controlled_node_path: generation.runtime_path.clone(),
                             data_root: layout.data_root().to_path_buf(),
                             expected_host_pid: child_pid,
-                        },
+                        }),
+                        ptt_control_pipe: Some(ptt_control_pipe),
+                        expected_host_pid: Some(child_pid),
+                        revocation_token: Some(revocation_token),
+                        operational_root: Some(layout.operational_root().to_path_buf()),
                     },
                     None => StartupPlan::HostRunning,
                 }
@@ -2039,13 +2105,12 @@ mod tests {
         }
 
         fn write_deployment_manifest(&self) {
-            let _ = self.layout();
-            let manifest = self
-                .local
-                .join("GameBuddy")
-                .join("operational")
-                .join(DEPLOYMENT_MANIFEST_FILE_NAME);
-            fs::write(&manifest, b"{}\n").unwrap();
+            let layout = self.layout();
+            let _ = companion_switch::establish_deployment_identity(
+                layout.data_root(),
+                layout.operational_root(),
+            )
+            .unwrap();
         }
     }
 
@@ -2540,13 +2605,25 @@ mod tests {
                 _ => None,
             }
         };
-        let error = build_host_environment(&layout, &environment).unwrap_err();
+        let ptt_pipe = format!(
+            "{}0123456789abcdef0123456789abcdef",
+            crate::ptt_hotkey::PTT_CONTROL_PIPE_PREFIX
+        );
+        let revocation_token = "0123456789abcdef0123456789abcdef";
+        let error =
+            build_host_environment(&layout, &environment, &ptt_pipe, revocation_token).unwrap_err();
         assert!(error.contains(DEPLOYMENT_MANIFEST_FILE_NAME));
 
         scratch.write_deployment_manifest();
-        let values = build_host_environment(&layout, &environment).unwrap();
+        let values =
+            build_host_environment(&layout, &environment, &ptt_pipe, revocation_token).unwrap();
         let map: BTreeMap<String, String> = values.into_iter().collect();
         assert_eq!(map.get("OS").map(String::as_str), Some("Windows_NT"));
+        assert_eq!(
+            map.get(crate::ptt_hotkey::PTT_CONTROL_PIPE_ENV)
+                .map(String::as_str),
+            Some(ptt_pipe.as_str())
+        );
         assert_eq!(
             map.get("GAMEBUDDY_HOST_SURFACE").map(String::as_str),
             Some(HOST_SURFACE)
@@ -2572,6 +2649,16 @@ mod tests {
         );
         assert!(!map.contains_key("CPA_OAI_API_KEY"));
         assert!(!map.contains_key("MIMO_API_KEY"));
+        assert_eq!(
+            map.get(crate::consent_revocation::REVOCATION_TOKEN_ENV)
+                .map(String::as_str),
+            Some(revocation_token)
+        );
+        assert!(
+            build_host_environment(&layout, &environment, &ptt_pipe, "not-a-revocation-token")
+                .unwrap_err()
+                .contains("revocation token")
+        );
 
         let missing_path = |name: &str| -> Option<String> {
             if name == "PATH" {
@@ -2580,8 +2667,18 @@ mod tests {
                 environment(name)
             }
         };
-        let error = build_host_environment(&layout, &missing_path).unwrap_err();
+        let error = build_host_environment(&layout, &missing_path, &ptt_pipe, revocation_token)
+            .unwrap_err();
         assert!(error.contains("PATH"));
+
+        let error = build_host_environment(
+            &layout,
+            &environment,
+            r"\\.\pipe\gamebuddy-ptt-UPPERCASE012345",
+            revocation_token,
+        )
+        .unwrap_err();
+        assert!(error.contains("PTT control pipe path"));
     }
 
     const MOCK_SUCCESS_SCRIPT: &str = r#"
@@ -2867,13 +2964,22 @@ setInterval(() => {}, 1000);
             handoff_timeout: Duration::from_secs(5),
         };
         let (plan, mut slot) = run_with_mock_generation(&scratch, MOCK_SUCCESS_SCRIPT, timeouts);
-        let (clean_url, cookie) = match plan {
+        let (clean_url, cookie, ptt_control_pipe, expected_host_pid) = match plan {
             StartupPlan::BootstrapReady {
-                clean_url, cookie, ..
-            } => (clean_url, cookie),
+                clean_url,
+                cookie,
+                ptt_control_pipe,
+                expected_host_pid,
+                ..
+            } => (clean_url, cookie, ptt_control_pipe, expected_host_pid),
             StartupPlan::ErrorHtml(html) => panic!("expected BootstrapReady, got: {html}"),
             StartupPlan::HostRunning => panic!("expected BootstrapReady, got HostRunning"),
         };
+        let ptt_control_pipe = ptt_control_pipe.expect("spawned host ptt control pipe");
+        assert!(crate::ptt_hotkey::is_valid_ptt_control_pipe_path(
+            &ptt_control_pipe
+        ));
+        let expected_host_pid = expected_host_pid.expect("spawned host pid");
         assert!(clean_url.starts_with("http://127.0.0.1:"));
         assert!(clean_url.ends_with("/#profile=composed-reference-game"));
         assert!(!clean_url.contains("boot="));
@@ -2886,6 +2992,7 @@ setInterval(() => {}, 1000);
         let process = slot.as_ref().expect("sidecar process is retained");
         let child = process.child.as_ref().expect("host child is retained");
         let pid = child.id();
+        assert_eq!(expected_host_pid, pid);
         assert!(process.host_stdin.is_some());
         assert!(child.wait(0).expect("probe child").is_none());
         drop(slot.take());
@@ -2964,6 +3071,68 @@ setInterval(() => {}, 1000);
         assert!(html.contains("host_bootstrap_frame_invalid"));
         assert!(html.contains("acknowledgement field is missing: schema"));
         assert!(slot.is_none());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn fresh_install_without_preexisting_deployment_manifest_mints_identity_and_clears_staging_after_ack()
+     {
+        let scratch = Scratch::new("fresh-install-no-manifest");
+        let _generation = mock_generation(&scratch, MOCK_SUCCESS_SCRIPT);
+        let program = scratch.program_text();
+        let local = scratch.local_text();
+        let discovery = scratch.root.join("no-discovery.json");
+        let environment = controlled_environment(&scratch);
+        let environment_lookup = |name: &str| environment.get(name).cloned();
+        let process_matches = |_: u32, _: u64| false;
+        let request = StartupRequest {
+            program_root: Some(&program),
+            local_application_data: Some(&local),
+            discovery_path: Some(&discovery),
+            registration_error: None,
+            now_unix_ms: 1_700_000_010_000,
+            environment: &environment_lookup,
+            process_matches: &process_matches,
+            timeouts: LaunchTimeouts {
+                silence_timeout: Duration::from_secs(5),
+                ceiling_timeout: Duration::from_secs(10),
+                handoff_timeout: Duration::from_secs(5),
+            },
+        };
+        let mut slot = Some(SidecarProcess {
+            job: JobObject::new_kill_on_close().expect("create test job object"),
+            child: None,
+            host_stdin: None,
+            voice_gateway: None,
+            shutdown_deadlines: None,
+        });
+        let plan = plan_startup(&request, &mut slot);
+        match plan {
+            StartupPlan::BootstrapReady { .. } => {}
+            StartupPlan::ErrorHtml(html) => panic!("expected BootstrapReady, got: {html}"),
+            StartupPlan::HostRunning => panic!("expected BootstrapReady, got HostRunning"),
+        }
+        let layout = scratch.layout();
+        assert!(
+            layout
+                .operational_root()
+                .join(DEPLOYMENT_MANIFEST_FILE_NAME)
+                .is_file()
+        );
+        assert!(
+            layout
+                .data_root()
+                .join(companion_switch::IDENTITY_FILE_NAME)
+                .is_file()
+        );
+        assert!(
+            !layout
+                .data_root()
+                .join("deployment-first-run-staging.json")
+                .exists(),
+            "first-run staging marker must be cleared once Host acknowledges bootstrap"
+        );
+        drop(slot.take());
     }
 
     #[cfg(windows)]

@@ -102,6 +102,9 @@ import {
 } from "./management-panels";
 import { openingVariantName } from "./opening-variant-labels";
 import { useChoiceDraft, useDraft, useDraftOverAuthority } from "./surface-drafts";
+import { voicePreferenceCommand, type VoicePreferenceAction } from "./VoiceMicSettingsSection";
+import { applyVoicePreferenceRevocation } from "../voice-runtime-registry";
+import { useVoiceRuntime } from "./use-voice-runtime";
 
 /**
  * The one closed notice vocabulary both shells already render: `labels.success`
@@ -1947,6 +1950,7 @@ export function SettingsSurfacePanel({
   // mount's own concern and never re-run this load.
   const mountUiLocaleRef = useRef(uiLocale);
   const { inline, report } = useSurfaceNotice(onNotice);
+  const voiceRuntime = useVoiceRuntime({ voiceView, labels, csrfToken, report });
 
   /**
    * Takes the four settings reads again, in place.
@@ -1969,6 +1973,8 @@ export function SettingsSurfacePanel({
     void (async () => {
       try {
         const preference = await api.readVoicePreference();
+        applyVoicePreferenceRevocation(preference);
+        voiceRuntime.handlePreferenceRevocation(preference);
         // Device enumeration is an optional additive read: when the gateway is
         // absent or has no Windows endpoints the panel still offers the Windows
         // default selection through the preference alone.
@@ -2327,24 +2333,14 @@ export function SettingsSurfacePanel({
     })();
   };
 
-  const mutateVoice = (
-    action: "accept" | "revoke" | "setOutputDevice" | "setPersona",
-    value: string | null = null,
-  ): void => {
+  const mutateVoice = (action: VoicePreferenceAction, value: string | null = null): void => {
     if (voiceView.kind !== "ready" || voiceView.pending) return;
     const voice = voiceView;
     // The record's one revision, shared with the language group: a stale value
     // here is a real conflict, never a second counter that lets this write
     // silently discard the other group's.
     const expectedRevision = settingsRevisionRef.current;
-    const command =
-      action === "accept"
-        ? { action, expectedRevision, disclosureVersion: "mimo-cloud-tts-v1" as const }
-        : action === "setOutputDevice"
-          ? { action, expectedRevision, outputDevice: value }
-          : action === "setPersona"
-            ? { action, expectedRevision, persona: value }
-            : { action, expectedRevision };
+    const command = voicePreferenceCommand(action, expectedRevision, value);
     // One in-flight mutation at a time: a second identical action would reuse the
     // same expectedRevision and turn an ordinary double click into a durable
     // revision conflict.
@@ -2355,6 +2351,8 @@ export function SettingsSurfacePanel({
         // re-reads the written file and compares it before projecting), so the
         // selector always shows the persisted selection, never the local choice.
         const preference = await api.updateVoicePreference(command, csrfToken);
+        applyVoicePreferenceRevocation(preference);
+        voiceRuntime.handlePreferenceRevocation(preference);
         adoptRevision(preference.revision);
         setVoiceView({ kind: "ready", preference, devices: voice.devices, pending: false });
         report({ kind: "success", text: labels.success });
@@ -2365,6 +2363,8 @@ export function SettingsSurfacePanel({
         // the durable store did not accept.
         try {
           const preference = await api.readVoicePreference();
+          applyVoicePreferenceRevocation(preference);
+          voiceRuntime.handlePreferenceRevocation(preference);
           adoptRevision(preference.revision);
           setVoiceView({ kind: "ready", preference, devices: voice.devices, pending: false });
         } catch {
@@ -2838,6 +2838,9 @@ export function SettingsSurfacePanel({
               onRevoke={() => mutateVoice("revoke")}
               onSelectDevice={(deviceId) => mutateVoice("setOutputDevice", deviceId)}
               onSelectPersona={(persona) => mutateVoice("setPersona", persona)}
+              onMicAction={mutateVoice}
+              openMicEnabled={voiceRuntime.openMicEnabled}
+              onOpenMicToggle={voiceRuntime.onOpenMicToggle}
             />
             <ProfileBackupPanel api={api} labels={labels} csrfToken={csrfToken} />
             <ShellMaintenanceSection coordinator={sessionCoordinator} labels={labels} />

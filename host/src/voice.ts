@@ -1,4 +1,8 @@
 /** Product boundary between the Companion Host and the independent Voice Gateway. */
+export const VOICE_ASR_NO_SPEECH_REASON = "asr_no_speech";
+export const MAX_VOICE_PARTIAL_TRANSCRIPT_CHARS = 1_000;
+export const MAX_VOICE_ASR_FAILURE_REASON_CODE_CHARS = 96;
+
 export type FinalVoiceInput = Readonly<{
   sessionId: string;
   /** Gateway-authenticated source event identity; distinct from input correlation. */
@@ -124,7 +128,7 @@ export type VoiceTranscriptDeliveryResult =
 export type VoiceTranscriptDeliveryOptions = Readonly<{
   mode: VoiceTranscriptDeliveryMode;
   binding: VoiceChatSelectionBinding;
-  submit: (transcript: FinalVoiceInput) => Promise<void> | void;
+  submit: (transcript: FinalVoiceInput, draft: VoiceDraftSnapshot) => Promise<void> | void;
 }>;
 
 export async function deliverVoiceTranscriptWithDraftPolicy(
@@ -143,7 +147,7 @@ export async function deliverVoiceTranscriptWithDraftPolicy(
     const draft = await target.readDraft(options.binding);
     if (options.mode === "auto_submit") {
       if (draft.text !== null && draft.text.trim().length > 0) return "kept_nonempty_draft";
-      await options.submit(Object.freeze({ ...transcript }));
+      await options.submit(Object.freeze({ ...transcript }), draft);
       return "submitted";
     }
     if (options.mode !== "manual_confirm") return "blocked_failure";

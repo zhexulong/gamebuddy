@@ -1,0 +1,28 @@
+{
+  "schema": "vocabulary-contract/v1",
+  "purpose": "The closed playback terminal statuses the Host observe schema and the browser playback client agree on.",
+  "members": [
+    "not_accepted",
+    "completed",
+    "cancelled",
+    "failed_before_side_effect",
+    "unknown_after_admission",
+    "quarantined"
+  ],
+  "outputs": {
+    "typebox": {
+      "path": "host/src/tavern/browser-contract/voice-playback-terminal-statuses.generated.ts",
+      "symbol": "TavernVoicePlaybackTerminalStatusV1Schema",
+      "type": "TavernVoicePlaybackTerminalStatusV1"
+    },
+    "ts": {
+      "path": "dialogue-web/src/voice-playback-terminal-statuses.generated.ts",
+      "symbol": "VOICE_PLAYBACK_TERMINAL_STATUSES",
+      "type": "VoicePlaybackTerminalStatus"
+    },
+    "mjs": {
+      "path": "tools/voice-playback-terminal-statuses.generated.mjs",
+      "symbol": "VOICE_PLAYBACK_TERMINAL_STATUSES"
+    }
+  }
+}

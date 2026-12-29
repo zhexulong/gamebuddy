@@ -1,6 +1,9 @@
 import { type TSchema, Type } from "typebox";
 import { Format } from "typebox/format";
 import { BEHAVIOUR_HOOK_LIMITS } from "../../behaviour-hooks.js";
+import { MAX_VOICE_ASR_FAILURE_REASON_CODE_CHARS, MAX_VOICE_PARTIAL_TRANSCRIPT_CHARS } from "../../voice.js";
+
+export { MAX_VOICE_ASR_FAILURE_REASON_CODE_CHARS, MAX_VOICE_PARTIAL_TRANSCRIPT_CHARS };
 
 export const TAVERN_BROWSER_API_V1 = "tavern_browser_api/v1" as const;
 export const TAVERN_BROWSER_API_VERSION = 1 as const;

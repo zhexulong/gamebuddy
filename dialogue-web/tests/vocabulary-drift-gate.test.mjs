@@ -392,7 +392,7 @@ function mirrorName(file) {
 test("vocabulary-drift.1: the contract's declarations are read, not assumed", (t) => {
   const derived = new Map(MIRRORED_VOCABULARIES.map((entry) => [entry.mirror, contractVocabulary(entry.contract)]));
   assert.equal(derived.get("WORLD_INFO_STATES").size, 4, "WorldInfoBindingState is a four-member union");
-  assert.equal(derived.get("EVENT_TYPES").size, 5, "BrowserEventV1Schema declares five eventType members");
+  assert.equal(derived.get("EVENT_TYPES").size, 7, "BrowserEventV1Schema declares seven eventType members");
   assert.equal(derived.get("SUBMIT_LOCALES").size, 2, "chat.submit accepts two locales");
   assert.deepEqual(
     [...derived.get("WORLD_INFO_KEYS")].sort(),

@@ -7,6 +7,7 @@
  *     -> StreamingSentenceChunker (Intl.Segmenter + accumulator)
  *     -> TtsProvider.synthesize per sentence (completed sentences only;
  *        accumulator partials flush on flush())
+ *     -> ordered per-sentence buffers (up to two TTS calls in flight)
  *     -> MicroChunkRenderSink (20ms micro-chunks, raised-cosine fade)
  *     -> bounded pump() queue
  *     -> Mixer.play (one micro-chunk per pump tick)
@@ -26,7 +27,11 @@ import {
   type VoiceLatencyTelemetrySink,
 } from "./latency-telemetry.js";
 
-export type StreamingLatencyContext = Readonly<{ speechJobId?: string }>;
+export type StreamingLatencyContext = Readonly<{ speechJobId?: string; playbackEpoch?: number }>;
+
+type PlaybackBinding = Readonly<{ jobId: string; epoch: number }>;
+type QueuedMicroChunk = Readonly<{ pcm16: Uint8Array; playback?: PlaybackBinding }>;
+const DEFAULT_PLAYBACK_BINDING: PlaybackBinding = Object.freeze({ jobId: "pipeline", epoch: 0 });
 
 export type StreamingSpeechPipelineOptions = Readonly<{
   tts: TtsProvider;
@@ -59,16 +64,34 @@ export type StreamingSpeechPipeline = Readonly<{
   readonly playedBytes: number;
 }>;
 
+const MAX_CONCURRENT_SYNTHESIS = 2;
+
+type SentenceSlot = {
+  readonly text: string;
+  readonly speechJobId?: string;
+  readonly playback?: PlaybackBinding;
+  jobId?: string;
+  readonly controller: AbortController;
+  readonly chunks: Uint8Array[];
+  done: boolean;
+  started: boolean;
+  error?: unknown;
+  notify?: () => void;
+};
+
 export async function createStreamingSpeechPipeline(options: StreamingSpeechPipelineOptions): Promise<StreamingSpeechPipeline> {
   const sampleRate = options.sampleRate ?? 16_000;
   const chunker = new StreamingSentenceChunker(options.locale ?? "zh-CN");
-  const microQueue: Uint8Array[] = [];
-  const sentenceQueue: { text: string; speechJobId?: string }[] = [];
+  const microQueue: QueuedMicroChunk[] = [];
+  const slots: SentenceSlot[] = [];
+  let currentPlayback: PlaybackBinding | undefined;
   let closed = false;
   let outputFailed = false;
   let playedBytes = 0;
-  let worker: Promise<void> | undefined;
-  let workerRunning = false;
+  let generation = 0;
+  let activeSyntheses = new Map<SentenceSlot, Promise<void>>();
+  let feederRunning = false;
+  let feederPromise: Promise<void> | undefined;
   let latencyFirstChunkAtMs: number | undefined;
   let latencyFirstPlayAtMs: number | undefined;
   let latencyInputId: string | undefined;
@@ -95,112 +118,209 @@ export async function createStreamingSpeechPipeline(options: StreamingSpeechPipe
   };
 
   const sink = new MicroChunkRenderSink((microChunk) => {
-    if (!closed && !outputFailed && microChunk.byteLength > 0) microQueue.push(microChunk);
+    if (!closed && !outputFailed && microChunk.byteLength > 0)
+      microQueue.push({
+        pcm16: microChunk,
+        ...(currentPlayback === undefined ? {} : { playback: currentPlayback }),
+      });
   }, sampleRate);
 
-  const synthesizeSentence = async (text: string, speechJobId?: string): Promise<void> => {
+  const notifySlot = (slot: SentenceSlot): void => {
+    const notify = slot.notify;
+    slot.notify = undefined;
+    notify?.();
+  };
+
+  const waitForSlot = (slot: SentenceSlot): Promise<void> =>
+    new Promise((resolvePromise) => {
+      if (slot.chunks.length > 0 || slot.done) {
+        resolvePromise();
+        return;
+      }
+      slot.notify = resolvePromise;
+    });
+
+  const failOutput = (): void => {
+    if (outputFailed) return;
+    outputFailed = true;
+    generation += 1;
+    for (const slot of slots) {
+      slot.controller.abort("speech_failed");
+      slot.chunks.length = 0;
+      notifySlot(slot);
+    }
+    slots.length = 0;
+    microQueue.length = 0;
+  };
+
+  const synthesizeSlot = async (slot: SentenceSlot, slotGeneration: number): Promise<void> => {
     const jobId = `pipeline_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+    slot.jobId = jobId;
     const job = {
       jobId,
       sessionId: "pipeline",
       epoch: 0,
       sourceEventId: "pipeline",
-      text,
+      text: slot.text,
       locale: options.locale ?? "zh-CN",
       voiceProfile: "companion.default",
       expiresAtMs: Date.now() + 60_000,
       interruptible: true,
     };
-    const controller = new AbortController();
-    for await (const pcm16 of options.tts.synthesize(job, controller.signal)) {
-      if (closed || pcm16.byteLength === 0) continue;
-      if (latencyFirstChunkAtMs === undefined) {
-        latencyFirstChunkAtMs = Date.now();
-        latencyInputId = speechJobId ?? jobId;
-        latencySpeechJobId = speechJobId;
+    try {
+      for await (const pcm16 of options.tts.synthesize(job, slot.controller.signal)) {
+        if (closed || slotGeneration !== generation || slot.controller.signal.aborted) break;
+        if (pcm16.byteLength === 0) continue;
+        slot.chunks.push(pcm16);
+        notifySlot(slot);
       }
-      await sink.play(pcm16);
+    } catch (error) {
+      if (
+        !closed &&
+        slotGeneration === generation &&
+        !slot.controller.signal.aborted &&
+        !(error instanceof Error && error.name === "AbortError")
+      ) {
+        slot.error = error;
+      }
+    } finally {
+      slot.done = true;
+      activeSyntheses.delete(slot);
+      notifySlot(slot);
+      if (slot.error !== undefined && !closed && slotGeneration === generation && !outputFailed) {
+        failOutput();
+      }
+      scheduleSynthesis();
+      startFeeder();
     }
+  };
+
+  const scheduleSynthesis = (): void => {
+    if (closed || outputFailed) return;
+    while (activeSyntheses.size < MAX_CONCURRENT_SYNTHESIS) {
+      const slot = slots.find((candidate) => !candidate.started && !candidate.controller.signal.aborted);
+      if (slot === undefined) return;
+      const slotGeneration = generation;
+      slot.started = true;
+      const promise = Promise.resolve().then(() => synthesizeSlot(slot, slotGeneration));
+      activeSyntheses.set(slot, promise);
+    }
+  };
+
+  const startFeeder = (): void => {
+    if (feederRunning || closed || outputFailed || slots.length === 0) return;
+    const feederGeneration = generation;
+    feederRunning = true;
+    feederPromise = (async () => {
+      try {
+        while (!closed && !outputFailed && feederGeneration === generation) {
+          const slot = slots[0];
+          if (slot === undefined) break;
+          if (slot.chunks.length === 0) {
+            if (!slot.done) {
+              await waitForSlot(slot);
+              continue;
+            }
+            if (slot.error !== undefined) {
+              failOutput();
+              break;
+            }
+            slots.shift();
+            continue;
+          }
+          const pcm16 = slot.chunks.shift()!;
+          if (slot.controller.signal.aborted) continue;
+          if (latencyFirstChunkAtMs === undefined) {
+            latencyFirstChunkAtMs = Date.now();
+            latencyInputId = slot.speechJobId ?? slot.jobId;
+            latencySpeechJobId = slot.speechJobId;
+          }
+          currentPlayback = slot.playback;
+          await sink.play(pcm16);
+        }
+      } finally {
+        feederRunning = false;
+        feederPromise = undefined;
+        if (!closed && !outputFailed && slots.length > 0) startFeeder();
+      }
+    })();
   };
 
   const enqueue = (text: string, latency?: StreamingLatencyContext): void => {
     const speechJobId = latency?.speechJobId;
-    sentenceQueue.push(speechJobId === undefined ? { text } : { text, speechJobId });
+    const playback: PlaybackBinding | undefined =
+      speechJobId === undefined
+        ? undefined
+        : Object.freeze({ jobId: speechJobId, epoch: latency?.playbackEpoch ?? 0 });
+    slots.push({
+      text,
+      ...(speechJobId === undefined ? {} : { speechJobId }),
+      ...(playback === undefined ? {} : { playback }),
+      controller: new AbortController(),
+      chunks: [],
+      done: false,
+      started: false,
+    });
   };
 
-  const runWorker = (): void => {
-    if (workerRunning || closed) return;
-    workerRunning = true;
-    worker = (async () => {
-      while (!closed) {
-        const entry = sentenceQueue.shift();
-        if (entry === undefined) break;
-        try {
-          await synthesizeSentence(entry.text, entry.speechJobId);
-        } catch {
-          // A provider failure is Voice-local: drop the remaining queue and
-          // mark output failed so the runtime settles the job honestly and
-          // the gateway survives (same policy as a mixer write failure).
-          outputFailed = true;
-          sentenceQueue.length = 0;
-          microQueue.length = 0;
-          return;
-        }
-      }
-    })().finally(() => {
-      workerRunning = false;
-      worker = undefined;
-    });
+  const settle = async (): Promise<void> => {
+    for (const slot of slots) {
+      slot.controller.abort("speech_finished");
+      slot.chunks.length = 0;
+      notifySlot(slot);
+    }
+    slots.length = 0;
+    await feederPromise?.catch(() => undefined);
   };
 
   return Object.freeze({
     async pushText(delta: string, nowMs = Date.now(), latency?: StreamingLatencyContext) {
       if (closed) return;
       for (const chunk of chunker.push(delta, nowMs)) enqueue(chunk.text, latency);
-      runWorker();
-      // Fire-and-forget: the worker synthesizes in the background while the
-      // caller pumps already-queued audio (parallel pre-synthesis, Phase 2).
+      scheduleSynthesis();
+      startFeeder();
     },
     async flush(latency?: StreamingLatencyContext) {
       if (closed) return;
       for (const chunk of chunker.flush()) enqueue(chunk.text, latency);
-      runWorker();
+      scheduleSynthesis();
+      startFeeder();
     },
     pump(): boolean {
       if (closed) return false;
-      const microChunk = microQueue.shift();
-      if (microChunk === undefined) return false;
-      playedBytes += microChunk.byteLength;
+      const queued = microQueue.shift();
+      if (queued === undefined) return false;
+      playedBytes += queued.pcm16.byteLength;
       noteFirstPlay();
-      const result = options.mixer.play("pipeline", 0, microChunk);
+      const playback = queued.playback ?? DEFAULT_PLAYBACK_BINDING;
+      const result = options.mixer.play(playback.jobId, playback.epoch, queued.pcm16);
       if (result instanceof Promise) void result.catch(() => undefined);
       return true;
     },
     async pumpAwait(): Promise<boolean> {
       if (closed) return false;
-      const microChunk = microQueue.shift();
-      if (microChunk === undefined) return false;
-      playedBytes += microChunk.byteLength;
+      const queued = microQueue.shift();
+      if (queued === undefined) return false;
+      playedBytes += queued.pcm16.byteLength;
       noteFirstPlay();
+      const playback = queued.playback ?? DEFAULT_PLAYBACK_BINDING;
       try {
-        await options.mixer.play("pipeline", 0, microChunk);
+        await options.mixer.play(playback.jobId, playback.epoch, queued.pcm16);
       } catch {
-        // A device failure must never take the gateway down or hang a job:
-        // drop the unplayed queue, mark the output failed and let pendingWork
-        // drain so the v2 runtime settles the job with an honest outcome
-        // (failed_before_side_effect when nothing played, otherwise
-        // unknown_after_admission) instead of crashing.
         outputFailed = true;
+        generation += 1;
         microQueue.length = 0;
-        sentenceQueue.length = 0;
+        for (const slot of slots) {
+          slot.controller.abort("speech_failed");
+          notifySlot(slot);
+        }
+        slots.length = 0;
         return false;
       }
       return true;
     },
     get pendingWork() {
-      // Once output has failed, nothing more can be voiced: report idle so
-      // job settlement is not starved.
-      return outputFailed ? false : sentenceQueue.length > 0 || workerRunning || microQueue.length > 0;
+      return outputFailed ? false : slots.length > 0 || feederRunning || microQueue.length > 0;
     },
     get outputFailed() {
       return outputFailed;
@@ -208,9 +328,7 @@ export async function createStreamingSpeechPipeline(options: StreamingSpeechPipe
     async pumpToIdle() {
       for (;;) {
         if (await this.pumpAwait()) continue;
-        if (sentenceQueue.length > 0 || workerRunning) {
-          // Micro-chunks are momentarily drained but synthesis is still
-          // producing; yield briefly so it can enqueue the next audio.
+        if (this.pendingWork) {
           await new Promise((resolvePromise) => setTimeout(resolvePromise, 10));
           continue;
         }
@@ -219,17 +337,28 @@ export async function createStreamingSpeechPipeline(options: StreamingSpeechPipe
     },
     async cancelSpeech() {
       if (closed) return;
+      generation += 1;
+      await settle();
       const unplayedStart = microQueue.length;
-      // Fade the tone the sink is currently holding and pad silence. These
-      // micro-chunks append to the queue; everything queued before the cancel
-      // (unplayed stale audio) is then dropped.
       await sink.stop();
       microQueue.splice(0, unplayedStart);
+      sink.reset();
     },
     async close() {
       if (closed) return;
       closed = true;
-      sentenceQueue.length = 0;
+      generation += 1;
+      const active = [...activeSyntheses.values()];
+      await settle();
+      if (active.length > 0) {
+        await Promise.race([
+          Promise.allSettled(active),
+          new Promise<void>((resolvePromise) => {
+            const timer = setTimeout(resolvePromise, 250);
+            timer.unref?.();
+          }),
+        ]);
+      }
       chunker.reset();
       await sink.stop();
       microQueue.length = 0;

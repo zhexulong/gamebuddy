@@ -43,3 +43,24 @@ test("speakable text collapses whitespace and trims", () => {
   const result = extractSpeakableText(input);
   assert.equal(result, "你好 世界");
 });
+
+test("speakable text strips reasoning frames before they can reach the synthesizer", () => {
+  const frames = [
+    "<think>推理。</think>",
+    "<thinking>推理。</thinking>",
+    "<thought>推理。</thought>",
+    "（思考：推理。）",
+    "（内心：推理。）",
+    "（脑内：推理。）",
+    "【内心：推理。】",
+    "(think)",
+    "(thinking: 推理。)",
+    "(thought: 推理。)",
+    "（think）",
+    "[think]",
+    "[thinking: 推理。]",
+  ];
+  for (const frame of frames) {
+    assert.equal(extractSpeakableText(`早安。${frame}今天有雨。`), "早安。今天有雨。", frame);
+  }
+});

@@ -95,7 +95,7 @@ test("desktop product composition wires the semantic authority, Chat runtime, an
   // authority the mounted Chat lane owns.
   assert.match(
     source,
-    /presentationAdmission = await startDesktopPresentationAdmission\(\{\s*\.\.\.\(input\.voiceSurface === undefined \? \{\} : \{ voiceSurface: input\.voiceSurface \}\),\s*\.\.\.\(input\.speechSink === undefined \? \{\} : \{ speechSink: input\.speechSink \}\),\s*\.\.\.\(input\.listVoiceOutputDevices === undefined\s*\? \{\}\s*: \{ listVoiceOutputDevices: input\.listVoiceOutputDevices \}\),\s*manifest: input\.manifest,\s*hostArtifactRoot: resolve\(dirname\(fileURLToPath\(import\.meta\.url\)\), "\.\."\),\s*bootstrapToken: randomBytes\(32\)\.toString\("base64url"\),\s*eventStream: createChatEventStream\(\),\s*lease: mountedLease,\s*presentation,\s*gameSettings: stardewGameSettings,\s*chatSelection: shared\.chat,\s*chatCatalog: shared\.catalog,\s*\.\.\.diagnosticsOption,\s*\}\)/s,
+    /presentationAdmission = await startDesktopPresentationAdmission\(\{\s*\.\.\.voiceAdmissionOptions,\s*manifest: input\.manifest,\s*hostArtifactRoot: resolve\(dirname\(fileURLToPath\(import\.meta\.url\)\), "\.\."\),\s*bootstrapToken: randomBytes\(32\)\.toString\("base64url"\),\s*eventStream: createChatEventStream\(\),\s*lease: mountedLease,\s*presentation,\s*gameSettings: stardewGameSettings,\s*chatSelection: shared\.chat,\s*chatCatalog: shared\.catalog,\s*\.\.\.diagnosticsOption,\s*\}\)/s,
   );
   // The presentation child is registered after the Game owner, the Chat runtime,
   // and the shared authority, so the reverse-order aggregation closes the one
@@ -379,7 +379,7 @@ test("desktop product composition source selects the Chat-only/management varian
   assert.match(source, /if \(surface === "chat-only" \|\| surface === "management"\) \{/);
   assert.match(
     source,
-    /surface === "chat-only"\s*\? await startChatOnlyPresentationAdmission\(\{\s*\.\.\.variantInput,\s*\.\.\.\(input\.voiceSurface === undefined \? \{\} : \{ voiceSurface: input\.voiceSurface \}\),\s*\.\.\.\(input\.speechSink === undefined \? \{\} : \{ speechSink: input\.speechSink \}\),\s*\.\.\.\(input\.listVoiceOutputDevices === undefined\s*\? \{\}\s*: \{ listVoiceOutputDevices: input\.listVoiceOutputDevices \}\),?\s*\}\)\s*: await startTavernManagementPresentationAdmission\(\{\s*\.\.\.variantInput,\s*\.\.\.\(input\.listVoiceOutputDevices === undefined\s*\? \{\}\s*: \{ listVoiceOutputDevices: input\.listVoiceOutputDevices \}\),?\s*\}\)/,
+    /surface === "chat-only"\s*\? await startChatOnlyPresentationAdmission\(\{\s*\.\.\.variantInput,\s*\.\.\.voiceAdmissionOptions,\s*\}\)\s*: await startTavernManagementPresentationAdmission\(\{\s*\.\.\.variantInput,\s*\.\.\.voiceAdmissionOptions,\s*\}\)/,
   );
   assert.match(source, /startChatOnlyPresentationAdmission|startTavernManagementPresentationAdmission/);
   // The Chat-only variants register only the shared authority, Chat runtime,

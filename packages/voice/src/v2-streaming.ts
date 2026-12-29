@@ -31,9 +31,11 @@ import { createStreamingSpeechPipeline, type StreamingSpeechPipeline } from "./s
 const MAX_ACTIVE_SPEECH_JOBS = 8;
 const MAX_JOB_TEXT_LENGTH = 16_000;
 const DELTA_TEXT_LIMIT = 4_000;
-const PUMP_IDLE_DELAY_MS = 10;
+const PUMP_IDLE_DELAY_MS = 4;
 /** Initial device headroom handed to the render child before pacing kicks in. */
 const PREBUFFER_MS = 320;
+const FRAME_MS = 20;
+const PREBUFFER_FRAMES = Math.ceil(PREBUFFER_MS / FRAME_MS);
 
 type JobState = Readonly<{
   sessionId: string;
@@ -78,7 +80,10 @@ export class V2StreamingRuntime {
   readonly #onLatencyTelemetry: VoiceLatencyTelemetrySink | undefined;
   readonly #jobs = new Map<string, JobState>();
   #pipeline: StreamingSpeechPipeline | undefined;
+  #pipelinePromise: Promise<StreamingSpeechPipeline> | undefined;
+  #chunkQueue: Promise<void> = Promise.resolve();
   #pumpPromise: Promise<void> | undefined;
+  #playbackEndsAtMs = 0;
   #closed = false;
   #quarantined = false;
   #cancelling = false;
@@ -174,9 +179,13 @@ export class V2StreamingRuntime {
       this.#jobs.delete(job.speechJobId);
       this.pushPlayback(job.sessionId, job.connectionEpoch, null, "cancelled", reasonCode, job.speechJobId, job.voiceProfile);
     }
-    if (this.#pipeline !== undefined) {
-      await this.#pipeline.close();
-      this.#pipeline = undefined;
+    const pendingPipeline = this.#pipelinePromise;
+    this.#pipelinePromise = undefined;
+    const pipeline = this.#pipeline ?? (pendingPipeline === undefined ? undefined : await pendingPipeline.catch(() => undefined));
+    this.#pipeline = undefined;
+    this.#mixer.stop();
+    if (pipeline !== undefined) {
+      await pipeline.close();
     }
   }
 
@@ -254,25 +263,52 @@ export class V2StreamingRuntime {
     void this.voiceAndMaybeFinalize(job, request.deltaText, request.isFinalChunk, nowMs);
   }
 
-  /** Ensure the single pipeline exists, feed the delta, then settle if final. */
-  private async voiceAndMaybeFinalize(
-    job: JobState,
-    delta: string,
-    isFinal: boolean,
-    nowMs: number,
-  ): Promise<void> {
-    if (this.#pipeline === undefined) {
-      this.#pipeline = await createStreamingSpeechPipeline({
+  private async ensurePipeline(): Promise<StreamingSpeechPipeline> {
+    if (this.#pipeline !== undefined) return this.#pipeline;
+    if (this.#pipelinePromise === undefined) {
+      this.#pipelinePromise = createStreamingSpeechPipeline({
         tts: this.#tts,
         mixer: this.#mixer,
         sampleRate: this.#sampleRate,
         locale: this.#locale,
         ...(this.#onLatencyTelemetry === undefined ? {} : { onLatencyTelemetry: this.#onLatencyTelemetry }),
+      }).then((pipeline) => {
+        this.#pipeline = pipeline;
+        return pipeline;
       });
     }
-    await this.#pipeline.pushText(delta, nowMs, { speechJobId: job.speechJobId });
-    this.startPump();
-    if (isFinal) await this.finalize(job, nowMs);
+    return await this.#pipelinePromise;
+  }
+
+  /**
+   * Deduplicate pipeline creation and serialize chunk ingestion in FIFO order
+   * so synchronous bursts never race initialization or lose stateful stripper
+   * boundaries, while playback draining stays unblocked across jobs.
+   */
+  private voiceAndMaybeFinalize(
+    job: JobState,
+    delta: string,
+    isFinal: boolean,
+    nowMs: number,
+  ): void {
+    this.#chunkQueue = this.#chunkQueue
+      .then(async () => {
+        if (this.#closed || !this.#jobs.has(job.speechJobId)) return;
+        const pipeline = await this.ensurePipeline();
+        if (this.#closed || !this.#jobs.has(job.speechJobId)) return;
+        await pipeline.pushText(delta, nowMs, {
+          speechJobId: job.speechJobId,
+          playbackEpoch: job.connectionEpoch,
+        });
+        if (isFinal) {
+          await pipeline.flush({ speechJobId: job.speechJobId, playbackEpoch: job.connectionEpoch });
+        }
+        this.startPump();
+        if (isFinal) {
+          void this.finalize(job, nowMs);
+        }
+      })
+      .catch(() => undefined);
   }
 
   /**
@@ -287,17 +323,28 @@ export class V2StreamingRuntime {
   private startPump(): void {
     if (this.#pumpPromise !== undefined) return;
     this.#pumpPromise = (async () => {
-      const FRAME_MS = 20;
-      // Prebuffer: hand the first frames immediately so the device queue
-      // fills ~320ms deep before pacing kicks in (same headroom the render
-      // child reserves).
-      let nextFrameAt = Date.now() + PREBUFFER_MS;
+      // Prebuffer: hand up to PREBUFFER_MS worth of frames immediately so the
+      // device queue fills before pacing kicks in, then submit one 20ms frame
+      // per 20ms wall tick. Pacing uses the wall clock from the 16th frame,
+      // never sleeping after the first frame (which used to leave a 320ms hole).
+      let framesReleased = 0;
+      let nextFrameAt = 0;
       for (;;) {
         if (this.#closed || this.#pipeline === undefined) return;
+        const releasedBefore = this.#pipeline.playedBytes;
         if (await this.#pipeline.pumpAwait()) {
-          nextFrameAt += FRAME_MS;
-          const waitMs = nextFrameAt - Date.now();
-          if (waitMs > 0) await new Promise((resolvePromise) => setTimeout(resolvePromise, waitMs));
+          const releasedBytes = this.#pipeline.playedBytes - releasedBefore;
+          const releasedMs = ((releasedBytes / 2) / this.#sampleRate) * 1_000;
+          const now = Date.now();
+          this.#playbackEndsAtMs = Math.max(now, this.#playbackEndsAtMs) + releasedMs;
+          if (framesReleased < PREBUFFER_FRAMES) {
+            framesReleased += 1;
+            if (framesReleased === PREBUFFER_FRAMES) nextFrameAt = now + FRAME_MS;
+          } else {
+            const waitMs = nextFrameAt - now;
+            if (waitMs > 0) await new Promise((resolvePromise) => setTimeout(resolvePromise, waitMs));
+            nextFrameAt += FRAME_MS;
+          }
           continue;
         }
         const hasPending = [...this.#jobs.values()].some((job) => !job.finalCommitted);
@@ -305,7 +352,8 @@ export class V2StreamingRuntime {
           // Nothing to voice: the device already consumed the queue, so the
           // next batch may start with fresh prebuffer headroom instead of a
           // stale pacing offset.
-          nextFrameAt = Date.now() + PREBUFFER_MS;
+          framesReleased = 0;
+          nextFrameAt = 0;
           await new Promise((resolvePromise) => setTimeout(resolvePromise, PUMP_IDLE_DELAY_MS));
           continue;
         }
@@ -322,6 +370,7 @@ export class V2StreamingRuntime {
     if (this.#closed) return;
     if (nowMs > job.deadlineMs) {
       this.#jobs.delete(job.speechJobId);
+      this.stopPlaybackIfActive(job);
       this.pushPlayback(
         job.sessionId,
         job.connectionEpoch,
@@ -333,9 +382,8 @@ export class V2StreamingRuntime {
       );
       return;
     }
-    // The terminal flush enqueues the accumulator tail; the pump loop voices
-    // it, then we settle the outcome once the pipeline is clean.
-    await this.#pipeline?.flush({ speechJobId: job.speechJobId });
+    // Queue flush already ran synchronously inside #chunkQueue; wait for the
+    // pipeline and physical device playout to finish cleanly.
     await new Promise<void>((resolvePromise) => {
       const watch = (): void => {
         if (this.#closed || this.#pipeline === undefined || !this.#pipeline.pendingWork) resolvePromise();
@@ -343,6 +391,10 @@ export class V2StreamingRuntime {
       };
       watch();
     });
+    const remainingPlaybackMs = this.#playbackEndsAtMs - Date.now();
+    if (remainingPlaybackMs > 0) {
+      await new Promise<void>((resolvePromise) => setTimeout(resolvePromise, remainingPlaybackMs));
+    }
     const playedBytes = this.#pipeline?.playedBytes ?? 0;
     this.#jobs.delete(job.speechJobId);
     // A hardware/output failure during playback must not look like a clean
@@ -351,6 +403,7 @@ export class V2StreamingRuntime {
     // but its extent is unknowable). The gateway itself stays alive so Chat
     // keeps working and the Host can re-probe.
     if (this.#pipeline?.outputFailed === true) {
+      this.stopPlaybackIfActive(job);
       this.pushPlayback(
         job.sessionId,
         job.connectionEpoch,
@@ -362,6 +415,7 @@ export class V2StreamingRuntime {
       );
       return;
     }
+    this.endPlaybackIfActive(job);
     this.pushPlayback(
       job.sessionId,
       job.connectionEpoch,
@@ -372,6 +426,26 @@ export class V2StreamingRuntime {
       job.voiceProfile,
       playedBytes,
     );
+  }
+
+  private endPlaybackIfActive(job: JobState): void {
+    const mixer = this.#mixer as Mixer & {
+      end?: () => boolean;
+      activeBinding?: Readonly<{ jobId: string; epoch: number }>;
+    };
+    if (typeof mixer.end !== "function") return;
+    const active = mixer.activeBinding;
+    if (active !== undefined && (active.jobId !== job.speechJobId || active.epoch !== job.connectionEpoch)) return;
+    mixer.end();
+  }
+
+  private stopPlaybackIfActive(job: JobState): void {
+    const mixer = this.#mixer as Mixer & {
+      activeBinding?: Readonly<{ jobId: string; epoch: number }>;
+    };
+    const active = mixer.activeBinding;
+    if (active !== undefined && (active.jobId !== job.speechJobId || active.epoch !== job.connectionEpoch)) return;
+    this.#mixer.stop();
   }
 
   private cancelSpeech(request: Extract<VoiceGatewayRequestV2, { type: "cancel_speech" }>): void {
@@ -391,6 +465,7 @@ export class V2StreamingRuntime {
     try {
       this.#jobs.delete(job.speechJobId);
       if (this.#pipeline !== undefined) await this.#pipeline.cancelSpeech();
+      this.stopPlaybackIfActive(job);
       const playedBytes = this.#pipeline?.playedBytes ?? 0;
       this.pushPlayback(job.sessionId, job.connectionEpoch, null, "cancelled", reason, job.speechJobId, job.voiceProfile, playedBytes);
     } finally {

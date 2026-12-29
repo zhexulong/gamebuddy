@@ -22,6 +22,7 @@ import { optionalGameExtensionHostBinding, type GameExtensionHostBinding } from 
 import { createChatEventStream } from "../tavern/chat-event-stream.js";
 import { DEFAULT_COMPANION_PRESET } from "../tavern/default-companion-preset.js";
 import type { VoiceSurfaceReader } from "../tavern/reference-pipeline-state.js";
+import type { TavernVoiceInputDeviceV1 } from "../tavern/browser-contract/index.js";
 import {
   startChatOnlyPresentationAdmission,
   startDesktopPresentationAdmission,
@@ -29,6 +30,11 @@ import {
   type DesktopPresentationAdmission,
 } from "./desktop-presentation-admission-owner.js";
 import type { ChatVoiceSpeechPublisher } from "../voice.js";
+import type { DesktopVoiceIngress } from "../voice-ingress.js";
+import {
+  createVoicePlaybackCapabilityRegistry,
+  type VoicePlaybackCapabilityRegistry,
+} from "../voice-playback-bridge.js";
 import {
   createCompanionSessionReflectionChild,
   runPendingCompanionReflectionBesideShell,
@@ -105,6 +111,13 @@ export type DesktopHostAssemblyInput = Readonly<{
    */
   voiceSurface?: VoiceSurfaceReader;
   /**
+   * Optional Host-owned Voice ingress bridge (same Voice client). When supplied,
+   * the mounted Chat lane bootstraps and polls the Voice session, routes final
+   * transcripts through the draft-aware Chat submission policy, and publishes
+   * bounded transient partial/ASR failure events.
+   */
+  voiceIngress?: DesktopVoiceIngress;
+  /**
    * Host-owned streaming speech sink (same Voice client). When supplied, the
    * Chat presentation feeds LLM deltas to the Voice Gateway v2 lane so the
    * companion reads aloud while it generates. Absent => text-only.
@@ -116,6 +129,14 @@ export type DesktopHostAssemblyInput = Readonly<{
    * endpoints; absent => the Windows default selection only.
    */
   listVoiceOutputDevices?: () => Promise<readonly Readonly<{ id: string; name: string }>[]>;
+  /** Shared WebView2 same-origin playback bridge registry populated by the Voice bridge. */
+  voicePlaybackRegistry?: VoicePlaybackCapabilityRegistry;
+  /**
+   * Optional read-only Voice input endpoint enumeration (same Voice client). When
+   * supplied, the Tavern-management settings surface can list capture input
+   * endpoints; absent => the settings surface offers no fabricated device list.
+   */
+  listVoiceInputDevices?: () => Promise<readonly TavernVoiceInputDeviceV1[]>;
   /** The real operational diagnostics directory supplied by the Host bootstrap. */
   diagnosticsDir?: string;
 }>;
@@ -169,6 +190,20 @@ function diagnosticsDirOption(dir: string | undefined): Readonly<{ diagnosticsDi
   return dir === undefined ? {} : { diagnosticsDir: dir };
 }
 
+function voicePresentationAdmissionOptions(
+  input: DesktopHostAssemblyInput,
+  voicePlaybackRegistry: VoicePlaybackCapabilityRegistry,
+) {
+  return {
+    voicePlaybackRegistry,
+    ...(input.voiceSurface === undefined ? {} : { voiceSurface: input.voiceSurface }),
+    ...(input.speechSink === undefined ? {} : { speechSink: input.speechSink }),
+    ...(input.voiceIngress === undefined ? {} : { voiceIngress: input.voiceIngress }),
+    ...(input.listVoiceOutputDevices === undefined ? {} : { listVoiceOutputDevices: input.listVoiceOutputDevices }),
+    ...(input.listVoiceInputDevices === undefined ? {} : { listVoiceInputDevices: input.listVoiceInputDevices }),
+  };
+}
+
 function publishPresentationAdmissionRenewal(
   input: DesktopHostAssemblyInput,
   presentation: Readonly<{ issueRenewalBootstrapToken(options?: Readonly<{ ttlMs?: number }>): string }>,
@@ -194,6 +229,8 @@ export async function createDesktopProductComposition(
   rootLayoutCapability: DesktopRootLayoutCapability,
   input: DesktopHostAssemblyInput,
 ): Promise<DesktopPrivateHostComposition> {
+  const voicePlaybackRegistry = input.voicePlaybackRegistry ?? createVoicePlaybackCapabilityRegistry();
+  const voiceAdmissionOptions = voicePresentationAdmissionOptions(input, voicePlaybackRegistry);
   let shared: Awaited<ReturnType<typeof createSharedSemanticProductionAuthorityFromDeploymentManifest>> | undefined;
   let chatFacade: ConstructedUnmountedChatSemanticFacade | undefined;
   let chatRuntime: { close(): Promise<void> } | undefined;
@@ -263,17 +300,11 @@ export async function createDesktopProductComposition(
         surface === "chat-only"
           ? await startChatOnlyPresentationAdmission({
               ...variantInput,
-              ...(input.voiceSurface === undefined ? {} : { voiceSurface: input.voiceSurface }),
-              ...(input.speechSink === undefined ? {} : { speechSink: input.speechSink }),
-              ...(input.listVoiceOutputDevices === undefined
-                ? {}
-                : { listVoiceOutputDevices: input.listVoiceOutputDevices }),
+              ...voiceAdmissionOptions,
             })
           : await startTavernManagementPresentationAdmission({
               ...variantInput,
-              ...(input.listVoiceOutputDevices === undefined
-                ? {}
-                : { listVoiceOutputDevices: input.listVoiceOutputDevices }),
+              ...voiceAdmissionOptions,
             });
       // The composed surface is ready at the Host-owned seam: the launch URL is
       // published exactly once and never projects through the composition facade.
@@ -345,9 +376,7 @@ export async function createDesktopProductComposition(
     // composed reference-game surface over the mounted Chat lane and the Game
     // projection, so it must drain before both of them close.
     presentationAdmission = await startDesktopPresentationAdmission({
-      ...(input.voiceSurface === undefined ? {} : { voiceSurface: input.voiceSurface }),
-      ...(input.speechSink === undefined ? {} : { speechSink: input.speechSink }),
-      ...(input.listVoiceOutputDevices === undefined ? {} : { listVoiceOutputDevices: input.listVoiceOutputDevices }),
+      ...voiceAdmissionOptions,
       manifest: input.manifest,
       hostArtifactRoot: resolve(dirname(fileURLToPath(import.meta.url)), ".."),
       bootstrapToken: randomBytes(32).toString("base64url"),

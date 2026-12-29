@@ -4,6 +4,8 @@ import { Compile } from "typebox/compile";
 import {
   BrowserEventV1Schema,
   CHAT_LIST_PREVIEW_MAX_LENGTH,
+  MAX_VOICE_ASR_FAILURE_REASON_CODE_CHARS,
+  MAX_VOICE_PARTIAL_TRANSCRIPT_CHARS,
   chatListPreviewText,
   composeTavernProfile,
   isComposedTavernProfile,
@@ -129,6 +131,9 @@ test("Tavern Browser v1 provides a bounded, unmounted Chat Core registry", () =>
       "presets.delete",
       "presets.bind",
       "presets.entry.set-enabled",
+      "voice.playback.open",
+      "voice.playback.stream",
+      "voice.playback.observe",
     ],
   );
   assert.ok(TavernBrowserContractV1.routes.every((route) => route.path.startsWith("/api/tavern/v1/")));
@@ -311,6 +316,78 @@ test("problem codes and events are closed unions", () => {
     false,
   );
   assert.equal(event.Check({ ...base, eventType: "turn.changed", payload: { revision: 1, present: true } }), false);
+  assert.equal(event.Check({ ...base, eventType: "voice.partial_transcript", payload: { text: "最新中间态" } }), true);
+  assert.equal(
+    event.Check({
+      ...base,
+      eventType: "voice.partial_transcript",
+      payload: { text: "a".repeat(MAX_VOICE_PARTIAL_TRANSCRIPT_CHARS) },
+    }),
+    true,
+  );
+  assert.equal(
+    event.Check({
+      ...base,
+      eventType: "voice.partial_transcript",
+      payload: { text: "a".repeat(MAX_VOICE_PARTIAL_TRANSCRIPT_CHARS + 1) },
+    }),
+    false,
+  );
+  assert.equal(event.Check({ ...base, eventType: "voice.partial_transcript", payload: { text: "" } }), false);
+  assert.equal(
+    event.Check({
+      ...base,
+      eventType: "voice.asr_failure",
+      payload: { reasonCode: "asr_no_speech", noSpeech: true },
+    }),
+    true,
+  );
+  assert.equal(
+    event.Check({
+      ...base,
+      eventType: "voice.asr_failure",
+      payload: { reasonCode: "asr_runtime_failed", noSpeech: false },
+    }),
+    true,
+  );
+  assert.equal(
+    event.Check({
+      ...base,
+      eventType: "voice.asr_failure",
+      payload: {
+        reasonCode: "a".repeat(MAX_VOICE_ASR_FAILURE_REASON_CODE_CHARS),
+        noSpeech: false,
+      },
+    }),
+    true,
+  );
+  assert.equal(
+    event.Check({
+      ...base,
+      eventType: "voice.asr_failure",
+      payload: {
+        reasonCode: "a".repeat(MAX_VOICE_ASR_FAILURE_REASON_CODE_CHARS + 1),
+        noSpeech: false,
+      },
+    }),
+    false,
+  );
+  assert.equal(
+    event.Check({
+      ...base,
+      eventType: "voice.asr_failure",
+      payload: { reasonCode: "asr_runtime_failed" },
+    }),
+    false,
+  );
+  assert.equal(
+    event.Check({
+      ...base,
+      eventType: "voice.asr_failure",
+      payload: { reasonCode: "invalid reason!", noSpeech: false },
+    }),
+    false,
+  );
 });
 
 test("chat list is metadata-only with opaque handles and an exact active status", () => {
@@ -2386,6 +2463,48 @@ test("every route freezes the exact security, binding, and success policy matrix
       "presets.entry.set-enabled",
       "PUT",
       "/api/tavern/v1/presets/entry",
+      "browser_session",
+      "same-origin",
+      "required",
+      "none",
+      ["x-csrf-token"],
+      [],
+      [],
+      200,
+      "application/json",
+    ],
+    [
+      "voice.playback.open",
+      "POST",
+      "/api/tavern/v1/voice/playback/open",
+      "browser_session",
+      "same-origin",
+      "required",
+      "none",
+      ["x-csrf-token"],
+      [],
+      [],
+      200,
+      "application/json",
+    ],
+    [
+      "voice.playback.stream",
+      "GET",
+      "/api/tavern/v1/voice/playback/stream",
+      "browser_session",
+      "same-origin",
+      "none",
+      "none",
+      ["x-gamebuddy-playback-stream"],
+      [],
+      [],
+      200,
+      "application/octet-stream",
+    ],
+    [
+      "voice.playback.observe",
+      "POST",
+      "/api/tavern/v1/voice/playback/observe",
       "browser_session",
       "same-origin",
       "required",

@@ -36,24 +36,21 @@ function fakeSpawnRecord() {
   const records: { args: string[]; writes: Uint8Array[] }[] = [];
   const spawnFn = (_cmd: string, args: string[], _opts: unknown) => {
     records.push({ args, writes: child.stdin.writes });
+    setImmediate(() => {
+      child.stdout.emit("data", '{"state":"stream_ready","mode":"stream"}\n');
+    });
     return child;
   };
   return { child, records, spawnFn };
 }
 
-test("streaming mixer spawns the resident stream with the requested device and a stream mode", async () => {
+test("streaming mixer spawns the resident stream with the requested device and waits for the open ready line without a probe frame", async () => {
   const { child, records, spawnFn } = fakeSpawnRecord();
-  // Resolve startup by not closing the child; the first write callback fires.
-  const mixerPromise = createStreamingWindowsAudioMixer("default", spawnFn as never);
-  await new Promise((resolvePromise) => setTimeout(resolvePromise, 10));
+  const mixer = await createStreamingWindowsAudioMixer("default", spawnFn as never);
   assert.equal(records.length, 1);
   assert.deepEqual(records[0]!.args.slice(-4), ["-Mode", "stream", "-Device", "default"]);
-  // Startup probe: first frame is a 10ms silent frame (320 bytes) with a 4-byte LE length prefix.
-  assert.equal(child.stdin.writes.length, 1);
-  assert.equal(child.stdin.writes[0]!.byteLength, 324);
-  const probe = child.stdin.writes[0]!;
-  assert.equal(new DataView(probe.buffer).getUint32(0, true), 320);
-  const mixer = await mixerPromise;
+  assert.equal(child.stdin.writes.length, 0, "startup must not write a synthetic audio probe frame");
+  assert.equal(mixer.ready, true);
   await mixer.close();
 });
 

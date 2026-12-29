@@ -119,3 +119,8 @@ export function isSameOriginRead(request: IncomingMessage, origin: string): bool
   }
   return request.headers["sec-fetch-site"] === "same-origin";
 }
+
+/** Shared narrow object-record guard for host session and bridge framing checks. */
+export function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}

@@ -143,11 +143,9 @@ export const EXEMPTIONS = Object.freeze([
       " run exists there is nothing for it to examine, and it says so with `delivery_account_not_measured` (exit 2) rather" +
       " than passing on an empty population. Its verdict is also an arm of every run's own rung in the runner" +
       " (`deliveryAccountClause`), which is what keeps a bundle whose pieces and account disagree from being published as" +
-      " passed without anyone remembering to run this entry",
-    runsIn: "on-demand",
-    expires:
-      "expires when the runner publishes the delivery account itself, so a checkout holds a bundle to reconcile without " +
-      "a caller passing --run-dir",
+      " passed without anyone remembering to run this entry · its entry point is exercised by" +
+      " gates/data/check-presentation-delivery-account.entry.test.mjs in suite:tools-utilities",
+    runsIn: "suite:suite:tools-utilities",
   },
   {
     path: "gates/product/audit-chat-live-run.mjs",
@@ -309,13 +307,11 @@ export const EXEMPTIONS = Object.freeze([
     path: "gates/stardew/audit-stardew-action-admission-ledger.mjs",
     reason:
       "report: re-derives the ledger of design/architecture/stardew-action-execution-kernel.md and prints the drift " +
-      "to stderr while exiting 0 (measured 2026-11-05: `requestHandlers: document says 42, source has 95`), so a rung " +
-      "would report it green while it is reporting a disagreement · measured 12 ledger rows re-derived, drift printed " +
-      "(requestHandlers document 42 vs source 103, revisionIncrements 74 vs 70, executionIds 45 vs 9) at 95dd6efe",
-    runsIn: "on-demand",
-    expires:
-      "expires when the ledger's numbers are re-derived by a gate that COMPARES them instead of a report that prints the " +
-      "drift, so a verdict can read it",
+      "to stderr while exiting 0, so a rung would report it green while it is reporting a disagreement; its entry point " +
+      "is exercised by gates/stardew/audit-stardew-action-admission-ledger.entry.test.mjs in suite:stardew-tooling ·" +
+      " measured 2026-12-28 on this worktree: 12 ledger rows re-derived, drift printed with requestHandlers document 42" +
+      " vs source 104, revisionIncrements 74 vs 90, executionIds 45 vs 9 at 8642c4f72",
+    runsIn: "suite:suite:stardew-tooling",
   },
   {
     path: "gates/stardew/audit-stardew-admission-fork-delta.mjs",
@@ -494,11 +490,9 @@ export const EXEMPTIONS = Object.freeze([
     path: "gates/meta/check-commit-staging.mjs",
     reason:
       "fixup: a committer's preflight over the staged set against the paths the commit names, so it describes a " +
-      "commit in flight; bare mode says it cannot see the commit's intent and exits 0",
-    runsIn: "on-demand",
-    expires:
-      "expires when a git hook owns the staged-set comparison, because the row describes a commit in flight and no " +
-      "tree-level home can exist for it",
+      "commit in flight; bare mode says it cannot see the commit's intent and exits 0 · its entry point is exercised by" +
+      " gates/meta/check-commit-staging.entry.test.mjs in suite:tools-utilities",
+    runsIn: "suite:suite:tools-utilities",
   },
   {
     path: "gates/product/check-contrast-tokens.mjs",
@@ -973,8 +967,9 @@ export const EXEMPTIONS = Object.freeze([
   {
     path: "gates/arch/check-scope-references.mjs",
     reason:
-      "debt: measured red at HEAD on scope references · measured 6 findings (5 out_of_scope_reference, 1 " +
-      "read_before_declaration) over 1086 files at 95dd6efe",
+      "elsewhere: static scope-reference scan of tools/ that runs on every push in the CI gates job through the derived " +
+      "`check:scope-references` corpus; measured 2026-12-28 on this worktree: `scope-reference gate: 1187 files scanned, " +
+      "0 findings, 0 unparsed`",
     runsIn: "pnpm check:scope-references",
   },
   {
@@ -1169,14 +1164,11 @@ export const EXEMPTIONS = Object.freeze([
   {
     path: "gates/stardew/check-stardew-snapshot-family-bounds.mjs",
     reason:
-      "debt: measured red at HEAD (exit 1, 1 finding) on the Mod's bounded target arrays against the Host's caps, so " +
-      "wiring it would stop the ladder on a disagreement between two hand-written sides · measured exit 1 with ZERO " +
-      "families derived: `construction_arity_mismatch` (118 arguments against 120 parameters), so no cap is compared " +
-      "at all at 449f0fb0",
-    runsIn: "on-demand",
-    expires:
-      "expires when `construction_arity_mismatch` is gone and the gate derives families to compare, so its verdict stops " +
-      "being about a parse failure",
+      "suite: its rule is exercised by gates/stardew/check-stardew-snapshot-family-bounds.test.mjs in" +
+      " test:stardew-snapshot-family-bounds, which ci.yml runs in the tool corpus on every push · measured 2026-12-28 on" +
+      " this worktree: 82 families derived from the Mod wire record and the Host cap table, every producer ceiling" +
+      " readable and within the Host cap, exit 0 at 8642c4f72",
+    runsIn: "suite:test:stardew-snapshot-family-bounds",
   },
   {
     path: "gates/stardew/check-stardew-tick-handler-allocation.mjs",
@@ -1222,8 +1214,9 @@ export const EXEMPTIONS = Object.freeze([
   {
     path: "gates/data/check-text-hygiene.mjs",
     reason:
-      "debt: measured red at HEAD - committed files are missing a final newline or carry trailing whitespace · " +
-      "measured files examined 3472, violations 201, verdict blocked at 95dd6efe",
+      "debt: measured red on this worktree on 2026-12-28 - committed files are missing a final newline or carry" +
+      " trailing whitespace, mixed EOL, BOM, invalid UTF-8 or NUL · measured files examined 5336, violations 192," +
+      " verdict blocked at 8642c4f72",
     runsIn: "pnpm check:text-hygiene",
   },
   {

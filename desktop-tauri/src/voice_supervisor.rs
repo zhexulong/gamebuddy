@@ -56,6 +56,90 @@ pub(crate) enum ConsentState {
     Revoked,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) struct VoiceAdmissions {
+    pub(crate) cloud_tts_admitted: bool,
+    pub(crate) capture_admitted: bool,
+}
+
+impl VoiceAdmissions {
+    pub(crate) const NONE: Self = Self {
+        cloud_tts_admitted: false,
+        capture_admitted: false,
+    };
+
+    pub(crate) fn any(self) -> bool {
+        self.cloud_tts_admitted || self.capture_admitted
+    }
+
+    pub(crate) fn from_preference(preference: &VoicePreference) -> Self {
+        Self {
+            cloud_tts_admitted: preference.cloud_tts_admitted(),
+            capture_admitted: preference.mic_admitted(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum VoiceSupervisorAction {
+    NoAdmission,
+    StoppedNoAdmission,
+    RunningUnchanged,
+    StartedOrRestarted,
+    SpawnFailed,
+    RecipeUnavailable,
+}
+
+impl VoiceSupervisorAction {
+    pub(crate) fn as_str(self) -> &'static str {
+        match self {
+            Self::NoAdmission => "no_admission",
+            Self::StoppedNoAdmission => "stopped_no_admission",
+            Self::RunningUnchanged => "running_unchanged",
+            Self::StartedOrRestarted => "started_or_restarted",
+            Self::SpawnFailed => "spawn_failed",
+            Self::RecipeUnavailable => "recipe_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct VoiceSupervisorTransition {
+    pub(crate) action: VoiceSupervisorAction,
+    pub(crate) live_admissions: VoiceAdmissions,
+    pub(crate) gateway_running: bool,
+}
+
+impl VoiceSupervisorTransition {
+    pub(crate) fn new(
+        action: VoiceSupervisorAction,
+        live_admissions: VoiceAdmissions,
+        gateway_running: bool,
+    ) -> Self {
+        Self {
+            action,
+            live_admissions,
+            gateway_running,
+        }
+    }
+
+    pub(crate) fn unavailable(admissions: VoiceAdmissions) -> Self {
+        Self::new(VoiceSupervisorAction::RecipeUnavailable, admissions, false)
+    }
+}
+
+pub(crate) trait VoiceAdmissionControl: Send + Sync {
+    fn apply_live_admissions(
+        &self,
+        admissions: VoiceAdmissions,
+        now_unix_ms: i64,
+    ) -> VoiceSupervisorTransition;
+
+    fn recover_if_needed(&self, _now_unix_ms: i64) -> Option<VoiceSupervisorTransition> {
+        None
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct VoicePreference {
     pub(crate) consent: ConsentState,
@@ -866,6 +950,305 @@ impl Drop for VoiceGatewaySupervision {
     }
 }
 
+pub(crate) trait GatewayProcessHandle: Send {
+    fn is_alive(&mut self) -> bool;
+    fn stop(&mut self);
+}
+
+impl GatewayProcessHandle for VoiceGatewaySupervision {
+    fn is_alive(&mut self) -> bool {
+        if self.closed {
+            return false;
+        }
+        match self.child.try_wait() {
+            Ok(Some(_)) => {
+                self.closed = true;
+                self.stdin.take();
+                false
+            }
+            Ok(None) => true,
+            Err(_) => true,
+        }
+    }
+
+    fn stop(&mut self) {
+        self.close();
+    }
+}
+
+pub(crate) trait GatewayProcessSpawner: Send {
+    fn spawn(
+        &self,
+        plan: &VoiceGatewayLaunchPlan,
+        environment: &BTreeMap<String, String>,
+    ) -> io::Result<Box<dyn GatewayProcessHandle>>;
+}
+
+pub(crate) struct SystemGatewaySpawner;
+
+impl GatewayProcessSpawner for SystemGatewaySpawner {
+    fn spawn(
+        &self,
+        plan: &VoiceGatewayLaunchPlan,
+        environment: &BTreeMap<String, String>,
+    ) -> io::Result<Box<dyn GatewayProcessHandle>> {
+        spawn_voice_gateway(plan, environment)
+            .map(|process| Box::new(process) as Box<dyn GatewayProcessHandle>)
+    }
+}
+
+#[derive(Clone)]
+pub(crate) struct VoiceGatewayLaunchRecipe {
+    pub(crate) node_path: PathBuf,
+    pub(crate) entry_path: PathBuf,
+    pub(crate) port: u16,
+    pub(crate) token: String,
+    pub(crate) persona: Option<String>,
+    pub(crate) output_device: String,
+    pub(crate) input_device: Option<String>,
+    pub(crate) base_environment: BTreeMap<String, String>,
+}
+
+impl fmt::Debug for VoiceGatewayLaunchRecipe {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("VoiceGatewayLaunchRecipe")
+            .field("node_path", &self.node_path)
+            .field("entry_path", &self.entry_path)
+            .field("port", &self.port)
+            .field("token", &"<redacted>")
+            .field("persona", &self.persona)
+            .field("output_device", &self.output_device)
+            .field("input_device", &self.input_device)
+            .finish()
+    }
+}
+
+impl VoiceGatewayLaunchRecipe {
+    fn plan_and_environment(
+        &self,
+        admissions: VoiceAdmissions,
+    ) -> Result<(VoiceGatewayLaunchPlan, BTreeMap<String, String>), VoiceGatewayError> {
+        let plan = VoiceGatewayLaunchPlan::new(
+            &self.node_path,
+            &self.entry_path,
+            self.port,
+            &self.token,
+            VoiceGatewayLaunchOptions {
+                cloud_tts_admitted: admissions.cloud_tts_admitted,
+                capture_admitted: admissions.capture_admitted,
+                persona: self.persona.as_deref(),
+                output_device: &self.output_device,
+                input_device: self.input_device.as_deref(),
+            },
+        )?;
+        let environment = plan.environment_with(|name| self.base_environment.get(name).cloned())?;
+        Ok((plan, environment))
+    }
+}
+
+pub(crate) struct VoiceGatewaySupervisor {
+    live_admissions: VoiceAdmissions,
+    running_admissions: VoiceAdmissions,
+    recipe: Option<VoiceGatewayLaunchRecipe>,
+    running: Option<Box<dyn GatewayProcessHandle>>,
+    spawner: Box<dyn GatewayProcessSpawner>,
+}
+
+impl fmt::Debug for VoiceGatewaySupervisor {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("VoiceGatewaySupervisor")
+            .field("live_admissions", &self.live_admissions)
+            .field("running_admissions", &self.running_admissions)
+            .field("recipe", &self.recipe)
+            .field("running", &self.running.is_some())
+            .finish()
+    }
+}
+
+impl VoiceGatewaySupervisor {
+    pub(crate) fn new(
+        recipe: Option<VoiceGatewayLaunchRecipe>,
+        initial_admissions: VoiceAdmissions,
+        initial_process: Option<Box<dyn GatewayProcessHandle>>,
+        spawner: Box<dyn GatewayProcessSpawner>,
+    ) -> Self {
+        let running_admissions = if initial_process.is_some() {
+            initial_admissions
+        } else {
+            VoiceAdmissions::NONE
+        };
+        Self {
+            live_admissions: initial_admissions,
+            running_admissions,
+            recipe,
+            running: initial_process,
+            spawner,
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn live_admissions(&self) -> VoiceAdmissions {
+        self.live_admissions
+    }
+
+    fn stop_running(&mut self) {
+        if let Some(mut process) = self.running.take() {
+            process.stop();
+        }
+        self.running_admissions = VoiceAdmissions::NONE;
+    }
+
+    fn refresh_process_liveness(&mut self) -> bool {
+        let alive = match self.running.as_mut() {
+            Some(process) => process.is_alive(),
+            None => false,
+        };
+        if !alive && self.running.is_some() {
+            self.running.take();
+            self.running_admissions = VoiceAdmissions::NONE;
+        }
+        alive
+    }
+
+    fn start_from_live_recipe(&mut self, admissions: VoiceAdmissions) -> bool {
+        let Some(recipe) = self.recipe.as_ref() else {
+            return false;
+        };
+        let (plan, environment) = match recipe.plan_and_environment(admissions) {
+            Ok(prepared) => prepared,
+            Err(error) => {
+                eprintln!(
+                    "{{\"event\":\"voice_gateway_admission_projection\",\"status\":\"plan_invalid\",\"error\":\"{error}\"}}"
+                );
+                return false;
+            }
+        };
+        match self.spawner.spawn(&plan, &environment) {
+            Ok(process) => {
+                eprintln!(
+                    "{{\"event\":\"voice_gateway_admission_projection\",\"status\":\"started\",\"cloudTtsAdmitted\":{},\"captureAdmitted\":{},\"port\":{}}}",
+                    admissions.cloud_tts_admitted,
+                    admissions.capture_admitted,
+                    plan.port()
+                );
+                self.running = Some(process);
+                self.running_admissions = admissions;
+                true
+            }
+            Err(error) => {
+                eprintln!(
+                    "{{\"event\":\"voice_gateway_admission_projection\",\"status\":\"spawn_failed\",\"error\":\"{error}\"}}"
+                );
+                false
+            }
+        }
+    }
+
+    pub(crate) fn apply_live_admissions(
+        &mut self,
+        admissions: VoiceAdmissions,
+        now_unix_ms: i64,
+    ) -> VoiceSupervisorTransition {
+        self.live_admissions = admissions;
+        let was_running = self.refresh_process_liveness();
+        if !admissions.any() {
+            let had_process = was_running || self.running.is_some();
+            self.stop_running();
+            let action = if had_process {
+                VoiceSupervisorAction::StoppedNoAdmission
+            } else {
+                VoiceSupervisorAction::NoAdmission
+            };
+            return self.finish_transition(action, should_log(action), now_unix_ms);
+        }
+        if was_running && self.running_admissions == admissions {
+            return self.finish_transition(
+                VoiceSupervisorAction::RunningUnchanged,
+                false,
+                now_unix_ms,
+            );
+        }
+        if self.running.is_some() {
+            self.stop_running();
+        }
+        let action = if self.start_from_live_recipe(admissions) {
+            VoiceSupervisorAction::StartedOrRestarted
+        } else {
+            VoiceSupervisorAction::SpawnFailed
+        };
+        self.finish_transition(action, true, now_unix_ms)
+    }
+
+    pub(crate) fn recover_after_gateway_exit(
+        &mut self,
+        now_unix_ms: i64,
+    ) -> VoiceSupervisorTransition {
+        let alive = self.refresh_process_liveness();
+        if alive {
+            return self.finish_transition(
+                VoiceSupervisorAction::RunningUnchanged,
+                false,
+                now_unix_ms,
+            );
+        }
+        if !self.live_admissions.any() {
+            self.stop_running();
+            return self.finish_transition(VoiceSupervisorAction::NoAdmission, true, now_unix_ms);
+        }
+        let admissions = self.live_admissions;
+        if self.recipe.is_none() {
+            return self.finish_transition(
+                VoiceSupervisorAction::RecipeUnavailable,
+                true,
+                now_unix_ms,
+            );
+        }
+        let action = if self.start_from_live_recipe(admissions) {
+            VoiceSupervisorAction::StartedOrRestarted
+        } else {
+            VoiceSupervisorAction::SpawnFailed
+        };
+        self.finish_transition(action, true, now_unix_ms)
+    }
+
+    fn finish_transition(
+        &mut self,
+        action: VoiceSupervisorAction,
+        log: bool,
+        now_unix_ms: i64,
+    ) -> VoiceSupervisorTransition {
+        let gateway_running = match action {
+            VoiceSupervisorAction::RunningUnchanged => self.running.is_some(),
+            VoiceSupervisorAction::StartedOrRestarted => true,
+            _ => false,
+        };
+        if log {
+            eprintln!(
+                "{{\"event\":\"voice_gateway_admission_projection\",\"action\":\"{}\",\"cloudTtsAdmitted\":{},\"captureAdmitted\":{},\"gatewayRunning\":{gateway_running},\"atUnixMs\":{now_unix_ms}}}",
+                action.as_str(),
+                self.live_admissions.cloud_tts_admitted,
+                self.live_admissions.capture_admitted
+            );
+        }
+        VoiceSupervisorTransition::new(action, self.live_admissions, gateway_running)
+    }
+}
+
+fn should_log(action: VoiceSupervisorAction) -> bool {
+    !matches!(
+        action,
+        VoiceSupervisorAction::RunningUnchanged | VoiceSupervisorAction::NoAdmission
+    )
+}
+
+impl Drop for VoiceGatewaySupervisor {
+    fn drop(&mut self) {
+        self.stop_running();
+    }
+}
+
 #[cfg(windows)]
 fn spawn_voice_gateway(
     plan: &VoiceGatewayLaunchPlan,
@@ -946,7 +1329,7 @@ pub(crate) fn configure_voice_gateway_launch(
 pub(crate) fn start_voice_gateway_on_startup(
     startup: VoiceGatewayStartup<'_>,
     environment: &dyn Fn(&str) -> Option<String>,
-) -> (Option<VoiceGatewaySupervision>, Vec<(String, String)>) {
+) -> (Option<VoiceGatewaySupervisor>, Vec<(String, String)>) {
     let VoiceGatewayStartup {
         generation_root,
         expected_generation,
@@ -1030,6 +1413,34 @@ pub(crate) fn start_voice_gateway_on_startup(
         (GAMEBUDDY_VOICE_PORT_ENV.to_owned(), plan.port().to_string()),
         (GAMEBUDDY_VOICE_TOKEN_ENV.to_owned(), voice_token),
     ];
+    let mut base_environment = BTreeMap::new();
+    for name in ["SystemRoot", "TEMP", "TMP", "LOCALAPPDATA"] {
+        if let Some(value) = voice_environment.get(name) {
+            base_environment.insert(name.to_owned(), value.clone());
+        }
+    }
+    for key in VOICE_OPERATOR_CREDENTIAL_KEYS {
+        if let Some(value) = voice_environment.get(key) {
+            base_environment.insert(key.to_owned(), value.clone());
+        }
+    }
+    let recipe = VoiceGatewayLaunchRecipe {
+        node_path: node_path.to_path_buf(),
+        entry_path: admission.entry_path().to_path_buf(),
+        port,
+        token,
+        persona: preference.persona.clone(),
+        output_device: preference.selected_output_device().to_owned(),
+        input_device: preference.input_device.clone(),
+        base_environment,
+    };
+    let initial_admissions = VoiceAdmissions::from_preference(&preference);
+    let supervisor = VoiceGatewaySupervisor::new(
+        Some(recipe),
+        initial_admissions,
+        Some(Box::new(supervision)),
+        Box::new(SystemGatewaySpawner),
+    );
     eprintln!(
         "{{\"event\":\"voice_gateway_started\",\"cloudTtsAdmitted\":{},\"captureAdmitted\":{},\"persona\":{},\"outputDevice\":\"{}\",\"inputDevice\":{},\"protocol\":\"{}\",\"entry\":\"{}\"}}",
         plan.cloud_tts_admitted(),
@@ -1051,7 +1462,7 @@ pub(crate) fn start_voice_gateway_on_startup(
             .and_then(|name| name.to_str())
             .unwrap_or("")
     );
-    (Some(supervision), host_environment)
+    (Some(supervisor), host_environment)
 }
 
 #[cfg(test)]

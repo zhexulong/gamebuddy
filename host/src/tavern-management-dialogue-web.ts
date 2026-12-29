@@ -167,6 +167,13 @@ import {
   DEFAULT_PREVIOUS_SESSION_GRACE_MS,
   type RenewalBootstrapToken,
 } from "./session-broker-auth.js";
+import {
+  createVoicePlaybackCapabilityRegistry,
+  createVoicePlaybackRoutes,
+  sendVoicePlaybackStream,
+  type VoicePlaybackCapabilityRegistry,
+  type VoicePlaybackRoutes,
+} from "./voice-playback-bridge.js";
 
 const BROWSER_TTL_MS = 2 * 60 * 60_000;
 // Draft and message text may carry up to 16 KiB of UTF-8 content plus their
@@ -273,6 +280,12 @@ const MANAGEMENT_OPERATION_IDS_WITHOUT_MEMORY = [
 ] as const;
 /** Optional read-only output-device enumeration route/operation (paired with voice read/consent). */
 const MANAGEMENT_VOICE_DEVICES = ["settings.voice.devices"] as const;
+/** WebView2 same-origin playback bridge routes: open, binary stream, and observed terminal report. */
+const MANAGEMENT_VOICE_PLAYBACK_ROUTES = [
+  "voice.playback.open",
+  "voice.playback.stream",
+  "voice.playback.observe",
+] as const;
 /**
  * Optional companion performance-directive extension: only a profile that
  * declares these routes mounts the mounted companion's voice read/edit/clear
@@ -636,6 +649,8 @@ export type TavernManagementDialogueWebOptions = Readonly<{
    * Gateway. Absent omits `inputDevices` from the devices answer.
    */
   listVoiceInputDevices?: () => Promise<readonly TavernVoiceInputDeviceV1[]>;
+  /** Host-owned WebView2 playback bridge capability registry; absent creates one for this handler. */
+  voicePlaybackRegistry?: VoicePlaybackCapabilityRegistry;
   /**
    * Host-owned connection/model management (design/28 §5.3). Present only when
    * the mounted profile declares the connection routes; the routes themselves
@@ -1119,6 +1134,7 @@ export function createTavernManagementDialogueWebRequestHandler(
   const playerPreferenceStore = options.playerPreferenceStore;
   const listVoiceOutputDevices = options.listVoiceOutputDevices;
   const listVoiceInputDevices = options.listVoiceInputDevices;
+  const voicePlaybackRegistry = resolveVoicePlaybackRegistry(options);
   const connectionService = options.connectionService;
   const modelProfileStore = options.modelProfileStore;
   const libraryService = options.libraryService;
@@ -1426,6 +1442,14 @@ export function createTavernManagementDialogueWebRequestHandler(
       expiresAtMs: projection.browserSessionExpiresAtMs,
     });
   };
+  const createVoicePlaybackRoutesFor = (origin: string) =>
+    createVoicePlaybackRoutes<AdmissionSession>({
+      origin,
+      authenticate: (request) => admitRequest(request, origin),
+      csrfOf: (session) => session.csrf,
+      sessionIdOf: (session) => session.csrf,
+      registry: voicePlaybackRegistry,
+    });
   /**
    * The write gate every mutation on this mount shares, in the order all of them had it as their
    * own first four lines: a same-origin request with no query, the one browser session, and the
@@ -2200,6 +2224,22 @@ export function createTavernManagementDialogueWebRequestHandler(
           throw new Error("voice_devices_unavailable");
         return sendJson(response, 200, result);
       }
+      if (
+        await handleVoicePlaybackRoutes({
+          profile,
+          request,
+          url,
+          response,
+          origin,
+          admitRequest,
+          readBody: readJsonBody,
+          routesFor: createVoicePlaybackRoutesFor,
+          releaseStream: (streamId) => {
+            voicePlaybackRegistry.release(streamId);
+          },
+        })
+      )
+        return;
       if (request.method === "GET" && url.pathname === "/api/tavern/v1/settings/language") {
         if (url.search !== "" || (await hasRequestBody(request))) return sendProblem(response, 400, "invalid_request");
         if (admitRequest(request, origin) === null) return sendProblem(response, 401, "unauthorized");
@@ -3381,6 +3421,7 @@ export function createTavernManagementDialogueWebRequestHandler(
     async close() {
       closePromise ??= (async () => {
         closed = true;
+        await voicePlaybackRegistry.close();
         await Promise.allSettled([...activeDispatches]);
         browser = undefined;
         previousBrowser = undefined;
@@ -3566,6 +3607,7 @@ export function managementProfileFitsCanonicalGroups(profile: ComposedTavernProf
   const routeGroups = [
     coreRoutes,
     MANAGEMENT_VOICE_DEVICES,
+    MANAGEMENT_VOICE_PLAYBACK_ROUTES,
     MANAGEMENT_LANGUAGE_ROUTES,
     MANAGEMENT_DELIVERY_ROUTES,
     MANAGEMENT_GAME_PROMPT_ROUTES,
@@ -3603,6 +3645,7 @@ export function managementProfileFitsCanonicalGroups(profile: ComposedTavernProf
   const operationGroups = [
     coreOperations,
     MANAGEMENT_VOICE_DEVICES,
+    MANAGEMENT_VOICE_PLAYBACK_ROUTES,
     MANAGEMENT_LANGUAGE_ROUTES,
     MANAGEMENT_DELIVERY_ROUTES,
     MANAGEMENT_GAME_PROMPT_ROUTES,
@@ -4321,12 +4364,124 @@ function decodeCanonicalBase64(encoded: string): Uint8Array | undefined {
   return bytes.toString("base64") === encoded ? bytes : undefined;
 }
 
+function resolveVoicePlaybackRegistry(options: TavernManagementDialogueWebOptions): VoicePlaybackCapabilityRegistry {
+  return options.voicePlaybackRegistry ?? createVoicePlaybackCapabilityRegistry();
+}
+
 /**
  * The stage command's two arms as the one input the import service takes.
  */
 function stageStCardImportInput(command: StageStCardImportCommandV1): string | Uint8Array | undefined {
   if (command.cardSource === "json") return command.card;
   return decodeCanonicalBase64(command.cardFileBase64);
+}
+
+type VoicePlaybackRouteId = "voice.playback.open" | "voice.playback.stream" | "voice.playback.observe";
+
+type VoicePlaybackRouteContext<TSession> = Readonly<{
+  profile: ComposedTavernProfile;
+  request: IncomingMessage;
+  url: URL;
+  response: ServerResponse;
+  origin: string;
+  admitRequest: (request: IncomingMessage, origin: string) => TSession | null;
+  readBody: (request: IncomingMessage, maxBytes: number) => Promise<unknown>;
+  routesFor: (origin: string) => VoicePlaybackRoutes;
+  releaseStream: (streamId: string) => void;
+}>;
+
+function requireVoicePlaybackRoute(
+  profile: ComposedTavernProfile,
+  routeId: VoicePlaybackRouteId,
+  response: ServerResponse,
+): boolean {
+  if (!profile.routeIds.includes(routeId) || !profile.operationIds.includes(routeId)) {
+    sendProblem(response, 404, "profile_operation_unavailable");
+    return false;
+  }
+  return true;
+}
+
+async function serveVoicePlaybackOpenRoute<TSession>(context: VoicePlaybackRouteContext<TSession>): Promise<void> {
+  const { profile, request, url, response, origin } = context;
+  if (!requireVoicePlaybackRoute(profile, "voice.playback.open", response)) return;
+  if (context.admitRequest(request, origin) === null) {
+    sendProblem(response, 401, "unauthorized");
+    return;
+  }
+  const body = await context.readBody(request, MAX_BODY_BYTES);
+  const result = context.routesFor(origin).open(request, url, body);
+  if (!result.ok) {
+    sendVoicePlaybackRefusal(response, result);
+    return;
+  }
+  const wire = Object.freeze({
+    operation: result.operation,
+    streamId: result.streamId,
+    speechJobId: result.speechJobId,
+    playbackEpoch: result.playbackEpoch,
+    frameFormat: result.frameFormat,
+  });
+  if (!TavernBrowserValidatorsV1.TavernVoicePlaybackOpenV1Schema.Check(wire))
+    throw new Error("voice_playback_response_invalid");
+  sendJson(response, 200, wire);
+}
+
+async function serveVoicePlaybackStreamRoute<TSession>(context: VoicePlaybackRouteContext<TSession>): Promise<void> {
+  const { profile, request, url, response, origin } = context;
+  if (!requireVoicePlaybackRoute(profile, "voice.playback.stream", response)) return;
+  const result = context.routesFor(origin).stream(request, url);
+  if (!result.ok) {
+    sendVoicePlaybackRefusal(response, result);
+    return;
+  }
+  await sendVoicePlaybackStream(result.stream, request, response, () => {
+    context.releaseStream(result.stream.streamId);
+  });
+}
+
+async function serveVoicePlaybackObserveRoute<TSession>(context: VoicePlaybackRouteContext<TSession>): Promise<void> {
+  const { profile, request, url, response, origin } = context;
+  if (!requireVoicePlaybackRoute(profile, "voice.playback.observe", response)) return;
+  if (context.admitRequest(request, origin) === null) {
+    sendProblem(response, 401, "unauthorized");
+    return;
+  }
+  const body = await context.readBody(request, MAX_BODY_BYTES);
+  const result = context.routesFor(origin).observe(request, url, body);
+  if (!result.ok) {
+    sendVoicePlaybackRefusal(response, result);
+    return;
+  }
+  const wire = Object.freeze({ operation: result.operation, observation: result.observation });
+  if (!TavernBrowserValidatorsV1.TavernVoicePlaybackObserveV1Schema.Check(wire))
+    throw new Error("voice_playback_response_invalid");
+  sendJson(response, 200, wire);
+}
+
+async function handleVoicePlaybackRoutes<TSession>(context: VoicePlaybackRouteContext<TSession>): Promise<boolean> {
+  const { request, url } = context;
+  if (request.method === "POST" && url.pathname === "/api/tavern/v1/voice/playback/open") {
+    await serveVoicePlaybackOpenRoute(context);
+    return true;
+  }
+  if (request.method === "GET" && url.pathname === "/api/tavern/v1/voice/playback/stream") {
+    await serveVoicePlaybackStreamRoute(context);
+    return true;
+  }
+  if (request.method === "POST" && url.pathname === "/api/tavern/v1/voice/playback/observe") {
+    await serveVoicePlaybackObserveRoute(context);
+    return true;
+  }
+  return false;
+}
+
+function sendVoicePlaybackRefusal(response: ServerResponse, refusal: Readonly<{ status: number; code: string }>): void {
+  const code =
+    refusal.code === "stream_not_found" || refusal.code === "stream_binding_conflict"
+      ? "state_reconciliation_required"
+      : refusal.code;
+  sendProblem(response, refusal.status, code as ProblemCode);
 }
 function sendProblem(response: ServerResponse, status: number, code: ProblemCode): void {
   const problem = {
@@ -4346,10 +4501,10 @@ function sendProblem(response: ServerResponse, status: number, code: ProblemCode
   });
   response.end(JSON.stringify(problem));
 }
-function setSecurityHeaders(response: ServerResponse): void {
+export function setSecurityHeaders(response: ServerResponse): void {
   response.setHeader(
     "Content-Security-Policy",
-    "default-src 'none'; connect-src 'self'; script-src 'self'; style-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
+    "default-src 'none'; connect-src 'self'; script-src 'self'; worker-src 'self'; style-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
   );
   response.setHeader("X-Content-Type-Options", "nosniff");
   response.setHeader("Referrer-Policy", "no-referrer");

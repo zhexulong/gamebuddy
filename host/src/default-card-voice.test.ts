@@ -104,14 +104,19 @@ test("a preset example fits what the transport carries, so the delivery never ha
   // 80-character "bubble" that described neither surface. What it still protects is that a recorded example can be
   // DELIVERED at all - an example past the transport's ceiling would be refused by the wire and reach nobody.
   const maxChars = MAX_COMPANION_PRESENTATION_TEXT_CHARS;
-  const delivered = presetExamples.map((example) => deliveredLength(example.companion));
-  assert.ok(
-    Math.min(...delivered) > 0,
-    `expected every preset example to deliver non-empty speech, found min ${Math.min(...delivered)}`,
+  const delivered = presetExamples.map((example) => ({
+    example,
+    length: deliveredLength(example.companion),
+  }));
+  assert.deepEqual(
+    delivered.filter((entry) => entry.length <= 0).map((entry) => entry.example),
+    [],
+    `expected every preset example to deliver non-empty speech, got lengths ${JSON.stringify(delivered.map((entry) => entry.length))}`,
   );
-  assert.ok(
-    Math.max(...delivered) <= maxChars,
-    `an example delivers ${Math.max(...delivered)} characters, past the ${maxChars} the presentation transport carries`,
+  assert.deepEqual(
+    delivered.filter((entry) => entry.length > maxChars).map((entry) => entry.example),
+    [],
+    `an example delivers more than the ${maxChars} the presentation transport carries: ${JSON.stringify(delivered.map((entry) => entry.length))}`,
   );
 });
 
@@ -127,12 +132,14 @@ test("a preset example says one thing and stops, instead of stacking bulletins",
   // `TavernWeave/skills/rewrite-natural-prose/references/natural-chinese-review.md`
   // names the same fault as 补述. Two terminals is the bound: a greeting plus the
   // one thing, or a question plus its own answer.
-  const terminals = presetExamples.map(
-    (example) => dehydrateCompanionSpeech(example.companion).match(SENTENCE_TERMINALS)?.length ?? 0,
-  );
-  assert.ok(
-    terminals.every((count) => count >= 1 && count <= 2),
-    `expected every preset example to say one or two sentences (1..2 terminals), found ${JSON.stringify(terminals)}`,
+  const terminalCounts = presetExamples.map((example) => ({
+    example,
+    count: dehydrateCompanionSpeech(example.companion).match(SENTENCE_TERMINALS)?.length ?? 0,
+  }));
+  assert.deepEqual(
+    terminalCounts.filter((entry) => entry.count < 1 || entry.count > 2).map((entry) => entry.example),
+    [],
+    `expected every preset example to say one or two sentences (1..2 terminals), found ${JSON.stringify(terminalCounts.map((entry) => entry.count))}`,
   );
 });
 
@@ -143,8 +150,9 @@ test("most preset examples involve the player rather than reporting at them", ()
   // player but carries no lexical marker this can detect, so this counts only the
   // forms it can see and the threshold is a FLOOR, not a ceiling.
   const addressed = presetExamples.filter((e) => /[你咱]/u.test(e.companion) || /[？?]/u.test(e.companion));
-  assert.ok(
-    addressed.length >= 1,
+  assert.notEqual(
+    addressed.length,
+    0,
     `expected at least one of ${presetExamples.length} examples to explicitly address the player or ask a question (casual Chinese omits second-person pronouns in direct replies)`,
   );
 });

@@ -289,6 +289,182 @@ test("v2 runtime: latency telemetry passes through the pipeline with the admitte
   }
 });
 
+type ScheduledTimer = { id: number; due: number; fn: () => void; cancelled: boolean; unref(): unknown };
+
+function installCoarseTimerClock(tickMs: number) {
+  const EPOCH = 1_000_000;
+  let now = EPOCH;
+  let nextId = 1;
+  const timers = new Map<number, ScheduledTimer>();
+  const realSetTimeout = globalThis.setTimeout;
+  const realClearTimeout = globalThis.clearTimeout;
+  const realDateNow = Date.now;
+  const quantize = (from: number, delayMs: number): number => {
+    const requested = Math.max(0, Number.isFinite(delayMs) ? delayMs : 0);
+    return Math.ceil((from + requested - EPOCH) / tickMs) * tickMs + EPOCH;
+  };
+  const fakeSetTimeout = ((handler: (...args: unknown[]) => void, timeout?: number, ...args: unknown[]) => {
+    const timer: ScheduledTimer = {
+      id: nextId++,
+      due: quantize(now, timeout ?? 0),
+      fn: () => handler(...args),
+      cancelled: false,
+      unref() {
+        return this;
+      },
+    };
+    timers.set(timer.id, timer);
+    return timer as unknown as ReturnType<typeof setTimeout>;
+  }) as typeof setTimeout;
+  const fakeClearTimeout = ((handle: unknown) => {
+    const timer = handle as ScheduledTimer | undefined;
+    if (timer !== undefined && typeof timer.id === "number") {
+      timer.cancelled = true;
+      timers.delete(timer.id);
+    }
+  }) as typeof clearTimeout;
+  (globalThis as unknown as { setTimeout: typeof setTimeout }).setTimeout = fakeSetTimeout;
+  (globalThis as unknown as { clearTimeout: typeof clearTimeout }).clearTimeout = fakeClearTimeout;
+  Date.now = () => now;
+  const flushMicrotasks = async (): Promise<void> => {
+    for (let index = 0; index < 400; index += 1) await Promise.resolve();
+  };
+  return {
+    now: () => now,
+    async advanceUntil(condition: () => boolean, maxSteps = 2_000): Promise<void> {
+      for (let step = 0; step < maxSteps; step += 1) {
+        await flushMicrotasks();
+        if (condition()) return;
+        if (timers.size === 0) continue;
+        const nextDue = Math.min(...[...timers.values()].filter((timer) => !timer.cancelled).map((timer) => timer.due));
+        now = Math.max(now, nextDue);
+        const due = [...timers.values()]
+          .filter((timer) => !timer.cancelled && timer.due <= now)
+          .sort((left, right) => left.id - right.id);
+        for (const timer of due) {
+          if (timer.cancelled) continue;
+          timer.cancelled = true;
+          timers.delete(timer.id);
+          timer.fn();
+        }
+      }
+      throw new Error("coarse_clock_advance_timeout");
+    },
+    restore(): void {
+      globalThis.setTimeout = realSetTimeout;
+      globalThis.clearTimeout = realClearTimeout;
+      Date.now = realDateNow;
+    },
+  };
+}
+
+function framedTts(frameCount: number): TtsProvider {
+  const pcm = synthSpeechLikePcm16(frameCount * 0.02, { amplitude: 50 });
+  return {
+    providerId: "framed-tts-v2",
+    modelRevision: "phase2-framed-v1",
+    ready: true,
+    async *synthesize(_job: SpeechJob, signal: AbortSignal) {
+      if (signal.aborted) return;
+      for (let offset = 0; offset < pcm.byteLength; offset += 640) {
+        if (signal.aborted) return;
+        yield pcm.subarray(offset, offset + 640);
+      }
+    },
+  };
+}
+
+test("v2 runtime: coarse 35ms timer ticks do not stretch 20ms frames or drain prebuffer headroom", async () => {
+  const clock = installCoarseTimerClock(35);
+  const records: Array<{ atMs: number; bytes: number }> = [];
+  let completedAtMs: number | undefined;
+  const runtime = new V2StreamingRuntime({
+    tts: framedTts(40),
+    mixer: {
+      ready: true,
+      play(_jobId, _epoch, pcm16) {
+        records.push({ atMs: Date.now(), bytes: pcm16.byteLength });
+      },
+      stop() {},
+    },
+    connectionEpoch: 7,
+    onEvent: (event) => {
+      if (event.type === "playback_observation" && event.terminalStatus === "completed") completedAtMs = Date.now();
+    },
+  });
+  try {
+    assert.equal(
+      runtime.handleRequest(
+        encode(makeRequest({ type: "stream_speech_chunk", deltaText: "这是一段节奏测试的句子。", isFinalChunk: true })),
+        clock.now(),
+      ),
+      true,
+    );
+    await clock.advanceUntil(() => completedAtMs !== undefined);
+    assert.equal(records.length, 40, "every synthesized micro-chunk must reach the mixer");
+    const firstAtMs = records[0]!.atMs;
+    const lastAtMs = records[records.length - 1]!.atMs;
+    const wallSpanMs = lastAtMs - firstAtMs;
+    const pacedFrames = records.length - 16;
+    const idealSpanMs = pacedFrames * 20;
+    assert.ok(
+      wallSpanMs <= idealSpanMs * 1.15,
+      `paced frames stretched: wallSpanMs=${wallSpanMs} ideal=${idealSpanMs} (1.75x bug = ${Math.round(idealSpanMs * 1.75)})`,
+    );
+    let minLeadMs = Number.POSITIVE_INFINITY;
+    for (let index = 15; index < records.length; index += 1) {
+      const record = records[index]!;
+      const releasedAudioMs = ((index + 1) * record.bytes) / 32;
+      const elapsedMs = record.atMs - firstAtMs;
+      minLeadMs = Math.min(minLeadMs, releasedAudioMs - elapsedMs);
+    }
+    assert.ok(minLeadMs >= 280, `prebuffer headroom drained: minLeadMs=${minLeadMs}`);
+    assert.ok(completedAtMs! >= firstAtMs + records.length * 20, "completed must settle after the audio finishes playing");
+  } finally {
+    await runtime.close();
+    clock.restore();
+  }
+});
+
+test("v2 runtime: completed playback observation settles only after queued audio finishes playing", async () => {
+  const clock = installCoarseTimerClock(35);
+  const records: Array<{ atMs: number; bytes: number }> = [];
+  let completedAtMs: number | undefined;
+  const runtime = new V2StreamingRuntime({
+    tts: framedTts(16),
+    mixer: {
+      ready: true,
+      play(_jobId, _epoch, pcm16) {
+        records.push({ atMs: Date.now(), bytes: pcm16.byteLength });
+      },
+      stop() {},
+    },
+    connectionEpoch: 7,
+    onEvent: (event) => {
+      if (event.type === "playback_observation" && event.terminalStatus === "completed") completedAtMs = Date.now();
+    },
+  });
+  try {
+    assert.equal(
+      runtime.handleRequest(
+        encode(makeRequest({ type: "stream_speech_chunk", deltaText: "这一句要等播完。", isFinalChunk: true })),
+        clock.now(),
+      ),
+      true,
+    );
+    await clock.advanceUntil(() => completedAtMs !== undefined);
+    assert.equal(records.length, 16);
+    const audioMs = records.reduce((sum, record) => sum + record.bytes / 32, 0);
+    assert.ok(
+      completedAtMs! - records[0]!.atMs >= audioMs,
+      `completed fired early: completedAfterMs=${completedAtMs! - records[0]!.atMs} audioMs=${audioMs}`,
+    );
+  } finally {
+    await runtime.close();
+    clock.restore();
+  }
+});
+
 test("v2 runtime: deadline expiry yields unknown_after_admission, never fake success", async (t) => {
   t.after(() => runtime != null ? runtime.close() : undefined);
   const { events, mixer, runtime } = await runLines([
@@ -307,6 +483,69 @@ test("v2 runtime: deadline expiry yields unknown_after_admission, never fake suc
       !observations.some((event) => event.terminalStatus === "completed"),
       "an uncommitted job must never report completed",
     );
+  } finally {
+    await runtime.close();
+  }
+});
+
+test("v2 runtime: cold-start burst chunks preserve chunk 0 ordering and stage-beat stripper state", async () => {
+  const synthesized: string[] = [];
+  const events: Record<string, unknown>[] = [];
+  let settled!: () => void;
+  const completed = new Promise<void>((resolvePromise) => {
+    settled = resolvePromise;
+  });
+  const runtime = new V2StreamingRuntime({
+    tts: {
+      providerId: "burst-tts",
+      modelRevision: "burst-v1",
+      ready: true,
+      async *synthesize(job) {
+        synthesized.push(job.text);
+        yield new Uint8Array(640);
+      },
+    },
+    mixer: { ready: true, play() {}, stop() {} },
+    connectionEpoch: 7,
+    captureReady: false,
+    onEvent: (event) => {
+      const parsed = JSON.parse(JSON.stringify(event)) as Record<string, unknown>;
+      events.push(parsed);
+      if (event.type === "playback_observation" && event.terminalStatus === "completed") settled();
+    },
+  });
+  try {
+    const chunks = ["早安，", "*把手里的", "东西放下*", "今天一起", "去看看。", "。",];
+    const now = Date.now();
+    for (let i = 0; i < chunks.length; i += 1) {
+      assert.equal(
+        runtime.handleRequest(
+          encode(
+            makeRequest({
+              type: "stream_speech_chunk",
+              speechJobId: "speech_burst_01",
+              chunkIndex: i,
+              deltaText: chunks[i]!,
+              isFinalChunk: i === chunks.length - 1,
+            }),
+          ),
+          now,
+        ),
+        true,
+      );
+    }
+    await new Promise<void>((resolvePromise, rejectPromise) => {
+      const timer = setTimeout(() => rejectPromise(new Error("v2_burst_timeout")), 5_000);
+      void completed.then(() => {
+        clearTimeout(timer);
+        resolvePromise();
+      });
+    });
+    const spoken = synthesized.join("");
+    assert.equal(spoken.includes("早安，"), true, `expected chunk 0 preserved, got: ${JSON.stringify(synthesized)}`);
+    assert.equal(spoken.includes("把手") || spoken.includes("东西放下"), false, `stage beat leaked: ${JSON.stringify(synthesized)}`);
+    assert.equal(spoken.includes("今天一起去看看。"), true, `expected dialogue preserved, got: ${JSON.stringify(synthesized)}`);
+    assert.equal(synthesized.includes("。"), false, `lone sentinel punctuation must not trigger TTS: ${JSON.stringify(synthesized)}`);
   } finally {
     await runtime.close();
   }

@@ -1,28 +1,30 @@
 use std::fmt;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{Receiver, SyncSender, sync_channel};
+use std::sync::{Arc, Mutex};
+use std::thread::{self, JoinHandle};
 
 use serde::de::{Deserializer, MapAccess, Visitor};
 use serde_json::Value;
 
 pub(crate) const PTT_CONTROL_FRAME_SCHEMA: &str = "gamebuddy-desktop-ptt-control/v1";
+pub(crate) const PTT_CONTROL_PIPE_ENV: &str = "GAMEBUDDY_DESKTOP_PTT_CONTROL_PIPE";
+pub(crate) const PTT_CONTROL_PIPE_PREFIX: &str = r"\\.\pipe\gamebuddy-ptt-";
 pub(crate) const MAX_PTT_FRAME_BYTES: usize = 1_024;
-pub(crate) const VK_F13: u16 = 0x7C;
 pub(crate) const TYPING_COOLDOWN_MS: u64 = 400;
 
+const PTT_CONTROL_QUEUE_CAPACITY: usize = 64;
+
 const PTT_CONTROL_PROTOCOL_VERSION: u8 = 1;
-const VK_TAB: u16 = 0x09;
-const VK_RETURN: u16 = 0x0D;
 const VK_SHIFT: u16 = 0x10;
 const VK_CONTROL: u16 = 0x11;
 const VK_MENU: u16 = 0x12;
-const VK_ESCAPE: u16 = 0x1B;
 const VK_SPACE: u16 = 0x20;
-const VK_A: u16 = 0x41;
-const VK_D: u16 = 0x44;
-const VK_S: u16 = 0x53;
-const VK_W: u16 = 0x57;
 const VK_LWIN: u16 = 0x5B;
 const VK_RWIN: u16 = 0x5C;
+const VK_F1: u16 = 0x70;
 const VK_F4: u16 = 0x73;
+const VK_F12: u16 = 0x7B;
 const VK_LSHIFT: u16 = 0xA0;
 const VK_RSHIFT: u16 = 0xA1;
 const VK_LCONTROL: u16 = 0xA2;
@@ -30,8 +32,54 @@ const VK_RCONTROL: u16 = 0xA3;
 const VK_LMENU: u16 = 0xA4;
 const VK_RMENU: u16 = 0xA5;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) struct PttModifiers {
+    pub(crate) ctrl: bool,
+    pub(crate) alt: bool,
+    pub(crate) win: bool,
+    pub(crate) shift: bool,
+}
+
+impl PttModifiers {
+    pub(crate) const NONE: Self = Self {
+        ctrl: false,
+        alt: false,
+        win: false,
+        shift: false,
+    };
+
+    pub(crate) const fn new(ctrl: bool, alt: bool, win: bool, shift: bool) -> Self {
+        Self {
+            ctrl,
+            alt,
+            win,
+            shift,
+        }
+    }
+
+    fn has_safe_modifier(self) -> bool {
+        self.ctrl || self.alt || self.win
+    }
+
+    fn any(self) -> bool {
+        self.has_safe_modifier() || self.shift
+    }
+
+    fn requires(self, group: ModifierGroup) -> bool {
+        match group {
+            ModifierGroup::Ctrl => self.ctrl,
+            ModifierGroup::Alt => self.alt,
+            ModifierGroup::Win => self.win,
+            ModifierGroup::Shift => self.shift,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct PttBinding(u16);
+pub(crate) struct PttBinding {
+    modifiers: PttModifiers,
+    virtual_key: u16,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum PttBindingError {
@@ -54,27 +102,41 @@ impl fmt::Display for PttBindingError {
 impl std::error::Error for PttBindingError {}
 
 impl PttBinding {
-    pub(crate) fn new(virtual_key: u16) -> Result<Self, PttBindingError> {
-        validate_virtual_key(virtual_key)?;
-        Ok(Self(virtual_key))
+    pub(crate) fn new(modifiers: PttModifiers, virtual_key: u16) -> Result<Self, PttBindingError> {
+        validate_binding(modifiers, virtual_key)?;
+        Ok(Self {
+            modifiers,
+            virtual_key,
+        })
     }
 
+    #[cfg(test)]
+    pub(crate) fn modifiers(self) -> PttModifiers {
+        self.modifiers
+    }
+
+    #[cfg(test)]
     pub(crate) fn virtual_key(self) -> u16 {
-        self.0
+        self.virtual_key
     }
 }
 
 impl Default for PttBinding {
     fn default() -> Self {
-        Self::new(VK_F13).unwrap_or(Self(VK_F13))
+        let modifiers = PttModifiers::new(true, false, false, true);
+        Self::new(modifiers, VK_SPACE).unwrap_or(Self {
+            modifiers,
+            virtual_key: VK_SPACE,
+        })
     }
 }
 
-fn validate_virtual_key(virtual_key: u16) -> Result<(), PttBindingError> {
-    if !(0x08..=0xFE).contains(&virtual_key) {
-        return Err(PttBindingError::Invalid);
-    }
-    if matches!(
+fn is_function_key_f1_to_f12(virtual_key: u16) -> bool {
+    (VK_F1..=VK_F12).contains(&virtual_key)
+}
+
+fn is_modifier_only_key(virtual_key: u16) -> bool {
+    matches!(
         virtual_key,
         VK_SHIFT
             | VK_CONTROL
@@ -85,32 +147,161 @@ fn validate_virtual_key(virtual_key: u16) -> Result<(), PttBindingError> {
             | VK_RCONTROL
             | VK_LMENU
             | VK_RMENU
-    ) {
-        return Err(PttBindingError::ModifierOnly);
-    }
-    if matches!(
-        virtual_key,
-        VK_ESCAPE
-            | VK_RETURN
-            | VK_SPACE
-            | VK_TAB
-            | VK_A
-            | VK_D
-            | VK_S
-            | VK_W
             | VK_LWIN
             | VK_RWIN
-            | VK_F4
-    ) {
+    )
+}
+
+fn validate_binding(modifiers: PttModifiers, virtual_key: u16) -> Result<(), PttBindingError> {
+    if !(0x08..=0xFE).contains(&virtual_key) {
+        return Err(PttBindingError::Invalid);
+    }
+    if is_modifier_only_key(virtual_key) {
+        return Err(PttBindingError::ModifierOnly);
+    }
+    if is_function_key_f1_to_f12(virtual_key) {
+        if virtual_key == VK_F4 && (modifiers.alt || !modifiers.any()) {
+            return Err(PttBindingError::Reserved);
+        }
+        return Ok(());
+    }
+    if !modifiers.has_safe_modifier() {
         return Err(PttBindingError::Reserved);
     }
     Ok(())
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ModifierGroup {
+    Ctrl,
+    Alt,
+    Win,
+    Shift,
+}
+
+const TRACKED_MODIFIER_KEYS: [u16; 11] = [
+    VK_SHIFT,
+    VK_CONTROL,
+    VK_MENU,
+    VK_LSHIFT,
+    VK_RSHIFT,
+    VK_LCONTROL,
+    VK_RCONTROL,
+    VK_LMENU,
+    VK_RMENU,
+    VK_LWIN,
+    VK_RWIN,
+];
+
+fn modifier_group(virtual_key: u16) -> Option<ModifierGroup> {
+    match virtual_key {
+        VK_SHIFT | VK_LSHIFT | VK_RSHIFT => Some(ModifierGroup::Shift),
+        VK_CONTROL | VK_LCONTROL | VK_RCONTROL => Some(ModifierGroup::Ctrl),
+        VK_MENU | VK_LMENU | VK_RMENU => Some(ModifierGroup::Alt),
+        VK_LWIN | VK_RWIN => Some(ModifierGroup::Win),
+        _ => None,
+    }
+}
+
+fn tracked_modifier_index(virtual_key: u16) -> Option<usize> {
+    TRACKED_MODIFIER_KEYS
+        .iter()
+        .position(|key| *key == virtual_key)
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct ModifierPresses {
+    keys: [bool; TRACKED_MODIFIER_KEYS.len()],
+}
+
+impl Default for ModifierPresses {
+    fn default() -> Self {
+        Self {
+            keys: [false; TRACKED_MODIFIER_KEYS.len()],
+        }
+    }
+}
+
+impl ModifierPresses {
+    fn set(&mut self, virtual_key: u16, down: bool) -> bool {
+        match tracked_modifier_index(virtual_key) {
+            Some(index) => {
+                self.keys[index] = down;
+                true
+            }
+            None => false,
+        }
+    }
+
+    fn snapshot(self) -> PttModifiers {
+        let mut modifiers = PttModifiers::NONE;
+        for (index, key) in TRACKED_MODIFIER_KEYS.iter().enumerate() {
+            if !self.keys[index] {
+                continue;
+            }
+            match modifier_group(*key) {
+                Some(ModifierGroup::Ctrl) => modifiers.ctrl = true,
+                Some(ModifierGroup::Alt) => modifiers.alt = true,
+                Some(ModifierGroup::Win) => modifiers.win = true,
+                Some(ModifierGroup::Shift) => modifiers.shift = true,
+                None => {}
+            }
+        }
+        modifiers
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum PttKeyEvent {
     KeyDown,
     KeyUp,
+}
+
+pub(crate) struct PttHookTracker {
+    binding: PttBinding,
+    modifiers: ModifierPresses,
+    active: bool,
+}
+
+impl PttHookTracker {
+    pub(crate) fn new(binding: PttBinding) -> Self {
+        Self {
+            binding,
+            modifiers: ModifierPresses::default(),
+            active: false,
+        }
+    }
+
+    pub(crate) fn on_key_event(&mut self, virtual_key: u16, down: bool) -> Option<PttKeyEvent> {
+        if let Some(group) = modifier_group(virtual_key) {
+            if !self.modifiers.set(virtual_key, down) || down || !self.active {
+                return None;
+            }
+            if self.binding.modifiers.requires(group) {
+                self.active = false;
+                return Some(PttKeyEvent::KeyUp);
+            }
+            return None;
+        }
+        if virtual_key != self.binding.virtual_key {
+            return None;
+        }
+        if down {
+            if self.active {
+                return None;
+            }
+            if self.modifiers.snapshot() == self.binding.modifiers {
+                self.active = true;
+                return Some(PttKeyEvent::KeyDown);
+            }
+            return None;
+        }
+        if self.active {
+            self.active = false;
+            return Some(PttKeyEvent::KeyUp);
+        }
+        None
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -405,6 +596,337 @@ impl<'de> Visitor<'de> for OrderedEntriesVisitor {
     }
 }
 
+pub(crate) fn is_valid_ptt_control_pipe_path(value: &str) -> bool {
+    let Some(entropy) = value.strip_prefix(PTT_CONTROL_PIPE_PREFIX) else {
+        return false;
+    };
+    (16..=64).contains(&entropy.len())
+        && entropy
+            .bytes()
+            .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct PttControlTarget {
+    pub(crate) pipe_path: String,
+    pub(crate) expected_host_pid: Option<u32>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum PttDeliveryOutcome {
+    Delivered,
+    Unconfigured,
+    InvalidPipePath,
+    ServerOwnerMismatch,
+    ServerPidMismatch,
+    ConnectFailed,
+    ConnectBusyTimeout,
+    WriteFailed,
+}
+
+impl PttDeliveryOutcome {
+    fn status(self) -> &'static str {
+        match self {
+            Self::Delivered => "delivered",
+            Self::Unconfigured
+            | Self::InvalidPipePath
+            | Self::ServerOwnerMismatch
+            | Self::ServerPidMismatch => "refused",
+            Self::ConnectFailed | Self::ConnectBusyTimeout | Self::WriteFailed => "failed",
+        }
+    }
+
+    fn reason(self) -> &'static str {
+        match self {
+            Self::Delivered => "ok",
+            Self::Unconfigured => "pipe_not_configured",
+            Self::InvalidPipePath => "invalid_pipe_path",
+            Self::ServerOwnerMismatch => "server_owner_mismatch",
+            Self::ServerPidMismatch => "server_pid_mismatch",
+            Self::ConnectFailed => "connect_failed",
+            Self::ConnectBusyTimeout => "connect_busy_timeout",
+            Self::WriteFailed => "write_failed",
+        }
+    }
+}
+
+fn log_ptt_event(event: &'static str, status: &'static str, reason: &'static str) {
+    eprintln!("{{\"event\":\"{event}\",\"status\":\"{status}\",\"reason\":\"{reason}\"}}");
+}
+
+fn log_ptt_delivery(outcome: PttDeliveryOutcome) {
+    if outcome == PttDeliveryOutcome::Delivered {
+        return;
+    }
+    log_ptt_event("ptt_control_delivery", outcome.status(), outcome.reason());
+}
+
+#[cfg(windows)]
+mod pipe_delivery {
+    use std::ptr::null_mut;
+    use std::time::{Duration, Instant};
+
+    use windows_sys::Win32::Foundation::{
+        ERROR_BROKEN_PIPE, ERROR_NO_DATA, ERROR_PIPE_BUSY, ERROR_PIPE_NOT_CONNECTED, GetLastError,
+        HANDLE, INVALID_HANDLE_VALUE,
+    };
+    use windows_sys::Win32::Storage::FileSystem::{
+        CreateFileW, FILE_GENERIC_READ, FILE_GENERIC_WRITE, FILE_SHARE_READ, FILE_SHARE_WRITE,
+        OPEN_EXISTING, WriteFile,
+    };
+    use windows_sys::Win32::System::Pipes::WaitNamedPipeW;
+
+    use super::{PttControlTarget, PttDeliveryOutcome, is_valid_ptt_control_pipe_path};
+    use crate::raii::OwnedHandle;
+
+    const CONNECT_TIMEOUT: Duration = Duration::from_millis(250);
+
+    pub(crate) struct PipeConnection {
+        handle: Option<OwnedHandle>,
+    }
+
+    impl PipeConnection {
+        pub(crate) fn new() -> Self {
+            Self { handle: None }
+        }
+
+        pub(crate) fn deliver(
+            &mut self,
+            target: &PttControlTarget,
+            frame: &[u8],
+        ) -> PttDeliveryOutcome {
+            if !is_valid_ptt_control_pipe_path(&target.pipe_path) {
+                return PttDeliveryOutcome::InvalidPipePath;
+            }
+            for attempt in 0..2 {
+                if let Err(outcome) = self.ensure_connected(target) {
+                    self.handle = None;
+                    return outcome;
+                }
+                let Some(raw) = self.handle.as_ref().map(OwnedHandle::raw) else {
+                    self.handle = None;
+                    return PttDeliveryOutcome::ConnectFailed;
+                };
+                match write_all(raw, frame) {
+                    Ok(()) => return PttDeliveryOutcome::Delivered,
+                    Err(error) => {
+                        self.handle = None;
+                        if attempt == 0 && is_transient_disconnect(error) {
+                            continue;
+                        }
+                        return PttDeliveryOutcome::WriteFailed;
+                    }
+                }
+            }
+            PttDeliveryOutcome::WriteFailed
+        }
+
+        fn ensure_connected(
+            &mut self,
+            target: &PttControlTarget,
+        ) -> Result<(), PttDeliveryOutcome> {
+            if self.handle.is_some() {
+                return Ok(());
+            }
+            let handle = connect_pipe(&target.pipe_path)?;
+            if !crate::handoff::verify_pipe_server_owner_is_current_user(handle.raw()) {
+                return Err(PttDeliveryOutcome::ServerOwnerMismatch);
+            }
+            if let Some(expected_host_pid) = target.expected_host_pid
+                && !crate::handoff::verify_pipe_server_is_child(handle.raw(), expected_host_pid)
+            {
+                return Err(PttDeliveryOutcome::ServerPidMismatch);
+            }
+            self.handle = Some(handle);
+            Ok(())
+        }
+    }
+
+    fn connect_pipe(pipe_path: &str) -> Result<OwnedHandle, PttDeliveryOutcome> {
+        let wide: Vec<u16> = pipe_path.encode_utf16().chain(std::iter::once(0)).collect();
+        let deadline = Instant::now() + CONNECT_TIMEOUT;
+        loop {
+            // SAFETY: CreateFileW receives a NUL-terminated pipe path and returns a checked handle before it is wrapped in OwnedHandle.
+            let handle = unsafe {
+                CreateFileW(
+                    wide.as_ptr(),
+                    FILE_GENERIC_READ | FILE_GENERIC_WRITE,
+                    FILE_SHARE_READ | FILE_SHARE_WRITE,
+                    null_mut(),
+                    OPEN_EXISTING,
+                    0,
+                    null_mut(),
+                )
+            };
+            if !handle.is_null() && handle != INVALID_HANDLE_VALUE {
+                return Ok(OwnedHandle::new(handle));
+            }
+            // SAFETY: GetLastError reads the calling thread's error immediately after CreateFileW failed.
+            let error = unsafe { GetLastError() };
+            if error != ERROR_PIPE_BUSY {
+                return Err(PttDeliveryOutcome::ConnectFailed);
+            }
+            let now = Instant::now();
+            if now >= deadline {
+                return Err(PttDeliveryOutcome::ConnectBusyTimeout);
+            }
+            let wait_ms = u32::try_from(deadline.saturating_duration_since(now).as_millis())
+                .unwrap_or(u32::MAX);
+            if wait_ms == 0 {
+                return Err(PttDeliveryOutcome::ConnectBusyTimeout);
+            }
+            // SAFETY: WaitNamedPipeW receives a NUL-terminated pipe path and a bounded millisecond timeout.
+            if unsafe { WaitNamedPipeW(wide.as_ptr(), wait_ms) } == 0 {
+                return Err(PttDeliveryOutcome::ConnectBusyTimeout);
+            }
+        }
+    }
+
+    fn write_all(handle: HANDLE, frame: &[u8]) -> Result<(), u32> {
+        let mut offset = 0_usize;
+        while offset < frame.len() {
+            let remaining = u32::try_from(frame.len() - offset).map_err(|_| 0_u32)?;
+            let mut written = 0_u32;
+            // SAFETY: WriteFile uses the open pipe handle, a bounded frame slice, and a valid written output pointer.
+            let ok = unsafe {
+                WriteFile(
+                    handle,
+                    frame[offset..].as_ptr(),
+                    remaining,
+                    &mut written,
+                    null_mut(),
+                )
+            };
+            if ok == 0 {
+                // SAFETY: GetLastError reads the calling thread's error immediately after WriteFile failed.
+                return Err(unsafe { GetLastError() });
+            }
+            if written == 0 {
+                return Err(0);
+            }
+            let written = usize::try_from(written).map_err(|_| 0_u32)?;
+            offset += written;
+        }
+        Ok(())
+    }
+
+    fn is_transient_disconnect(error: u32) -> bool {
+        error == ERROR_BROKEN_PIPE || error == ERROR_NO_DATA || error == ERROR_PIPE_NOT_CONNECTED
+    }
+}
+
+#[cfg(not(windows))]
+mod pipe_delivery {
+    use super::{PttControlTarget, PttDeliveryOutcome, is_valid_ptt_control_pipe_path};
+
+    pub(crate) struct PipeConnection;
+
+    impl PipeConnection {
+        pub(crate) fn new() -> Self {
+            Self
+        }
+
+        pub(crate) fn deliver(
+            &mut self,
+            target: &PttControlTarget,
+            _frame: &[u8],
+        ) -> PttDeliveryOutcome {
+            if is_valid_ptt_control_pipe_path(&target.pipe_path) {
+                PttDeliveryOutcome::ConnectFailed
+            } else {
+                PttDeliveryOutcome::InvalidPipePath
+            }
+        }
+    }
+}
+
+enum PttControlMessage {
+    Frame(Vec<u8>),
+    Shutdown,
+}
+
+pub(crate) struct PttControlSender {
+    sender: SyncSender<PttControlMessage>,
+    shutdown: Arc<AtomicBool>,
+    worker: Mutex<Option<JoinHandle<()>>>,
+}
+
+impl PttControlSender {
+    pub(crate) fn new(target: Option<PttControlTarget>) -> Self {
+        let (sender, receiver) = sync_channel(PTT_CONTROL_QUEUE_CAPACITY);
+        let shutdown = Arc::new(AtomicBool::new(false));
+        let worker_shutdown = Arc::clone(&shutdown);
+        let spawned = thread::Builder::new()
+            .name("ptt-control-delivery".to_owned())
+            .spawn(move || run_delivery_worker(receiver, target, worker_shutdown));
+        let worker = match spawned {
+            Ok(handle) => Some(handle),
+            Err(_) => {
+                log_ptt_event("ptt_control_worker", "unavailable", "thread_spawn_failed");
+                None
+            }
+        };
+        Self {
+            sender,
+            shutdown,
+            worker: Mutex::new(worker),
+        }
+    }
+
+    pub(crate) fn send_bytes(&self, bytes: Vec<u8>) {
+        if self.shutdown.load(Ordering::Acquire) {
+            return;
+        }
+        let _ = self.sender.try_send(PttControlMessage::Frame(bytes));
+    }
+
+    pub(crate) fn shutdown(&self) {
+        self.shutdown.store(true, Ordering::Release);
+        let _ = self.sender.try_send(PttControlMessage::Shutdown);
+        if let Ok(mut worker) = self.worker.lock()
+            && let Some(handle) = worker.take()
+        {
+            let _ = handle.join();
+        }
+    }
+}
+
+impl Drop for PttControlSender {
+    fn drop(&mut self) {
+        self.shutdown();
+    }
+}
+
+fn run_delivery_worker(
+    receiver: Receiver<PttControlMessage>,
+    target: Option<PttControlTarget>,
+    shutdown: Arc<AtomicBool>,
+) {
+    let mut connection = pipe_delivery::PipeConnection::new();
+    loop {
+        if shutdown.load(Ordering::Acquire) {
+            break;
+        }
+        let message = match receiver.recv() {
+            Ok(message) => message,
+            Err(_) => break,
+        };
+        match message {
+            PttControlMessage::Shutdown => break,
+            PttControlMessage::Frame(bytes) => {
+                if shutdown.load(Ordering::Acquire) {
+                    break;
+                }
+                let outcome = match target.as_ref() {
+                    Some(target) => connection.deliver(target, &bytes),
+                    None => PttDeliveryOutcome::Unconfigured,
+                };
+                log_ptt_delivery(outcome);
+            }
+        }
+    }
+}
+
 #[cfg(windows)]
 mod keyboard_hook {
     use std::ptr;
@@ -416,12 +938,12 @@ mod keyboard_hook {
         WH_KEYBOARD_LL, WM_KEYDOWN, WM_KEYUP, WM_SYSKEYDOWN, WM_SYSKEYUP,
     };
 
-    use super::PttKeyEvent;
+    use super::{PttBinding, PttHookTracker, PttKeyEvent};
 
     type HookSink = Arc<dyn Fn(PttKeyEvent) + Send + Sync>;
 
     struct HookRegistration {
-        virtual_key: u16,
+        tracker: PttHookTracker,
         sink: HookSink,
     }
 
@@ -447,7 +969,7 @@ mod keyboard_hook {
     }
 
     pub(crate) fn install_keyboard_hook(
-        virtual_key: u16,
+        binding: PttBinding,
         sink: impl Fn(PttKeyEvent) + Send + Sync + 'static,
     ) -> Result<HookGuard, u32> {
         let mut registration = HOOK_REGISTRATION.lock().map_err(|_| 0_u32)?;
@@ -455,7 +977,7 @@ mod keyboard_hook {
             return Err(windows_sys::Win32::Foundation::ERROR_ALREADY_EXISTS);
         }
         *registration = Some(HookRegistration {
-            virtual_key,
+            tracker: PttHookTracker::new(binding),
             sink: Arc::new(sink),
         });
         // SAFETY: SetWindowsHookExW registers the in-process low-level keyboard hook procedure with a null module handle, which is accepted for a current-process WH_KEYBOARD_LL hook.
@@ -476,31 +998,31 @@ mod keyboard_hook {
         wparam: WPARAM,
         lparam: LPARAM,
     ) -> LRESULT {
-        let event = if code >= 0 && lparam != 0 {
+        let down = if code >= 0 && lparam != 0 {
             u32::try_from(wparam)
                 .ok()
                 .and_then(|message| match message {
-                    WM_KEYDOWN | WM_SYSKEYDOWN => Some(PttKeyEvent::KeyDown),
-                    WM_KEYUP | WM_SYSKEYUP => Some(PttKeyEvent::KeyUp),
+                    WM_KEYDOWN | WM_SYSKEYDOWN => Some(true),
+                    WM_KEYUP | WM_SYSKEYUP => Some(false),
                     _ => None,
                 })
         } else {
             None
         };
-        if let Some(event) = event {
+        if let Some(down) = down {
             // SAFETY: For a non-negative hook code the OS supplies lparam as a valid pointer to KBDLLHOOKSTRUCT for the duration of this callback.
             let keyboard = unsafe {
                 &*ptr::with_exposed_provenance::<KBDLLHOOKSTRUCT>(lparam.cast_unsigned())
             };
-            let sink = HOOK_REGISTRATION.lock().ok().and_then(|registration| {
-                let active = registration.as_ref()?;
-                if keyboard.vkCode == u32::from(active.virtual_key) {
-                    Some(Arc::clone(&active.sink))
-                } else {
-                    None
-                }
+            let emission = u16::try_from(keyboard.vkCode).ok().and_then(|virtual_key| {
+                let mut registration = HOOK_REGISTRATION.lock().ok()?;
+                let active = registration.as_mut()?;
+                active
+                    .tracker
+                    .on_key_event(virtual_key, down)
+                    .map(|event| (Arc::clone(&active.sink), event))
             });
-            if let Some(sink) = sink {
+            if let Some((sink, event)) = emission {
                 sink(event);
             }
         }
@@ -517,7 +1039,7 @@ pub(crate) struct HookGuard;
 
 #[cfg(not(windows))]
 pub(crate) fn install_keyboard_hook(
-    _virtual_key: u16,
+    _binding: PttBinding,
     _sink: impl Fn(PttKeyEvent) + Send + Sync + 'static,
 ) -> Result<HookGuard, u32> {
     Err(0)
@@ -526,9 +1048,11 @@ pub(crate) fn install_keyboard_hook(
 #[cfg(test)]
 mod tests {
     use super::{
-        HookStatus, MAX_PTT_FRAME_BYTES, PTT_CONTROL_FRAME_SCHEMA, PttAction, PttBinding,
-        PttBindingError, PttControlFrame, PttFrameRejection, PttHotkeyController, PttKeyEvent,
-        TYPING_COOLDOWN_MS, VK_F13, validate_ptt_control_frame,
+        HookStatus, MAX_PTT_FRAME_BYTES, PTT_CONTROL_FRAME_SCHEMA, PTT_CONTROL_PIPE_ENV,
+        PTT_CONTROL_PIPE_PREFIX, PTT_CONTROL_QUEUE_CAPACITY, PttAction, PttBinding,
+        PttBindingError, PttControlFrame, PttControlSender, PttControlTarget, PttFrameRejection,
+        PttHookTracker, PttHotkeyController, PttKeyEvent, PttModifiers, TYPING_COOLDOWN_MS, VK_F1,
+        VK_F4, VK_F12, VK_SPACE, is_valid_ptt_control_pipe_path, validate_ptt_control_frame,
     };
 
     struct MockHookBackend {
@@ -558,33 +1082,228 @@ mod tests {
     }
 
     #[test]
-    fn default_binding_uses_f13_and_rejects_conflicting_or_modifier_keys() {
+    fn default_binding_is_ctrl_shift_space_and_holdable_matrix_matches_airi_rules() {
         let binding = PttBinding::default();
-        assert_eq!(binding.virtual_key(), VK_F13);
-        assert_eq!(binding.virtual_key(), 0x7C);
-        assert_eq!(PttBinding::new(VK_F13), Ok(PttBinding(VK_F13)));
-        for virtual_key in [
-            0x00, 0x07, 0x1B, 0x0D, 0x20, 0x57, 0x41, 0x53, 0x44, 0x09, 0x10, 0x11, 0x12, 0xA0,
-            0xA1, 0xA2, 0xA3, 0xA4, 0xA5, 0x73, 0x5B, 0x5C, 0xFF,
-        ] {
+        assert_eq!(
+            binding.modifiers(),
+            PttModifiers::new(true, false, false, true)
+        );
+        assert_eq!(binding.virtual_key(), VK_SPACE);
+        assert_eq!(
+            PttBinding::new(PttModifiers::new(true, false, false, true), VK_SPACE),
+            Ok(binding)
+        );
+
+        let allowed = [
+            (PttModifiers::new(true, false, false, false), 0x41),
+            (PttModifiers::new(false, true, false, false), 0x57),
+            (PttModifiers::new(false, false, true, false), 0x44),
+            (PttModifiers::new(true, true, false, true), 0x0D),
+            (PttModifiers::new(true, false, false, false), 0x09),
+            (PttModifiers::new(true, false, false, false), 0x1B),
+            (PttModifiers::new(true, false, false, false), VK_F4),
+        ];
+        for (modifiers, virtual_key) in allowed {
             assert!(
-                PttBinding::new(virtual_key).is_err(),
-                "conflicting virtual key 0x{virtual_key:02X} must be rejected"
+                PttBinding::new(modifiers, virtual_key).is_ok(),
+                "allowed binding modifiers={modifiers:?} key=0x{virtual_key:02X} must be accepted"
             );
         }
-        assert_eq!(PttBinding::new(0).unwrap_err(), PttBindingError::Invalid);
+
+        for virtual_key in VK_F1..=VK_F12 {
+            if virtual_key == VK_F4 {
+                assert_eq!(
+                    PttBinding::new(PttModifiers::NONE, virtual_key).unwrap_err(),
+                    PttBindingError::Reserved
+                );
+                assert_eq!(
+                    PttBinding::new(PttModifiers::new(false, true, false, false), virtual_key)
+                        .unwrap_err(),
+                    PttBindingError::Reserved
+                );
+                continue;
+            }
+            assert!(
+                PttBinding::new(PttModifiers::NONE, virtual_key).is_ok(),
+                "standalone function key 0x{virtual_key:02X} must be accepted"
+            );
+        }
+
+        for virtual_key in [
+            0x00, 0x07, 0x1B, 0x0D, 0x20, 0x57, 0x41, 0x53, 0x44, 0x09, 0x5B, 0x5C, 0x73, 0x7C,
+            0xFF,
+        ] {
+            assert!(
+                PttBinding::new(PttModifiers::NONE, virtual_key).is_err(),
+                "unmodified or invalid key 0x{virtual_key:02X} must be rejected"
+            );
+        }
+        for virtual_key in [
+            0x10, 0x11, 0x12, 0xA0, 0xA1, 0xA2, 0xA3, 0xA4, 0xA5, 0x5B, 0x5C,
+        ] {
+            assert_eq!(
+                PttBinding::new(PttModifiers::new(true, false, false, true), virtual_key)
+                    .unwrap_err(),
+                PttBindingError::ModifierOnly,
+                "standalone modifier key 0x{virtual_key:02X} must be rejected"
+            );
+        }
+        for virtual_key in [0x41, 0x44, 0x53, 0x57, VK_SPACE] {
+            assert_eq!(
+                PttBinding::new(PttModifiers::new(false, false, false, true), virtual_key)
+                    .unwrap_err(),
+                PttBindingError::Reserved,
+                "shift-only typing key 0x{virtual_key:02X} must be rejected"
+            );
+        }
         assert_eq!(
-            PttBinding::new(0x10).unwrap_err(),
-            PttBindingError::ModifierOnly
+            PttBinding::new(PttModifiers::NONE, 0).unwrap_err(),
+            PttBindingError::Invalid
         );
         assert_eq!(
-            PttBinding::new(0x57).unwrap_err(),
+            PttBinding::new(PttModifiers::NONE, 0x57).unwrap_err(),
             PttBindingError::Reserved
         );
         assert_eq!(
-            PttBinding::new(0x57).unwrap_err().to_string(),
+            PttBinding::new(PttModifiers::NONE, 0x57)
+                .unwrap_err()
+                .to_string(),
             "virtual key conflicts with a reserved game or system shortcut"
         );
+    }
+
+    #[test]
+    fn hook_tracker_fires_ctrl_shift_space_once_and_ignores_auto_repeat() {
+        let mut tracker = PttHookTracker::new(PttBinding::default());
+        assert_eq!(tracker.on_key_event(0xA2, true), None);
+        assert_eq!(tracker.on_key_event(0xA0, true), None);
+        assert_eq!(
+            tracker.on_key_event(VK_SPACE, true),
+            Some(PttKeyEvent::KeyDown)
+        );
+        assert_eq!(tracker.on_key_event(VK_SPACE, true), None);
+        assert_eq!(tracker.on_key_event(0xA2, true), None);
+        assert_eq!(
+            tracker.on_key_event(VK_SPACE, false),
+            Some(PttKeyEvent::KeyUp)
+        );
+        assert_eq!(tracker.on_key_event(VK_SPACE, false), None);
+        assert_eq!(
+            tracker.on_key_event(VK_SPACE, true),
+            Some(PttKeyEvent::KeyDown)
+        );
+        assert_eq!(
+            tracker.on_key_event(VK_SPACE, false),
+            Some(PttKeyEvent::KeyUp)
+        );
+    }
+
+    #[test]
+    fn hook_tracker_releases_ptt_on_space_or_required_modifier_release() {
+        let mut release_space = PttHookTracker::new(PttBinding::default());
+        assert_eq!(release_space.on_key_event(0xA2, true), None);
+        assert_eq!(release_space.on_key_event(0xA0, true), None);
+        assert_eq!(
+            release_space.on_key_event(VK_SPACE, true),
+            Some(PttKeyEvent::KeyDown)
+        );
+        assert_eq!(
+            release_space.on_key_event(VK_SPACE, false),
+            Some(PttKeyEvent::KeyUp)
+        );
+        assert_eq!(release_space.on_key_event(0xA2, false), None);
+        assert_eq!(release_space.on_key_event(0xA0, false), None);
+
+        let mut release_ctrl = PttHookTracker::new(PttBinding::default());
+        assert_eq!(release_ctrl.on_key_event(0xA2, true), None);
+        assert_eq!(release_ctrl.on_key_event(0xA0, true), None);
+        assert_eq!(
+            release_ctrl.on_key_event(VK_SPACE, true),
+            Some(PttKeyEvent::KeyDown)
+        );
+        assert_eq!(
+            release_ctrl.on_key_event(0xA2, false),
+            Some(PttKeyEvent::KeyUp)
+        );
+        assert_eq!(release_ctrl.on_key_event(VK_SPACE, false), None);
+        assert_eq!(release_ctrl.on_key_event(0xA0, false), None);
+
+        let mut release_shift = PttHookTracker::new(PttBinding::default());
+        assert_eq!(release_shift.on_key_event(0xA2, true), None);
+        assert_eq!(release_shift.on_key_event(0xA0, true), None);
+        assert_eq!(
+            release_shift.on_key_event(VK_SPACE, true),
+            Some(PttKeyEvent::KeyDown)
+        );
+        assert_eq!(
+            release_shift.on_key_event(0xA0, false),
+            Some(PttKeyEvent::KeyUp)
+        );
+        assert_eq!(release_shift.on_key_event(VK_SPACE, false), None);
+        assert_eq!(release_shift.on_key_event(0xA2, false), None);
+
+        let mut right_side = PttHookTracker::new(PttBinding::default());
+        assert_eq!(right_side.on_key_event(0xA3, true), None);
+        assert_eq!(right_side.on_key_event(0xA1, true), None);
+        assert_eq!(
+            right_side.on_key_event(VK_SPACE, true),
+            Some(PttKeyEvent::KeyDown)
+        );
+        assert_eq!(
+            right_side.on_key_event(0xA3, false),
+            Some(PttKeyEvent::KeyUp)
+        );
+
+        let mut extra_modifier = PttHookTracker::new(PttBinding::default());
+        assert_eq!(extra_modifier.on_key_event(0xA2, true), None);
+        assert_eq!(extra_modifier.on_key_event(0xA0, true), None);
+        assert_eq!(extra_modifier.on_key_event(0xA4, true), None);
+        assert_eq!(extra_modifier.on_key_event(VK_SPACE, true), None);
+
+        let mut plain_space = PttHookTracker::new(PttBinding::default());
+        assert_eq!(plain_space.on_key_event(VK_SPACE, true), None);
+        assert_eq!(plain_space.on_key_event(VK_SPACE, false), None);
+    }
+
+    #[test]
+    fn hook_tracker_function_keys_f1_to_f12_standalone_trigger_without_modifiers() {
+        for virtual_key in VK_F1..=VK_F12 {
+            if virtual_key == VK_F4 {
+                continue;
+            }
+            let binding = PttBinding::new(PttModifiers::NONE, virtual_key)
+                .expect("standalone function key binding");
+            let mut tracker = PttHookTracker::new(binding);
+            assert_eq!(
+                tracker.on_key_event(virtual_key, true),
+                Some(PttKeyEvent::KeyDown),
+                "standalone function key 0x{virtual_key:02X} must fire KeyDown"
+            );
+            assert_eq!(
+                tracker.on_key_event(virtual_key, true),
+                None,
+                "repeat for function key 0x{virtual_key:02X} must be ignored"
+            );
+            assert_eq!(
+                tracker.on_key_event(virtual_key, false),
+                Some(PttKeyEvent::KeyUp),
+                "release for function key 0x{virtual_key:02X} must fire KeyUp"
+            );
+        }
+        let f4 = PttBinding::new(PttModifiers::NONE, VK_F4);
+        assert_eq!(f4.unwrap_err(), PttBindingError::Reserved);
+    }
+
+    #[test]
+    fn shift_only_binding_is_rejected() {
+        for virtual_key in [VK_SPACE, 0x41, 0x57, 0x0D, 0x09, 0x1B] {
+            assert_eq!(
+                PttBinding::new(PttModifiers::new(false, false, false, true), virtual_key)
+                    .unwrap_err(),
+                PttBindingError::Reserved,
+                "shift-only key 0x{virtual_key:02X} must never be holdable"
+            );
+        }
     }
 
     #[test]
@@ -913,5 +1632,452 @@ mod tests {
             validate_ptt_control_frame(b"\n"),
             Err(PttFrameRejection::FrameSize)
         );
+    }
+
+    #[test]
+    fn ptt_control_pipe_path_requires_strict_prefix_and_lower_hex_entropy() {
+        assert_eq!(PTT_CONTROL_PIPE_PREFIX, r"\\.\pipe\gamebuddy-ptt-");
+        assert_eq!(PTT_CONTROL_PIPE_ENV, "GAMEBUDDY_DESKTOP_PTT_CONTROL_PIPE");
+        let entropy_32 = "0123456789abcdef0123456789abcdef";
+        assert!(is_valid_ptt_control_pipe_path(&format!(
+            "{PTT_CONTROL_PIPE_PREFIX}{entropy_32}"
+        )));
+        assert!(is_valid_ptt_control_pipe_path(&format!(
+            "{PTT_CONTROL_PIPE_PREFIX}{}",
+            "a".repeat(16)
+        )));
+        assert!(is_valid_ptt_control_pipe_path(&format!(
+            "{PTT_CONTROL_PIPE_PREFIX}{}",
+            "f".repeat(64)
+        )));
+        assert!(!is_valid_ptt_control_pipe_path(&format!(
+            "{PTT_CONTROL_PIPE_PREFIX}{}",
+            "a".repeat(15)
+        )));
+        assert!(!is_valid_ptt_control_pipe_path(&format!(
+            "{PTT_CONTROL_PIPE_PREFIX}{}",
+            "a".repeat(65)
+        )));
+        assert!(!is_valid_ptt_control_pipe_path(&format!(
+            "{PTT_CONTROL_PIPE_PREFIX}0123456789ABCDEF0123456789ABCDEF"
+        )));
+        assert!(!is_valid_ptt_control_pipe_path(
+            r"\\.\pipe\GameBuddy.Other.0123456789abcdef"
+        ));
+        assert!(!is_valid_ptt_control_pipe_path(
+            r"\\server\pipe\gamebuddy-ptt-0123456789abcdef"
+        ));
+    }
+
+    #[test]
+    fn ptt_control_sender_enqueues_bounded_frames_without_blocking_and_shuts_down() {
+        let started = std::time::Instant::now();
+        let sender = PttControlSender::new(None);
+        let frame = PttControlFrame::PttStart {
+            triggered_at_ms: 1_500,
+        }
+        .encode()
+        .expect("frame");
+        for _ in 0..PTT_CONTROL_QUEUE_CAPACITY.saturating_mul(2) {
+            sender.send_bytes(frame.clone());
+        }
+        assert!(started.elapsed() < std::time::Duration::from_secs(1));
+        sender.shutdown();
+        sender.shutdown();
+        let after_shutdown = std::time::Instant::now();
+        sender.send_bytes(frame);
+        assert!(after_shutdown.elapsed() < std::time::Duration::from_millis(100));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn ptt_control_pipe_rejects_invalid_target_without_touching_windows_pipes() {
+        let mut connection = super::pipe_delivery::PipeConnection::new();
+        let target = PttControlTarget {
+            pipe_path: r"\\.\pipe\gamebuddy-ptt-not-hex".to_owned(),
+            expected_host_pid: Some(std::process::id()),
+        };
+        assert_eq!(
+            connection.deliver(&target, b"{}"),
+            super::PttDeliveryOutcome::InvalidPipePath
+        );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn ptt_control_sender_delivers_frames_over_windows_named_pipe_with_server_verification() {
+        use std::sync::mpsc::channel;
+        use std::time::Duration;
+
+        let pipe_path = test_ptt_pipe_path();
+        let start = PttControlFrame::PttStart {
+            triggered_at_ms: 1_500,
+        }
+        .encode()
+        .expect("start frame");
+        let stop = PttControlFrame::PttStop {
+            triggered_at_ms: 1_650,
+        }
+        .encode()
+        .expect("stop frame");
+        let expected = [start.clone(), stop.clone()].concat();
+        let (ready_tx, ready_rx) = channel();
+        let server_pipe_path = pipe_path.clone();
+        let expected_len = expected.len();
+        let server = std::thread::spawn(move || {
+            serve_pipe_instance(
+                &server_pipe_path,
+                expected_len,
+                &ready_tx,
+                Duration::from_secs(2),
+                Duration::from_secs(2),
+            )
+        });
+        assert!(ready_rx.recv_timeout(Duration::from_secs(2)).is_ok());
+        let sender = PttControlSender::new(Some(PttControlTarget {
+            pipe_path,
+            expected_host_pid: Some(std::process::id()),
+        }));
+        sender.send_bytes(start);
+        sender.send_bytes(stop);
+        let (received, completed) = server.join().expect("pipe server join");
+        assert!(completed, "server did not receive both frames");
+        assert_eq!(received, expected);
+        let mut lines = received.split_inclusive(|byte| *byte == b'\n');
+        assert_eq!(
+            validate_ptt_control_frame(lines.next().expect("first frame")),
+            Ok(PttControlFrame::PttStart {
+                triggered_at_ms: 1_500
+            })
+        );
+        assert_eq!(
+            validate_ptt_control_frame(lines.next().expect("second frame")),
+            Ok(PttControlFrame::PttStop {
+                triggered_at_ms: 1_650
+            })
+        );
+        sender.shutdown();
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn ptt_control_sender_fails_closed_when_server_pid_does_not_match_expected_host() {
+        use std::sync::mpsc::channel;
+        use std::time::Duration;
+
+        let pipe_path = test_ptt_pipe_path();
+        let frame = PttControlFrame::PttStart {
+            triggered_at_ms: 2_000,
+        }
+        .encode()
+        .expect("frame");
+        let (ready_tx, ready_rx) = channel();
+        let server_pipe_path = pipe_path.clone();
+        let server = std::thread::spawn(move || {
+            serve_pipe_instance(
+                &server_pipe_path,
+                1,
+                &ready_tx,
+                Duration::from_secs(2),
+                Duration::from_millis(500),
+            )
+        });
+        assert!(ready_rx.recv_timeout(Duration::from_secs(2)).is_ok());
+        let wrong_pid = if std::process::id() == 4 { 8 } else { 4 };
+        let sender = PttControlSender::new(Some(PttControlTarget {
+            pipe_path,
+            expected_host_pid: Some(wrong_pid),
+        }));
+        sender.send_bytes(frame);
+        let (received, completed) = server.join().expect("pipe server join");
+        assert!(
+            received.is_empty(),
+            "server pid mismatch must fail closed before writing"
+        );
+        assert!(!completed);
+        sender.shutdown();
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn ptt_control_sender_fails_closed_without_configured_pipe() {
+        use std::sync::mpsc::channel;
+        use std::time::Duration;
+
+        let pipe_path = test_ptt_pipe_path();
+        let frame = PttControlFrame::PttStart {
+            triggered_at_ms: 2_500,
+        }
+        .encode()
+        .expect("frame");
+        let (ready_tx, ready_rx) = channel();
+        let server_pipe_path = pipe_path.clone();
+        let server = std::thread::spawn(move || {
+            serve_pipe_instance(
+                &server_pipe_path,
+                1,
+                &ready_tx,
+                Duration::from_millis(300),
+                Duration::from_millis(300),
+            )
+        });
+        assert!(ready_rx.recv_timeout(Duration::from_secs(2)).is_ok());
+        let sender = PttControlSender::new(None);
+        sender.send_bytes(frame);
+        let (received, completed) = server.join().expect("pipe server join");
+        assert!(received.is_empty());
+        assert!(!completed);
+        sender.shutdown();
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn ptt_control_sender_reconnects_after_transient_pipe_disconnect() {
+        use std::sync::mpsc::channel;
+        use std::time::Duration;
+
+        let pipe_path = test_ptt_pipe_path();
+        let start = PttControlFrame::PttStart {
+            triggered_at_ms: 3_000,
+        }
+        .encode()
+        .expect("start frame");
+        let stop = PttControlFrame::PttStop {
+            triggered_at_ms: 3_100,
+        }
+        .encode()
+        .expect("stop frame");
+        let first_len = start.len();
+        let second_len = stop.len();
+        let expected = [start.clone(), stop.clone()].concat();
+        let (ready_tx, ready_rx) = channel();
+        let server_pipe_path = pipe_path.clone();
+        let server = std::thread::spawn(move || {
+            let (first, first_completed) = serve_pipe_instance(
+                &server_pipe_path,
+                first_len,
+                &ready_tx,
+                Duration::from_secs(2),
+                Duration::from_secs(2),
+            );
+            let (second, second_completed) = serve_pipe_instance(
+                &server_pipe_path,
+                second_len,
+                &ready_tx,
+                Duration::from_secs(2),
+                Duration::from_secs(2),
+            );
+            (
+                [first, second].concat(),
+                first_completed && second_completed,
+            )
+        });
+        assert!(ready_rx.recv_timeout(Duration::from_secs(2)).is_ok());
+        let sender = PttControlSender::new(Some(PttControlTarget {
+            pipe_path,
+            expected_host_pid: Some(std::process::id()),
+        }));
+        sender.send_bytes(start);
+        assert!(ready_rx.recv_timeout(Duration::from_secs(2)).is_ok());
+        sender.send_bytes(stop);
+        let (received, completed) = server.join().expect("pipe server join");
+        assert!(completed, "server did not receive both reconnected frames");
+        assert_eq!(received, expected);
+        sender.shutdown();
+    }
+
+    #[cfg(windows)]
+    fn test_ptt_pipe_path() -> String {
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static COUNTER: AtomicU64 = AtomicU64::new(0);
+        let counter = COUNTER.fetch_add(1, Ordering::Relaxed);
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("system clock")
+            .as_nanos();
+        let mixed = nanos ^ (u128::from(std::process::id()) << 64) ^ (u128::from(counter) << 96);
+        let pipe_path = format!("{PTT_CONTROL_PIPE_PREFIX}{mixed:032x}");
+        assert!(is_valid_ptt_control_pipe_path(&pipe_path));
+        pipe_path
+    }
+
+    #[cfg(windows)]
+    fn serve_pipe_instance(
+        pipe_path: &str,
+        expected_bytes: usize,
+        ready_tx: &std::sync::mpsc::Sender<()>,
+        connect_timeout: std::time::Duration,
+        read_timeout: std::time::Duration,
+    ) -> (Vec<u8>, bool) {
+        use std::ptr::{null, null_mut};
+        use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
+        use windows_sys::Win32::Storage::FileSystem::{FILE_FLAG_OVERLAPPED, PIPE_ACCESS_DUPLEX};
+        use windows_sys::Win32::System::Pipes::{
+            CreateNamedPipeW, PIPE_READMODE_BYTE, PIPE_TYPE_BYTE, PIPE_WAIT,
+        };
+        use windows_sys::Win32::System::Threading::CreateEventW;
+
+        let wide: Vec<u16> = pipe_path.encode_utf16().chain(std::iter::once(0)).collect();
+        // SAFETY: CreateNamedPipeW receives a NUL-terminated unique test pipe path and standard overlapped duplex options.
+        let server = unsafe {
+            CreateNamedPipeW(
+                wide.as_ptr(),
+                PIPE_ACCESS_DUPLEX | FILE_FLAG_OVERLAPPED,
+                PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT,
+                1,
+                4_096,
+                4_096,
+                0,
+                null(),
+            )
+        };
+        let server_valid = !server.is_null() && server != INVALID_HANDLE_VALUE;
+        let event = if server_valid {
+            // SAFETY: CreateEventW receives null security, name, and valid manual-reset flags; the returned handle is checked.
+            unsafe { CreateEventW(null(), 1, 0, null()) }
+        } else {
+            null_mut()
+        };
+        let event_valid = !event.is_null();
+        let _ = ready_tx.send(());
+        if !server_valid || !event_valid {
+            // SAFETY: CloseHandle closes only handles that CreateNamedPipeW or CreateEventW produced as valid.
+            unsafe {
+                if server_valid {
+                    let _ = CloseHandle(server);
+                }
+                if event_valid {
+                    let _ = CloseHandle(event);
+                }
+            }
+            return (Vec::new(), false);
+        }
+        let result = connect_and_read_pipe_instance(
+            server,
+            event,
+            expected_bytes,
+            connect_timeout,
+            read_timeout,
+        );
+        // SAFETY: CloseHandle closes the test pipe and event handles exactly once after the helper finishes using them.
+        unsafe {
+            let _ = CloseHandle(server);
+            let _ = CloseHandle(event);
+        }
+        result
+    }
+
+    #[cfg(windows)]
+    fn connect_and_read_pipe_instance(
+        server: windows_sys::Win32::Foundation::HANDLE,
+        event: windows_sys::Win32::Foundation::HANDLE,
+        expected_bytes: usize,
+        connect_timeout: std::time::Duration,
+        read_timeout: std::time::Duration,
+    ) -> (Vec<u8>, bool) {
+        use windows_sys::Win32::Foundation::{
+            ERROR_IO_PENDING, ERROR_PIPE_CONNECTED, GetLastError, WAIT_OBJECT_0,
+        };
+        use windows_sys::Win32::Storage::FileSystem::ReadFile;
+        use windows_sys::Win32::System::IO::{CancelIoEx, GetOverlappedResult, OVERLAPPED};
+        use windows_sys::Win32::System::Pipes::ConnectNamedPipe;
+        use windows_sys::Win32::System::Threading::{ResetEvent, WaitForSingleObject};
+
+        let connect_timeout_ms = u32::try_from(connect_timeout.as_millis()).unwrap_or(u32::MAX);
+        let read_timeout_ms = u32::try_from(read_timeout.as_millis()).unwrap_or(u32::MAX);
+        // SAFETY: OVERLAPPED is a C struct of plain integers and pointers for which all-zero is a valid initialized value.
+        let mut connect_overlapped: OVERLAPPED = unsafe { std::mem::zeroed() };
+        connect_overlapped.hEvent = event;
+        // SAFETY: ConnectNamedPipe receives the open test pipe handle and a live initialized OVERLAPPED pointer.
+        let mut connected = unsafe { ConnectNamedPipe(server, &mut connect_overlapped) } != 0;
+        if !connected {
+            // SAFETY: GetLastError reads the calling thread's error immediately after ConnectNamedPipe returned zero.
+            let error = unsafe { GetLastError() };
+            if error == ERROR_IO_PENDING {
+                // SAFETY: WaitForSingleObject waits on an owned event handle with a bounded timeout.
+                if unsafe { WaitForSingleObject(event, connect_timeout_ms) } == WAIT_OBJECT_0 {
+                    let mut transferred = 0_u32;
+                    // SAFETY: GetOverlappedResult reads the completed connect operation on the open pipe handle.
+                    connected = unsafe {
+                        GetOverlappedResult(server, &connect_overlapped, &mut transferred, 0)
+                    } != 0;
+                    if !connected {
+                        // SAFETY: GetLastError reads the completed connect operation error.
+                        connected = unsafe { GetLastError() } == ERROR_PIPE_CONNECTED;
+                    }
+                }
+            } else {
+                connected = error == ERROR_PIPE_CONNECTED;
+            }
+        }
+        if !connected {
+            return (Vec::new(), false);
+        }
+        let mut bytes = Vec::new();
+        let mut completed = false;
+        loop {
+            // SAFETY: ResetEvent resets the owned event handle to nonsignaled before each overlapped read.
+            unsafe {
+                ResetEvent(event);
+            }
+            // SAFETY: OVERLAPPED is a C struct for which all-zero is a valid initialized value.
+            let mut read_overlapped: OVERLAPPED = unsafe { std::mem::zeroed() };
+            read_overlapped.hEvent = event;
+            let mut chunk = [0_u8; 256];
+            let mut read = 0_u32;
+            // SAFETY: ReadFile receives the open pipe handle, a bounded chunk buffer, and a live initialized OVERLAPPED pointer.
+            let ok = unsafe {
+                ReadFile(
+                    server,
+                    chunk.as_mut_ptr(),
+                    u32::try_from(chunk.len()).unwrap_or(0),
+                    &mut read,
+                    &mut read_overlapped,
+                )
+            };
+            let read_result: Result<u32, u32> = if ok != 0 {
+                Ok(read)
+            } else {
+                // SAFETY: GetLastError reads the calling thread's error immediately after ReadFile returned zero.
+                let error = unsafe { GetLastError() };
+                if error == ERROR_IO_PENDING {
+                    // SAFETY: WaitForSingleObject waits on an owned event handle with a bounded timeout.
+                    if unsafe { WaitForSingleObject(event, read_timeout_ms) } == WAIT_OBJECT_0 {
+                        let mut transferred = 0_u32;
+                        // SAFETY: GetOverlappedResult reads the completed overlapped read on the open pipe handle.
+                        if unsafe {
+                            GetOverlappedResult(server, &read_overlapped, &mut transferred, 0)
+                        } != 0
+                        {
+                            Ok(transferred)
+                        } else {
+                            // SAFETY: GetLastError reads the completed read operation error.
+                            Err(unsafe { GetLastError() })
+                        }
+                    } else {
+                        // SAFETY: CancelIoEx cancels the pending read on the open pipe handle with its live OVERLAPPED pointer.
+                        unsafe {
+                            let _ = CancelIoEx(server, &read_overlapped);
+                        }
+                        Err(0)
+                    }
+                } else {
+                    Err(error)
+                }
+            };
+            match read_result {
+                Ok(0) => break,
+                Ok(count) => {
+                    let count = usize::try_from(count).unwrap_or(0).min(chunk.len());
+                    bytes.extend_from_slice(&chunk[..count]);
+                    if bytes.len() >= expected_bytes {
+                        completed = true;
+                        break;
+                    }
+                }
+                Err(_) => break,
+            }
+        }
+        (bytes, completed)
     }
 }

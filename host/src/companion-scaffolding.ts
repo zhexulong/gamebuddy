@@ -60,12 +60,17 @@
  * model said. Open question: a scaffolding frame alone on its own line still
  * leaves its blank line at the seam, and nothing here re-flows it away.
  */
-export function removeModelScaffolding(input: string): string {
+export function removeReasoningScaffolding(input: string): string {
   let text = input;
   for (const frames of REASONING_REMOVALS) text = text.replace(frames, "");
   // A complete frame is gone by now, so an opening still in the text is one the
   // message never closed.
   for (const frames of REASONING_TAIL_REMOVALS) text = text.replace(frames, "");
+  return text;
+}
+
+export function removeModelScaffolding(input: string): string {
+  let text = removeReasoningScaffolding(input);
   return text.replace(EMPHASIS_MARKERS, "$1").replace(HORIZONTAL_RULE, "").trim();
 }
 

@@ -440,7 +440,8 @@ export type DesktopPttControlArbiterRejection =
   | "ptt_already_active"
   | "suppressed_web_editing"
   | "suppressed_typing_cooldown"
-  | "ignored_not_active";
+  | "ignored_not_active"
+  | "start_rejected";
 
 export type DesktopPttControlArbiterOutcome =
   | Readonly<{ accepted: true; type: "ptt_start"; triggeredAtMs: number }>
@@ -471,7 +472,7 @@ export type DesktopPttControlArbiterState = Readonly<{
 }>;
 
 export type DesktopPttControlArbiterOptions = Readonly<{
-  onStart?: (event: Readonly<{ triggeredAtMs: number }>) => void | Promise<void>;
+  onStart?: (event: Readonly<{ triggeredAtMs: number }>) => boolean | void | Promise<boolean | void>;
   onStop?: (event: Readonly<{ triggeredAtMs: number }>) => void | Promise<void>;
   onTypingState?: (event: Readonly<{ webEditingFocused: boolean; heartbeatAtMs: number }>) => void | Promise<void>;
   now?: () => number;
@@ -515,7 +516,22 @@ export function createDesktopPttControlArbiter(options: DesktopPttControlArbiter
           });
         }
         active = true;
-        await options.onStart?.({ triggeredAtMs: frame.triggeredAtMs });
+        let accepted: boolean | void;
+        try {
+          accepted = await options.onStart?.({ triggeredAtMs: frame.triggeredAtMs });
+        } catch (error) {
+          active = false;
+          throw error;
+        }
+        if (accepted === false) {
+          active = false;
+          return Object.freeze({
+            accepted: false,
+            type: "ptt_start",
+            reason: "start_rejected",
+            triggeredAtMs: frame.triggeredAtMs,
+          });
+        }
         return Object.freeze({ accepted: true, type: "ptt_start", triggeredAtMs: frame.triggeredAtMs });
       }
       if (frame.type === "ptt_stop") {

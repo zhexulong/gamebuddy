@@ -218,6 +218,11 @@ export const SEAMS = Object.freeze([
     // for - not a second declaration.
     ["the config-field classification vocabulary", "config-field-classifications", "the vocabulary contract lane"],
     ["profile backup restore refusal reasons", "profile-backup-restore-refusal-reasons", "the profile backup lane"],
+    ["voice playback terminal statuses", "voice-playback-terminal-statuses", "the voice playback lane"],
+    ["voice playback frame types", "voice-playback-frame-types", "the voice playback lane"],
+    ["voice playback frame rejections", "voice-playback-frame-rejections", "the voice playback lane"],
+    ["voice playback text frame slice keys", "voice-playback-text-frame-slice-keys", "the voice playback lane"],
+    ["voice playback observe command keys", "voice-playback-observe-command-keys", "the voice playback lane"],
   ].map((args) => generatedContractSeam(...args)),
   // ─── The game contract's status vocabularies, held to the contract by the drift gate ───
   //
