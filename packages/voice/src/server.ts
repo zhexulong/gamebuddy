@@ -341,7 +341,7 @@ function handleSocket(
         const response: Response = {
           type: "error",
           requestId: parsed.requestId,
-          reasonCode: safeReason(error instanceof Error ? error.message : "gateway_request_failed"),
+          reasonCode: safeErrorReason(error),
         };
         requestReplay.response = response;
         requestReplay.replayable = false;
@@ -582,7 +582,7 @@ async function dispatch(
     const response: Response = {
       type: "error",
       requestId: request.requestId,
-      reasonCode: error instanceof Error ? safeReason(error.message) : "gateway_request_failed",
+      reasonCode: safeErrorReason(error),
     };
     // A failed capture cleanup leaves the native boundary uncertain. The
     // request response is intentionally not replayable, and the gateway is
@@ -788,6 +788,33 @@ function canonicalJson(value: unknown): string {
 }
 function safeReason(reason: string): string {
   return /^[a-z0-9_:-]{1,96}$/i.test(reason) ? reason : "gateway_request_failed";
+}
+function safeErrorReason(error: unknown): string {
+  return safeReasonFromError(error, 0) ?? "gateway_request_failed";
+}
+function safeReasonFromError(error: unknown, depth: number): string | undefined {
+  if (depth > 4) return undefined;
+  if (typeof error === "string") {
+    const reason = safeReason(error);
+    return reason === "gateway_request_failed" ? undefined : reason;
+  }
+  if (error instanceof Error) {
+    const reason = safeReason(error.message);
+    if (reason !== "gateway_request_failed") return reason;
+    return error.cause === undefined ? undefined : safeReasonFromError(error.cause, depth + 1);
+  }
+  if (error !== null && typeof error === "object") {
+    const record = error as Record<string, unknown>;
+    for (const key of ["reasonCode", "reason", "code", "detail"]) {
+      const value = record[key];
+      if (typeof value === "string") {
+        const reason = safeReason(value);
+        if (reason !== "gateway_request_failed") return reason;
+      }
+    }
+    return record.cause === undefined ? undefined : safeReasonFromError(record.cause, depth + 1);
+  }
+  return undefined;
 }
 function latestSpeechFailure(core: VoiceGatewayCore, jobId: string): string {
   const event = [...core.events]

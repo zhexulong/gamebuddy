@@ -910,3 +910,81 @@ test("list_input_devices filters invalid endpoint ids and answers empty without 
     await absent.close();
   }
 });
+
+
+test("gateway preserves safe diagnostic suffixes on capture start failure", async () => {
+  const token = "voice_token_1234567890";
+  const diagnostic = "windows_capture_start_failed:wavein_open_4";
+  const capture = {
+    async start() {
+      throw new AggregateError(
+        [new Error("wavein_open_4"), new Error("windows_capture_cleanup_failed")],
+        diagnostic,
+        { cause: new Error("wavein_open_4") },
+      );
+    },
+    async stop() {
+      return new Uint8Array([0, 0]);
+    },
+    async cancel() {},
+  };
+  const gateway = await startVoiceGateway({ port: 0, token, capture });
+  try {
+    const responses = await exchange(gateway.port, [
+      { type: "hello", token, protocolVersion: 1, requestId: "diag_hello" },
+      { type: "ptt_start", requestId: "diag_start", sessionId: "diag_session" },
+    ]);
+    assert.deepEqual(responses.at(-1), {
+      type: "error",
+      requestId: "diag_start",
+      reasonCode: diagnostic,
+    });
+  } finally {
+    await gateway.close();
+  }
+});
+
+test("gateway preserves safe cause codes and never leaks secrets or paths into error responses", async () => {
+  const token = "voice_token_1234567890";
+  let failure: Error = new Error("failed C:\\Users\\secret-user\\config MIMO_API_KEY=sk-serversecret1234567890", {
+    cause: { reasonCode: "wavein_start_5" },
+  });
+  const capture = {
+    async start() {
+      throw failure;
+    },
+    async stop() {
+      return new Uint8Array([0, 0]);
+    },
+    async cancel() {},
+  };
+  const gateway = await startVoiceGateway({ port: 0, token, capture });
+  try {
+    const first = await exchange(gateway.port, [
+      { type: "hello", token, protocolVersion: 1, requestId: "cause_hello" },
+      { type: "ptt_start", requestId: "cause_start", sessionId: "cause_session" },
+    ]);
+    assert.deepEqual(first.at(-1), {
+      type: "error",
+      requestId: "cause_start",
+      reasonCode: "wavein_start_5",
+    });
+    assert.equal(JSON.stringify(first).includes("secret"), false);
+    assert.equal(JSON.stringify(first).includes("sk-server"), false);
+
+    failure = new Error("transcript text C:\\Users\\secret-user MIMO_API_KEY=sk-serversecret1234567890");
+    const second = await exchange(gateway.port, [
+      { type: "hello", token, protocolVersion: 1, requestId: "unsafe_hello" },
+      { type: "ptt_start", requestId: "unsafe_start", sessionId: "unsafe_session" },
+    ]);
+    assert.deepEqual(second.at(-1), {
+      type: "error",
+      requestId: "unsafe_start",
+      reasonCode: "gateway_request_failed",
+    });
+    assert.equal(JSON.stringify(second).includes("secret"), false);
+    assert.equal(JSON.stringify(second).includes("transcript"), false);
+  } finally {
+    await gateway.close();
+  }
+});

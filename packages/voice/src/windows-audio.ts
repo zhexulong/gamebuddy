@@ -98,7 +98,7 @@ function unavailableMixer(device: WindowsOutputSelection, failureReason: string)
 function reason(error: unknown): string {
   return error instanceof Error ? error.message.slice(0, 128) : "windows_audio_failed";
 }
-function isRecord(value: unknown): value is Record<string, unknown> {
+export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 

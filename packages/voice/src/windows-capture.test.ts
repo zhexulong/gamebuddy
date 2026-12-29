@@ -11,6 +11,7 @@ import {
   probeWindowsInput,
   rejectLoopbackCapture,
   type ResidentCaptureSpawn,
+  runPowerShell,
   WindowsCaptureCleanupError,
   WindowsPttCapture,
 } from "./windows-capture.js";
@@ -435,8 +436,8 @@ class FakeResidentChild extends EventEmitter {
     this.killed = true;
     setImmediate(() => this.emit("close", null));
   }
-  emitClose(code: number | null) {
-    this.emit("close", code);
+  emitClose(code: number | null, signal: string | null = null) {
+    this.emit("close", code, signal);
   }
 }
 
@@ -766,4 +767,347 @@ test("Windows capture fails closed with endpoint_not_found when a wasapi endpoin
   } finally {
     await capture.close().catch(() => undefined);
   }
+});
+
+
+test("capture start failure with failing cleanup preserves the primary wavein_open_4 reason", async () => {
+  const directory = "C:\\Users\\secret-user\\gamebuddy-wavein-cleanup";
+  const fileSystem: CaptureFileSystem = {
+    mkdtemp: async () => directory,
+    readFile,
+    stat,
+    rm: async () => {
+      throw new Error(`cleanup failed at ${directory}`);
+    },
+  };
+  const capture = new WindowsPttCapture(
+    "wavein:0",
+    async () => {
+      throw new Error("wavein_open_4");
+    },
+    { fileSystem, wait: async () => undefined, cleanupRetryDelaysMs: [] },
+  );
+  await assert.rejects(
+    () => capture.start(),
+    (error: unknown) => {
+      assert.ok(error instanceof AggregateError);
+      assert.equal(error.message, "windows_capture_start_failed:wavein_open_4");
+      assert.ok(error.cause instanceof Error);
+      assert.equal(error.cause.message, "wavein_open_4");
+      assert.ok(error.errors[1] instanceof WindowsCaptureCleanupError);
+      const text = `${String(error)} ${String(error.cause)} ${error.errors.map(String).join(" ")}`;
+      assert.equal(text.includes("secret-user"), false);
+      assert.equal(text.includes("MIMO_API_KEY"), false);
+      return true;
+    },
+  );
+});
+
+test("resident helper spawn error and stderr tail are captured, bounded, and redacted", async () => {
+  const secret = "sk-spawnsecret1234567890";
+  let child: FakeResidentChild | undefined;
+  const spawnFn: ResidentCaptureSpawn = () => {
+    child = new FakeResidentChild(
+      () => undefined,
+      () => undefined,
+      false,
+    );
+    setImmediate(() => {
+      child!.stderr.emit("data", `prefix C:\\Users\\secret-user\\capture.log MIMO_API_KEY=${secret} line\n`);
+      child!.emit(
+        "error",
+        Object.assign(
+          new Error(`spawn powershell.exe ENOENT C:\\Users\\secret-user\\powershell.exe MIMO_API_KEY=${secret}`),
+          { code: "ENOENT" },
+        ),
+      );
+    });
+    return child;
+  };
+  const capture = new WindowsPttCapture("default", undefined, {
+    resident: { spawn: spawnFn, readyTimeoutMs: 1_000, closeTimeoutMs: 50 },
+    wait: async () => undefined,
+  });
+  try {
+    await assert.rejects(() => capture.warmUp(), (error: unknown) => {
+      assert.ok(error instanceof Error);
+      assert.equal(error.message, "windows_capture_resident_spawn_failed:ENOENT");
+      const cause = error.cause as {
+        reason?: string;
+        spawnErrorCode?: string;
+        spawnErrorMessage?: string;
+        stderrTail?: string;
+      };
+      assert.equal(cause.reason, "windows_capture_resident_spawn_failed:ENOENT");
+      assert.equal(cause.spawnErrorCode, "ENOENT");
+      assert.match(cause.spawnErrorMessage ?? "", /ENOENT/);
+      assert.match(cause.stderrTail ?? "", /<path>/);
+      assert.match(cause.stderrTail ?? "", /<redacted>/);
+      assert.ok((cause.stderrTail ?? "").length <= 512);
+      const exposed = `${String(error)} ${JSON.stringify(cause)}`;
+      assert.equal(exposed.includes("secret-user"), false);
+      assert.equal(exposed.includes(secret), false);
+      assert.equal(exposed.includes("MIMO_API_KEY=sk-"), false);
+      return true;
+    });
+  } finally {
+    await capture.close().catch(() => undefined);
+  }
+});
+
+test("resident helper exit code, signal, and long stderr tail are preserved and redacted", async () => {
+  const secret = "sk-exitsecret1234567890";
+  const cases = [
+    { code: 7, signal: null, expected: "windows_capture_resident_exited:exit_7" },
+    { code: null, signal: "SIGTERM", expected: "windows_capture_resident_exited:signal_SIGTERM" },
+  ];
+  for (const entry of cases) {
+    const payload = `${"y".repeat(700)} C:\\Users\\secret-user\\capture.log token=${secret}\n`;
+    const spawnFn: ResidentCaptureSpawn = () => {
+      const child = new FakeResidentChild(
+        () => undefined,
+        () => undefined,
+        false,
+      );
+      setImmediate(() => {
+        child.stderr.emit("data", payload);
+        child.emitClose(entry.code, entry.signal);
+      });
+      return child;
+    };
+    const capture = new WindowsPttCapture("default", undefined, {
+      resident: { spawn: spawnFn, readyTimeoutMs: 1_000, closeTimeoutMs: 50 },
+      wait: async () => undefined,
+    });
+    try {
+      await assert.rejects(() => capture.warmUp(), (error: unknown) => {
+        assert.ok(error instanceof Error);
+        assert.equal(error.message, entry.expected);
+        const cause = error.cause as { exitCode?: number | null; signal?: string | null; stderrTail?: string };
+        assert.equal(cause.exitCode, entry.code);
+        assert.equal(cause.signal, entry.signal);
+        const tail = cause.stderrTail ?? "";
+        assert.ok(tail.length > 0 && tail.length <= 512);
+        assert.match(tail, /<path>/);
+        assert.match(tail, /<redacted>/);
+        const exposed = `${String(error)} ${JSON.stringify(cause)}`;
+        assert.equal(exposed.includes("secret-user"), false);
+        assert.equal(exposed.includes(secret), false);
+        return true;
+      });
+    } finally {
+      await capture.close().catch(() => undefined);
+    }
+  }
+});
+
+test("capture receipt failures preserve native waveIn diagnostic codes and context", async () => {
+  let invocation = 0;
+  let releaseCompletion!: () => void;
+  const completion = new Promise<string>((resolvePromise) => {
+    releaseCompletion = () => resolvePromise("native stopped");
+  });
+  const capture = new WindowsPttCapture("wavein:0", async (arguments_) => {
+    invocation++;
+    if (invocation === 1) {
+      const readyPath = arguments_[arguments_.indexOf("-ReadyPath") + 1]!;
+      const receiptPath = arguments_[arguments_.indexOf("-ReceiptPath") + 1]!;
+      await writeFile(readyPath, "ready");
+      await writeFile(
+        receiptPath,
+        JSON.stringify({
+          state: "failed",
+          reason: "wavein_open_4",
+          deviceIndex: 4,
+          endpointId: "{endpoint}",
+          format: "16000Hz_1ch_16bit",
+          dataFlow: "capture",
+          formFactor: "Microphone",
+        }),
+      );
+      return await completion;
+    }
+    releaseCompletion();
+    return '{"state":"stopped"}';
+  });
+  try {
+    await capture.start();
+    await assert.rejects(() => capture.stop(), (error: unknown) => {
+      assert.ok(error instanceof Error);
+      assert.equal(error.message, "wavein_open_4");
+      const cause = error.cause as {
+        context?: {
+          deviceIndex?: number;
+          endpointId?: string;
+          format?: string;
+          dataFlow?: string;
+          formFactor?: string;
+        };
+      };
+      assert.deepEqual(cause.context, {
+        deviceIndex: 4,
+        endpointId: "{endpoint}",
+        format: "16000Hz_1ch_16bit",
+        dataFlow: "capture",
+        formFactor: "Microphone",
+      });
+      return true;
+    });
+  } finally {
+    await capture.cancel().catch(() => undefined);
+  }
+});
+
+function createFakePowerShellProcess(): EventEmitter & {
+  stdout: FakeResidentStream;
+  stderr: FakeResidentStream;
+  killed: boolean;
+  kill(): void;
+} {
+  const child = new EventEmitter() as EventEmitter & {
+    stdout: FakeResidentStream;
+    stderr: FakeResidentStream;
+    killed: boolean;
+    kill(): void;
+  };
+  child.stdout = new FakeResidentStream();
+  child.stderr = new FakeResidentStream();
+  child.killed = false;
+  let closed = false;
+  child.kill = () => {
+    child.killed = true;
+    if (!closed) {
+      closed = true;
+      setImmediate(() => child.emit("close", null, null));
+    }
+  };
+  child.once("close", () => {
+    closed = true;
+  });
+  return child;
+}
+
+function fakePowerShellSpawn(stderr: string, code: number | null, signal: string | null = null) {
+  return () => {
+    const child = createFakePowerShellProcess();
+    setImmediate(() => {
+      if (stderr.length > 0) child.stderr.emit("data", stderr);
+      child.emit("close", code, signal);
+    });
+    return child;
+  };
+}
+
+test("runPowerShell preserves native diagnostic codes, exit codes, context, and redacts stderr", async () => {
+  await assert.rejects(
+    () =>
+      runPowerShell(
+        ["-Mode", "capture"],
+        new AbortController().signal,
+        fakePowerShellSpawn("Exception calling Capture: wavein_open_4\r\n", 1) as never,
+      ),
+    (error: unknown) => {
+      assert.ok(error instanceof Error);
+      assert.equal(error.message, "wavein_open_4");
+      const cause = error.cause as { stderrTail?: string };
+      assert.match(cause.stderrTail ?? "", /wavein_open_4/);
+      return true;
+    },
+  );
+  await assert.rejects(
+    () =>
+      runPowerShell(
+        ["-Mode", "capture"],
+        new AbortController().signal,
+        fakePowerShellSpawn(
+          `${JSON.stringify({
+            state: "failed",
+            reason: "wavein_prepare_6",
+            deviceIndex: 4,
+            endpointId: "{endpoint}",
+            format: "16000Hz_1ch_16bit",
+            dataFlow: "capture",
+            formFactor: "Microphone",
+          })}\n`,
+          1,
+        ) as never,
+      ),
+    (error: unknown) => {
+      assert.ok(error instanceof Error);
+      assert.equal(error.message, "wavein_prepare_6");
+      const cause = error.cause as {
+        context?: {
+          deviceIndex?: number;
+          endpointId?: string;
+          format?: string;
+          dataFlow?: string;
+          formFactor?: string;
+        };
+      };
+      assert.deepEqual(cause.context, {
+        deviceIndex: 4,
+        endpointId: "{endpoint}",
+        format: "16000Hz_1ch_16bit",
+        dataFlow: "capture",
+        formFactor: "Microphone",
+      });
+      return true;
+    },
+  );
+  await assert.rejects(
+    () =>
+      runPowerShell(
+        ["-Mode", "capture"],
+        new AbortController().signal,
+        fakePowerShellSpawn(
+          `${"z".repeat(600)} C:\\Users\\secret-user\\capture.log MIMO_API_KEY=sk-supersecret1234567890\n`,
+          7,
+        ) as never,
+      ),
+    (error: unknown) => {
+      assert.ok(error instanceof Error);
+      assert.equal(error.message, "windows_capture_exit_7");
+      const cause = error.cause as { exitCode?: number; stderrTail?: string };
+      assert.equal(cause.exitCode, 7);
+      const tail = cause.stderrTail ?? "";
+      assert.ok(tail.length > 0 && tail.length <= 512);
+      assert.equal(tail.includes("secret-user"), false);
+      assert.equal(tail.includes("sk-supersecret"), false);
+      assert.equal(String(error).includes("secret"), false);
+      return true;
+    },
+  );
+  await assert.rejects(
+    () =>
+      runPowerShell(
+        ["-Mode", "capture"],
+        new AbortController().signal,
+        fakePowerShellSpawn("wavein_no_pcm16", 4) as never,
+      ),
+    /wavein_no_pcm16/,
+  );
+  const spawnFailure = () => {
+    const child = createFakePowerShellProcess();
+    setImmediate(() => {
+      child.emit(
+        "error",
+        Object.assign(
+          new Error("spawn C:\\Users\\secret-user\\powershell.exe MIMO_API_KEY=sk-spawnsecret1234567890"),
+          { code: "ENOENT" },
+        ),
+      );
+    });
+    return child;
+  };
+  await assert.rejects(
+    () => runPowerShell(["-Mode", "capture"], new AbortController().signal, spawnFailure as never),
+    (error: unknown) => {
+      assert.ok(error instanceof Error);
+      assert.equal(error.message, "windows_capture_spawn_failed:ENOENT");
+      const exposed = `${String(error)} ${JSON.stringify(error.cause)}`;
+      assert.equal(exposed.includes("secret-user"), false);
+      assert.equal(exposed.includes("sk-spawnsecret"), false);
+      return true;
+    },
+  );
 });

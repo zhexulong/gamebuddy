@@ -5,10 +5,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { isRecord } from "./windows-audio.js";
 import { resolvePowerShellExecutable } from "./windows-powershell.js";
 
 const MAX_CAPTURE_BYTES = 960_000;
 const POWERSHELL_TIMEOUT_MS = 65_000;
+const MAX_DIAGNOSTIC_TAIL_LENGTH = 512;
+const MAX_DIAGNOSTIC_BUFFER_LENGTH = 2_048;
+const SAFE_DIAGNOSTIC_TOKEN = /^[a-z0-9_:-]{1,96}$/i;
 const SCRIPT_PATH = fileURLToPath(new URL("../windows-wavein.ps1", import.meta.url));
 
 export type WindowsInputDevice = Readonly<{
@@ -256,7 +260,11 @@ export class WindowsPttCapture {
       try {
         await this.cleanup(active);
       } catch (cleanupError) {
-        throw new AggregateError([error, cleanupError], "windows_capture_start_failed");
+        throw new AggregateError(
+          [error, cleanupError],
+          captureDiagnosticReason("windows_capture_start_failed", error),
+          { cause: error },
+        );
       }
       throw error;
     }
@@ -378,8 +386,13 @@ class ResidentCaptureSession {
   readonly #readyTimeoutMs: number;
   readonly #closeTimeoutMs: number;
   #buffer = "";
+  #stderrBuffer = "";
   #readySettled = false;
   #failedReason: string | undefined;
+  #failureContext: ResidentFailureContext | undefined;
+  #spawnFailure: Readonly<{ code?: string; message: string }> | undefined;
+  #exitCode: number | null | undefined;
+  #exitSignal: string | null | undefined;
   #closed = false;
   #exited = false;
   #started = false;
@@ -400,9 +413,9 @@ class ResidentCaptureSession {
     this.#child.stdout.setEncoding("utf8");
     this.#child.stderr.setEncoding("utf8");
     this.#child.stdout.on("data", (chunk: string) => this.handleStdout(chunk));
-    this.#child.stderr.on("data", () => undefined);
-    this.#child.once("error", () => this.fail("windows_capture_resident_spawn_failed"));
-    this.#child.once("close", () => this.handleExit());
+    this.#child.stderr.on("data", (chunk: string) => this.handleStderr(chunk));
+    this.#child.once("error", (error: unknown) => this.handleSpawnError(error));
+    this.#child.once("close", (code: number | null, signal: string | null) => this.handleExit(code, signal));
   }
 
   public get healthy(): boolean {
@@ -518,7 +531,7 @@ class ResidentCaptureSession {
     }
     if (value.state === "resident_closed") return;
     if (value.state === "failed" && typeof value.requestId !== "string") {
-      this.fail(residentFailureReason(value.reason));
+      this.fail(residentFailureReason(value.reason), parseFailureContext(value));
       return;
     }
     if (typeof value.requestId !== "string") {
@@ -533,19 +546,65 @@ class ResidentCaptureSession {
       return;
     }
     if (value.state === "cancelled") {
-      pending.reject(new Error("windows_capture_cancelled"));
+      pending.reject(this.diagnosticError("windows_capture_cancelled"));
       return;
     }
+    const context = parseFailureContext(value);
     const reason = residentFailureReason(value.reason);
-    pending.reject(new Error(reason));
-    this.fail(reason);
+    pending.reject(this.diagnosticError(reason, context));
+    this.fail(reason, context);
   }
 
-  private fail(reason: string): void {
-    if (this.#failedReason === undefined) this.#failedReason = reason;
+  private handleStderr(chunk: string): void {
+    this.#stderrBuffer = `${this.#stderrBuffer}${chunk}`.slice(-MAX_DIAGNOSTIC_BUFFER_LENGTH);
+  }
+
+  private handleSpawnError(error: unknown): void {
+    const record = isRecord(error) ? error : undefined;
+    const rawMessage = error instanceof Error ? error.message : typeof error === "string" ? error : "spawn_error";
+    const spawnCode =
+      typeof record?.code === "string" && SAFE_DIAGNOSTIC_TOKEN.test(record.code) ? record.code : undefined;
+    this.#spawnFailure = Object.freeze({
+      ...(spawnCode === undefined ? {} : { code: spawnCode }),
+      message: boundedRedactedDiagnostic(rawMessage, 256),
+    });
+    this.fail(
+      captureDiagnosticReason(
+        "windows_capture_resident_spawn_failed",
+        spawnCode ?? safeDiagnosticToken(rawMessage),
+      ),
+    );
+  }
+
+  private diagnosticError(reason: string, context?: ResidentFailureContext): Error {
+    const detail = Object.freeze({
+      reason,
+      ...(context === undefined
+        ? this.#failureContext === undefined
+          ? {}
+          : { context: this.#failureContext }
+        : { context }),
+      ...(this.#spawnFailure === undefined
+        ? {}
+        : {
+            ...(this.#spawnFailure.code === undefined ? {} : { spawnErrorCode: this.#spawnFailure.code }),
+            spawnErrorMessage: this.#spawnFailure.message,
+          }),
+      ...(this.#exitCode === undefined ? {} : { exitCode: this.#exitCode }),
+      ...(this.#exitSignal === undefined ? {} : { signal: this.#exitSignal }),
+      ...(this.#stderrBuffer.length === 0 ? {} : { stderrTail: boundedRedactedDiagnostic(this.#stderrBuffer) }),
+    });
+    return new Error(reason, { cause: detail });
+  }
+
+  private fail(reason: string, context?: ResidentFailureContext): void {
+    if (this.#failedReason === undefined) {
+      this.#failedReason = reason;
+      if (context !== undefined) this.#failureContext = context;
+    }
     if (!this.#readySettled) {
       this.#readySettled = true;
-      this.#ready.reject(new Error(this.#failedReason));
+      this.#ready.reject(this.diagnosticError(this.#failedReason));
     }
     this.failPending(this.#failedReason);
     if (!this.#exited) {
@@ -558,19 +617,30 @@ class ResidentCaptureSession {
   }
 
   private failPending(reason: string): void {
-    for (const pending of this.#pending.values()) pending.reject(new Error(reason));
+    for (const pending of this.#pending.values()) pending.reject(this.diagnosticError(reason));
     this.#pending.clear();
   }
 
-  private handleExit(): void {
+  private handleExit(code: number | null = null, signal: string | null = null): void {
     if (this.#exited) return;
     this.#exited = true;
+    this.#exitCode = code;
+    this.#exitSignal = signal;
+    const reason = this.#failedReason ?? this.exitReason(code, signal);
     if (!this.#readySettled) {
       this.#readySettled = true;
-      this.#ready.reject(new Error(this.#failedReason ?? "windows_capture_resident_exited"));
+      this.#ready.reject(this.diagnosticError(reason));
     }
-    this.failPending(this.#failedReason ?? (this.#closed ? "windows_capture_resident_closed" : "windows_capture_resident_exited"));
+    this.failPending(reason);
     this.#exit.resolve();
+  }
+
+  private exitReason(code: number | null, signal: string | null): string {
+    if (this.#closed) return "windows_capture_resident_closed";
+    const base = "windows_capture_resident_exited";
+    if (code !== null) return `${base}:exit_${code}`;
+    const safeSignal = typeof signal === "string" ? signal.replace(/[^A-Za-z0-9]/g, "") : "";
+    return safeSignal.length > 0 && safeSignal.length <= 32 ? `${base}:signal_${safeSignal}` : base;
   }
 }
 
@@ -613,12 +683,9 @@ export async function probeWindowsInput(
   const text = await run(["-Mode", "probe", "-Device", selection], new AbortController().signal);
   const value: unknown = JSON.parse(text);
   if (isRecord(value) && value.state === "failed") {
-    throw new Error(
-      typeof value.reason === "string" &&
-        /^(?:endpoint_not_found|input_device_loopback_rejected|invalid_windows_input_device)$/.test(value.reason)
-        ? value.reason
-        : "windows_input_probe_invalid",
-    );
+    const reason = safeCaptureFailureCode(value.reason) ?? "windows_input_probe_invalid";
+    const context = parseFailureContext(value);
+    throw new Error(reason, context === undefined ? undefined : { cause: { reason, context } });
   }
   if (
     !isRecord(value) ||
@@ -686,12 +753,9 @@ function parseCaptureReceipt(text: string): Readonly<{ resolvedDevice: WindowsIn
     value = undefined;
   }
   if (isRecord(value) && value.state === "failed") {
-    throw new Error(
-      typeof value.reason === "string" &&
-        /^(?:endpoint_not_found|input_device_loopback_rejected|invalid_windows_input_device)$/.test(value.reason)
-        ? value.reason
-        : "windows_capture_receipt_invalid",
-    );
+    const reason = safeCaptureFailureCode(value.reason) ?? "windows_capture_receipt_invalid";
+    const context = parseFailureContext(value);
+    throw new Error(reason, context === undefined ? undefined : { cause: { reason, context } });
   }
   if (
     !isRecord(value) ||
@@ -725,12 +789,93 @@ function validateSelection(value: string): WindowsInputSelection {
   throw new Error("invalid_windows_input_device");
 }
 function residentFailureReason(value: unknown): string {
-  return typeof value === "string" && /^[a-z0-9_:-]{1,96}$/i.test(value)
+  return typeof value === "string" && SAFE_DIAGNOSTIC_TOKEN.test(value)
     ? value
     : "windows_capture_resident_failed";
 }
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
+type ResidentFailureContext = Readonly<{
+  deviceIndex?: number;
+  endpointId?: string;
+  format?: string;
+  dataFlow?: string;
+  formFactor?: string;
+}>;
+function parseFailureContext(value: Record<string, unknown>): ResidentFailureContext | undefined {
+  const context: {
+    deviceIndex?: number;
+    endpointId?: string;
+    format?: string;
+    dataFlow?: string;
+    formFactor?: string;
+  } = {};
+  if (
+    typeof value.deviceIndex === "number" &&
+    Number.isSafeInteger(value.deviceIndex) &&
+    value.deviceIndex >= -1 &&
+    value.deviceIndex <= 99_999
+  )
+    context.deviceIndex = value.deviceIndex;
+  if (typeof value.endpointId === "string" && /^[A-Za-z0-9_.{}:-]{0,64}$/.test(value.endpointId))
+    context.endpointId = value.endpointId;
+  if (typeof value.format === "string" && /^[A-Za-z0-9_]{1,32}$/.test(value.format)) context.format = value.format;
+  if (typeof value.dataFlow === "string" && /^[A-Za-z0-9_]{1,32}$/.test(value.dataFlow))
+    context.dataFlow = value.dataFlow;
+  if (typeof value.formFactor === "string" && /^[A-Za-z0-9_]{1,48}$/.test(value.formFactor))
+    context.formFactor = value.formFactor;
+  return Object.keys(context).length === 0 ? undefined : Object.freeze(context);
+}
+function safeCaptureFailureCode(value: unknown): string | undefined {
+  return typeof value === "string" &&
+    SAFE_DIAGNOSTIC_TOKEN.test(value) &&
+    /^(?:wavein_[a-z0-9_]+|resident_[a-z0-9_:-]+|endpoint_not_found|input_device_loopback_rejected|invalid_windows_input_device|windows_[a-z0-9_:-]+|exit_-?[0-9]+)$/i.test(
+      value,
+    )
+    ? value
+    : undefined;
+}
+function safeDiagnosticToken(value: unknown, depth = 0): string | undefined {
+  if (depth > 4) return undefined;
+  if (typeof value === "string") return SAFE_DIAGNOSTIC_TOKEN.test(value) ? value : undefined;
+  if (value instanceof Error) {
+    const fromMessage = safeDiagnosticToken(value.message, depth + 1);
+    if (fromMessage !== undefined) return fromMessage;
+    return value.cause === undefined ? undefined : safeDiagnosticToken(value.cause, depth + 1);
+  }
+  if (isRecord(value)) {
+    for (const key of ["reason", "reasonCode", "code"]) {
+      const token = safeDiagnosticToken(value[key], depth + 1);
+      if (token !== undefined) return token;
+    }
+    return value.cause === undefined ? undefined : safeDiagnosticToken(value.cause, depth + 1);
+  }
+  return undefined;
+}
+function captureDiagnosticReason(prefix: string, error: unknown): string {
+  const code = safeDiagnosticToken(error);
+  if (code === undefined) return prefix;
+  if (code.startsWith(`${prefix}:`)) return SAFE_DIAGNOSTIC_TOKEN.test(code) ? code : prefix;
+  const combined = `${prefix}:${code}`;
+  return SAFE_DIAGNOSTIC_TOKEN.test(combined) ? combined : prefix;
+}
+function sanitizeDiagnosticText(value: string): string {
+  return value
+    .replace(/\u001b\[[0-9;?]*[ -/]*[@-~]/g, "")
+    .replace(/[\u0000-\u001f\u007f]+/g, " ")
+    .replace(/[A-Za-z]:\\[^\s"'<>|]+/g, "<path>")
+    .replace(/\\\\[^\s"'<>|]+/g, "<path>")
+    .replace(/\b(Bearer)\s+[A-Za-z0-9._~+\/-]+=*/gi, "$1 <redacted>")
+    .replace(
+      /\b([A-Za-z0-9_]*(?:API[_-]?KEY|SECRET|TOKEN|PASSWORD|AUTHORIZATION)[A-Za-z0-9_]*)\b\s*[:=]\s*(?:"[^"]*"|'[^']*'|[^\s,;]+)/gi,
+      "$1=<redacted>",
+    )
+    .replace(/\b(?:sk|gsk|xai|pk)[-_][A-Za-z0-9_-]{8,}\b/gi, "<redacted>")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+function boundedRedactedDiagnostic(value: string, maxLength = MAX_DIAGNOSTIC_TAIL_LENGTH): string {
+  const redacted = sanitizeDiagnosticText(value);
+  if (redacted.length <= maxLength) return redacted;
+  return redacted.slice(redacted.length - maxLength).trimStart();
 }
 function delay(ms: number): Promise<void> {
   return new Promise((resolvePromise) => setTimeout(resolvePromise, ms));
@@ -806,9 +951,31 @@ function isMissingPath(error: unknown): boolean {
   return isRecord(error) && error.code === "ENOENT";
 }
 
-function runPowerShell(arguments_: readonly string[], signal: AbortSignal): Promise<string> {
+type PowerShellChildProcess = {
+  stdout: {
+    setEncoding(encoding: string): unknown;
+    on(event: string, listener: (...args: any[]) => void): unknown;
+  };
+  stderr: {
+    setEncoding(encoding: string): unknown;
+    on(event: string, listener: (...args: any[]) => void): unknown;
+  };
+  once(event: string, listener: (...args: any[]) => void): unknown;
+  kill(): unknown;
+};
+type PowerShellSpawn = (
+  command: string,
+  arguments_: readonly string[],
+  options: { windowsHide: boolean; stdio: ["ignore", "pipe", "pipe"] },
+) => PowerShellChildProcess;
+
+export function runPowerShell(
+  arguments_: readonly string[],
+  signal: AbortSignal,
+  spawnProcess: PowerShellSpawn = spawn as unknown as PowerShellSpawn,
+): Promise<string> {
   return new Promise((resolvePromise, reject) => {
-    const child = spawn(
+    const child = spawnProcess(
       resolvePowerShellExecutable(),
       ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", SCRIPT_PATH, ...arguments_],
       { windowsHide: true, stdio: ["ignore", "pipe", "pipe"] },
@@ -837,13 +1004,27 @@ function runPowerShell(arguments_: readonly string[], signal: AbortSignal): Prom
       stdout += chunk;
     });
     child.stderr.on("data", (chunk: string) => {
-      stderr += chunk;
+      stderr = `${stderr}${chunk}`.slice(-MAX_DIAGNOSTIC_BUFFER_LENGTH * 4);
     });
-    child.once("error", (error) => {
-      requestedFailure ??= error;
+    child.once("error", (error: unknown) => {
+      const record = isRecord(error) ? error : undefined;
+      const rawMessage = error instanceof Error ? error.message : typeof error === "string" ? error : "spawn_error";
+      const spawnCode =
+        typeof record?.code === "string" && SAFE_DIAGNOSTIC_TOKEN.test(record.code) ? record.code : undefined;
+      const reason = captureDiagnosticReason(
+        "windows_capture_spawn_failed",
+        spawnCode ?? safeDiagnosticToken(rawMessage),
+      );
+      requestedFailure ??= new Error(reason, {
+        cause: Object.freeze({
+          reason,
+          ...(spawnCode === undefined ? {} : { spawnErrorCode: spawnCode }),
+          spawnErrorMessage: boundedRedactedDiagnostic(rawMessage, 256),
+        }),
+      });
       child.kill();
     });
-    child.once("close", (code) =>
+    child.once("close", (code: number | null, closeSignal: string | null) =>
       settle(() => {
         if (requestedFailure !== undefined) {
           reject(requestedFailure);
@@ -853,17 +1034,65 @@ function runPowerShell(arguments_: readonly string[], signal: AbortSignal): Prom
           resolvePromise(stdout.trim());
           return;
         }
-        const knownReason = /\b(endpoint_not_found|input_device_loopback_rejected|invalid_windows_input_device)\b/.exec(stderr);
+        const failure = parsePowerShellFailure(stderr);
+        if (failure.reason !== undefined) {
+          reject(
+            new Error(failure.reason, {
+              cause: Object.freeze({
+                reason: failure.reason,
+                ...(failure.context === undefined ? {} : { context: failure.context }),
+                ...(stderr.length === 0 ? {} : { stderrTail: boundedRedactedDiagnostic(stderr) }),
+              }),
+            }),
+          );
+          return;
+        }
+        const exitReason =
+          code !== null
+            ? `windows_capture_exit_${code}`
+            : typeof closeSignal === "string" && /^[A-Za-z0-9_]{1,32}$/.test(closeSignal)
+              ? `windows_capture_exit_signal_${closeSignal}`
+              : "windows_capture_exit_-1";
         reject(
-          new Error(
-            knownReason !== null
-              ? knownReason[1]!
-              : stderr.trim().length === 0
-                ? `windows_capture_exit_${code ?? -1}`
-                : "windows_capture_failed",
-          ),
+          new Error(exitReason, {
+            cause: Object.freeze({
+              reason: exitReason,
+              ...(code === null ? {} : { exitCode: code }),
+              ...(closeSignal === null || closeSignal === undefined ? {} : { signal: closeSignal }),
+              ...(stderr.length === 0 ? {} : { stderrTail: boundedRedactedDiagnostic(stderr) }),
+            }),
+          }),
         );
       }),
     );
   });
+}
+function parsePowerShellFailure(
+  stderr: string,
+): Readonly<{ reason?: string; context?: ResidentFailureContext }> {
+  const lines = stderr.split(/\r?\n/);
+  for (let index = lines.length - 1; index >= 0; index--) {
+    const line = lines[index]!.trim();
+    if (!line.startsWith("{")) continue;
+    let value: unknown;
+    try {
+      value = JSON.parse(line);
+    } catch {
+      continue;
+    }
+    if (!isRecord(value) || value.state !== "failed") continue;
+    const reason = safeCaptureFailureCode(value.reason);
+    if (reason === undefined) continue;
+    const context = parseFailureContext(value);
+    return context === undefined ? { reason } : { reason, context };
+  }
+  const match =
+    /\b((?:wavein_[a-z0-9_]+|resident_[a-z0-9_:-]+|endpoint_not_found|input_device_loopback_rejected|invalid_windows_input_device|windows_[a-z0-9_:-]+))\b/i.exec(
+      stderr,
+    );
+  if (match !== null) {
+    const reason = safeCaptureFailureCode(match[1]);
+    if (reason !== undefined) return { reason };
+  }
+  return {};
 }
