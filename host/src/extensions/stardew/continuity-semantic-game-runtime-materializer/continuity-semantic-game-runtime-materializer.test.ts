@@ -10,8 +10,19 @@ import {
   type ActionExecutionCoordinator,
   createActionExecutionCoordinator,
 } from "../../../action-execution-coordinator.internal.js";
-import { PLAN_SELF_WAIT_BUDGET_MS, PLAN_SELF_WAIT_HOLD_MS } from "../tools/body-program-script.js";
+import type { ProductionGamePermit } from "../../../continuity-semantic-store/continuity-semantic-production-store.js";
 import { FACT_PRODUCER } from "../../../event-pump.js";
+import type { GameConnection } from "../../../game-connection.js";
+import { createIntegrationActionCatalog, type GameIntegrationAdapter } from "../../../game-integration-adapter.js";
+import type { ConfigurableIntegrationLauncher } from "../../../integration-catalog.js";
+import { type IntegrationLaunchHandle, RECEIPT_BACKED_INTEGRATION_AUTHORITY } from "../../../integration-launcher.js";
+import { bindWindowsStaleLockReclaimer } from "../../../path-lock.js";
+import { settledProgramAnswer } from "../../../program-settlement-digest.js";
+import { MAX_PROGRAM_STATUS_WAIT_MS, planBatchAnswer } from "../../../program-status-wait.js";
+import { canonicalTestRoot } from "../../../test-support/canonical-test-root.test-support.js";
+import { readSourceShape } from "../../../test-support/source-shape.test-support.js";
+import { createBuildWindowsStaleLockReclaimer } from "../../../windows-stale-lock-reclaimer/index.js";
+import { ROOT } from "../../../wire-declaration.test-support.js";
 import {
   brandRuntimeOwnerIdentity,
   drainBindingMaterializations,
@@ -26,25 +37,15 @@ import {
   withConsumedBindingExecution,
 } from "../continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.internal.js";
 import type { GameRuntimeBinding } from "../continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.js";
-import type { ProductionGamePermit } from "../../../continuity-semantic-store/continuity-semantic-production-store.js";
-import type { GameConnection } from "../../../game-connection.js";
-import { createIntegrationActionCatalog, type GameIntegrationAdapter } from "../../../game-integration-adapter.js";
-import type { ConfigurableIntegrationLauncher } from "../../../integration-catalog.js";
-import { type IntegrationLaunchHandle, RECEIPT_BACKED_INTEGRATION_AUTHORITY } from "../../../integration-launcher.js";
-import { bindWindowsStaleLockReclaimer } from "../../../path-lock.js";
-import { MAX_PROGRAM_STATUS_WAIT_MS, planBatchAnswer } from "../../../program-status-wait.js";
-import { settledProgramAnswer } from "../../../program-settlement-digest.js";
 import { StardewExecutionRecoverySupervisor } from "../stardew-execution-recovery-supervisor.js";
 import { StardewLogicalActionRecoveryJournal } from "../stardew-logical-action-recovery-journal.js";
-import { canonicalTestRoot } from "../../../test-support/canonical-test-root.test-support.js";
-import { readSourceShape } from "../../../test-support/source-shape.test-support.js";
-import { ROOT } from "../../../wire-declaration.test-support.js";
-import { createBuildWindowsStaleLockReclaimer } from "../../../windows-stale-lock-reclaimer/index.js";
+import { PLAN_SELF_WAIT_BUDGET_MS, PLAN_SELF_WAIT_HOLD_MS } from "../tools/body-program-script.js";
 import {
+  createGameCompanionLoop,
+  formatPlanShapeDetails,
   gameTurnWorldStateText,
   MAX_PLAN_VERIFICATION_DIAGNOSTICS,
   MAX_PLAN_VERIFICATION_TEXT_CHARS,
-  createGameCompanionLoop,
   planRefusalAnswer,
   planSelfWaitDecision,
   toolResult,
@@ -2017,4 +2018,67 @@ test("programs snapshot lists compact succeeded node telemetry in model text and
   assert.equal(model.programs[0]?.nodes[0]?.postconditionVerification, undefined);
   assert.equal(model.programs[0]?.nodes[1]?.evidence, `${verbose}failed`, "failed program row keeps evidence");
   assert.equal(result.details.programs[0]?.nodes[0]?.evidence, verbose);
+});
+
+test("formatPlanShapeDetails hoists repeated long argument descriptions once per family while leaving single actions verbatim", () => {
+  const longTargetDesc =
+    "The identity of the object on this tile. OMIT IT: the body mints it from the LIVE tile at execution (`resolvedAtExecution`), by the family this action's own row declares, and the receipt states `targetId_source=resolved_at_execution` with the identity it read.";
+  const longSlotA =
+    "Backpack slot holding the tool for rock breaking on this tile. Pass a toolSlots[].slot integer matching the declared upgrade range rather than guessing item order.";
+  const longSlotB =
+    "Backpack slot holding the watering or farm implement. Pass a toolSlots[].slot integer matching the declared upgrade range rather than guessing item order.";
+  const makeAction = (actionId: string, slotDesc: string) => ({
+    actionId,
+    familyId: "resource_gathering",
+    effects: [],
+    arguments: [
+      { name: "x", type: "integer", required: true, description: "Tile X coordinate." },
+      { name: "expectedTargetId", type: "string", required: false, description: longTargetDesc },
+      { name: "slot", type: "integer", required: true, description: slotDesc },
+    ],
+    outputFacts: [],
+    resourceClaims: [],
+    toolRequirement: { declared: false as const, reasonCode: "tool_requirement_undeclared" as const },
+    approachRequirement: { declared: false as const, reasonCode: "approach_requirement_undeclared" as const },
+    targetFamily: "rockSourceTargets",
+  });
+
+  const single = formatPlanShapeDetails([makeAction("cut_weeds", longSlotA)]);
+  assert.equal("sharedArgumentDescriptions" in single, false);
+  assert.equal(single.actions[0]?.arguments[1]?.description, longTargetDesc);
+
+  const familyActions = [
+    makeAction("cut_weeds", longSlotA),
+    makeAction("break_rock", longSlotA),
+    makeAction("clear_twig", longSlotB),
+    makeAction("chop_tree", longSlotB),
+    makeAction("hoe_dirt", longSlotA),
+    makeAction("till_soil", longSlotA),
+    makeAction("dig_spot", longSlotA),
+    makeAction("mine_ore", longSlotA),
+    makeAction("scythe_grass", longSlotA),
+    makeAction("water_crop", longSlotB),
+  ];
+  const rawLen = JSON.stringify({ actions: familyActions, toolSlotMeaning: "meaning" }).length;
+  const compacted = formatPlanShapeDetails(familyActions);
+  const compactedLen = JSON.stringify(compacted).length;
+
+  assert.ok(rawLen - compactedLen > 2_000, `expected >2000 char reduction, got ${rawLen - compactedLen}`);
+  assert.deepEqual(Object.keys(compacted.sharedArgumentDescriptions ?? {}), ["expectedTargetId", "slot", "slot_2"]);
+  assert.equal(compacted.sharedArgumentDescriptions?.expectedTargetId, longTargetDesc);
+  assert.equal(compacted.sharedArgumentDescriptions?.slot, longSlotA);
+  assert.equal(compacted.sharedArgumentDescriptions?.slot_2, longSlotB);
+  assert.equal(compacted.actions[0]?.arguments[0]?.description, "Tile X coordinate.");
+  assert.equal(compacted.actions[2]?.arguments[2]?.description, "See sharedArgumentDescriptions.slot_2.");
+
+  // Lossless reconstruction: resolving every shared reference reproduces the exact original descriptions.
+  for (let i = 0; i < familyActions.length; i += 1) {
+    for (let j = 0; j < familyActions[i]!.arguments.length; j += 1) {
+      const desc = compacted.actions[i]?.arguments[j]?.description;
+      const resolved: string | undefined = desc?.startsWith("See sharedArgumentDescriptions.")
+        ? compacted.sharedArgumentDescriptions?.[desc.slice("See sharedArgumentDescriptions.".length, -1)]
+        : desc;
+      assert.equal(resolved, familyActions[i]?.arguments[j]?.description);
+    }
+  }
 });

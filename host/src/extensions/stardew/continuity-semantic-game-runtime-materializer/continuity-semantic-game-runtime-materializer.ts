@@ -7,12 +7,6 @@ import {
   type TurnRecallContext,
 } from "@cortexkit/pi-magic-context/tavern";
 import { defineTool, type ToolDefinition } from "@earendil-works/pi-coding-agent";
-import {
-  COMPANION_REFLECTION_PENDING_FILE,
-  reflectCompanionSessionOnce,
-} from "../../../composition/companion-session-reflection.js";
-import { appendPhysicalFrictionObservations } from "../physical-friction-ledger.js";
-import { createGameNoteSaveScope, totalDaysFromSnapshot, totalDaysFromWorldFact } from "./game-note-save-scope.js";
 import { Type } from "typebox";
 import {
   type HostNodeAdmissionResult,
@@ -23,9 +17,12 @@ import { assertNever } from "../../../assert-never.js";
 import type { CompanionInterruption } from "../../../companion-interruption.js";
 import type { LiveSourceAttester } from "../../../companion-live-source-attestation.js";
 import { CompanionLoop, type CompanionTurnVolatileContext } from "../../../companion-loop.js";
-import type { ProviderEventObserver } from "../../../provider-event-relay.js";
 import { createCompanionTurnSpeechBridge, createStardewSayTool } from "../../../companion-speech-tool.js";
-import { SaveVisitStore, saveVisitStorePath } from "../../../save-visit-store.js";
+import {
+  COMPANION_REFLECTION_PENDING_FILE,
+  reflectCompanionSessionOnce,
+} from "../../../composition/companion-session-reflection.js";
+import type { ProductionGamePermit } from "../../../continuity-semantic-store/continuity-semantic-production-store.js";
 import {
   createEnvironmentFactsRecord,
   type EnvironmentFactsRecordPort,
@@ -50,6 +47,56 @@ import {
   formatGameEnvironmentFacts,
 } from "../../../game-world-vocabulary.js";
 import {
+  CompanionHostService,
+  createGamePresentationAdmissionProvider,
+  GameTurnLineageTracker,
+} from "../../../host-service.js";
+import { identityProfileMetadata } from "../../../identity-profile.js";
+import { createProgramEventDeliveryLedger, type ProgramSnapshotStaleness } from "../../../program-event-delivery.js";
+import {
+  CAP_SETTLED_FAILURE_CODE_ROOM,
+  createProgramSettlementReporter,
+  MAX_SETTLED_FAILURE_CHARS,
+  PROGRAM_SETTLED_DIGEST_SEMANTIC_KIND,
+  type SettledProgramAnswer,
+  watchProgramSettlement,
+} from "../../../program-settlement-digest.js";
+import {
+  type InFlightProgrammeReading,
+  isTerminalProgramStatus,
+  MAX_PROGRAM_STATUS_WAIT_MS,
+  type PlanAnswerNode,
+  type PlanBatchAnswer,
+  type ProgramStatusProgress,
+  type ProgramStatusWaitBound,
+  type ProgramStatusWaitFacts,
+  planBatchAnswer,
+  programStatusProgress,
+  readInFlightProgrammes,
+  waitForTerminalProgramStatus,
+  withProgramStatusWaitSignal,
+} from "../../../program-status-wait.js";
+import type { ProviderEventObserver } from "../../../provider-event-relay.js";
+import {
+  createRunTrace,
+  describeTraceFailure,
+  RUN_SPAN_NAMES,
+  RUN_TRACE_FILE_NAME,
+  type RunTrace,
+  startRunTraceFile,
+  tracedStep,
+} from "../../../run-trace.js";
+import type { RuntimeSession } from "../../../runtime.js";
+import { resolveRuntimePaths } from "../../../runtime-identity.js";
+import { SaveVisitStore, saveVisitStorePath } from "../../../save-visit-store.js";
+import { type CompanionLocale, resolveCompanionLocale } from "../../../settings/player-preference-store.js";
+import { buildGameSurfaceAuthoredCatalog } from "../../../tavern/catalog-service.js";
+import type { ChatVoiceSpeechPublisher } from "../../../voice.js";
+import {
+  consumeGameVoicePresentationAttachment,
+  type GameVoicePresentationAttachment,
+} from "../../../voice-gateway-client.js";
+import {
   type ActionRegistration,
   type BodyNodeAdmissionChallenge,
   type BodyNodeAdmissionResult,
@@ -69,6 +116,12 @@ import {
   validateBodyProgramStopResult,
   validateBodyProgramSubmitResult,
 } from "../bridge/protocol.js";
+import type { GameRuntimeBindingExecution } from "../continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.internal.js";
+import {
+  createStableGameRuntimeBindingIdentity,
+  createStardewRecoveryBindingContext,
+  readStardewRecoveryBindingContext,
+} from "../continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.js";
 import {
   createFarmhandCompanionPresentationPort,
   createFarmhandCompanionStatusPresenter,
@@ -76,12 +129,16 @@ import {
   createFarmhandSystemNoticePresenter,
   type FarmhandPresentationBridge,
 } from "../farmhand-companion-presentation.js";
+import { appendPhysicalFrictionObservations } from "../physical-friction-ledger.js";
+import { installStardewActionPolicyCatalogue } from "../stardew-action-policy-install.js";
 import {
   describeRefusalRemedy,
   type RefusalBlockerClass,
   refusalBlockerClass,
   STARDEW_REFUSAL_VOCABULARY,
 } from "../stardew-action-remedy.js";
+import { createMaterializerExperienceBridge } from "../stardew-experience-summary.js";
+import { materializeAuthenticatedStardewLaunchPorts } from "../stardew-integration-launcher-body-program.internal.js";
 import { StardewLogicalActionRecoveryJournal } from "../stardew-logical-action-recovery-journal.js";
 import {
   type BodyProgramNodeCatalogue,
@@ -119,70 +176,13 @@ import {
 } from "../tools/body-program-script-reads.js";
 import { planRefusalAnswer as shapePlanRefusalAnswer } from "../tools/plan-refusal-shape.js";
 import {
-  CompanionHostService,
-  createGamePresentationAdmissionProvider,
-  GameTurnLineageTracker,
-} from "../../../host-service.js";
-import { identityProfileMetadata } from "../../../identity-profile.js";
-import { createProgramEventDeliveryLedger, type ProgramSnapshotStaleness } from "../../../program-event-delivery.js";
-import {
-  CAP_SETTLED_FAILURE_CODE_ROOM,
-  createProgramSettlementReporter,
-  MAX_SETTLED_FAILURE_CHARS,
-  PROGRAM_SETTLED_DIGEST_SEMANTIC_KIND,
-  type SettledProgramAnswer,
-  watchProgramSettlement,
-} from "../../../program-settlement-digest.js";
-import {
-  type InFlightProgrammeReading,
-  isTerminalProgramStatus,
-  MAX_PROGRAM_STATUS_WAIT_MS,
-  type PlanAnswerNode,
-  type PlanBatchAnswer,
-  type ProgramStatusProgress,
-  type ProgramStatusWaitBound,
-  type ProgramStatusWaitFacts,
-  planBatchAnswer,
-  programStatusProgress,
-  readInFlightProgrammes,
-  waitForTerminalProgramStatus,
-  withProgramStatusWaitSignal,
-} from "../../../program-status-wait.js";
-import {
-  createRunTrace,
-  describeTraceFailure,
-  RUN_SPAN_NAMES,
-  RUN_TRACE_FILE_NAME,
-  type RunTrace,
-  startRunTraceFile,
-  tracedStep,
-} from "../../../run-trace.js";
-import type { RuntimeSession } from "../../../runtime.js";
-import { resolveRuntimePaths } from "../../../runtime-identity.js";
-import { type CompanionLocale, resolveCompanionLocale } from "../../../settings/player-preference-store.js";
-import { buildGameSurfaceAuthoredCatalog } from "../../../tavern/catalog-service.js";
-import type { ChatVoiceSpeechPublisher } from "../../../voice.js";
-import {
-  consumeGameVoicePresentationAttachment,
-  type GameVoicePresentationAttachment,
-} from "../../../voice-gateway-client.js";
-import type { ProductionGamePermit } from "../../../continuity-semantic-store/continuity-semantic-production-store.js";
-import type { GameRuntimeBindingExecution } from "../continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.internal.js";
-import {
-  createStableGameRuntimeBindingIdentity,
-  createStardewRecoveryBindingContext,
-  readStardewRecoveryBindingContext,
-} from "../continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.js";
-import { installStardewActionPolicyCatalogue } from "../stardew-action-policy-install.js";
-import { createMaterializerExperienceBridge } from "../stardew-experience-summary.js";
-import { materializeAuthenticatedStardewLaunchPorts } from "../stardew-integration-launcher-body-program.internal.js";
-import {
   type GameRuntimeMaterializer,
   type MaterializedGameRuntime,
+  materializeExactEnter,
   type OpaqueS4cMaterializationAdmission,
   type RuntimeDisposal,
-  materializeExactEnter,
 } from "./continuity-semantic-game-runtime-materializer.internal.js";
+import { createGameNoteSaveScope, totalDaysFromSnapshot, totalDaysFromWorldFact } from "./game-note-save-scope.js";
 import { createGameRuntimeAttachment } from "./game-runtime-attachment.js";
 import { assembleGameRuntimeContext } from "./game-runtime-context-assembly.js";
 import { applyPlanBailout, type PlanBailout, planCauseFamily } from "./plan-bailout.js";
@@ -893,7 +893,7 @@ function createBodyProgramTools(
           // `toolSlotMeaning` stays as the FALLBACK for an argument the surface describes nothing about. The
           // authoritative word for any particular action is that action's own `arguments[].description`, carried from
           // the Mod's declaration through the wire - so this field shrinking to a fallback is the point, not a loss.
-          return planDetails({ actions: shape.actions, toolSlotMeaning: PLAN_TOOL_SLOT_MEANING });
+          return planDetails(formatPlanShapeDetails(shape.actions));
         },
       }),
     ),
@@ -1241,6 +1241,78 @@ function readPlanShapeRequest(
 
 function isPlanSelector(value: unknown): value is string {
   return typeof value === "string" && /^[a-z][a-z0-9_]{0,127}$/u.test(value);
+}
+
+const SHARED_PLAN_DESCRIPTION_MIN_CHARS = 120;
+
+function nextSharedDescriptionKey(usedKeys: Set<string>, argName: string): string {
+  if (!usedKeys.has(argName)) return argName;
+  let suffix = 2;
+  while (usedKeys.has(`${argName}_${String(suffix)}`)) suffix += 1;
+  return `${argName}_${String(suffix)}`;
+}
+
+function collectSharedPlanDescriptions(actions: readonly PublishedPlanAction[]): {
+  textToKey: Map<string, string>;
+  shared: Record<string, string>;
+} {
+  const counts = new Map<string, { count: number; argName: string }>();
+  for (const action of actions) {
+    for (const arg of action.arguments) {
+      if (typeof arg.description !== "string" || arg.description.length < SHARED_PLAN_DESCRIPTION_MIN_CHARS) continue;
+      const existing = counts.get(arg.description);
+      counts.set(arg.description, { count: (existing?.count ?? 0) + 1, argName: existing?.argName ?? arg.name });
+    }
+  }
+  const textToKey = new Map<string, string>();
+  const shared: Record<string, string> = {};
+  const usedKeys = new Set<string>();
+  for (const [text, meta] of counts) {
+    if (meta.count < 2) continue;
+    const key = nextSharedDescriptionKey(usedKeys, meta.argName);
+    const refText = `See sharedArgumentDescriptions.${key}.`;
+    const netSaved = (meta.count - 1) * text.length - meta.count * refText.length - key.length - 8;
+    if (netSaved <= 0) continue;
+    usedKeys.add(key);
+    textToKey.set(text, key);
+    shared[key] = text;
+  }
+  return { textToKey, shared };
+}
+
+/**
+ * Hoists repeated long argument descriptions (such as `expectedTargetId` across a whole family) once into
+ * `sharedArgumentDescriptions` so family queries stop multiplying identical prose, while single-action queries and
+ * unique arguments remain verbatim.
+ */
+export function formatPlanShapeDetails(actions: readonly PublishedPlanAction[]): Readonly<{
+  actions: readonly PublishedPlanAction[];
+  sharedArgumentDescriptions?: Readonly<Record<string, string>>;
+  toolSlotMeaning: string;
+}> {
+  if (actions.length <= 1) return Object.freeze({ actions, toolSlotMeaning: PLAN_TOOL_SLOT_MEANING });
+  const { textToKey, shared } = collectSharedPlanDescriptions(actions);
+  if (textToKey.size === 0) return Object.freeze({ actions, toolSlotMeaning: PLAN_TOOL_SLOT_MEANING });
+  const compactedActions = Object.freeze(
+    actions.map((action) =>
+      Object.freeze({
+        ...action,
+        arguments: Object.freeze(
+          action.arguments.map((arg) => {
+            const key = typeof arg.description === "string" ? textToKey.get(arg.description) : undefined;
+            return key === undefined
+              ? arg
+              : Object.freeze({ ...arg, description: `See sharedArgumentDescriptions.${key}.` });
+          }),
+        ),
+      }),
+    ),
+  );
+  return Object.freeze({
+    actions: compactedActions,
+    sharedArgumentDescriptions: Object.freeze(shared),
+    toolSlotMeaning: PLAN_TOOL_SLOT_MEANING,
+  });
 }
 
 function planDetails(details: Readonly<Record<string, unknown>>) {
@@ -3257,7 +3329,7 @@ const planAnswerReading = (
  */
 function compactPlanNodeForModelText(node: unknown): unknown {
   if (!isRecord(node) || node.state !== "succeeded" || node.actionId === "for_each") return node;
-  if (!("evidence" in node) && !("postconditionVerification" in node)) return node;
+  if (!("evidence" in node || "postconditionVerification" in node)) return node;
   const { evidence: _evidence, postconditionVerification: _verdict, ...rest } = node;
   return rest;
 }
@@ -3273,13 +3345,13 @@ function compactNodesForModelText(nodes: readonly unknown[]): readonly unknown[]
 }
 
 function compactStatusSnapshotForModelText(snapshot: unknown): unknown {
-  if (!isRecord(snapshot) || !Array.isArray(snapshot.nodes)) return snapshot;
+  if (!(isRecord(snapshot) && Array.isArray(snapshot.nodes))) return snapshot;
   const nodes = compactNodesForModelText(snapshot.nodes);
   return nodes === snapshot.nodes ? snapshot : { ...snapshot, nodes };
 }
 
 function compactSettledAnswerForModelText(answer: unknown): unknown {
-  if (!isRecord(answer) || !Array.isArray(answer.nodes)) return answer;
+  if (!(isRecord(answer) && Array.isArray(answer.nodes))) return answer;
   const nodes = compactNodesForModelText(answer.nodes);
   return nodes === answer.nodes ? answer : { ...answer, nodes };
 }
@@ -3591,7 +3663,7 @@ export function createGameDayStartedHandler(
     }
     await runtime.refreshSharedPremisesAtDayBoundary({
       ...(totalDays === null ? {} : { currentTotalDays: totalDays }),
-      reflectSettled: !reflectionInFlight && !pendingExists,
+      reflectSettled: !(reflectionInFlight || pendingExists),
     });
     if (totalDays !== null && totalDays !== lastReflectedTotalDays && !reflectionInFlight && !pendingExists) {
       lastReflectedTotalDays = totalDays;
