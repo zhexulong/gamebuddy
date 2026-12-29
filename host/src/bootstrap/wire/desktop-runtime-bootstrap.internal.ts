@@ -57,6 +57,7 @@ import {
   type WindowsPathObjectIdentity,
   type WindowsPathSecurity,
 } from "../../windows-reparse-inspector/index.js";
+import { configureHostDiagnosticLog } from "./desktop-diagnostic-log.internal.js";
 import {
   clearDesktopHostLiveMarker,
   DESKTOP_HOST_EXIT_RECORD_DIRECTORY,
@@ -127,6 +128,7 @@ async function runAdmittedHostBootstrap(artifactRoot: string, controller: Deskto
   const frame = parseBootstrapFrame(controller.frame);
   await writeStatus("root-layout");
   const rootLayout = await validateRootLayout(frame.rootLayout, artifactRoot);
+  configureHostDiagnosticLog(rootLayout.operationalRoot);
   if (!(await publishDesktopHostLiveMarker(rootLayout.operationalRoot, process.pid))) {
     throw unavailable("host_live_marker_unwritable");
   }

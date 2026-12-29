@@ -271,6 +271,10 @@ export async function inspectWindowsPathSecurity(capability, absolutePath) {
       compiledArtifact("bootstrap", "wire", "desktop-host-exit-record.internal.js"),
       join(moduleDirectory, "bootstrap", "wire", "desktop-host-exit-record.internal.js"),
     );
+    await cp(
+      compiledArtifact("bootstrap", "wire", "desktop-diagnostic-log.internal.js"),
+      join(moduleDirectory, "bootstrap", "wire", "desktop-diagnostic-log.internal.js"),
+    );
     await cp(compiledArtifact("deployment-manifest.js"), join(moduleDirectory, "deployment-manifest.js"));
     await cp(
       compiledArtifact("deployment-manifest-top-level-keys.generated.js"),

@@ -208,6 +208,11 @@ test("Host bootstrap reaches private composition construction for a valid root a
       join(generationRoot, "shared-premises-store.js"),
       'export const SHARED_PREMISES_STORE_FILE = "shared-premises-by-save.json";\n',
     );
+    await mkdir(join(generationRoot, "settings"), { recursive: true });
+    await writeFile(
+      join(generationRoot, "settings", "player-preference-store.js"),
+      'export function playerPreferencePath() { return ""; }\nexport class PlayerPreferenceStore {}\n',
+    );
     await cp(
       resolve(sourceDirectory, "..", "..", "desktop-presentation-handoff.internal.js"),
       join(generationRoot, "desktop-presentation-handoff.internal.js"),
@@ -243,6 +248,10 @@ test("Host bootstrap reaches private composition construction for a valid root a
     await cp(
       resolve(sourceDirectory, "..", "..", "bootstrap", "wire", "desktop-host-exit-record.internal.js"),
       join(generationRoot, "bootstrap", "wire", "desktop-host-exit-record.internal.js"),
+    );
+    await cp(
+      resolve(sourceDirectory, "..", "..", "bootstrap", "wire", "desktop-diagnostic-log.internal.js"),
+      join(generationRoot, "bootstrap", "wire", "desktop-diagnostic-log.internal.js"),
     );
     await cp(
       resolve(sourceDirectory, "..", "..", "composition", "desktop-host-reclamation.js"),
