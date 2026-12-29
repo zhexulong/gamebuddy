@@ -3,15 +3,15 @@ import { dirname, join, resolve } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { FACT_PRODUCER, CompanionEventPump, type PendingBatch } from "./event-pump.js";
+import { CompanionEventPump, FACT_PRODUCER, type PendingBatch } from "./event-pump.js";
 import { STARDEW_REFUSAL_VOCABULARY } from "./extensions/stardew/stardew-action-remedy.js";
 import {
   createProgramSettlementReporter,
   MAX_SETTLED_DIGEST_NODES,
   programSettledDigest,
+  type SettledProgramAnswer,
   settledProgramAnswer,
   watchProgramSettlement,
-  type SettledProgramAnswer,
 } from "./program-settlement-digest.js";
 import type { PlanAnswerNode } from "./program-status-wait.js";
 import { planBatchAnswer } from "./program-status-wait.js";
@@ -416,7 +416,7 @@ test("the digest is wired to the pump on the one path every program takes", asyn
     materializer,
     // The two effects stay in THIS block, in this order - a statement may join them (the recorded-program set does), and
     // `[^}]*` keeps the match inside the block rather than anywhere in the file.
-    /if \(code === "accepted" \|\| code === "idempotent"\) \{[^}]*revealReaders\(\);[^}]*startSettlementWatch\(request\.programId, request\.nodes\);/u,
+    /if \(code === "accepted" \|\| code === "idempotent"\) \{[^}]*startSettlementWatch\(request\.programId, request\.nodes\);/u,
   );
   assert.match(
     materializer,

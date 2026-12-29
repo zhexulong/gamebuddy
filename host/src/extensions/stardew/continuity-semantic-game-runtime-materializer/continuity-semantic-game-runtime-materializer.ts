@@ -228,12 +228,6 @@ const watchBailouts = new Map<string, PlanBailout>();
  */
 const MAX_TRACKED_BAILOUTS = 256;
 let nextLocalProgramStopEpoch = Math.max(1, Date.now());
-/** The program's readers and cancel control: they answer only for a program a submission recorded. */
-const programReaderToolNames = Object.freeze([
-  "stardew_action_program_status",
-  "stardew_action_program_events",
-  "stardew_action_program_stop",
-]);
 
 /** The wire's own maximum page size, so the settled-stamp read reaches a program's tail in the fewest pages. */
 const SETTLED_DIGEST_EVENT_PAGE_SIZE = 32;
@@ -350,7 +344,6 @@ function createBodyProgramTools(
   connection: GameConnection,
   mountedPolicy: IntegrationActionPolicy,
   retainedPolicyIdentity: FarmhandPolicyIdentity,
-  revealReaders: () => void,
   runTrace: RunTrace,
   announceSettledFact: (fact: WorldFact) => void,
   /**
@@ -535,12 +528,11 @@ function createBodyProgramTools(
     const result = await invoke(request, validateBodyProgramCandidateRequest, validateBodyProgramSubmitResult, (port) =>
       port.submit(request),
     );
-    // Only a recorded program gives the readers anything to answer; a rejected candidate leaves none.
+    // Only a recorded program gives the watch anything to follow; a rejected candidate leaves none.
     const details: unknown = result.details;
     const code = isRecord(details) ? details.code : undefined;
     if (code === "accepted" || code === "idempotent") {
       activeSubmittedProgramIds.add(request.programId);
-      revealReaders();
       startSettlementWatch(request.programId, request.nodes);
     }
     return result;
@@ -914,10 +906,7 @@ function createBodyProgramTools(
         // calls, `waitMs` median 30,000 (the cap), 248 s blocked - the description advertised waiting, so it waited.
         description:
           'One submitted plan\'s journal state and its `progress`: `total`, `settled`, `remaining`, `running` (dispatched, receipt owed), `queued`, and `current` with `observedInStateMs` - how long this Host has watched that node in its state, so `0` means it has just appeared. This is a DIAGNOSTIC, not a progress bar: a plan\'s progress reaches you as receipts, so read this when a settlement you expected never arrived, or when a step looks stuck - not after every submission. `waitMs` is a rare opt-in that holds your turn until the plan settles or the bound expires: `waited.terminality` is what the last read PROVED (`terminal`, `active`, or `unknown` when the answer could not be classified at all) and `waited.unreadable` names what could not be read, so "it is still running" and "I could not read your plan" are never the same answer; `waited.snapshotChanged: false` means nothing moved, and `waited.unsettled` names what is still holding the wait - the plan, the node it is on, and the publication that ends it (`node_receipt`, `node_dispatch` or `program_terminal`). While it holds the turn you cannot stop, append or steer, so leave it out unless this turn genuinely needs the settled answer. `staleSnapshotReplaced` means the journal answered once from a state it had already moved past (`stale_snapshot:eventHighWater=N;delivered=M`) and this answer is the current re-read, so you are reading the plan\'s real state; `staleSnapshot` means the answer in front of you IS that older snapshot because the re-read did not catch up, so `state` describes where the plan was at N and must not be read as its current state.',
-        // Mounted only once a submission has been recorded (see mountProgramReadersAfterSubmission); until then it can
-        // only be read as empty, and two always-empty readers are what an agent polls instead of submitting the plan at
-        // all.
-        defaultActive: false,
+        // Mounted from session start so `tools[]` stays byte-identical across the session (preserving KV prefix cache).
         parameters: bodyProgramToolParameters("stardew_action_program_status"),
         execute: async (_toolCallId, params) => {
           if (!isBodyProgramStatusRequest(params)) throw new Error("invalid_body_program_tool_arguments");
@@ -997,8 +986,7 @@ function createBodyProgramTools(
         // running plan can be followed", which is a progress bar by another name - the receipts already do that.
         description:
           "One page of a submitted plan's event log: a bounded record per node transition, in order - the detail behind an outcome, not the outcome itself. It is a log to read when something needs explaining (a step that failed, a skip, a settlement you expected and never got), not a progress bar: do NOT poll it - the plan's steps reach you as receipts on their own. Page with cursor + pageSize; the returned cursor continues the read.",
-        // Same disclosure rule as `_status`: no program, no event log.
-        defaultActive: false,
+        // Mounted from session start so `tools[]` stays byte-identical across the session (preserving KV prefix cache).
         parameters: bodyProgramToolParameters("stardew_action_program_events"),
         execute: async (_toolCallId, params) => {
           if (!isBodyProgramEventsRequest(params)) throw new Error("invalid_body_program_tool_arguments");
@@ -1018,7 +1006,6 @@ function createBodyProgramTools(
         label: "stardew_action_program_stop",
         description:
           "Explicitly stop an active submitted program (or 'all' active programs) cleanly at the Mod stop fence when replacing, cancelling, or decluttering background work.",
-        defaultActive: false,
         parameters: Type.Object(
           {
             programId: Type.String({
@@ -2742,21 +2729,6 @@ function createBodyProgramToolCloser(consumer: BodyProgramConsumer): () => Promi
 }
 
 /**
- * The mounting decision for the two program readers, in one place: `defaultActive: false` keeps them out of the
- * mounted set until a submission is recorded, and this is the only way in. Progressive disclosure may only reduce
- * the current context and never grants or revokes a permission (design/architecture/game-action-model.md,
- * 发布和可见性), so the readers are added to whatever is already mounted and never mount an action or a capability.
- */
-function mountProgramReadersAfterSubmission(session: RuntimeSession["session"]): () => void {
-  let revealed = false;
-  return () => {
-    if (revealed) return;
-    revealed = true;
-    session.setActiveToolsByName([...session.getActiveToolNames(), ...programReaderToolNames]);
-  };
-}
-
-/**
  * The refusal this submission must be answered with, or `null` when it may be sent: the identity this runtime mounted
  * against the one the connection publishes now, then every node against this connection's own catalogue.
  *
@@ -3708,7 +3680,6 @@ function initialGameNoteTotalDays(
 }
 
 type GameEnterMountState = {
-  revealProgramReaders: () => void;
   announceHostFact: (fact: WorldFact, producedBy: FactProducer) => void;
   observeSettledProgramNodes: (
     nodes: readonly Readonly<{ actionId?: string; state?: string; reasonCode?: string }>[],
@@ -3723,7 +3694,6 @@ type GameEnterMount = Readonly<{
   companionLocale: CompanionLocale;
   constructed: Awaited<ReturnType<typeof createMaterializedGameRuntime>>;
   closeFixedTools: () => Promise<void>;
-  bodyProgramMounted: boolean;
   planWaitController: ReturnType<typeof createPlanWaitController>;
   speechBridge: ReturnType<typeof createCompanionTurnSpeechBridge>;
   state: GameEnterMountState;
@@ -3790,7 +3760,7 @@ async function prepareGameEnterMount(
     `BODY_PROGRAM_MOUNT ${JSON.stringify({
       unavailableReason: bodyProgramUnavailableReason,
       mounted: bodyProgramMounted,
-      readers: bodyProgramMounted ? "after_first_submission" : null,
+      readers: bodyProgramMounted ? "at_mount" : null,
     })}\n`,
   );
   if (bodyProgramMounted)
@@ -3800,7 +3770,6 @@ async function prepareGameEnterMount(
   // Resolve exactly once for this construction; closures and adapter tools
   // share this same object while live state remains freshly read per call.
   const state: GameEnterMountState = {
-    revealProgramReaders: () => {},
     announceHostFact: () => {},
     observeSettledProgramNodes: () => {},
   };
@@ -3817,7 +3786,6 @@ async function prepareGameEnterMount(
         execution.connection,
         mountedPolicy,
         retainedPolicyIdentity,
-        () => state.revealProgramReaders(),
         runTrace,
         (fact) => state.announceHostFact(fact, FACT_PRODUCER.programSettlement),
         permit.gameSessionId,
@@ -3873,7 +3841,6 @@ async function prepareGameEnterMount(
     companionLocale,
     constructed,
     closeFixedTools,
-    bodyProgramMounted,
     planWaitController,
     speechBridge,
     state,
@@ -3896,7 +3863,6 @@ async function composeGameEnterRuntime(
     companionLocale,
     constructed,
     closeFixedTools,
-    bodyProgramMounted,
     planWaitController,
     speechBridge,
     state,
@@ -3919,7 +3885,6 @@ async function composeGameEnterRuntime(
   // `startRunTraceFile`): the evidence package is written before teardown, and a killed run never reaches
   // teardown at all, so a trace written only by the flush below would not exist for either.
   const traceFile = startRunTraceFile(join(dirname(runtime.paths.runManifestPath), RUN_TRACE_FILE_NAME), runTrace);
-  if (bodyProgramMounted) state.revealProgramReaders = mountProgramReadersAfterSubmission(runtime.session);
   await runtime.recoverStardewExecutionReceipts?.(
     Object.freeze({
       scope: recovery.identity,

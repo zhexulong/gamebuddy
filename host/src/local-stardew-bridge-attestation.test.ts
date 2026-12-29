@@ -1,57 +1,58 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { readFileSync } from "node:fs";
+import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { createServer, type Server, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test, { beforeEach } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
-import { programStatusProgress } from "./program-status-wait.js";
-
-import { EXPRESSION_ONLY_ACTION_IDS } from "./extensions/stardew/tools/action-registry.js";
+import { loadHostDeploymentManifest } from "./deployment-manifest.js";
 import {
-  createGameRuntimeBindingFromReceiptBackedLaunch,
-  type GameRuntimeBinding,
-} from "./extensions/stardew/continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.js";
+  type ActionRegistration,
+  type BridgeMessage,
+  type ExecutionReceipt,
+  type Scope,
+  type Snapshot,
+  validateBodyProgramCandidateRequest,
+} from "./extensions/stardew/bridge/protocol.js";
 import {
   type GameRuntimeBindingExecution,
   reserveGameRuntimeMaterialization,
   withConsumedBindingExecution,
 } from "./extensions/stardew/continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.internal.js";
 import {
+  createGameRuntimeBindingFromReceiptBackedLaunch,
+  type GameRuntimeBinding,
+} from "./extensions/stardew/continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.js";
+import {
   materializeExactEnter,
   type OpaqueS4cMaterializationAdmission,
 } from "./extensions/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.internal.js";
-import { loadHostDeploymentManifest } from "./deployment-manifest.js";
-import { readSourceShape } from "./test-support/source-shape.test-support.js";
+import {
+  createHostGameRuntimeMaterializer,
+  planExecutionPhase,
+} from "./extensions/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.js";
+import { observeMaterializedProductionRuntimeForTest } from "./extensions/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.test-support.js";
+import { LocalStardewBridgeClient } from "./extensions/stardew/local-stardew-bridge.js";
+import { STARDEW_GAME_INTEGRATION_ADAPTER } from "./extensions/stardew/stardew-game-integration-adapter.js";
+import { EXPRESSION_ONLY_ACTION_IDS } from "./extensions/stardew/tools/action-registry.js";
 import {
   describeEmptyPlanHint,
+  legalPlanActionIds,
   MAX_PLAN_NODES,
   PLAN_ACTION_LIFECYCLES,
   PLAN_TOOL_SLOT_MEANING,
-  legalPlanActionIds,
   planActionsFromRegistrations,
   planProgramId,
   planSettlementNote,
   STEP_UNDONE_ACTION_IDS,
 } from "./extensions/stardew/tools/body-program-script.js";
-import { planExecutionPhase } from "./extensions/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.js";
-import { createHostGameRuntimeMaterializer } from "./extensions/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.js";
-import { observeMaterializedProductionRuntimeForTest } from "./extensions/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.test-support.js";
 import { assertReceiptBackedLaunch } from "./integration-launcher.js";
 import { bindWindowsStaleLockReclaimer } from "./path-lock.js";
+import { programStatusProgress } from "./program-status-wait.js";
+import { readSourceShape } from "./test-support/source-shape.test-support.js";
 import { createBuildWindowsStaleLockReclaimer } from "./windows-stale-lock-reclaimer/index.js";
-import { LocalStardewBridgeClient } from "./extensions/stardew/local-stardew-bridge.js";
-import {
-  validateBodyProgramCandidateRequest,
-  type ActionRegistration,
-  type BridgeMessage,
-  type ExecutionReceipt,
-  type Scope,
-  type Snapshot,
-} from "./extensions/stardew/bridge/protocol.js";
-import { STARDEW_GAME_INTEGRATION_ADAPTER } from "./extensions/stardew/stardew-game-integration-adapter.js";
 
 /**
  * The plan answer's node buckets, zero-filled. `counts` replaced `nodeCount`: one number said how many nodes the program
@@ -76,14 +77,15 @@ function planCounts(total: number, overrides: Readonly<Record<string, number>> =
 }
 
 const testAdapter = STARDEW_GAME_INTEGRATION_ADAPTER;
+
 import {
   createStardewIntegrationLaunchHandleFromAuthenticatedBridge,
   getAuthenticatedStardewPresentationPortForPreview,
   STARDEW_INTEGRATION_LAUNCHER,
 } from "./extensions/stardew/stardew-integration-launcher.js";
 import {
-  requireLiveConnection,
   materializeAuthenticatedStardewLaunchPorts,
+  requireLiveConnection,
 } from "./extensions/stardew/stardew-integration-launcher-body-program.internal.js";
 
 const scope: Scope = Object.freeze({
@@ -608,7 +610,7 @@ test("S4c body-program admission expires with its factory callback and rejects f
   });
 });
 
-test("actual attested pipe mounts no program reader until a submission is recorded, and the plan tool's description teaches the contract without a copyable program tree", async () => {
+test("actual attested pipe mounts all program tools from start, and the plan tool's description teaches the contract without a copyable program tree", async () => {
   const requests: BridgeMessage[] = [];
   await withHelloAck(
     "farmhand_client",
@@ -662,7 +664,12 @@ test("actual attested pipe mounts no program reader until a submission is record
         // compiles a script and submits the program it produced, and the read-only shape of one action, are offered - and
         // the raw program tool that used to sit beside them is RETIRED (`stardew_submit_action_program`, superseded by
         // `stardew_plan_work`, whose every node carries `bindings: {}`).
-        assert.deepEqual(fixedToolNames, ["stardew_plan_shape", "stardew_plan_work"]);
+        assert.deepEqual(fixedToolNames, [
+          "stardew_action_program_events",
+          "stardew_action_program_status",
+          "stardew_plan_shape",
+          "stardew_plan_work",
+        ]);
         const execute = async (name: string, params: Record<string, unknown>) => {
           const tool = tools.find((current) => current.name === name);
           assert.ok(tool, `missing ${name}`);
@@ -1170,7 +1177,7 @@ test("a plan compiled against the live catalog reaches the Mod as the program th
 test("a plan answers each node's own state by index, so a refusal cannot be read as a success", async () => {
   const requests: BridgeMessage[] = [];
   /** What the Mod's journal holds at the current stage, stage by stage. */
-  let program: { outcome: string; states: readonly Readonly<{ state: string; code?: string }>[] } = {
+  const program: { outcome: string; states: readonly Readonly<{ state: string; code?: string }>[] } = {
     outcome: "active",
     states: [],
   };
@@ -1694,7 +1701,7 @@ test("the Game surface offers one plan tool instead of the flat per-action tools
         const variable = loop[1] as string;
         const family = loop[2] as string;
         assert.ok(shape.all.includes(family), `the example iterates ${family}, a field the Snapshot type declares`);
-        const call = new RegExp(`builder\\.([a-z0-9_]+)\\(\\{ (.*) \\}\\);`, "u").exec(callLine ?? "");
+        const call = /builder\.([a-z0-9_]+)\(\{ (.*) \}\);/u.exec(callLine ?? "");
         assert.ok(call, "the example makes one builder call");
         const action = surface.actions.find((entry) => entry.actionId === call[1]);
         assert.ok(action, `${String(call[1])} is an action the surface publishes`);
@@ -1823,7 +1830,7 @@ test("over the published catalog the mounted Game surface carries no per-action 
           // THE SAME TWO DECLARATIONS THE BUILDER ITSELF APPLIES: a gesture is one step by nature, and a step the next one
           // undoes is not a plan step (`STEP_UNDONE_ACTION_IDS`) - so neither is one of the builder's methods.
           executableActionIds
-            .filter((actionId) => !expressionOnly.has(actionId) && !STEP_UNDONE_ACTION_IDS.includes(actionId))
+            .filter((actionId) => !(expressionOnly.has(actionId) || STEP_UNDONE_ACTION_IDS.includes(actionId)))
             .sort(),
           "the plan builder carries every executable published action except the declared exceptions",
         );
@@ -1837,7 +1844,7 @@ test("over the published catalog the mounted Game surface carries no per-action 
   );
 });
 
-test("program readers mount only once a submission is recorded, because before that they can only be read as empty", async () => {
+test("program readers mount from session start and active tools stay immutable across refused and accepted submissions", async () => {
   const requests: BridgeMessage[] = [];
   let submissionsSeen = 0;
   await withHelloAck(
@@ -1886,18 +1893,18 @@ test("program readers mount only once a submission is recorded, because before t
           const result = await tool.execute("reader-mount", params, new AbortController().signal, () => undefined);
           return result.details as Record<string, unknown> & { code?: string };
         };
+        const toolsAtMount = [...mounted()].sort();
         assert.ok(mounted().includes("stardew_plan_work"));
-        assert.equal(mounted().includes("stardew_action_program_status"), false);
-        assert.equal(mounted().includes("stardew_action_program_events"), false);
-        // A REFUSED SUBMISSION RECORDS NOTHING, so it mounts nothing to read. The bridge below refuses the first
-        // candidate and accepts the second, which is the pair this case is about: the plan tool compiles both, so what
-        // differs is only what the Mod did with them.
+        assert.ok(mounted().includes("stardew_action_program_status"));
+        assert.ok(mounted().includes("stardew_action_program_events"));
+        assert.ok(mounted().includes("stardew_action_program_stop"));
+        // Active tools stay immutable across both refused and accepted submissions so the KV prefix never invalidates
+        // mid-session via `toolsAdded`. The bridge refuses the first candidate and accepts the second.
         const refusedPlan = (await execute("stardew_plan_work", {
           script: "builder.move_to_tile({ x: 5, y: 8 });",
         })) as { submitted?: string };
         assert.equal(refusedPlan.submitted, "rejected");
-        assert.equal(mounted().includes("stardew_action_program_status"), false);
-        assert.equal(mounted().includes("stardew_action_program_events"), false);
+        assert.deepEqual([...mounted()].sort(), toolsAtMount);
         // `waitMs: 0`: the settlement hold is its own contract and this case is about what is MOUNTED, so the call keeps
         // its turn free instead of waiting on a fixture whose journal never settles.
         const acceptedPlan = (await execute("stardew_plan_work", {
@@ -1905,8 +1912,7 @@ test("program readers mount only once a submission is recorded, because before t
           waitMs: 0,
         })) as { submitted?: string; programId?: string };
         assert.equal(acceptedPlan.submitted, "accepted");
-        assert.ok(mounted().includes("stardew_action_program_status"));
-        assert.ok(mounted().includes("stardew_action_program_events"));
+        assert.deepEqual([...mounted()].sort(), toolsAtMount);
         const recordedProgramId = acceptedPlan.programId;
         assert.equal(typeof recordedProgramId, "string", "an accepted plan names the program the readers answer for");
         assert.equal((await execute("stardew_action_program_status", { programId: recordedProgramId })).code, "found");
@@ -2290,6 +2296,9 @@ test("a plan naming an action this connection no longer enables is refused befor
           ),
         );
         const tools = observeMaterializedProductionRuntimeForTest(materialized).session.agent.state.tools;
+        const toolsAtMount = observeMaterializedProductionRuntimeForTest(materialized)
+          .session.agent.state.tools.map((tool) => tool.name)
+          .sort();
         const planTool = tools.find((current) => current.name === "stardew_plan_work");
         assert.ok(planTool);
         // The script compiles - `move_to_tile` has an argument contract on this bridge - so what refuses it is the
@@ -2309,10 +2318,12 @@ test("a plan naming an action this connection no longer enables is refused befor
           [],
           "the refusal is answered before the port is asked, so no candidate reached the Mod",
         );
-        assert.equal(
-          tools.some((tool) => tool.name === "stardew_action_program_status"),
-          false,
-          "and nothing was recorded, so no reader is mounted",
+        assert.deepEqual(
+          observeMaterializedProductionRuntimeForTest(materialized)
+            .session.agent.state.tools.map((tool) => tool.name)
+            .sort(),
+          toolsAtMount,
+          "a refused plan must leave the mounted tool set immutable",
         );
       } finally {
         await materialized?.close();
