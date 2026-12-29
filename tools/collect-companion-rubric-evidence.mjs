@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
@@ -400,6 +400,55 @@ function readRunProvenance(root) {
   });
 }
 
+function extractSpeechDelivery(report, pair) {
+  const multiplayer = report.multiplayer ?? pair.multiplayer ?? null;
+  const speech = multiplayer?.speechDelivery ?? null;
+  if (!speech) return null;
+  return Object.freeze({
+    armedLines: speech.armedLines ?? null,
+    arrivedLines: speech.arrivedLines ?? null,
+    deliveryRate: speech.deliveryRate ?? null,
+    droppedSteps: Object.freeze([...(speech.droppedSteps ?? [])]),
+    presentationPieceCount: speech.presentationPieceCount ?? null,
+    bubbleBroadcastCount: speech.bubbleBroadcastCount ?? null,
+    scheduledGatesArmed: multiplayer?.askedGates ?? null,
+    scheduledGatesArrived: multiplayer?.arrivedLines ?? null,
+    allArmedPlayerLines: multiplayer?.armedLines ?? null,
+  });
+}
+
+function extractPresentationDelivery(report, pair) {
+  const presentation =
+    report.presentationDelivery ??
+    report.readings?.presentationDelivery ??
+    pair.presentationDelivery ??
+    pair.readings?.presentationDelivery ??
+    null;
+  if (!presentation) return null;
+  return Object.freeze({
+    examined: presentation.examined ?? null,
+    refused: presentation.refused?.length ?? 0,
+    cadence: presentation.cadence ?? null,
+    turnsSeen: presentation.turnsSeen ?? null,
+    chatReceipts: presentation.chatReceipts ?? null,
+  });
+}
+
+function appendDeliveryLines(lines, run) {
+  if (run.speechDelivery) {
+    const sd = run.speechDelivery;
+    lines.push(
+      `- speechDelivery: armedLines=${sd.armedLines} arrivedLines=${sd.arrivedLines} deliveryRate=${sd.deliveryRate} droppedSteps=\`${JSON.stringify(sd.droppedSteps ?? [])}\` presentationPieceCount=${sd.presentationPieceCount} bubbleBroadcastCount=${sd.bubbleBroadcastCount} (scheduledGatesArrived=${sd.scheduledGatesArrived}/${sd.scheduledGatesArmed}, allArmedPlayerLines=${sd.allArmedPlayerLines})`,
+    );
+  }
+  if (run.presentationDelivery) {
+    const pd = run.presentationDelivery;
+    lines.push(
+      `- presentationDelivery: examined=${pd.examined} refused=${pd.refused} turnsSeen=${pd.turnsSeen ?? "?"} chatReceipts=${pd.chatReceipts ?? 0}`,
+    );
+  }
+}
+
 export function collectRunEvidence(runRoot) {
   const root = resolve(runRoot);
   const { report, traceDigest } = readRunFiles(root);
@@ -409,7 +458,6 @@ export function collectRunEvidence(runRoot) {
   const sessionEvidence = extractSessionEvidence(sessionPaths);
   const provenance = readRunProvenance(root);
   const context = readContextEvidence(ledger?.dbPath, ledger?.scope ?? {});
-  const presentation = report.presentationDelivery ?? pair.presentationDelivery ?? null;
   return Object.freeze({
     runRoot: root,
     collectorGitHead: provenance.collector.gitHead,
@@ -472,12 +520,8 @@ export function collectRunEvidence(runRoot) {
     memoryRecall: report.memoryRecall ?? pair.memoryRecall ?? null,
     chatCrossSurface: report.chatCrossSurface ?? pair.chatCrossSurface ?? null,
     personalAnecdote: report.personalAnecdote ?? pair.personalAnecdote ?? null,
-    presentationDelivery: presentation
-      ? Object.freeze({
-          examined: presentation.examined ?? null,
-          refused: presentation.refused?.length ?? 0,
-        })
-      : null,
+    speechDelivery: extractSpeechDelivery(report, pair),
+    presentationDelivery: extractPresentationDelivery(report, pair),
     traceDigest,
   });
 }
@@ -534,6 +578,7 @@ export function renderEvidenceMarkdown(evidence) {
       );
     }
     if (run.scenarioOutcome) lines.push(`- scenarioOutcome: \`${JSON.stringify(run.scenarioOutcome)}\``);
+    appendDeliveryLines(lines, run);
     if (run.chatCrossSurface) {
       const cs = run.chatCrossSurface;
       lines.push(

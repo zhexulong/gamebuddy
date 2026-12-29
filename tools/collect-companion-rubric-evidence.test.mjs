@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import {
-  GAME_LATENCY_BUDGET_MS,
   assessGameLatencyBudget,
+  collectRunEvidence,
   extractSessionEvidence,
+  GAME_LATENCY_BUDGET_MS,
   renderEvidenceMarkdown,
 } from "./collect-companion-rubric-evidence.mjs";
 
@@ -306,6 +307,74 @@ test("GAME_LATENCY_BUDGET_MS and extractSessionEvidence attribute serial retriev
     );
     assert.equal(fastBudget.withinBudget, true);
     assert.equal(fastBudget.bottleneck, "within_budget");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("collectRunEvidence and renderEvidenceMarkdown preserve readings.presentationDelivery and multiplayer.speechDelivery", () => {
+  const dir = mkdtempSync(join(tmpdir(), "companion-evidence-delivery-"));
+  try {
+    mkdirSync(join(dir, "trace"), { recursive: true });
+    writeFileSync(
+      join(dir, "trace", "paired-report.json"),
+      JSON.stringify({
+        state: "passed",
+        reasonCode: "all_four_slices_passed",
+        allSlicesPassed: true,
+        durationSeconds: 120,
+        daysRun: 1,
+        days: [],
+        readings: {
+          presentationDelivery: {
+            examined: 15,
+            refused: [],
+            cadence: { state: "measured", bubbles: 15, shortestGapMs: 7417, medianGapMs: 27878, gaps: 14 },
+            turnsSeen: 15,
+            chatReceipts: 0,
+          },
+        },
+        multiplayer: {
+          armedLines: 10,
+          arrivedLines: 2,
+          askedGates: 2,
+          speechDelivery: {
+            armedLines: 10,
+            arrivedLines: 10,
+            deliveryRate: 1,
+            droppedSteps: [],
+            presentationPieceCount: 15,
+            bubbleBroadcastCount: 26,
+          },
+        },
+      }),
+      "utf8",
+    );
+    const collected = collectRunEvidence(dir);
+    assert.deepEqual(collected.speechDelivery, {
+      armedLines: 10,
+      arrivedLines: 10,
+      deliveryRate: 1,
+      droppedSteps: [],
+      presentationPieceCount: 15,
+      bubbleBroadcastCount: 26,
+      scheduledGatesArmed: 2,
+      scheduledGatesArrived: 2,
+      allArmedPlayerLines: 10,
+    });
+    assert.deepEqual(collected.presentationDelivery, {
+      examined: 15,
+      refused: 0,
+      cadence: { state: "measured", bubbles: 15, shortestGapMs: 7417, medianGapMs: 27878, gaps: 14 },
+      turnsSeen: 15,
+      chatReceipts: 0,
+    });
+    const md = renderEvidenceMarkdown([collected]);
+    assert.match(
+      md,
+      /speechDelivery: armedLines=10 arrivedLines=10 deliveryRate=1 droppedSteps=`\[\]` presentationPieceCount=15 bubbleBroadcastCount=26 \(scheduledGatesArrived=2\/2, allArmedPlayerLines=10\)/,
+    );
+    assert.match(md, /presentationDelivery: examined=15 refused=0 turnsSeen=15 chatReceipts=0/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
