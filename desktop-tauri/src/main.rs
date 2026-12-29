@@ -1139,6 +1139,15 @@ fn main() {
     let is_primary = primary_lease.is_some();
     let plan = secondary_plan
         .unwrap_or_else(|| build_startup_plan(args.into_iter(), &mut sidecar_process));
+    if sidecar_launch::dev_browser_hook_enabled(&|name| std::env::var(name).ok()) {
+        let exit_code = run_dev_browser_hook_session(is_primary, &plan, sidecar_process.as_ref());
+        drop(sidecar_process);
+        drop(primary_lease);
+        if exit_code != 0 {
+            std::process::exit(exit_code);
+        }
+        return;
+    }
     let active_origin = Arc::new(Mutex::new(None::<String>));
     let allowed_error_data_url = Arc::new(Mutex::new(None::<String>));
     let brand_icon_preference_root = resolve_operational_root();
@@ -1340,6 +1349,41 @@ fn main() {
         std::process::exit(1);
     }
     drop(primary_lease);
+}
+
+fn run_dev_browser_hook_session(
+    is_primary: bool,
+    plan: &StartupPlan,
+    sidecar_process: Option<&sidecar_launch::SidecarProcess>,
+) -> i32 {
+    if is_primary && let Err(error) = instance::start_primary_intent_server(|_intent| {}) {
+        eprintln!("primary intent server unavailable: {error}");
+    }
+    if let StartupPlan::ErrorHtml(html) = plan {
+        let body = html
+            .split_once("<details>")
+            .map_or(html.as_str(), |(_, tail)| tail);
+        let condensed: String = body
+            .chars()
+            .map(|ch| if ch == '\r' || ch == '\n' { ' ' } else { ch })
+            .take(2000)
+            .collect();
+        eprintln!(
+            "{}",
+            serde_json::json!({
+                "event": "dev_browser_hook_error",
+                "notice": condensed,
+            })
+        );
+        return 1;
+    }
+    if !should_spawn_host_exit_watch(Some(plan), sidecar_process) {
+        return 0;
+    }
+    while poll_spawned_host_exit(sidecar_process) == HostWatchPoll::StillRunning {
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    0
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

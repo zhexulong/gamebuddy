@@ -40,6 +40,10 @@ pub(crate) const HOST_RUNTIME_PLATFORM: &str = "win32";
 pub(crate) const HOST_RUNTIME_ARCH: &str = "x64";
 pub(crate) const HOST_SURFACE: &str = "composed-reference-game";
 pub(crate) const HOST_EMBEDDED_RUNTIME: &str = "1";
+pub(crate) const DEV_BROWSER_HOOK_ENABLE_ENV: &str = "GAMEBUDDY_DEV_BROWSER_HOOK";
+pub(crate) const DEV_BROWSER_HOOK_COMMAND_ENV: &str = "GAMEBUDDY_DESKTOP_BROWSER_COMMAND";
+pub(crate) const DEV_BROWSER_HOOK_ENABLE_VALUE: &str = "1";
+pub(crate) const DEV_BROWSER_UNAVAILABLE_CATEGORY: &str = "presentation_dev_browser_unavailable";
 
 pub(crate) const REQUIRED_HOST_ENVIRONMENT: [&str; 7] = [
     "PATH",
@@ -275,6 +279,41 @@ fn unix_ms_now() -> u64 {
         .duration_since(UNIX_EPOCH)
         .map(|duration| u64::try_from(duration.as_millis()).unwrap_or(u64::MAX))
         .unwrap_or(0)
+}
+
+pub(crate) fn dev_browser_hook_enabled(environment: &dyn Fn(&str) -> Option<String>) -> bool {
+    environment(DEV_BROWSER_HOOK_ENABLE_ENV).as_deref() == Some(DEV_BROWSER_HOOK_ENABLE_VALUE)
+}
+
+pub(crate) fn dev_browser_hook_command(
+    environment: &dyn Fn(&str) -> Option<String>,
+) -> Option<Option<String>> {
+    if !dev_browser_hook_enabled(environment) {
+        return None;
+    }
+    let command = environment(DEV_BROWSER_HOOK_COMMAND_ENV)
+        .map(|value| value.trim().to_owned())
+        .filter(|value| !value.is_empty());
+    Some(command)
+}
+
+fn invoke_dev_browser_hook(command: Option<&str>, entry: &str) -> bool {
+    let Some(command) = command else {
+        return false;
+    };
+    let mut process = std::process::Command::new(command);
+    process
+        .arg(entry)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        process.creation_flags(CREATE_NO_WINDOW);
+    }
+    process.spawn().is_ok()
 }
 
 #[cfg(windows)]
@@ -1861,6 +1900,19 @@ mod windows_runtime {
                     );
                     return Ok(None);
                 }
+                if let Some(hook_command) = dev_browser_hook_command(request.environment) {
+                    let raw_entry = launch_url.raw_url_for_dev_browser_hook();
+                    let opened = invoke_dev_browser_hook(hook_command.as_deref(), &raw_entry);
+                    let category = if opened {
+                        "presentation_dev_browser_hook"
+                    } else {
+                        DEV_BROWSER_UNAVAILABLE_CATEGORY
+                    };
+                    eprintln!(
+                        "{{\"event\":\"presentation_handoff\",\"category\":\"{category}\",\"opened\":{opened}}}"
+                    );
+                    return Ok(None);
+                }
                 let session = match BootstrapClient::no_proxy().bootstrap(&launch_url) {
                     Ok(session) => session,
                     Err(error) => {
@@ -2925,5 +2977,49 @@ setInterval(() => {}, 1000);
             .expect("probe node executable");
         assert!(output.status.success());
         assert_eq!(String::from_utf8_lossy(&output.stdout), "ok");
+    }
+
+    #[test]
+    fn dev_browser_hook_is_strictly_gated_on_exact_one_and_rejects_empty_commands() {
+        for disabled in [
+            None,
+            Some(""),
+            Some("0"),
+            Some("true"),
+            Some("1 "),
+            Some(" 1"),
+        ] {
+            let env = |name: &str| match name {
+                DEV_BROWSER_HOOK_ENABLE_ENV => disabled.map(str::to_owned),
+                DEV_BROWSER_HOOK_COMMAND_ENV => Some(r"C:\never-should-run.exe".to_owned()),
+                _ => None,
+            };
+            assert!(!dev_browser_hook_enabled(&env));
+            assert_eq!(dev_browser_hook_command(&env), None);
+        }
+
+        for empty_cmd in [None, Some(""), Some("   ")] {
+            let env = |name: &str| match name {
+                DEV_BROWSER_HOOK_ENABLE_ENV => Some("1".to_owned()),
+                DEV_BROWSER_HOOK_COMMAND_ENV => empty_cmd.map(str::to_owned),
+                _ => None,
+            };
+            assert!(dev_browser_hook_enabled(&env));
+            assert_eq!(dev_browser_hook_command(&env), Some(None));
+        }
+
+        let enabled = |name: &str| match name {
+            DEV_BROWSER_HOOK_ENABLE_ENV => Some("1".to_owned()),
+            DEV_BROWSER_HOOK_COMMAND_ENV => Some(r" C:\url-capture.exe ".to_owned()),
+            _ => None,
+        };
+        assert_eq!(
+            dev_browser_hook_command(&enabled),
+            Some(Some(r"C:\url-capture.exe".to_owned()))
+        );
+        assert!(!invoke_dev_browser_hook(
+            None,
+            "http://127.0.0.1:41234/#profile=composed-reference-game&boot=0123456789abcdef"
+        ));
     }
 }

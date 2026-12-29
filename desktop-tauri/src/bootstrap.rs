@@ -115,6 +115,13 @@ impl LaunchUrl {
     pub(crate) fn clean_url(&self) -> &str {
         &self.clean_url
     }
+
+    pub(crate) fn raw_url_for_dev_browser_hook(&self) -> String {
+        format!(
+            "http://127.0.0.1:{}/#profile={}&boot={}",
+            self.port, self.profile, self.bootstrap_token
+        )
+    }
 }
 
 pub(crate) fn parse_launch_url(input: &str) -> Result<LaunchUrl, LaunchUrlError> {

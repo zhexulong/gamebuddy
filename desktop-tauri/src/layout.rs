@@ -315,8 +315,12 @@ fn ensure_ordinary_directory(
                 return Err(RootLayoutError::BoundaryUnavailable);
             }
             fs::create_dir(path).map_err(|_| RootLayoutError::BoundaryUnavailable)?;
-            if verify_owner && !current_user_owns_directory(path) {
-                return Err(RootLayoutError::OwnerVerificationFailed);
+            if verify_owner {
+                let _ = ensure_current_user_owner(path);
+                if !current_user_owns_directory(path) {
+                    let _ = fs::remove_dir(path);
+                    return Err(RootLayoutError::OwnerVerificationFailed);
+                }
             }
             match fs::symlink_metadata(path) {
                 Ok(metadata) if metadata.is_dir() && !is_reparse(&metadata) => Ok(()),
@@ -573,20 +577,99 @@ pub(crate) fn read_current_user_root_registration()
 }
 
 #[cfg(windows)]
+fn with_current_token_user_sid<R>(f: impl FnOnce(*mut core::ffi::c_void) -> R) -> Option<R> {
+    use windows_sys::Win32::Security::{GetTokenInformation, TOKEN_QUERY, TokenUser};
+    use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
+
+    use crate::raii::OwnedHandle;
+
+    // SAFETY: OpenProcessToken and GetTokenInformation operate on the current process handle with a stack slot and sized heap buffer.
+    unsafe {
+        let mut token = std::ptr::null_mut();
+        if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) == 0 {
+            return None;
+        }
+        let token = OwnedHandle::new(token);
+        let mut required = 0_u32;
+        let _ = GetTokenInformation(
+            token.raw(),
+            TokenUser,
+            std::ptr::null_mut(),
+            0,
+            &mut required,
+        );
+        if required == 0 {
+            return None;
+        }
+        let mut buffer: Vec<u64> = vec![0; (required as usize).div_ceil(8)];
+        if GetTokenInformation(
+            token.raw(),
+            TokenUser,
+            buffer.as_mut_ptr() as *mut core::ffi::c_void,
+            required,
+            &mut required,
+        ) == 0
+        {
+            return None;
+        }
+        let token_user = &*(buffer.as_ptr() as *const windows_sys::Win32::Security::TOKEN_USER);
+        if token_user.User.Sid.is_null() {
+            return None;
+        }
+        Some(f(token_user.User.Sid))
+    }
+}
+
+#[cfg(windows)]
+fn ensure_current_user_owner(path: &Path) -> bool {
+    use std::os::windows::ffi::OsStrExt;
+
+    use windows_sys::Win32::Foundation::ERROR_SUCCESS;
+    use windows_sys::Win32::Security::Authorization::{SE_FILE_OBJECT, SetNamedSecurityInfoW};
+    use windows_sys::Win32::Security::OWNER_SECURITY_INFORMATION;
+
+    if !path.is_dir() {
+        return false;
+    }
+    let mut wide_path: Vec<u16> = path
+        .as_os_str()
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect();
+    with_current_token_user_sid(|user_sid| {
+        // SAFETY: `wide_path` is a mutable NUL-terminated UTF-16 path and `user_sid` is a live TokenUser SID for this call.
+        let status = unsafe {
+            SetNamedSecurityInfoW(
+                wide_path.as_mut_ptr(),
+                SE_FILE_OBJECT,
+                OWNER_SECURITY_INFORMATION,
+                user_sid,
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+            )
+        };
+        status == ERROR_SUCCESS
+    })
+    .unwrap_or(false)
+}
+
+#[cfg(not(windows))]
+fn ensure_current_user_owner(_path: &Path) -> bool {
+    false
+}
+
+#[cfg(windows)]
 fn current_user_owns_directory(path: &Path) -> bool {
     use std::os::windows::ffi::OsStrExt;
 
     use windows_sys::Win32::Foundation::ERROR_SUCCESS;
     use windows_sys::Win32::Security::Authorization::{GetNamedSecurityInfoW, SE_FILE_OBJECT};
-    use windows_sys::Win32::Security::{
-        EqualSid, GetTokenInformation, IsValidSid, OWNER_SECURITY_INFORMATION, TOKEN_QUERY,
-        TokenUser,
-    };
-    use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
+    use windows_sys::Win32::Security::{EqualSid, IsValidSid, OWNER_SECURITY_INFORMATION};
 
-    use crate::raii::{LocalAllocGuard, OwnedHandle};
+    use crate::raii::LocalAllocGuard;
 
-    // SAFETY: GetNamedSecurityInfoW and GetTokenInformation receive valid handles, a NUL-terminated path, a sized buffer, and checked SID pointers.
+    // SAFETY: GetNamedSecurityInfoW receives a NUL-terminated path and checked owner SID pointer owned by LocalAllocGuard.
     unsafe {
         let wide_path: Vec<u16> = path
             .as_os_str()
@@ -609,37 +692,7 @@ fn current_user_owns_directory(path: &Path) -> bool {
         if status != ERROR_SUCCESS || owner_sid.is_null() || IsValidSid(owner_sid) == 0 {
             return false;
         }
-        let mut token = std::ptr::null_mut();
-        if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) == 0 {
-            return false;
-        }
-        let token = OwnedHandle::new(token);
-        let mut required = 0_u32;
-        let _ = GetTokenInformation(
-            token.raw(),
-            TokenUser,
-            std::ptr::null_mut(),
-            0,
-            &mut required,
-        );
-        let mut owned = false;
-        if required > 0 {
-            let mut buffer: Vec<u64> = vec![0; (required as usize).div_ceil(8)];
-            if GetTokenInformation(
-                token.raw(),
-                TokenUser,
-                buffer.as_mut_ptr() as *mut core::ffi::c_void,
-                required,
-                &mut required,
-            ) != 0
-            {
-                let token_user =
-                    &*(buffer.as_ptr() as *const windows_sys::Win32::Security::TOKEN_USER);
-                owned =
-                    !token_user.User.Sid.is_null() && EqualSid(owner_sid, token_user.User.Sid) != 0;
-            }
-        }
-        owned
+        with_current_token_user_sid(|user_sid| EqualSid(owner_sid, user_sid) != 0).unwrap_or(false)
     }
 }
 
@@ -1065,5 +1118,14 @@ mod tests {
             Ok(metadata) => metadata.is_dir() && !is_reparse(&metadata),
             Err(_) => false,
         }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn ensure_current_user_owner_succeeds_for_directory_and_rejects_missing() {
+        let scratch = Scratch::new("ensure-owner");
+        assert!(ensure_current_user_owner(&scratch.local));
+        assert!(current_user_owns_directory(&scratch.local));
+        assert!(!ensure_current_user_owner(&scratch.path.join("missing")));
     }
 }
