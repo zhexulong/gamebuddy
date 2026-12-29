@@ -174,11 +174,30 @@ async function closureInputs({ hostRoot }) {
     const source = resolve(repositoryRoot, name);
     if (existsSync(source)) inputs.push({ target: name, source, directory: false });
   }
-  for (const member of ["host", "dialogue-web", "integrations/stardew/action-development"]) {
-    const source = resolve(repositoryRoot, member, "package.json");
-    if (existsSync(source)) inputs.push({ target: `${member}/package.json`, source, directory: false });
-  }
   const hostManifest = JSON.parse(await readFile(resolve(hostRoot, "package.json"), "utf8"));
+  const workspaceDependencies = new Set(
+    Object.entries(hostManifest.dependencies ?? {})
+      .filter(([, specifier]) => typeof specifier === "string" && specifier.startsWith("workspace:"))
+      .map(([name]) => name),
+  );
+  const workspaceMembers = ["host", "dialogue-web", "integrations/stardew/action-development"];
+  const packagesDir = resolve(repositoryRoot, "packages");
+  if (existsSync(packagesDir)) {
+    for (const entry of (await readdir(packagesDir, { withFileTypes: true })).sort((a, b) => a.name.localeCompare(b.name))) {
+      if (entry.isDirectory()) workspaceMembers.push(`packages/${entry.name}`);
+    }
+  }
+  for (const member of workspaceMembers) {
+    const memberRoot = resolve(repositoryRoot, member);
+    const source = resolve(memberRoot, "package.json");
+    if (!existsSync(source)) continue;
+    const memberManifest = JSON.parse(await readFile(source, "utf8"));
+    if (typeof memberManifest?.name === "string" && workspaceDependencies.has(memberManifest.name)) {
+      inputs.push({ target: member, source: memberRoot, directory: true });
+    } else {
+      inputs.push({ target: `${member}/package.json`, source, directory: false });
+    }
+  }
   for (const specifier of Object.values(hostManifest.dependencies ?? {})) {
     if (typeof specifier !== "string" || !specifier.startsWith("file:")) continue;
     // `file:` targets are repository-relative to host/, e.g. `..\vendor\...`.

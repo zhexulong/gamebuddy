@@ -296,3 +296,30 @@ test("staging without a win32-x64 target preserves every onnxruntime binary for 
     await tree.cleanup();
   }
 });
+
+test("closure inputs include workspace:* packages under packages/* by full directory content", async () => {
+  const tree = await fixture();
+  try {
+    const cacheRoot = join(tree.root, "cache");
+    const protocolDir = join(tree.repositoryRoot, "packages", "voice-protocol", "dist");
+    await mkdir(protocolDir, { recursive: true });
+    await writeFile(
+      join(tree.repositoryRoot, "packages", "voice-protocol", "package.json"),
+      `${JSON.stringify({ name: "@gamebuddy/voice-protocol", version: "0.0.0", private: true })}\n`,
+    );
+    await writeFile(join(protocolDir, "index.js"), "export const v = 1;\n");
+    await writeFile(
+      join(tree.hostRoot, "package.json"),
+      `${JSON.stringify({
+        name: "@gamebuddy/companion-host",
+        dependencies: { typebox: "1.1.38", "@gamebuddy/voice-protocol": "workspace:*" },
+      })}\n`,
+    );
+    const first = await closureCacheIdentity({ hostRoot: tree.hostRoot, cacheRoot });
+    await writeFile(join(protocolDir, "index.js"), "export const v = 2;\n");
+    const second = await closureCacheIdentity({ hostRoot: tree.hostRoot, cacheRoot });
+    assert.notEqual(second.key, first.key, "workspace:* dependency content must participate in closure key");
+  } finally {
+    await tree.cleanup();
+  }
+});
