@@ -71,7 +71,7 @@ test("desktop product composition wires the semantic authority, Chat runtime, an
   );
   assert.match(
     source,
-    /createSharedSemanticProductionAuthorityFromDeploymentManifest\(\s*input\.manifest,\s*\.\.\.\(mountOptions === undefined \? \[\] : \[mountOptions\]\),?\s*\)/,
+    /createSharedSemanticProductionAuthorityFromDeploymentManifest\(\s*input\.manifest,\s*mountOptions,?\s*\)/,
   );
   // The mount this composition performs is the Host's own answer from the durable records in
   // the runtime root; nothing in the assembly input may name it.

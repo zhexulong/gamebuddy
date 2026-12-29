@@ -1,1 +1,1 @@
-export * from "../../../continuity-semantic-deployment-composition/continuity-semantic-game-runtime-binding.internal.js";
+export * from "../../../continuity-semantic-game-runtime-binding.internal.js";

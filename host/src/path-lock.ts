@@ -176,9 +176,7 @@ export function createAtomicWriteFile(dependencies: AtomicWriteFileDependencies)
       }
       owner = await dependencies.captureSafeFileIdentity(temporary, containmentRoot);
       if (owner === undefined) throw new Error("unsafe_path_boundary");
-      await dependencies.verifySafePathBoundary(temporary, containmentRoot);
-      await dependencies.verifySafePathBoundary(target, containmentRoot);
-      await dependencies.rename(temporary, target);
+      await renameWithTransientWindowsRetry(dependencies, temporary, target, containmentRoot);
     } catch (error) {
       primaryError = error;
       throw error;
@@ -202,6 +200,30 @@ export const atomicWriteFile = createAtomicWriteFile({
   captureSafeFileIdentity,
   removeOwnedSafeFile,
 });
+
+const WINDOWS_TRANSIENT_RENAME_DELAYS_MS = [5, 10, 20, 40, 80, 120] as const;
+
+async function renameWithTransientWindowsRetry(
+  dependencies: Pick<AtomicWriteFileDependencies, "rename" | "verifySafePathBoundary">,
+  temporary: string,
+  target: string,
+  containmentRoot: string | undefined,
+): Promise<void> {
+  for (let attempt = 0; ; attempt += 1) {
+    await dependencies.verifySafePathBoundary(temporary, containmentRoot);
+    await dependencies.verifySafePathBoundary(target, containmentRoot);
+    try {
+      await dependencies.rename(temporary, target);
+      return;
+    } catch (error) {
+      const transient =
+        process.platform === "win32" && isNodeError(error) && (error.code === "EPERM" || error.code === "EBUSY");
+      const backoffMs = WINDOWS_TRANSIENT_RENAME_DELAYS_MS[attempt];
+      if (!transient || backoffMs === undefined) throw error;
+      await delay(backoffMs);
+    }
+  }
+}
 
 async function identifyOwnedFileAfterWriteFailure(
   path: string,

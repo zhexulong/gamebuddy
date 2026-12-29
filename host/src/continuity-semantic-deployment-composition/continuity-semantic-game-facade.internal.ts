@@ -3,7 +3,7 @@ import {
   releaseReservedGameRuntimeMaterialization,
   reserveGameRuntimeMaterialization,
   withConsumedBindingExecution,
-} from "./continuity-semantic-game-runtime-binding.internal.js";
+} from "../continuity-semantic-game-runtime-binding.internal.js";
 import type { GameRuntimeBinding } from "../extensions/stardew/continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.js";
 import type {
   GameRuntimeMaterializer,

@@ -159,6 +159,33 @@ test("atomic writer cleans its original temporary when rename fails", async () =
   }
 });
 
+test("atomic writer retries transient Windows EPERM rename failures before failing closed", async () => {
+  const directory = await mkdtemp(join(await canonicalTemporaryRoot(), "gamebuddy-atomic-write-"));
+  const path = join(directory, "artifact.json");
+  try {
+    let attempts = 0;
+    const writePromise = atomicWriterWithFilesystemFaults({
+      rename: async (src, dst) => {
+        attempts += 1;
+        if (attempts < 3) {
+          throw Object.assign(new Error("sharing violation"), { code: "EPERM" });
+        }
+        await rename(src, dst);
+      },
+    })(path, "recovered", directory);
+    if (process.platform === "win32") {
+      await writePromise;
+      assert.equal(attempts, 3);
+      assert.equal(await readFile(path, "utf8"), "recovered");
+    } else {
+      await assert.rejects(writePromise, { code: "EPERM" });
+      assert.equal(attempts, 1);
+    }
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
 test("atomic writer preserves a primary write failure when temporary cleanup fails", async () => {
   const directory = await mkdtemp(join(await canonicalTemporaryRoot(), "gamebuddy-atomic-write-"));
   const path = join(directory, "artifact.json");
