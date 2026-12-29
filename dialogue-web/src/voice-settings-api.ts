@@ -1,6 +1,12 @@
 import { hasExactKeys, isNonNegativeSafeInteger, isRecord } from "./memory-curate-api";
 import { TavernProtocolError } from "./reference-pipeline-api";
 import { isOptionalVoiceInputDevices, type TavernVoiceDevicesV1 } from "./voice-devices-v1";
+import { VOICE_PREFERENCE_TUNING_KEYS } from "./voice-preference-tuning-keys.generated.js";
+import { VOICE_PROVIDER_STT_MODES, type TavernVoiceProviderSttModeV1 } from "./voice-provider-stt-modes.generated.js";
+import { VOICE_PROVIDER_TTS_MODES, type TavernVoiceProviderTtsModeV1 } from "./voice-provider-tts-modes.generated.js";
+
+export { VOICE_PREFERENCE_TUNING_KEYS };
+export type { TavernVoiceProviderSttModeV1, TavernVoiceProviderTtsModeV1 };
 
 export type TavernVoiceSettingsPatchV1 = Readonly<{
   pttHotkey?: string | null;
@@ -17,9 +23,6 @@ export type TavernVoiceSettingsPatchV1 = Readonly<{
   stripActionBeats?: boolean;
   gameSurfaceTtsEnabled?: boolean;
 }>;
-
-export type TavernVoiceProviderTtsModeV1 = "builtin_mimo" | "openai_compatible" | "local";
-export type TavernVoiceProviderSttModeV1 = "builtin_groq" | "local_sensevoice" | "openai_compatible" | "local";
 
 export type TavernVoiceProviderTtsV1 = Readonly<{
   mode: TavernVoiceProviderTtsModeV1;
@@ -102,26 +105,8 @@ export const VOICE_PREFERENCE_MIC_KEYS = [
   "micDecidedAtMs",
 ] as const;
 
-export const VOICE_PREFERENCE_TUNING_KEYS = [
-  "pttHotkey",
-  "transcriptDeliveryMode",
-  "vadMode",
-  "vadSensitivity",
-  "vadHangoverMs",
-  "bargeInEnabled",
-  "bargeInSensitivity",
-  "asrLocale",
-  "outputVolume",
-  "speechSpeed",
-  "speechPitch",
-  "stripActionBeats",
-  "gameSurfaceTtsEnabled",
-] as const;
-
 const PTT_HOTKEY_PATTERN = /^(?:Ctrl\+|Alt\+|Shift\+|Win\+){0,4}(?:F(?:1[0-9]|2[0-4]|[1-9])|Space|[A-Z0-9])$/;
 const ASR_LOCALE_PATTERN = /^(?:auto|[A-Za-z]{2,8}(?:-[A-Za-z0-9]{2,16}){0,3})$/;
-const VOICE_PROVIDER_MODES_TTS = ["builtin_mimo", "openai_compatible", "local"] as const;
-const VOICE_PROVIDER_MODES_STT = ["builtin_groq", "local_sensevoice", "openai_compatible", "local"] as const;
 const VOICE_PROVIDER_OUTCOMES = [
   "connected",
   "unauthorized",
@@ -191,7 +176,7 @@ function isVoiceProviderTts(value: unknown): value is TavernVoiceProviderTtsV1 {
       "hasApiKey",
       "apiKeyMask",
     ]) &&
-    isMember(value.mode, VOICE_PROVIDER_MODES_TTS) &&
+    isMember(value.mode, VOICE_PROVIDER_TTS_MODES) &&
     typeof value.baseUrl === "string" &&
     typeof value.model === "string" &&
     typeof value.voice === "string" &&
@@ -206,7 +191,7 @@ function isVoiceProviderStt(value: unknown): value is TavernVoiceProviderSttV1 {
   return (
     isRecord(value) &&
     hasExactKeys(value, ["mode", "baseUrl", "model", "locale", "allowLoopbackHttp", "hasApiKey", "apiKeyMask"]) &&
-    isMember(value.mode, VOICE_PROVIDER_MODES_STT) &&
+    isMember(value.mode, VOICE_PROVIDER_STT_MODES) &&
     typeof value.baseUrl === "string" &&
     typeof value.model === "string" &&
     typeof value.locale === "string" &&
@@ -353,7 +338,7 @@ export function createVoiceProviderApiMethods(
   fetchLike: typeof fetch,
   exchange: <T>(
     f: typeof fetch,
-    method: "GET" | "PUT" | "POST",
+    method: string,
     path: string,
     status: number,
     validate: (v: unknown) => T,

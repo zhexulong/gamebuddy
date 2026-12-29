@@ -68,14 +68,6 @@
       ]
     },
     {
-      "key": "advanceDayMinimumOnlineFarmers|deniedActionFamilies|deniedActions|windowMode",
-      "count": 2,
-      "files": [
-        "host/src/extensions/stardew/stardew-mod-action-policy-projection.ts",
-        "host/src/extensions/stardew/stardew-player-settings.ts"
-      ]
-    },
-    {
       "key": "after|before|expected_stamina_cost|location|stamina_after|stamina_before|stamina_delta|target",
       "count": 8,
       "files": [

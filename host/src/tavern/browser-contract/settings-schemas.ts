@@ -6,8 +6,14 @@ import {
 } from "../../profile-backup/profile-backup-limits.js";
 import { TavernAppearanceChoiceV1Schema } from "./tavern-appearance-choices.generated.js";
 import { TavernVoicePlaybackTerminalStatusV1Schema } from "./voice-playback-terminal-statuses.generated.js";
+import { TavernVoiceProviderSttModeV1Schema } from "./voice-provider-stt-modes.generated.js";
+import { TavernVoiceProviderTtsModeV1Schema } from "./voice-provider-tts-modes.generated.js";
 import { ApiVersion, MAX_GAME_PROMPT_ADDITION_CHARS, Revision, strictObject } from "./schema-primitives.js";
-export { TavernVoicePlaybackTerminalStatusV1Schema };
+export {
+  TavernVoicePlaybackTerminalStatusV1Schema,
+  TavernVoiceProviderSttModeV1Schema,
+  TavernVoiceProviderTtsModeV1Schema,
+};
 
 /**
  * `profile.backup.export`: the whole profile as one archive, or a refusal that names what it could
@@ -181,17 +187,6 @@ export const TavernVoicePreferenceConsentCommandV1Schema = Type.Union([
   }),
 ]);
 
-export const TavernVoiceProviderTtsModeV1Schema = Type.Union([
-  Type.Literal("builtin_mimo"),
-  Type.Literal("openai_compatible"),
-  Type.Literal("local"),
-]);
-export const TavernVoiceProviderSttModeV1Schema = Type.Union([
-  Type.Literal("builtin_groq"),
-  Type.Literal("local_sensevoice"),
-  Type.Literal("openai_compatible"),
-  Type.Literal("local"),
-]);
 export const TavernVoiceProviderTtsV1Schema = strictObject({
   mode: TavernVoiceProviderTtsModeV1Schema,
   baseUrl: Type.String({ maxLength: VOICE_PROVIDER_ENDPOINT_MAX_LENGTH }),

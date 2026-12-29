@@ -53,8 +53,8 @@
  *    are what make a profile's shapes reachable.
  */
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
@@ -127,6 +127,31 @@ function unwrap(node) {
   return current;
 }
 
+/** The string values of one exported module-level string array, or null when the declaration is not one. */
+function exportedStringArray(sourceFile, symbol, seen = new Set()) {
+  if (seen.has(symbol)) return null;
+  const nextSeen = new Set(seen).add(symbol);
+  for (const statement of sourceFile.statements) {
+    if (!ts.isVariableStatement(statement)) continue;
+    for (const declaration of statement.declarationList.declarations) {
+      if (!ts.isIdentifier(declaration.name) || declaration.name.text !== symbol) continue;
+      const value = unwrap(declaration.initializer);
+      if (!ts.isArrayLiteralExpression(value)) return null;
+      const keys = [];
+      for (const element of value.elements) {
+        if (ts.isStringLiteral(element)) keys.push(element.text);
+        else if (ts.isSpreadElement(element) && ts.isIdentifier(element.expression)) {
+          const spread = exportedStringArray(sourceFile, element.expression.text, nextSeen);
+          if (spread === null) return null;
+          keys.push(...spread);
+        } else return null;
+      }
+      return keys;
+    }
+  }
+  return null;
+}
+
 /**
  * Every validator function of one mirror module: the key sets it compares against
  * (named, spread or inline, with the keys resolved) and every key name it knows.
@@ -138,6 +163,27 @@ export function validatorsOf(name, source = readFileSync(join(SRC, name), "utf8"
   const sourceFile = ts.createSourceFile(name, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
   const lineOf = (node) => sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile)).line + 1;
   const arrays = new Map();
+  /**
+   * The key lists a mirror imports from a generated vocabulary module: the validator reads the list by
+   * name, so the gate must read the same module rather than treating the name as unknown keys.
+   */
+  const importedArrays = new Map();
+  for (const statement of sourceFile.statements) {
+    if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) continue;
+    const named = statement.importClause?.namedBindings;
+    if (named === undefined || !ts.isNamedImports(named)) continue;
+    const specifier = statement.moduleSpecifier.text;
+    if (!specifier.startsWith(".")) continue;
+    const base = specifier.replace(/\.js$/u, ".ts");
+    const file = resolve(dirname(join(SRC, name)), base.endsWith(".ts") ? base : `${base}.ts`);
+    if (!existsSync(file)) continue;
+    const target = ts.createSourceFile(file, readFileSync(file, "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+    for (const element of named.elements) {
+      const exportedName = (element.propertyName ?? element.name).text;
+      const keys = exportedStringArray(target, exportedName);
+      if (keys !== null) importedArrays.set(element.name.text, keys);
+    }
+  }
   /**
    * The key list behind an initializer: an array literal, or the array literal a `Set` is built from.
    *
@@ -173,6 +219,7 @@ export function validatorsOf(name, source = readFileSync(join(SRC, name), "utf8"
       else if (ts.isSpreadElement(element) && ts.isIdentifier(element.expression) && depth < 4) {
         const spread = arrays.get(element.expression.text);
         if (spread !== undefined) keys.push(...keysOf(spread, depth + 1));
+        else keys.push(...(importedArrays.get(element.expression.text) ?? []));
       }
     }
     return keys;
@@ -201,6 +248,7 @@ export function validatorsOf(name, source = readFileSync(join(SRC, name), "utf8"
       const knownKeysOf = (argument) => {
         if (ts.isArrayLiteralExpression(argument)) return keysOf(argument);
         if (ts.isIdentifier(argument) && arrays.has(argument.text)) return keysOf(arrays.get(argument.text));
+        if (ts.isIdentifier(argument) && importedArrays.has(argument.text)) return importedArrays.get(argument.text);
         return [];
       };
       const walkBody = (inner) => {
@@ -220,6 +268,8 @@ export function validatorsOf(name, source = readFileSync(join(SRC, name), "utf8"
             claim(inner.text, keys, lineOf(arrays.get(inner.text)));
           }
           learn(keys);
+        } else if (ts.isIdentifier(inner) && importedArrays.has(inner.text)) {
+          learn(importedArrays.get(inner.text));
         }
         ts.forEachChild(inner, walkBody);
       };

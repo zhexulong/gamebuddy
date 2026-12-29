@@ -1,0 +1,22 @@
+{
+  "schema": "vocabulary-contract/v1",
+  "purpose": "The closed TTS provider modes accepted by the Host voice provider store and mirrored by the browser settings surface.",
+  "members": ["builtin_mimo", "openai_compatible", "local"],
+  "outputs": {
+    "typebox": {
+      "path": "host/src/tavern/browser-contract/voice-provider-tts-modes.generated.ts",
+      "symbol": "TavernVoiceProviderTtsModeV1Schema",
+      "type": "TavernVoiceProviderTtsModeV1"
+    },
+    "host": {
+      "path": "host/src/settings/voice-provider-tts-modes.generated.ts",
+      "symbol": "VOICE_PROVIDER_TTS_MODES",
+      "type": "VoiceProviderTtsMode"
+    },
+    "ts": {
+      "path": "dialogue-web/src/voice-provider-tts-modes.generated.ts",
+      "symbol": "VOICE_PROVIDER_TTS_MODES",
+      "type": "TavernVoiceProviderTtsModeV1"
+    }
+  }
+}

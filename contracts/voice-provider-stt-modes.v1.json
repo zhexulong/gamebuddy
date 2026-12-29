@@ -1,0 +1,22 @@
+{
+  "schema": "vocabulary-contract/v1",
+  "purpose": "The closed STT provider modes accepted by the Host voice provider store and mirrored by the browser settings surface.",
+  "members": ["builtin_groq", "local_sensevoice", "openai_compatible", "local"],
+  "outputs": {
+    "typebox": {
+      "path": "host/src/tavern/browser-contract/voice-provider-stt-modes.generated.ts",
+      "symbol": "TavernVoiceProviderSttModeV1Schema",
+      "type": "TavernVoiceProviderSttModeV1"
+    },
+    "host": {
+      "path": "host/src/settings/voice-provider-stt-modes.generated.ts",
+      "symbol": "VOICE_PROVIDER_STT_MODES",
+      "type": "VoiceProviderSttMode"
+    },
+    "ts": {
+      "path": "dialogue-web/src/voice-provider-stt-modes.generated.ts",
+      "symbol": "VOICE_PROVIDER_STT_MODES",
+      "type": "TavernVoiceProviderSttModeV1"
+    }
+  }
+}

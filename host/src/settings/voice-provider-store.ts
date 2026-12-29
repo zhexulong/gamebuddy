@@ -10,6 +10,10 @@ import type {
   TavernVoiceProviderTtsV1,
   TavernVoiceProviderUpdateCommandV1,
 } from "../tavern/browser-contract/index.js";
+import { VOICE_PROVIDER_STT_MODES, type VoiceProviderSttMode } from "./voice-provider-stt-modes.generated.js";
+import { VOICE_PROVIDER_TTS_MODES, type VoiceProviderTtsMode } from "./voice-provider-tts-modes.generated.js";
+
+export type { VoiceProviderSttMode, VoiceProviderTtsMode };
 
 const SCHEMA_VERSION = 1;
 const VOICE_PROVIDERS_FILE = "settings/voice-providers.json";
@@ -31,8 +35,6 @@ export function voiceProviderKeysPath(runtimeRoot: string): string {
 }
 
 export type VoiceProviderTarget = "tts" | "stt";
-export type VoiceProviderTtsMode = "builtin_mimo" | "openai_compatible" | "local";
-export type VoiceProviderSttMode = "builtin_groq" | "local_sensevoice" | "openai_compatible" | "local";
 export type VoiceProviderTtsRecord = TavernVoiceProviderTtsV1;
 export type VoiceProviderSttRecord = TavernVoiceProviderSttV1;
 export type VoiceProviderState = TavernVoiceProviderStateV1;
@@ -353,13 +355,17 @@ function assertKeyAction(update: unknown): void {
     throw new VoiceProviderInputError("invalid_voice_provider_update");
 }
 
+function isVoiceProviderMode<T extends string>(allowed: readonly T[], value: unknown): value is T {
+  return typeof value === "string" && (allowed as readonly string[]).includes(value);
+}
+
 function assertTtsMode(value: unknown): asserts value is VoiceProviderTtsMode {
-  if (value !== "builtin_mimo" && value !== "openai_compatible" && value !== "local")
+  if (!isVoiceProviderMode(VOICE_PROVIDER_TTS_MODES, value))
     throw new VoiceProviderInputError("invalid_voice_provider_update");
 }
 
 function assertSttMode(value: unknown): asserts value is VoiceProviderSttMode {
-  if (value !== "builtin_groq" && value !== "local_sensevoice" && value !== "openai_compatible" && value !== "local")
+  if (!isVoiceProviderMode(VOICE_PROVIDER_STT_MODES, value))
     throw new VoiceProviderInputError("invalid_voice_provider_update");
 }
 
@@ -517,8 +523,7 @@ function validateTts(value: Record<string, unknown>): StoredTtsRecord {
     typeof value.allowLoopbackHttp !== "boolean"
   )
     throw new Error("invalid_voice_provider_store");
-  if (value.mode !== "builtin_mimo" && value.mode !== "openai_compatible" && value.mode !== "local")
-    throw new Error("invalid_voice_provider_store");
+  if (!isVoiceProviderMode(VOICE_PROVIDER_TTS_MODES, value.mode)) throw new Error("invalid_voice_provider_store");
   if (
     value.baseUrl.length > MAX_ENDPOINT_LENGTH ||
     value.model.length > MAX_MODEL_LENGTH ||
@@ -552,13 +557,7 @@ function validateStt(value: Record<string, unknown>): StoredSttRecord {
     typeof value.allowLoopbackHttp !== "boolean"
   )
     throw new Error("invalid_voice_provider_store");
-  if (
-    value.mode !== "builtin_groq" &&
-    value.mode !== "local_sensevoice" &&
-    value.mode !== "openai_compatible" &&
-    value.mode !== "local"
-  )
-    throw new Error("invalid_voice_provider_store");
+  if (!isVoiceProviderMode(VOICE_PROVIDER_STT_MODES, value.mode)) throw new Error("invalid_voice_provider_store");
   if (
     value.baseUrl.length > MAX_ENDPOINT_LENGTH ||
     value.model.length > MAX_MODEL_LENGTH ||

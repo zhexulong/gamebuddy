@@ -5,6 +5,7 @@ import {
 } from "../player-preference-consent-states.generated.js";
 import { APPEARANCE_CHOICES, type AppearanceChoice } from "../tavern-appearance-choices.generated.js";
 import { BRAND_ICON_VARIANTS, type BrandIconVariant } from "./brand-icon-variants.generated.js";
+import { VOICE_PREFERENCE_TUNING_KEYS } from "./voice-preference-tuning-keys.generated.js";
 import { atomicWriteFile, withPathLock } from "../path-lock.js";
 import { readStrictJsonFile } from "../strict-json-reader.js";
 import { MAX_GAME_PROMPT_ADDITION_CHARS } from "../tavern/browser-contract/index.js";
@@ -763,22 +764,6 @@ const STORED_PLAYER_PREFERENCE_KEYS = [
   "gameSurfaceTtsEnabled",
 ] as const;
 
-const VOICE_SETTINGS_FIELD_KEYS = [
-  "pttHotkey",
-  "transcriptDeliveryMode",
-  "vadMode",
-  "vadSensitivity",
-  "vadHangoverMs",
-  "bargeInEnabled",
-  "bargeInSensitivity",
-  "asrLocale",
-  "outputVolume",
-  "speechSpeed",
-  "speechPitch",
-  "stripActionBeats",
-  "gameSurfaceTtsEnabled",
-] as const;
-
 function hasValidRequiredStoredFields(value: Record<string, unknown>): boolean {
   return (
     value.schemaVersion === PLAYER_PREFERENCE_SCHEMA_VERSION &&
@@ -872,7 +857,7 @@ function validateStored(value: unknown): StoredPlayerPreference {
     micConsent: hasMicConsent,
     micDecidedAtMs: hasMicDecidedAtMs,
   };
-  for (const key of VOICE_SETTINGS_FIELD_KEYS) optionalStoredKeyPresent[key] = Object.hasOwn(value, key);
+  for (const key of VOICE_PREFERENCE_TUNING_KEYS) optionalStoredKeyPresent[key] = Object.hasOwn(value, key);
   if (
     !hasValidRequiredStoredFields(value) ||
     !hasValidOptionalStoredFields(value, optionalStoredKeyPresent) ||

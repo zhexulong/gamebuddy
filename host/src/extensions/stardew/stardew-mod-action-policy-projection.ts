@@ -4,7 +4,7 @@ import { atomicWriteFile, withPathLock } from "../../path-lock.js";
 import type { FarmhandActionPolicyRequest } from "./bridge/protocol.js";
 import { readStoredCompanionLocale } from "../../settings/player-preference-store.js";
 import { readStrictJsonFile } from "../../strict-json-reader.js";
-import type { StardewPlayerSettings } from "./stardew-player-settings.js";
+import type { StardewPlayerSettings, StardewPlayerSettingsUpdateKey } from "./stardew-player-settings.js";
 
 /**
  * The `ModConfig` fields the player's records become, and the merge that puts
@@ -111,10 +111,7 @@ export function projectStardewModActionPolicyFrame(
  * Narrower than the whole record on purpose: `revision` is the record's concurrency token and travels nowhere. Every
  * field named here is REQUIRED, so a projection cannot leave a key to whatever the Mod's own default happened to be.
  */
-export type StardewPlayerModPolicySource = Pick<
-  StardewPlayerSettings,
-  "deniedActionFamilies" | "advanceDayMinimumOnlineFarmers" | "deniedActions" | "windowMode"
->;
+export type StardewPlayerModPolicySource = Pick<StardewPlayerSettings, StardewPlayerSettingsUpdateKey>;
 
 export function projectStardewModActionPolicy(
   settings: StardewPlayerModPolicySource,

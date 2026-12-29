@@ -1,0 +1,31 @@
+{
+  "schema": "vocabulary-contract/v1",
+  "purpose": "The closed set of Voice tuning fields a player may change in the preference store and browser settings surface.",
+  "members": [
+    "pttHotkey",
+    "transcriptDeliveryMode",
+    "vadMode",
+    "vadSensitivity",
+    "vadHangoverMs",
+    "bargeInEnabled",
+    "bargeInSensitivity",
+    "asrLocale",
+    "outputVolume",
+    "speechSpeed",
+    "speechPitch",
+    "stripActionBeats",
+    "gameSurfaceTtsEnabled"
+  ],
+  "outputs": {
+    "host": {
+      "path": "host/src/settings/voice-preference-tuning-keys.generated.ts",
+      "symbol": "VOICE_PREFERENCE_TUNING_KEYS",
+      "type": "VoicePreferenceTuningKey"
+    },
+    "ts": {
+      "path": "dialogue-web/src/voice-preference-tuning-keys.generated.ts",
+      "symbol": "VOICE_PREFERENCE_TUNING_KEYS",
+      "type": "VoicePreferenceTuningKey"
+    }
+  }
+}
