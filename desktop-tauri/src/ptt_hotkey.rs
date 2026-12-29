@@ -217,8 +217,7 @@ fn format_hotkey_virtual_key(virtual_key: u16) -> String {
     if (VK_F1..=(VK_F1 + 23)).contains(&virtual_key) {
         return format!("F{}", (virtual_key - VK_F1) + 1);
     }
-    if (b'A'..=b'Z').contains(&(virtual_key as u8))
-        || (b'0'..=b'9').contains(&(virtual_key as u8))
+    if (b'A'..=b'Z').contains(&(virtual_key as u8)) || (b'0'..=b'9').contains(&(virtual_key as u8))
     {
         return String::from(virtual_key as u8 as char);
     }
@@ -1299,7 +1298,10 @@ mod tests {
     fn hotkey_string_round_trips_and_rejects_invalid_or_reserved_combos() {
         let default = PttBinding::default();
         assert_eq!(default.format_string(), "Ctrl+Shift+Space");
-        assert_eq!(PttBinding::parse_hotkey_string("Ctrl+Shift+Space"), Ok(default));
+        assert_eq!(
+            PttBinding::parse_hotkey_string("Ctrl+Shift+Space"),
+            Ok(default)
+        );
 
         let alt_v = PttBinding::parse_hotkey_string("Alt+V").unwrap();
         assert_eq!(alt_v.format_string(), "Alt+V");
@@ -1307,7 +1309,18 @@ mod tests {
         assert_eq!(ctrl_f13.format_string(), "Ctrl+F13");
         assert!(PttBinding::parse_hotkey_string("F9").is_ok());
 
-        for bad in ["", "A", "Space", "Shift+A", "Alt+F4", "F4", "F13", "Ctrl+Ctrl+A", "Ctrl+F25", "Ctrl+Unknown"] {
+        for bad in [
+            "",
+            "A",
+            "Space",
+            "Shift+A",
+            "Alt+F4",
+            "F4",
+            "F13",
+            "Ctrl+Ctrl+A",
+            "Ctrl+F25",
+            "Ctrl+Unknown",
+        ] {
             assert!(
                 PttBinding::parse_hotkey_string(bad).is_err(),
                 "invalid or reserved hotkey string {bad:?} must fail closed"

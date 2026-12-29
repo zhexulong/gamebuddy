@@ -5,6 +5,7 @@ mod bootstrap;
 mod brand_icon;
 mod companion_switch;
 mod consent_revocation;
+mod diag_log;
 mod handoff;
 mod instance;
 mod job;
@@ -468,6 +469,12 @@ fn build_startup_plan(
     let parsed = match parse_launch_url(&launch_url) {
         Ok(parsed) => parsed,
         Err(error) => {
+            diag_log::log_event(
+                "error",
+                "main",
+                "launch_url_rejected",
+                Some(&error.to_string()),
+            );
             return StartupPlan::ErrorHtml(render_native_error_html(&BootstrapError::LaunchUrl(
                 error,
             )));
@@ -483,7 +490,15 @@ fn build_startup_plan(
             revocation_token: None,
             operational_root: None,
         },
-        Err(error) => StartupPlan::ErrorHtml(render_native_error_html(&error)),
+        Err(error) => {
+            diag_log::log_event(
+                "error",
+                "main",
+                "bootstrap_failed",
+                Some(&error.to_string()),
+            );
+            StartupPlan::ErrorHtml(render_native_error_html(&error))
+        }
     }
 }
 
@@ -1296,9 +1311,20 @@ fn attach_main_window_close_handler(app: &tauri::AppHandle, window: &WebviewWind
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let registered_game = parse_registered_game_args(&args);
+    if let Some(roots) = resolve_installed_roots() {
+        diag_log::init(roots.operational_root());
+    }
+    diag_log::install_panic_hook();
+    diag_log::log_event("info", "main", "desktop_started", None);
     let sidecar_job = match job::JobObject::new_kill_on_close() {
         Ok(job) => job,
         Err(error) => {
+            diag_log::log_event(
+                "error",
+                "main",
+                "sidecar_job_failed",
+                Some(&error.to_string()),
+            );
             eprintln!("failed to create the sidecar Job Object: {error}");
             std::process::exit(1);
         }
@@ -1329,19 +1355,35 @@ fn main() {
                 Duration::from_secs(5),
             ) {
                 Ok(()) => return,
-                Err(_) => {
+                Err(error) => {
+                    diag_log::log_event("error", "main", "primary_intent_failed", Some(&error));
                     secondary_plan = Some(StartupPlan::ErrorHtml(secondary_instance_error_html()));
                 }
             }
         }
         Err(error) => {
+            diag_log::log_event(
+                "error",
+                "main",
+                "primary_instance_lease_failed",
+                Some(&error.to_string()),
+            );
             eprintln!("primary instance lease acquisition failed: {error}");
             std::process::exit(1);
         }
     }
     let is_primary = primary_lease.is_some();
+    let sidecar_startup_attempted =
+        secondary_plan.is_none() && !args.iter().any(|argument| argument == "--launch-url");
     let plan = secondary_plan
         .unwrap_or_else(|| build_startup_plan(args.into_iter(), &mut sidecar_process));
+    let installed_roots = resolve_installed_roots();
+    if let Some(roots) = installed_roots.as_ref() {
+        diag_log::init(roots.operational_root());
+    }
+    if sidecar_startup_attempted && matches!(&plan, StartupPlan::ErrorHtml(_)) {
+        diag_log::log_event("error", "main", "sidecar_launch_failed", None);
+    }
     if sidecar_launch::dev_browser_hook_enabled(&|name| std::env::var(name).ok()) {
         let exit_code = run_dev_browser_hook_session(is_primary, &plan, sidecar_process.as_ref());
         drop(sidecar_process);
@@ -1353,7 +1395,6 @@ fn main() {
     }
     let active_origin = Arc::new(Mutex::new(None::<String>));
     let allowed_error_data_url = Arc::new(Mutex::new(None::<String>));
-    let installed_roots = resolve_installed_roots();
     let brand_icon_preference_root = installed_roots
         .as_ref()
         .map(|roots| roots.operational_root().to_path_buf());
@@ -1378,9 +1419,12 @@ fn main() {
         StartupPlan::ErrorHtml(_) | StartupPlan::HostRunning => None,
     };
     let ptt_sender = Arc::new(ptt_hotkey::PttControlSender::new(ptt_control_target));
-    let ptt_preference_path = installed_roots
-        .as_ref()
-        .map(|roots| roots.data_root().join("settings").join("player-preference.json"));
+    let ptt_preference_path = installed_roots.as_ref().map(|roots| {
+        roots
+            .data_root()
+            .join("settings")
+            .join("player-preference.json")
+    });
     let initial_ptt_binding = ptt_preference_path
         .as_deref()
         .map(read_configured_ptt_binding)
@@ -1576,6 +1620,12 @@ fn main() {
                         let _ = window.set_focus();
                     }
                 }) {
+                    diag_log::log_event(
+                        "error",
+                        "main",
+                        "primary_intent_server_unavailable",
+                        Some(&error.to_string()),
+                    );
                     eprintln!("primary intent server unavailable: {error}");
                 }
             }
@@ -1620,6 +1670,13 @@ fn main() {
                             match poll {
                                 HostWatchPoll::StillRunning => {}
                                 HostWatchPoll::ChildExited => {
+                                    diag_log::log_event(
+                                        "warn",
+                                        "main",
+                                        "host_exit_watch_triggered",
+                                        None,
+                                    );
+                                    diag_log::log_event("error", "main", "host_exited", None);
                                     exit_handle.exit(0);
                                     break;
                                 }
@@ -1628,6 +1685,12 @@ fn main() {
                         }
                     });
                 if let Err(error) = spawned {
+                    diag_log::log_event(
+                        "error",
+                        "main",
+                        "host_exit_watch_unavailable",
+                        Some(&error.to_string()),
+                    );
                     eprintln!(
                         "{{\"event\":\"host_exit_watch\",\"status\":\"unavailable\",\"reason\":\"{error}\"}}"
                     );
@@ -1639,6 +1702,12 @@ fn main() {
     ptt_sender.shutdown();
     consent_monitor_state.shutdown();
     if let Err(error) = result {
+        diag_log::log_event(
+            "error",
+            "main",
+            "desktop_shell_failed",
+            Some(&error.to_string()),
+        );
         eprintln!("GameBuddy desktop shell failed to run: {error}");
         drop(primary_lease);
         std::process::exit(1);
@@ -1652,6 +1721,12 @@ fn run_dev_browser_hook_session(
     sidecar_process: Option<&sidecar_launch::SidecarProcess>,
 ) -> i32 {
     if is_primary && let Err(error) = instance::start_primary_intent_server(|_intent| {}) {
+        diag_log::log_event(
+            "error",
+            "main",
+            "primary_intent_server_unavailable",
+            Some(&error.to_string()),
+        );
         eprintln!("primary intent server unavailable: {error}");
     }
     if let StartupPlan::ErrorHtml(html) = plan {
@@ -1675,8 +1750,13 @@ fn run_dev_browser_hook_session(
     if !should_spawn_host_exit_watch(Some(plan), sidecar_process) {
         return 0;
     }
-    while poll_spawned_host_exit(sidecar_process) == HostWatchPoll::StillRunning {
+    let mut poll = poll_spawned_host_exit(sidecar_process);
+    while poll == HostWatchPoll::StillRunning {
         std::thread::sleep(Duration::from_millis(50));
+        poll = poll_spawned_host_exit(sidecar_process);
+    }
+    if poll == HostWatchPoll::ChildExited {
+        diag_log::log_event("error", "main", "host_exited", None);
     }
     0
 }

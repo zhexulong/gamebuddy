@@ -1066,13 +1066,31 @@ impl GatewayProcessHandle for VoiceGatewaySupervision {
             return false;
         }
         match self.child.try_wait() {
-            Ok(Some(_)) => {
+            Ok(Some(status)) => {
                 self.closed = true;
                 self.stdin.take();
+                let detail = match status.code() {
+                    Some(code) => format!("exit_code={code}"),
+                    None => format!("status={status}"),
+                };
+                crate::diag_log::log_event(
+                    "error",
+                    "voice_gateway",
+                    "exited_unexpectedly",
+                    Some(&detail),
+                );
                 false
             }
             Ok(None) => true,
-            Err(_) => true,
+            Err(error) => {
+                crate::diag_log::log_event(
+                    "warn",
+                    "voice_gateway",
+                    "exit_check_failed",
+                    Some(&error.to_string()),
+                );
+                true
+            }
         }
     }
 
@@ -1221,11 +1239,18 @@ impl VoiceGatewaySupervisor {
 
     fn start_from_live_recipe(&mut self, admissions: VoiceAdmissions) -> bool {
         let Some(recipe) = self.recipe.as_ref() else {
+            crate::diag_log::log_event("error", "voice_gateway", "recipe_unavailable", None);
             return false;
         };
         let (plan, environment) = match recipe.plan_and_environment(admissions) {
             Ok(prepared) => prepared,
             Err(error) => {
+                crate::diag_log::log_event(
+                    "error",
+                    "voice_gateway",
+                    "plan_invalid",
+                    Some(&error.to_string()),
+                );
                 eprintln!(
                     "{{\"event\":\"voice_gateway_admission_projection\",\"status\":\"plan_invalid\",\"error\":\"{error}\"}}"
                 );
@@ -1245,6 +1270,12 @@ impl VoiceGatewaySupervisor {
                 true
             }
             Err(error) => {
+                crate::diag_log::log_event(
+                    "error",
+                    "voice_gateway",
+                    "spawn_failed",
+                    Some(&error.to_string()),
+                );
                 eprintln!(
                     "{{\"event\":\"voice_gateway_admission_projection\",\"status\":\"spawn_failed\",\"error\":\"{error}\"}}"
                 );
@@ -1306,6 +1337,7 @@ impl VoiceGatewaySupervisor {
         }
         let admissions = self.live_admissions;
         if self.recipe.is_none() {
+            crate::diag_log::log_event("error", "voice_gateway", "recipe_unavailable", None);
             return self.finish_transition(
                 VoiceSupervisorAction::RecipeUnavailable,
                 true,
@@ -1357,6 +1389,86 @@ impl Drop for VoiceGatewaySupervisor {
 }
 
 #[cfg(windows)]
+const MAX_VOICE_STDERR_LINES: usize = 200;
+#[cfg(windows)]
+const MAX_VOICE_STDERR_LINE_BYTES: usize = 512;
+
+#[cfg(windows)]
+fn spawn_voice_gateway_stderr_reader(stderr: std::process::ChildStderr) {
+    let spawned = std::thread::Builder::new()
+        .name("voice-gateway-stderr".to_owned())
+        .spawn(move || drain_voice_gateway_stderr(stderr));
+    if let Err(error) = spawned {
+        crate::diag_log::log_event(
+            "warn",
+            "voice_gateway",
+            "stderr_reader_unavailable",
+            Some(&error.to_string()),
+        );
+    }
+}
+
+#[cfg(windows)]
+fn drain_voice_gateway_stderr(stderr: std::process::ChildStderr) {
+    use std::io::Read;
+    let mut stderr = stderr;
+    let mut chunk = [0u8; 4096];
+    let mut line: Vec<u8> = Vec::with_capacity(MAX_VOICE_STDERR_LINE_BYTES);
+    let mut line_truncated = false;
+    let mut logged_lines = 0usize;
+    loop {
+        let count = match stderr.read(&mut chunk) {
+            Ok(0) => break,
+            Ok(count) => count,
+            Err(_) => break,
+        };
+        for &byte in &chunk[..count] {
+            if byte == b'\n' {
+                if logged_lines < MAX_VOICE_STDERR_LINES {
+                    emit_voice_gateway_stderr_line(&line, &mut logged_lines);
+                }
+                line.clear();
+                line_truncated = false;
+            } else if logged_lines < MAX_VOICE_STDERR_LINES && !line_truncated {
+                if line.len() < MAX_VOICE_STDERR_LINE_BYTES {
+                    line.push(byte);
+                } else {
+                    line_truncated = true;
+                }
+            }
+        }
+    }
+    if logged_lines < MAX_VOICE_STDERR_LINES && (!line.is_empty() || line_truncated) {
+        emit_voice_gateway_stderr_line(&line, &mut logged_lines);
+    }
+}
+
+#[cfg(windows)]
+fn emit_voice_gateway_stderr_line(bytes: &[u8], logged_lines: &mut usize) {
+    *logged_lines += 1;
+    let text = String::from_utf8_lossy(bytes);
+    let trimmed = text.trim_end_matches('\r');
+    if trimmed.is_empty() {
+        return;
+    }
+    let capped = truncate_utf8(trimmed, MAX_VOICE_STDERR_LINE_BYTES);
+    let redacted = crate::runtime_supervisor::redact(capped);
+    crate::diag_log::log_event("warn", "voice_gateway", "stderr", Some(&redacted));
+}
+
+#[cfg(windows)]
+fn truncate_utf8(text: &str, max_bytes: usize) -> &str {
+    if text.len() <= max_bytes {
+        return text;
+    }
+    let mut end = max_bytes;
+    while end > 0 && !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    &text[..end]
+}
+
+#[cfg(windows)]
 fn spawn_voice_gateway(
     plan: &VoiceGatewayLaunchPlan,
     environment: &BTreeMap<String, String>,
@@ -1372,11 +1484,13 @@ fn spawn_voice_gateway(
         .envs(environment)
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
-        .stderr(Stdio::null())
+        .stderr(Stdio::piped())
         .creation_flags(CREATE_NO_WINDOW);
-    let spawned = child.spawn()?;
+    let mut spawned = child.spawn()?;
     job.assign_child(&spawned)?;
-    let mut spawned = spawned;
+    if let Some(stderr) = spawned.stderr.take() {
+        spawn_voice_gateway_stderr_reader(stderr);
+    }
     let stdin = spawned.stdin.take();
     Ok(VoiceGatewaySupervision {
         child: spawned,
@@ -1442,11 +1556,21 @@ pub(crate) fn configure_voice_gateway_launch(
     }
     runtime_env.insert(
         "GAMEBUDDY_VOICE_BARGE_IN_ENABLED".to_owned(),
-        if preference.barge_in_enabled { "1" } else { "0" }.to_owned(),
+        if preference.barge_in_enabled {
+            "1"
+        } else {
+            "0"
+        }
+        .to_owned(),
     );
     runtime_env.insert(
         "GAMEBUDDY_VOICE_STRIP_ACTION_BEATS".to_owned(),
-        if preference.strip_action_beats { "1" } else { "0" }.to_owned(),
+        if preference.strip_action_beats {
+            "1"
+        } else {
+            "0"
+        }
+        .to_owned(),
     );
     Ok(Some(plan.with_runtime_env(runtime_env)))
 }
@@ -1585,6 +1709,7 @@ pub(crate) fn start_voice_gateway_on_startup(
     ) {
         Ok(admission) => admission,
         Err(code) => {
+            crate::diag_log::log_event("error", "voice_gateway", "admission_refused", Some(code));
             write_voice_launch_refused(operational_root, code, now_unix_ms);
             return (None, Vec::new());
         }
@@ -1593,7 +1718,14 @@ pub(crate) fn start_voice_gateway_on_startup(
     let preference = match read_voice_preference(&preference_path) {
         Ok(preference) => preference,
         Err(refusal) => {
-            write_voice_launch_refused(operational_root, &refusal.message(), now_unix_ms);
+            let message = refusal.message();
+            crate::diag_log::log_event(
+                "error",
+                "voice_gateway",
+                "preference_refused",
+                Some(&message),
+            );
+            write_voice_launch_refused(operational_root, &message, now_unix_ms);
             return (None, Vec::new());
         }
     };
@@ -1601,10 +1733,12 @@ pub(crate) fn start_voice_gateway_on_startup(
         return (None, Vec::new());
     }
     let Some(port) = pick_free_loopback_port() else {
+        crate::diag_log::log_event("error", "voice_gateway", "port_unavailable", None);
         write_voice_launch_start_failed(operational_root, now_unix_ms);
         return (None, Vec::new());
     };
     let Some(token) = generate_gateway_token() else {
+        crate::diag_log::log_event("error", "voice_gateway", "token_unavailable", None);
         write_voice_launch_start_failed(operational_root, now_unix_ms);
         return (None, Vec::new());
     };
@@ -1617,13 +1751,21 @@ pub(crate) fn start_voice_gateway_on_startup(
     ) {
         Ok(Some(plan)) => {
             let mut runtime_env = plan.runtime_env.clone();
-            let provider_env =
-                read_optional_voice_provider_env(data_root, VoiceAdmissions::from_preference(&preference));
+            let provider_env = read_optional_voice_provider_env(
+                data_root,
+                VoiceAdmissions::from_preference(&preference),
+            );
             runtime_env.extend(provider_env);
             plan.with_runtime_env(runtime_env)
         }
         Ok(None) => return (None, Vec::new()),
-        Err(_) => {
+        Err(error) => {
+            crate::diag_log::log_event(
+                "error",
+                "voice_gateway",
+                VOICE_GATEWAY_PLAN_INVALID_CODE,
+                Some(&error.to_string()),
+            );
             write_voice_launch_refused(
                 operational_root,
                 VOICE_GATEWAY_PLAN_INVALID_CODE,
@@ -1634,7 +1776,13 @@ pub(crate) fn start_voice_gateway_on_startup(
     };
     let voice_environment = match plan.environment_with(environment) {
         Ok(environment) => environment,
-        Err(_) => {
+        Err(error) => {
+            crate::diag_log::log_event(
+                "error",
+                "voice_gateway",
+                VOICE_GATEWAY_ENVIRONMENT_INVALID_CODE,
+                Some(&error.to_string()),
+            );
             write_voice_launch_refused(
                 operational_root,
                 VOICE_GATEWAY_ENVIRONMENT_INVALID_CODE,
@@ -1645,7 +1793,13 @@ pub(crate) fn start_voice_gateway_on_startup(
     };
     let supervision = match spawn_voice_gateway(&plan, &voice_environment) {
         Ok(supervision) => supervision,
-        Err(_) => {
+        Err(error) => {
+            crate::diag_log::log_event(
+                "error",
+                "voice_gateway",
+                VOICE_LAUNCH_START_FAILED_CODE,
+                Some(&error.to_string()),
+            );
             write_voice_launch_start_failed(operational_root, now_unix_ms);
             return (None, Vec::new());
         }
@@ -1843,7 +1997,8 @@ mod tests {
         .unwrap();
         fs::write(
             settings_dir.join("voice-provider-keys.json"),
-            serde_json::to_vec(&json!({ "tts": "tts-secret-key", "stt": "stt-secret-key" })).unwrap(),
+            serde_json::to_vec(&json!({ "tts": "tts-secret-key", "stt": "stt-secret-key" }))
+                .unwrap(),
         )
         .unwrap();
 
@@ -1855,11 +2010,15 @@ mod tests {
             },
         );
         assert_eq!(
-            tts_only.get("GAMEBUDDY_VOICE_TTS_PROVIDER").map(String::as_str),
+            tts_only
+                .get("GAMEBUDDY_VOICE_TTS_PROVIDER")
+                .map(String::as_str),
             Some("openai_compatible")
         );
         assert_eq!(
-            tts_only.get("GAMEBUDDY_VOICE_TTS_API_KEY").map(String::as_str),
+            tts_only
+                .get("GAMEBUDDY_VOICE_TTS_API_KEY")
+                .map(String::as_str),
             Some("tts-secret-key")
         );
         assert_eq!(

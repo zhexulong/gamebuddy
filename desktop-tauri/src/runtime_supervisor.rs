@@ -526,12 +526,32 @@ fn is_long_token_character(character: char) -> bool {
     character.is_ascii_alphanumeric() || matches!(character, '+' | '/' | '=' | '_' | '-')
 }
 
+const CREDENTIAL_PREFIXES: [&str; 9] = [
+    "gsk_",
+    "sk-",
+    "sk_",
+    "pk_",
+    "ghp_",
+    "github_pat_",
+    "mimo_",
+    "xai-",
+    "AIza",
+];
+
+fn has_credential_prefix(value: &[char]) -> bool {
+    CREDENTIAL_PREFIXES.iter().any(|prefix| {
+        let prefix_chars: Vec<char> = prefix.chars().collect();
+        value.len() > prefix_chars.len() && value[..prefix_chars.len()] == prefix_chars[..]
+    })
+}
+
 fn looks_generated(value: &[char]) -> bool {
     let mut has_upper = false;
     let mut has_lower = false;
     let mut has_digit = false;
     let mut has_base64_marker = false;
     let mut has_hyphen = false;
+    let mut has_underscore = false;
     let mut all_hex = true;
     for character in value {
         if character.is_ascii_uppercase() {
@@ -549,6 +569,9 @@ fn looks_generated(value: &[char]) -> bool {
         if *character == '-' {
             has_hyphen = true;
         }
+        if *character == '_' {
+            has_underscore = true;
+        }
         if !character.is_ascii_hexdigit() {
             all_hex = false;
         }
@@ -557,6 +580,7 @@ fn looks_generated(value: &[char]) -> bool {
         || has_base64_marker
         || (has_upper && has_lower && has_digit)
         || (has_hyphen && has_lower && has_digit)
+        || (has_underscore && has_lower && has_digit)
 }
 
 fn redact_long_tokens(input: &str) -> String {
@@ -570,7 +594,7 @@ fn redact_long_tokens(input: &str) -> String {
                 index += 1;
             }
             let run = &chars[start..index];
-            if run.len() >= 32 && looks_generated(run) {
+            if has_credential_prefix(run) || (run.len() >= 32 && looks_generated(run)) {
                 output.extend(REDACTED.chars());
             } else {
                 output.extend(run.iter());
@@ -583,7 +607,7 @@ fn redact_long_tokens(input: &str) -> String {
     output.into_iter().collect()
 }
 
-fn redact(text: &str) -> String {
+pub(crate) fn redact(text: &str) -> String {
     let bearer = redact_bearer(text);
     let jwt = redact_jwt(&bearer);
     let credentials = redact_credential_pairs(&jwt);
@@ -1066,6 +1090,53 @@ mod tests {
         assert!(!rendered.contains(base64_token));
         assert!(!rendered.contains(mixed_token));
         assert!(rendered.contains(harmless_slug));
+    }
+
+    #[test]
+    fn child_stderr_excerpt_redacts_prefixed_and_delimited_credentials_but_keeps_snake_case_codes()
+    {
+        for prefix in [
+            "gsk_",
+            "sk-",
+            "sk_",
+            "pk_",
+            "ghp_",
+            "github_pat_",
+            "mimo_",
+            "xai-",
+            "AIza",
+        ] {
+            let secret = format!("{prefix}abcdefghijklmnop1234567890");
+            let rendered =
+                render_child_stderr_excerpt(format!("provider failed {secret}").as_bytes());
+            assert!(
+                !rendered.contains(&secret),
+                "credential prefix {prefix} leaked: {rendered}"
+            );
+            assert!(rendered.contains("<redacted>"));
+        }
+        let groq_key = "gsk_4f9a2b1c8d7e6f5a4b3c2d1e0f9a8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e2f1a";
+        let openai_key = "sk-proj-abcdefghijklmnopqrstuvwxyz0123456789";
+        let opaque_token = "abc_def0123456789_abc_def0123456789_xyz";
+        let rendered = render_child_stderr_excerpt(
+            format!("groq {groq_key} openai {openai_key} opaque {opaque_token}").as_bytes(),
+        );
+        assert!(!rendered.contains(groq_key));
+        assert!(!rendered.contains(openai_key));
+        assert!(!rendered.contains(opaque_token));
+        assert!(rendered.contains("groq <redacted>"));
+        assert!(rendered.contains("openai <redacted>"));
+        assert!(rendered.contains("opaque <redacted>"));
+        let short = render_child_stderr_excerpt(b"short sk-shortkey123");
+        assert!(!short.contains("sk-shortkey123"));
+        assert_eq!(short, "short <redacted>");
+        for code in [
+            "windows_capture_start_failed",
+            "voice_gateway_admission_projection",
+            "host_child_stderr",
+        ] {
+            assert_eq!(render_child_stderr_excerpt(code.as_bytes()), code);
+        }
     }
 
     #[test]
