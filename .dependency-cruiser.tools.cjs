@@ -121,6 +121,8 @@ module.exports = {
     exclude: {
       path: "^tools/\\.tmp-",
     },
+    // Keep junction/symlink paths relative to the active worktree (cross-drive Windows worktrees under %TEMP% otherwise resolve `vendor/*` realpaths onto another drive letter).
+    preserveSymlinks: true,
     combinedDependencies: false,
     enhancedResolveOptions: {
       exportsFields: ["exports"],
