@@ -355,6 +355,14 @@ mod tests {
     use std::fs;
     use std::path::Path;
 
+    fn assert_shortcut_target(shortcut: &Path, expected: &Path) {
+        let resolved = read_target_for_testing(shortcut).expect("shortcut target");
+        assert_eq!(
+            fs::canonicalize(Path::new(&resolved)).expect("canonical shortcut target"),
+            fs::canonicalize(expected).expect("canonical expected target")
+        );
+    }
+
     #[test]
     fn creates_verifiable_shortcut_and_removes_it() {
         let temp = TempDir::new("shortcut");
@@ -368,10 +376,7 @@ mod tests {
         assert!(try_create(&desktop, &target, &program_root));
         let shortcut = desktop.join(SHORTCUT_FILE_NAME);
         assert!(shortcut.is_file());
-        assert_eq!(
-            read_target_for_testing(&shortcut).as_deref(),
-            Some(target.to_string_lossy().as_ref())
-        );
+        assert_shortcut_target(&shortcut, &target);
 
         remove(&desktop);
         assert!(!shortcut.exists());
@@ -381,7 +386,7 @@ mod tests {
 
     #[test]
     fn creates_and_removes_start_menu_shortcut_under_sandboxed_app_data() {
-        use super::{read_target_for_testing, remove, try_create};
+        use super::{remove, try_create};
         use crate::layout::{start_menu_programs_directory, start_menu_shortcut_path};
         let temp = TempDir::new("start-menu-shortcut");
         let roaming = temp.path().join("Roaming");
@@ -395,10 +400,7 @@ mod tests {
         assert!(try_create(&programs, &target, &program_root));
         let shortcut = start_menu_shortcut_path(&roaming);
         assert!(shortcut.is_file());
-        assert_eq!(
-            read_target_for_testing(&shortcut).as_deref(),
-            Some(target.to_string_lossy().as_ref())
-        );
+        assert_shortcut_target(&shortcut, &target);
 
         remove(&programs);
         assert!(!shortcut.exists());
@@ -456,10 +458,7 @@ mod tests {
         let shortcut = desktop.join(SHORTCUT_FILE_NAME);
         assert!(shortcut.is_file());
         assert!(!legacy.exists());
-        assert_eq!(
-            read_target_for_testing(&shortcut).as_deref(),
-            Some(target.to_string_lossy().as_ref())
-        );
+        assert_shortcut_target(&shortcut, &target);
 
         fs::write(&legacy, b"legacy-link").expect("stale legacy shortcut");
         remove(&desktop);

@@ -117,11 +117,14 @@ public sealed class WaitIsNotAnOutcomeSourceShapeTests
 
         /// <summary>
         /// `held` as an IDENTIFIER that is being USED: `held.ExecutionId`, `held,`, `held)`. Whole word, never a prefix
-        /// (`heldRefusal`), never a named argument (`held =`), and never the inside of evidence (`;held={…}`) - those are
-        /// other people's names for other things, and a gate that fires on them is noise the next reader learns to ignore.
+        /// (`heldRefusal`), never a named argument (`held =`), never the inside of evidence (`;held={…}`), and never a
+        /// `LiveSlotResolution` field (`held.Slot`, `held.Item`, …) - those are other people's names for other things,
+        /// and a gate that fires on them is noise the next reader learns to ignore.
         /// </summary>
         private static bool MentionsHeldRequest(string argument) =>
-            System.Text.RegularExpressions.Regex.IsMatch(argument, "(?<![A-Za-z0-9_\"])(?<![A-Za-z0-9_] )held(?=\\s*[.,)])");
+            System.Text.RegularExpressions.Regex.IsMatch(
+                argument,
+                "(?<![A-Za-z0-9_\"])(?<![A-Za-z0-9_] )held(?!\\.(?:Slot|Item|Status|Found|PresentButUnsupported|Missing|FoundSlot)\\b)(?=\\s*[.,)])");
     }
 
     /// <summary>

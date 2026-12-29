@@ -1,20 +1,20 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  OpenMicController,
-  OpenMicRefusalError,
-  SpeechOnsetHangoverDetector,
   type OpenMicCaptureAudioContextLike,
+  OpenMicController,
   type OpenMicMediaStreamLike,
   type OpenMicMediaStreamTrackLike,
+  OpenMicRefusalError,
+  SpeechOnsetHangoverDetector,
 } from "./voice-open-mic";
 import {
   applyVoicePreferenceRevocation,
   installStopMicrophoneHook,
   registerVoiceMediaStreamTrack,
+  type StopMicrophoneHost,
   stopAllVoiceRuntime,
   voiceRuntimeRegistryCounts,
-  type StopMicrophoneHost,
 } from "./voice-runtime-registry";
 
 function createFakeTrack(): Readonly<{ track: OpenMicMediaStreamTrackLike; stopped: () => number }> {
@@ -64,7 +64,7 @@ const NO_TIMER_OPTIONS = {
   cancelSchedule: () => {},
 } as const;
 
-test("cold startup, accepted consent without an explicit enable, and PTT never call getUserMedia", async () => {
+void test("cold startup, accepted consent without an explicit enable, and PTT never call getUserMedia", async () => {
   stopAllVoiceRuntime();
   const track = createFakeTrack();
   const stream = createFakeStream([track.track]);
@@ -142,7 +142,7 @@ test("cold startup, accepted consent without an explicit enable, and PTT never c
   assert.equal(getUserMediaCalls, 1);
 });
 
-test("Forced stop hook calls stop() on every track, closes capture/playback contexts, and disarms open-mic", async () => {
+void test("Forced stop hook calls stop() on every track, closes capture/playback contexts, and disarms open-mic", async () => {
   stopAllVoiceRuntime();
   const track = createFakeTrack();
   const stream = createFakeStream([track.track]);
@@ -188,7 +188,7 @@ test("Forced stop hook calls stop() on every track, closes capture/playback cont
   }
 });
 
-test("built-in VAD is deterministic with onset/hangover and invokes barge-in playback.stopAll", () => {
+void test("built-in VAD is deterministic with onset/hangover and invokes barge-in playback.stopAll", () => {
   const detector = new SpeechOnsetHangoverDetector({
     rmsThreshold: 0.02,
     onsetFrames: 2,
@@ -241,7 +241,7 @@ test("built-in VAD is deterministic with onset/hangover and invokes barge-in pla
   assert.equal(stopAllCalls, 1);
 });
 
-test("pluggable Silero-style frame scorer drives the same onset/hangover path sync and async", async () => {
+void test("pluggable Silero-style frame scorer drives the same onset/hangover path sync and async", async () => {
   const scores = [0.1, 0.9, 0.9, 0.9, 0.1];
   let index = 0;
   let seenSampleRate = 0;
@@ -285,7 +285,7 @@ test("pluggable Silero-style frame scorer drives the same onset/hangover path sy
   assert.equal(asyncStopAll, 1);
 });
 
-test("revoking consent mid-acquisition stops the late stream and never enables", async () => {
+void test("revoking consent mid-acquisition stops the late stream and never enables", async () => {
   stopAllVoiceRuntime();
   let resolveStream: ((stream: OpenMicMediaStreamLike) => void) | undefined;
   const pendingStream = new Promise<OpenMicMediaStreamLike>((resolve) => {
@@ -316,7 +316,7 @@ test("revoking consent mid-acquisition stops the late stream and never enables",
   });
 });
 
-test("management preference updates revoke all active microphone and playback resources", async () => {
+void test("management preference updates revoke all active microphone and playback resources", async () => {
   stopAllVoiceRuntime();
   const firstTrack = createFakeTrack();
   const secondTrack = createFakeTrack();

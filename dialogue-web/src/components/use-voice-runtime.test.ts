@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  OpenMicController,
   type OpenMicCaptureAudioContextLike,
+  OpenMicController,
   type OpenMicControllerOptions,
   type OpenMicMediaStreamLike,
   type OpenMicMediaStreamTrackLike,
@@ -10,9 +10,9 @@ import {
 import {
   installStopMicrophoneHook,
   registerVoiceMediaStreamTrack,
+  type StopMicrophoneHost,
   stopAllVoiceRuntime,
   voiceRuntimeRegistryCounts,
-  type StopMicrophoneHost,
 } from "../voice-runtime-registry";
 import {
   createVoiceRuntimeBinding,
@@ -112,7 +112,7 @@ function bindingOptions(overrides: Partial<VoiceRuntimeBindingOptions> = {}): Vo
   };
 }
 
-test("cold start and accepted consent never instantiate voice runtime or acquire the microphone", () => {
+void test("cold start and accepted consent never instantiate voice runtime or acquire the microphone", () => {
   stopAllVoiceRuntime();
   let controllerFactoryCalls = 0;
   let playbackFactoryCalls = 0;
@@ -150,7 +150,7 @@ test("cold start and accepted consent never instantiate voice runtime or acquire
   }
 });
 
-test("PTT mode never announces the microphone: toggle reverts cleanly and reports the consent refusal", async () => {
+void test("PTT mode never announces the microphone: toggle reverts cleanly and reports the consent refusal", async () => {
   stopAllVoiceRuntime();
   let getUserMediaCalls = 0;
   const notices: VoiceRuntimeNotice[] = [];
@@ -187,7 +187,7 @@ test("PTT mode never announces the microphone: toggle reverts cleanly and report
   }
 });
 
-test("toggle on refuses without ready accepted mic consent and never creates a runtime", async () => {
+void test("toggle on refuses without ready accepted mic consent and never creates a runtime", async () => {
   stopAllVoiceRuntime();
   const views: readonly VoiceRuntimeVoiceView[] = [
     { kind: "loading" },
@@ -227,7 +227,7 @@ test("toggle on refuses without ready accepted mic consent and never creates a r
   }
 });
 
-test("accepted toggle lazily creates controller and playback, starts capture once, and uses the latest csrf token", async () => {
+void test("accepted toggle lazily creates controller and playback, starts capture once, and uses the latest csrf token", async () => {
   stopAllVoiceRuntime();
   const track = createFakeTrack();
   const stream = createFakeStream([track.track]);
@@ -299,7 +299,7 @@ test("accepted toggle lazily creates controller and playback, starts capture onc
   }
 });
 
-test("rejected enable reverts cleanly to off and reports the failure notice", async () => {
+void test("rejected enable reverts cleanly to off and reports the failure notice", async () => {
   stopAllVoiceRuntime();
   let enableCalls = 0;
   let disableCalls = 0;
@@ -340,7 +340,7 @@ test("rejected enable reverts cleanly to off and reports the failure notice", as
   }
 });
 
-test("window stop hook immediately disarms the controller, closes playback, and flips openMicEnabled off", async () => {
+void test("window stop hook immediately disarms the controller, closes playback, and flips openMicEnabled off", async () => {
   stopAllVoiceRuntime();
   const track = createFakeTrack();
   const stream = createFakeStream([track.track]);
@@ -382,7 +382,7 @@ test("window stop hook immediately disarms the controller, closes playback, and 
   }
 });
 
-test("voiceView revocation disarms an armed open mic and stops microphone tracks", async () => {
+void test("voiceView revocation disarms an armed open mic and stops microphone tracks", async () => {
   stopAllVoiceRuntime();
   const cases: readonly VoiceRuntimeVoiceView[] = [
     readyView({ micConsent: "undecided", consent: "accepted" }),
@@ -436,7 +436,7 @@ test("voiceView revocation disarms an armed open mic and stops microphone tracks
   }
 });
 
-test("voiceView revocation leaves tracks untouched when the open mic was never armed", () => {
+void test("voiceView revocation leaves tracks untouched when the open mic was never armed", () => {
   stopAllVoiceRuntime();
   const track = createFakeTrack();
   const unregister = registerVoiceMediaStreamTrack(track.track);
@@ -452,7 +452,7 @@ test("voiceView revocation leaves tracks untouched when the open mic was never a
   }
 });
 
-test("open mic speech onset synchronously stops active playback for barge-in", async () => {
+void test("open mic speech onset synchronously stops active playback for barge-in", async () => {
   stopAllVoiceRuntime();
   const track = createFakeTrack();
   const fakeContext = createFakeContext();
@@ -487,7 +487,7 @@ test("open mic speech onset synchronously stops active playback for barge-in", a
   }
 });
 
-test("preference revocation cleanup and unmount disposal both disarm active runtime", async () => {
+void test("preference revocation cleanup and unmount disposal both disarm active runtime", async () => {
   stopAllVoiceRuntime();
   const track = createFakeTrack();
   const fakeContext = createFakeContext();

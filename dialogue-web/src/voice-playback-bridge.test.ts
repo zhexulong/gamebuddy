@@ -1,25 +1,25 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  VOICE_PLAYBACK_HEADROOM_GAIN,
-  VOICE_PLAYBACK_OPERATIONS,
-  VOICE_PLAYBACK_SAMPLE_RATE,
-  VOICE_PLAYBACK_WORKLET_PROCESSOR_NAME,
-  VoicePlaybackClient,
-  VoicePlaybackFrameDecoder,
   decodeVoicePlaybackFrame,
   encodeVoicePlaybackFrame,
   resolveSameOriginWorkletUrl,
   type TavernVoicePlaybackObserveCommandV1,
   type TavernVoicePlaybackOpenCommandV1,
+  VOICE_PLAYBACK_HEADROOM_GAIN,
+  VOICE_PLAYBACK_OPERATIONS,
+  VOICE_PLAYBACK_SAMPLE_RATE,
+  VOICE_PLAYBACK_WORKLET_PROCESSOR_NAME,
   type VoiceAudioWorkletNodeLike,
   type VoiceAudioWorkletPortLike,
   type VoiceGainNodeLike,
   type VoicePlaybackAudioContextLike,
+  VoicePlaybackClient,
+  VoicePlaybackFrameDecoder,
   type VoicePlaybackTransport,
 } from "./voice-playback-bridge";
-import { VoicePlaybackWorkletCore } from "./voice-playback-worklet";
 import { decodePcm16LeToFloat32 } from "./voice-playback-protocol";
+import { VoicePlaybackWorkletCore } from "./voice-playback-worklet";
 
 const JOB_ID = "speech-job-1";
 
@@ -33,7 +33,7 @@ function pcm16Payload(samples: readonly number[]): Uint8Array {
   return bytes;
 }
 
-test("GBPB frame encode/decode matches the host wire shape and fails closed on every drift", () => {
+void test("GBPB frame encode/decode matches the host wire shape and fails closed on every drift", () => {
   const payload = new Uint8Array([1, 2, 3, 4]);
   const encoded = encodeVoicePlaybackFrame({
     frameType: "data",
@@ -121,7 +121,7 @@ test("GBPB frame encode/decode matches the host wire shape and fails closed on e
   );
 });
 
-test("streaming GBPB decoder carries split frames and keeps sequence/epoch/job checks", () => {
+void test("streaming GBPB decoder carries split frames and keeps sequence/epoch/job checks", () => {
   const first = encodeVoicePlaybackFrame({
     frameType: "data",
     playbackEpoch: 2,
@@ -162,7 +162,7 @@ test("streaming GBPB decoder carries split frames and keeps sequence/epoch/job c
   assert.deepEqual(failed.push(new Uint8Array(0)), { ok: false, reason: "magic_mismatch" });
 });
 
-test("worklet core bounds its ring buffer, renders frames, and supports GBPB/cancel/reset", () => {
+void test("worklet core bounds its ring buffer, renders frames, and supports GBPB/cancel/reset", () => {
   const core = new VoicePlaybackWorkletCore({ capacityFrames: 8 });
   assert.equal(core.enqueueFloat32(new Float32Array([1, 2, 3, 4, 5, 6])), 0);
   assert.equal(core.enqueueFloat32(new Float32Array([7, 8, 9, 10, 11, 12])), 4);
@@ -239,7 +239,7 @@ test("worklet core bounds its ring buffer, renders frames, and supports GBPB/can
   assert.equal(VOICE_PLAYBACK_SAMPLE_RATE, 16000);
 });
 
-test("same-origin worklet URL resolution rejects non-http and cross-origin candidates", () => {
+void test("same-origin worklet URL resolution rejects non-http and cross-origin candidates", () => {
   assert.equal(
     resolveSameOriginWorkletUrl("/assets/voice-playback-worklet-abcdef12.js", "http://127.0.0.1:43111/"),
     "http://127.0.0.1:43111/assets/voice-playback-worklet-abcdef12.js",
@@ -265,7 +265,7 @@ test("same-origin worklet URL resolution rejects non-http and cross-origin candi
   );
 });
 
-test("VoicePlaybackClient opens, streams, decodes GBPB, feeds same-origin worklet, and observes", async () => {
+void test("VoicePlaybackClient opens, streams, decodes GBPB, feeds same-origin worklet, and observes", async () => {
   const csrfToken = "C".repeat(43);
   const openCalls: unknown[] = [];
   const streamCalls: unknown[] = [];
@@ -419,7 +419,7 @@ test("VoicePlaybackClient opens, streams, decodes GBPB, feeds same-origin workle
   assert.equal(closed, 0);
 });
 
-test("VoicePlaybackClient.stopAll is synchronous for barge-in and observes the cancellation", async () => {
+void test("VoicePlaybackClient.stopAll is synchronous for barge-in and observes the cancellation", async () => {
   const csrfToken = "C".repeat(43);
   const observations: TavernVoicePlaybackObserveCommandV1[] = [];
   const streamId = "T".repeat(32);
@@ -514,7 +514,7 @@ test("VoicePlaybackClient.stopAll is synchronous for barge-in and observes the c
   assert.equal(result.audioEndMs, 10);
 });
 
-test("VoicePlaybackClient inserts bounded headroom GainNode before destination when createGain is present", async () => {
+void test("VoicePlaybackClient inserts bounded headroom GainNode before destination when createGain is present", async () => {
   const csrfToken = "csrf-token-value-1";
   const transport: VoicePlaybackTransport = {
     async openVoicePlayback(command: TavernVoicePlaybackOpenCommandV1) {

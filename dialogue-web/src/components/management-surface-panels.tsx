@@ -43,10 +43,8 @@ import {
 import type { AppearanceChoice } from "../appearance";
 import type { ChatLifecycleStatus } from "../chat-lifecycle-statuses.generated";
 import { type ChatModelRoute, readChatModelRoute } from "../chat-model-route";
-import { type OpeningOption, OpeningOptionCard } from "./OpeningOptionCard";
 import { problemTextWithCode } from "../composed-problem-view";
 import type { Locale, Messages } from "../i18n";
-import { memoryViewOf, useMemoryCurate } from "./memory-curate-controller";
 import {
   type ChatExportV1,
   type ChatTitleV1,
@@ -69,13 +67,12 @@ import {
   type TavernUiLanguagePreferenceV1,
   type TavernVoiceDevicesV1,
 } from "../management-pipeline-api";
+import { applyVoicePreferenceRevocation } from "../voice-runtime-registry";
 import { useArmedConfirmation } from "./armed-confirmation";
+import { ChatImportButton } from "./ChatImportButton";
 import { ContextDrawer } from "./ContextDrawer";
 import { isImeProcessingKey } from "./ime-composition";
 import { MarkdownMessage } from "./MarkdownMessage";
-import { ChatImportButton } from "./ChatImportButton";
-import { ShellMaintenanceSection } from "./ShellMaintenanceSection";
-import type { SessionRotationCoordinator } from "./session-rotation-coordinator";
 import {
   AppearanceSettingsPanel,
   type AppearanceView,
@@ -100,11 +97,14 @@ import {
   VoiceSettingsPanel,
   type VoiceView,
 } from "./management-panels";
+import { memoryViewOf, useMemoryCurate } from "./memory-curate-controller";
+import { type OpeningOption, OpeningOptionCard } from "./OpeningOptionCard";
 import { openingVariantName } from "./opening-variant-labels";
+import { ShellMaintenanceSection } from "./ShellMaintenanceSection";
+import type { SessionRotationCoordinator } from "./session-rotation-coordinator";
 import { useChoiceDraft, useDraft, useDraftOverAuthority } from "./surface-drafts";
-import { voicePreferenceCommand, type VoicePreferenceAction } from "./VoiceMicSettingsSection";
-import { applyVoicePreferenceRevocation } from "../voice-runtime-registry";
 import { useVoiceRuntime } from "./use-voice-runtime";
+import { type VoicePreferenceAction, voicePreferenceCommand } from "./VoiceMicSettingsSection";
 
 /**
  * The one closed notice vocabulary both shells already render: `labels.success`
@@ -2840,7 +2840,9 @@ export function SettingsSurfacePanel({
               onSelectPersona={(persona) => mutateVoice("setPersona", persona)}
               onMicAction={mutateVoice}
               openMicEnabled={voiceRuntime.openMicEnabled}
-              onOpenMicToggle={voiceRuntime.onOpenMicToggle}
+              onOpenMicToggle={(enabled) => {
+                void voiceRuntime.onOpenMicToggle(enabled);
+              }}
             />
             <ProfileBackupPanel api={api} labels={labels} csrfToken={csrfToken} />
             <ShellMaintenanceSection coordinator={sessionCoordinator} labels={labels} />

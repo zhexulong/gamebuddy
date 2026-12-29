@@ -721,7 +721,7 @@ fn assert_shortcuts_target(fixture: &Fixture) {
         .layout
         .program_root
         .join(LAUNCHER_ENTRY_RELATIVE_PATH);
-    let expected = launcher.to_string_lossy().into_owned();
+    let expected = fs::canonicalize(&launcher).expect("canonical expected launcher");
     for directory in [&fixture.desktop, &fixture.start_menu] {
         let shortcut = directory.join(SHORTCUT_FILE_NAME);
         assert!(
@@ -729,9 +729,10 @@ fn assert_shortcuts_target(fixture: &Fixture) {
             "missing shortcut {}",
             shortcut.display()
         );
+        let resolved = read_target_for_testing(&shortcut).expect("shortcut target");
         assert_eq!(
-            read_target_for_testing(&shortcut).as_deref(),
-            Some(expected.as_str()),
+            fs::canonicalize(Path::new(&resolved)).expect("canonical shortcut target"),
+            expected,
             "shortcut {} must target the installed launcher",
             shortcut.display()
         );
