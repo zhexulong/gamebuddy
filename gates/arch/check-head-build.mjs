@@ -1056,14 +1056,81 @@ export function linkSubmoduleTrees({ git, worktree, root = REPOSITORY_ROOT, revi
 }
 
 export function unlinkSubmoduleTrees({ git, worktree, revision }) {
-  for (const entry of submoduleLinks({ git, revision })) {
-    const link = join(worktree, entry.path);
+  unlinkSymbolicLinks(submoduleLinks({ git, revision }).map((entry) => join(worktree, entry.path)));
+}
+
+function unlinkSymbolicLinks(paths) {
+  for (const link of paths) {
     try {
       if (lstatSync(link).isSymbolicLink()) unlinkSync(link);
     } catch {
-      // Already unlinked, or the worktree was never created.
+      // Already unlinked, or never created.
     }
   }
+}
+
+function staleGitmodulePaths(worktree) {
+  const modulesFile = join(worktree, ".gitmodules");
+  if (!existsSync(modulesFile)) return [];
+  try {
+    return cleanOutputLines(readFileSync(modulesFile, "utf8"))
+      .map((line) => /^\s*path\s*=\s*(.+?)\s*$/u.exec(line)?.[1] ?? null)
+      .filter((rel) => rel !== null && rel.length > 0)
+      .map((rel) => join(worktree, rel));
+  } catch {
+    return [];
+  }
+}
+
+export function defaultIsPidAlive(pid) {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return error?.code === "EPERM";
+  }
+}
+
+/**
+ * Reaps leftover `gb-head-build-<pid>` directories whose owning process is dead (e.g. after SIGKILL/TerminateProcess),
+ * unlinking junctions and submodule links before `git worktree remove --force` + `prune` so targets are never touched.
+ */
+export function reapStaleHeadBuildWorktrees({
+  container = process.env.GAMEBUDDY_HEAD_BUILD_DIR ?? tmpdir(),
+  root = REPOSITORY_ROOT,
+  git = gitRunner({ root }),
+  currentPid = process.pid,
+  isPidAlive = defaultIsPidAlive,
+} = {}) {
+  if (!existsSync(container)) return { examined: 0, removed: [], active: [] };
+  let entries;
+  try {
+    entries = readdirSync(container, { withFileTypes: true });
+  } catch {
+    return { examined: 0, removed: [], active: [] };
+  }
+  let examined = 0;
+  const removed = [];
+  const active = [];
+  for (const entry of entries) {
+    if (!entry.isDirectory()) continue;
+    const match = /^gb-head-build-(\d+)$/u.exec(entry.name);
+    if (match === null) continue;
+    examined += 1;
+    const pid = Number.parseInt(match[1], 10);
+    const stalePath = join(container, entry.name);
+    if (pid === currentPid || isPidAlive(pid)) {
+      active.push({ path: stalePath, pid });
+      continue;
+    }
+    unlinkSymbolicLinks([
+      ...junctionPlan({ worktree: stalePath, root }).map((plan) => plan.link),
+      ...staleGitmodulePaths(stalePath),
+    ]);
+    if (removeWorktree({ git, worktree: stalePath, root })) removed.push({ path: stalePath, pid });
+  }
+  return { examined, removed, active };
 }
 
 /**
@@ -1161,11 +1228,13 @@ export function runHeadBuild({
   root = REPOSITORY_ROOT,
   git = gitRunner({ root }),
   run = spawnSync,
+  isPidAlive = defaultIsPidAlive,
   updateBaseline = false,
 } = {}) {
   const resolved = resolveCommit({ rev, git });
   if (resolved.blocked !== undefined) return blockedReading(rev, resolved.blocked.code, resolved.blocked.detail);
 
+  if (worktree === null) reapStaleHeadBuildWorktrees({ container, root, git, isPidAlive });
   const path = worktree ?? join(container, `gb-head-build-${process.pid}`);
   if (existsSync(path))
     return blockedReading(

@@ -108,6 +108,74 @@ public sealed class DisposableInstalledGenerationTests
         }
     }
 
+    [Fact]
+    public void ReapStaleTestRoots_removes_dead_pid_and_expired_legacy_roots_without_disturbing_live_owners_or_junction_targets()
+    {
+        var sandbox = Path.Combine(Path.GetTempPath(), "gamebuddy-reap-roots-" + Guid.NewGuid().ToString("N"));
+        var testTempRoot = Path.Combine(sandbox, "GameBuddy.Desktop.Tests");
+        try
+        {
+            var source = Path.Combine(sandbox, "live-canonical-source");
+            Write(source, "generations/g1/node_modules/pkg/index.js", "keep-target");
+
+            // Dead-PID fixture root holding a real junction to the live source's node_modules.
+            var deadFixture = Path.Combine(testTempRoot, "dead-fixture");
+            Write(deadFixture, "Programs/GameBuddy/current.json", "dead");
+            _ = DisposableInstalledGeneration.CopyHandshakeTreeForTesting(source, Path.Combine(deadFixture, "Programs/GameBuddy"));
+            File.WriteAllText(Path.Combine(deadFixture, ".owner-pid"), "999111\n123456\n");
+
+            // Dead-PID canonical generation inside canonical-host-generation/.
+            var deadCanonical = Path.Combine(testTempRoot, "canonical-host-generation", "dead-canon");
+            Write(deadCanonical, "Programs/GameBuddy/current.json", "dead-canon");
+            File.WriteAllText(Path.Combine(deadCanonical, ".owner-pid"), "999111\n123456\n");
+
+            // Live-PID owner (simulated live external runner + current process).
+            var liveExternal = Path.Combine(testTempRoot, "live-external");
+            Write(liveExternal, "Programs/GameBuddy/current.json", "live");
+            File.WriteAllText(Path.Combine(liveExternal, ".owner-pid"), "999222\n123456\n");
+
+            var ownDir = Path.Combine(testTempRoot, "current-process");
+            Directory.CreateDirectory(ownDir);
+            DisposableInstalledGeneration.WriteOwnerPidMarker(ownDir);
+
+            // Legacy unmarked directories: one expired (>6h), one recent.
+            var expiredLegacy = Path.Combine(testTempRoot, "legacy-old");
+            Write(expiredLegacy, "old.txt", "old");
+            var now = DateTimeOffset.UtcNow;
+            Directory.SetLastWriteTimeUtc(expiredLegacy, now.AddHours(-8).UtcDateTime);
+
+            var freshLegacy = Path.Combine(testTempRoot, "legacy-fresh");
+            Write(freshLegacy, "fresh.txt", "fresh");
+            Directory.SetLastWriteTimeUtc(freshLegacy, now.AddMinutes(-10).UtcDateTime);
+
+            var result = DisposableInstalledGeneration.ReapStaleTestRoots(
+                testTempRoot,
+                isOwnerAlive: (pid, _) => pid == 999222,
+                fallbackMaxAge: TimeSpan.FromHours(6),
+                now: now);
+
+            Assert.Equal(6, result.Examined);
+            Assert.Equal(3, result.Removed);
+            Assert.Equal(3, result.Spared);
+            Assert.False(Directory.Exists(deadFixture));
+            Assert.False(Directory.Exists(deadCanonical));
+            Assert.True(Directory.Exists(Path.Combine(testTempRoot, "canonical-host-generation")));
+            Assert.False(Directory.Exists(expiredLegacy));
+            Assert.True(Directory.Exists(liveExternal));
+            Assert.True(Directory.Exists(ownDir));
+            Assert.True(Directory.Exists(freshLegacy));
+            Assert.Equal("keep-target", File.ReadAllText(Path.Combine(source, "generations/g1/node_modules/pkg/index.js")));
+
+            // Verify real OS process probe matches current PID alive and bogus PID dead.
+            Assert.True(DisposableInstalledGeneration.IsProcessOwnerAlive(Environment.ProcessId, null));
+            Assert.False(DisposableInstalledGeneration.IsProcessOwnerAlive(int.MaxValue, null));
+        }
+        finally
+        {
+            if (Directory.Exists(sandbox)) Directory.Delete(sandbox, recursive: true);
+        }
+    }
+
     private static void RemoveNodeModulesJunction(string copy)
     {
         var junction = Path.Combine(copy, "generations/g1/node_modules");

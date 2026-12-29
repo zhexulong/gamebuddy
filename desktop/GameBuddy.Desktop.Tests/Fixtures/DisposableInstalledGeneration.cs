@@ -23,12 +23,21 @@ internal sealed class DisposableInstalledGeneration : IAsyncDisposable
     /// `node host/scripts/build-desktop-launcher-test-generation.mjs &lt;root&gt; &lt;runtime&gt; --full-runtime-tree`.
     /// </summary>
     internal const string PrebuiltGenerationRootEnvironmentVariable = "GAMEBUDDY_DESKTOP_TEST_GENERATION_ROOT";
+    private const string TestFolderName = "GameBuddy.Desktop.Tests";
+    private const string CanonicalFolderName = "canonical-host-generation";
+    private const string OwnerPidFileName = ".owner-pid";
+    private static readonly TimeSpan LegacyOrphanMaxAge = TimeSpan.FromHours(6);
 
     private static readonly Lazy<Task<string>> CanonicalProgramRoot = new(BuildCanonicalProgramRootAsync);
+    private static int startupReaped;
+    private static string? ownedCanonicalTemplateRoot;
     private readonly string root;
     private readonly List<string> junctions = [];
     private string? generationsJunction;
     private string? generationsTarget;
+
+    static DisposableInstalledGeneration() =>
+        AppDomain.CurrentDomain.ProcessExit += (_, _) => DisposeOwnedCanonicalTemplateRoot();
 
     private DisposableInstalledGeneration(string root) => this.root = root;
 
@@ -70,7 +79,7 @@ internal sealed class DisposableInstalledGeneration : IAsyncDisposable
     private static async Task<DisposableInstalledGeneration> BuildFromCanonicalAsync(CopyPolicy policy)
     {
         var source = await CanonicalProgramRoot.Value.ConfigureAwait(false);
-        var tempRoot = Path.Combine(Path.GetTempPath(), "GameBuddy.Desktop.Tests", Guid.NewGuid().ToString("N"));
+        var tempRoot = Path.Combine(DefaultTestTempRoot(), Guid.NewGuid().ToString("N"));
         var root = policy != CopyPolicy.Full && !SameVolume(source, tempRoot)
             ? Path.Combine(Path.GetDirectoryName(source) ?? Path.GetTempPath(), "fixture-root-" + Guid.NewGuid().ToString("N"))
             : tempRoot;
@@ -78,6 +87,7 @@ internal sealed class DisposableInstalledGeneration : IAsyncDisposable
         try
         {
             Directory.CreateDirectory(fixture.root);
+            WriteOwnerPidMarker(fixture.root);
             _ = CopyDirectory(source, fixture.ProgramRoot, policy, "", fixture.junctions);
             if (!File.Exists(fixture.HostRuntimeFixturePath)) throw new InvalidOperationException("The Desktop Host runtime fixture was not published.");
             return fixture;
@@ -89,21 +99,196 @@ internal sealed class DisposableInstalledGeneration : IAsyncDisposable
         }
     }
 
+    private static string DefaultTestTempRoot() => Path.Combine(Path.GetTempPath(), TestFolderName);
+
     private static bool SameVolume(string left, string right) =>
         string.Equals(Path.GetPathRoot(Path.GetFullPath(left)), Path.GetPathRoot(Path.GetFullPath(right)), StringComparison.OrdinalIgnoreCase);
 
     private static async Task<string> BuildCanonicalProgramRootAsync()
     {
-        var templateRoot = Path.Combine(Path.GetTempPath(), "GameBuddy.Desktop.Tests", "canonical-host-generation", Guid.NewGuid().ToString("N"));
-        var programRoot = Path.Combine(templateRoot, "Programs", "GameBuddy");
+        if (Interlocked.Exchange(ref startupReaped, 1) == 0)
+            _ = ReapStaleTestRoots(DefaultTestTempRoot());
         var prebuilt = Environment.GetEnvironmentVariable(PrebuiltGenerationRootEnvironmentVariable);
         if (!string.IsNullOrWhiteSpace(prebuilt)) return RequirePublishedGenerationRoot(prebuilt);
+        var templateRoot = Path.Combine(DefaultTestTempRoot(), CanonicalFolderName, Guid.NewGuid().ToString("N"));
+        var programRoot = Path.Combine(templateRoot, "Programs", "GameBuddy");
+        Directory.CreateDirectory(templateRoot);
+        WriteOwnerPidMarker(templateRoot);
+        Volatile.Write(ref ownedCanonicalTemplateRoot, templateRoot);
         var script = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "host", "scripts", "build-desktop-launcher-test-generation.mjs"));
         var fixtureRuntimeRoot = Path.Combine(AppContext.BaseDirectory, "Fixtures", "ExactChildBootstrapFixture");
         if (!File.Exists(Path.Combine(fixtureRuntimeRoot, "node.exe")))
             throw new InvalidOperationException("The self-contained exact-child fixture was not published.");
         await RunHostPublisherAsync(script, programRoot, fixtureRuntimeRoot).ConfigureAwait(false);
         return programRoot;
+    }
+
+    internal readonly record struct StaleRootReapResult(int Examined, int Removed, int Spared);
+
+    internal static void WriteOwnerPidMarker(string directoryPath)
+    {
+        long startTicks = GetCurrentProcessStartTimeUtcTicks();
+        File.WriteAllText(Path.Combine(directoryPath, OwnerPidFileName), $"{Environment.ProcessId}\n{startTicks}\n");
+    }
+
+    /// <summary>
+    /// Removes orphaned test fixture trees and cached `canonical-host-generation` builds whose owning process
+    /// has exited (or unmarked legacy trees past <paramref name="fallbackMaxAge"/>), unlinking junctions first so
+    /// linked targets remain untouched.
+    /// </summary>
+    internal static StaleRootReapResult ReapStaleTestRoots(
+        string testTempRoot,
+        Func<int, long?, bool>? isOwnerAlive = null,
+        TimeSpan? fallbackMaxAge = null,
+        DateTimeOffset? now = null)
+    {
+        if (!Directory.Exists(testTempRoot)) return new StaleRootReapResult(0, 0, 0);
+        isOwnerAlive ??= IsProcessOwnerAlive;
+        var effectiveMaxAge = fallbackMaxAge ?? LegacyOrphanMaxAge;
+        var effectiveNow = now ?? DateTimeOffset.UtcNow;
+        int examined = 0, removed = 0, spared = 0;
+
+        foreach (var container in EnumerateContainers(testTempRoot))
+        {
+            IEnumerable<string> children;
+            try { children = Directory.EnumerateDirectories(container); }
+            catch { continue; }
+            foreach (var child in children)
+            {
+                if (container == testTempRoot && string.Equals(Path.GetFileName(child), CanonicalFolderName, StringComparison.OrdinalIgnoreCase))
+                    continue;
+                examined++;
+                if (ShouldReapDirectory(child, isOwnerAlive, effectiveMaxAge, effectiveNow))
+                {
+                    DeleteTreeWithJunctionUnlink(child);
+                    if (!Directory.Exists(child)) removed++;
+                    else spared++;
+                }
+                else
+                {
+                    spared++;
+                }
+            }
+        }
+        return new StaleRootReapResult(examined, removed, spared);
+    }
+
+    private static IEnumerable<string> EnumerateContainers(string testTempRoot)
+    {
+        yield return testTempRoot;
+        var canonicalContainer = Path.Combine(testTempRoot, CanonicalFolderName);
+        if (Directory.Exists(canonicalContainer)) yield return canonicalContainer;
+    }
+
+    private static bool ShouldReapDirectory(string directoryPath, Func<int, long?, bool> isOwnerAlive, TimeSpan maxAge, DateTimeOffset now)
+    {
+        var markerPath = Path.Combine(directoryPath, OwnerPidFileName);
+        if (File.Exists(markerPath))
+        {
+            try
+            {
+                var lines = File.ReadAllLines(markerPath);
+                if (lines.Length >= 1 && int.TryParse(lines[0].Trim(), out var pid))
+                {
+                    long? startTicks = lines.Length >= 2 && long.TryParse(lines[1].Trim(), out var parsedTicks) ? parsedTicks : null;
+                    if (pid == Environment.ProcessId) return false;
+                    return !isOwnerAlive(pid, startTicks);
+                }
+            }
+            catch
+            {
+                return false;
+            }
+        }
+        try { return now - new DateTimeOffset(Directory.GetLastWriteTimeUtc(directoryPath), TimeSpan.Zero) >= maxAge; }
+        catch { return false; }
+    }
+
+    internal static bool IsProcessOwnerAlive(int pid, long? expectedStartTimeUtcTicks)
+    {
+        if (pid <= 0) return false;
+        try
+        {
+            using var process = Process.GetProcessById(pid);
+            if (process.HasExited) return false;
+            if (expectedStartTimeUtcTicks is { } recorded && recorded > 0)
+            {
+                try
+                {
+                    if (process.StartTime.ToUniversalTime().Ticks != recorded) return false;
+                }
+                catch
+                {
+                    // Access denied checking another process's start time proves it is still running.
+                    return true;
+                }
+            }
+            return true;
+        }
+        catch (ArgumentException)
+        {
+            return false;
+        }
+        catch
+        {
+            return true;
+        }
+    }
+
+    private static long GetCurrentProcessStartTimeUtcTicks()
+    {
+        try
+        {
+            using var current = Process.GetCurrentProcess();
+            return current.StartTime.ToUniversalTime().Ticks;
+        }
+        catch
+        {
+            return 0;
+        }
+    }
+
+    private static void DisposeOwnedCanonicalTemplateRoot()
+    {
+        var templateRoot = Interlocked.Exchange(ref ownedCanonicalTemplateRoot, null);
+        if (string.IsNullOrWhiteSpace(templateRoot) || !Directory.Exists(templateRoot)) return;
+        DeleteTreeWithJunctionUnlink(templateRoot, bestEffort: true);
+    }
+
+    private static void DeleteTreeWithJunctionUnlink(string rootPath, bool bestEffort = false)
+    {
+        try
+        {
+            UnlinkReparsePointsWithoutFollowing(rootPath);
+            DeleteTreeWhenReleased(rootPath, recursive: true, bestEffort);
+        }
+        catch when (bestEffort)
+        {
+        }
+    }
+
+    private static void UnlinkReparsePointsWithoutFollowing(string directoryPath)
+    {
+        IEnumerable<string> subdirs;
+        try { subdirs = Directory.EnumerateDirectories(directoryPath); }
+        catch { return; }
+        foreach (var sub in subdirs)
+        {
+            try
+            {
+                if ((File.GetAttributes(sub) & FileAttributes.ReparsePoint) != 0)
+                {
+                    Directory.Delete(sub, recursive: false);
+                }
+                else
+                {
+                    UnlinkReparsePointsWithoutFollowing(sub);
+                }
+            }
+            catch
+            {
+            }
+        }
     }
 
     /// <summary>Structural admission for a fixture generation root; every refusal names what is wrong.</summary>
@@ -304,18 +489,9 @@ internal sealed class DisposableInstalledGeneration : IAsyncDisposable
         return ValueTask.CompletedTask;
     }
 
-    /// <summary>
-    /// Deletes a generation tree once the process that held it has let go. A child the supervisor
-    /// killed is torn down by the kernel asynchronously, so its handles can still refuse deletion for
-    /// a moment after the supervisor observed its exit. Measured 2026-10-19: the silence-watch case
-    /// failed in THIS teardown rather than in its own assertion, with
-    /// <c>IOException: The process cannot access the file 'desktop-host-entry.internal.js' because it
-    /// is being used by another process</c>. The wait is bounded, so a child that never releases its
-    /// files still fails the test instead of being hidden by the retry.
-    /// </summary>
-    private static void DeleteTreeWhenReleased(string path, bool recursive)
+    private static void DeleteTreeWhenReleased(string path, bool recursive, bool bestEffort = false)
     {
-        var deadline = DateTimeOffset.UtcNow + TimeSpan.FromSeconds(5);
+        var deadline = bestEffort ? DateTimeOffset.UtcNow + TimeSpan.FromMilliseconds(250) : DateTimeOffset.UtcNow + TimeSpan.FromSeconds(5);
         while (Directory.Exists(path))
         {
             try
@@ -326,6 +502,10 @@ internal sealed class DisposableInstalledGeneration : IAsyncDisposable
             catch (Exception error) when ((error is IOException or UnauthorizedAccessException) && DateTimeOffset.UtcNow < deadline)
             {
                 Thread.Sleep(25);
+            }
+            catch when (bestEffort)
+            {
+                return;
             }
         }
     }
