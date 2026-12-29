@@ -216,7 +216,7 @@ Cancelled (`HRESULT_FROM_WIN32(ERROR_CANCELLED)` = `0x800704C7`):
 
 ### `mutex-broker`
 
-Speaks the exact NDJSON protocol of `windows-named-mutex-broker.ps1` on stdin/stdout.
+Speaks the same NDJSON mutex-broker protocol on stdin/stdout that the retired PowerShell helper used.
 Each input line is one JSON object with `id` (36-character lowercase hex/hyphen
 id), `op`, `name` (`Local\GameBuddy.Host.<suffix>`), and `timeoutMs`; `cancel`
 and `safety_seal` add `targetId`. Line length is bounded at 4096 UTF-16 code units.
@@ -307,7 +307,7 @@ Protocol notes for the TypeScript switch-over:
 
 ### `reclaim-stale-lock`
 
-Speaks the exact NDJSON protocol of `GameBuddy.WindowsStaleLockReclaimer.exe` on
+Speaks the exact NDJSON protocol of the unified helper's `reclaim-stale-lock` operation on
 stdin/stdout. One invocation serves newline-delimited requests (64 KiB frame cap,
 strict UTF-8, JSON depth 32, 64 KiB owner cap) until EOF; a final unterminated
 line is completed by EOF, and any malformed frame emits

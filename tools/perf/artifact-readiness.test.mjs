@@ -29,14 +29,11 @@ const TREE = Object.freeze({
   "host/package.json": '{ "name": "fixture-host" }\n',
   "host/tsconfig.json": '{ "compilerOptions": {} }\n',
   "host/tsconfig.test.json": '{ "extends": "./tsconfig.json" }\n',
-  "host/resources/windows-named-mutex-broker.ps1": "Write-Output 'broker'\n",
-  "host/resources/windows-current-user-control-pipe.ps1": "Write-Output 'control-pipe'\n",
-  "host/resources/windows-player-launched-ai-client-job.ps1": "Write-Output 'ai-client-job'\n",
-  "host/resources/windows-player-launched-ai-client-job.cs": "// ai-client-job\n",
   "host/src/test-fixtures/windows-named-mutex-abandon-child.ps1": "Write-Output 'child'\n",
   "host/src/test-fixtures/windows-named-mutex-broker-test-sidecar.ps1": "Write-Output 'sidecar'\n",
   "host/src/test-fixtures/windows-named-mutex-retained-abandon.ps1": "Write-Output 'retained'\n",
-  "host/src/games/stardew/bridge/protocol.ts": "export const protocol = 'the bytes the artifact was built from';\n",
+  "host/src/extensions/stardew/bridge/protocol.ts":
+    "export const protocol = 'the bytes the artifact was built from';\n",
   "host/src/run-trace.ts": "export const trace = 'a second measured input';\n",
 });
 
@@ -82,30 +79,30 @@ test("a stale artifact names the input, its mtime, the build stamp and that the 
   try {
     await committedTree(root);
     await writeFile(
-      join(root, "host", "src", "games", "stardew", "bridge", "protocol.ts"),
+      join(root, "host", "src", "extensions", "stardew", "bridge", "protocol.ts"),
       "export const protocol = 'another lane is mid-flight';\n",
     );
     await writeFile(join(root, "host", "src", "run-trace.ts"), "export const trace = 'and a second one';\n");
-    const mtimeMs = statSync(join(root, "host", "src", "games", "stardew", "bridge", "protocol.ts")).mtimeMs;
+    const mtimeMs = statSync(join(root, "host", "src", "extensions", "stardew", "bridge", "protocol.ts")).mtimeMs;
 
     const readiness = await assessBenchmarkArtifact({ root, benchFiles: 6 });
     assert.equal(readiness.ready, false);
     // The population it never measured, beside the reason and the file the reason is about.
     assert.equal(
       readiness.lines[0],
-      "perf_budget_not_measured:artifact_stale:artifact_content_mismatch:host/src/games/stardew/bridge/protocol.ts compared=0 benchFiles=6",
+      "perf_budget_not_measured:artifact_stale:artifact_content_mismatch:host/src/extensions/stardew/bridge/protocol.ts compared=0 benchFiles=6",
     );
     assert.match(
       lineWith(readiness.lines, /^ {2}input /u),
       new RegExp(
-        `^ {2}input host/src/games/stardew/bridge/protocol.ts mtime=${new Date(mtimeMs).toISOString()} worktree=modified: `,
+        `^ {2}input host/src/extensions/stardew/bridge/protocol.ts mtime=${new Date(mtimeMs).toISOString()} worktree=modified: `,
         "u",
       ),
     );
     assert.match(
       lineWith(readiness.lines, /^ {2}artifact /u),
       new RegExp(
-        `^ {2}artifact host/dist-test/build-manifest.json built=${new Date(BUILT_AT_MS).toISOString()} inputs=12$`,
+        `^ {2}artifact host/dist-test/build-manifest.json built=${new Date(BUILT_AT_MS).toISOString()} inputs=8$`,
         "u",
       ),
     );

@@ -21,7 +21,7 @@
  *   node tools/run-memory-fold-live-gate.mjs [--report <path>] [--keep-root]
  */
 import { execFileSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { checkHistorianRubric, identifyHistorianPrompt, readCompartments } from "./lib/historian-rubric.mjs";
@@ -99,12 +99,6 @@ try {
   });
 } catch (error) {
   compileOutput = String(error?.stdout ?? error?.message ?? error);
-}
-
-// Native helpers the runtime loads from beside the compiled entry (same reason the test lane copies it).
-for (const helper of ["windows-named-mutex-broker.ps1"]) {
-  const source = join(repo, "host", helper);
-  if (existsSync(source)) cpSync(source, join(SCRATCH, helper));
 }
 
 // 2. Run it with real provider turns. The fixture keeps its runtime root when asked, because the fold's

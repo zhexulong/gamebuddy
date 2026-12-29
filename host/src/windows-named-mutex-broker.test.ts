@@ -3,9 +3,10 @@ import { type ChildProcess, fork, spawn } from "node:child_process";
 import { EventEmitter, once } from "node:events";
 import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 import { resolveWindowsPowerShell } from "./windows-powershell-executable.js";
 import { enableTestWindowsNativeHelperOverride } from "./test-support/windows-native-helper.test-support.js";
 import { WindowsNativeHelperError } from "./windows-native-helper-client.js";
@@ -18,6 +19,10 @@ import {
 } from "./windows-named-mutex-broker.js";
 
 if (process.platform === "win32") enableTestWindowsNativeHelperOverride();
+
+const hostRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const distTestRoot = join(hostRoot, "dist-test");
+const distRoot = join(hostRoot, "dist");
 
 const unique = () => `test-${process.pid}-${Date.now()}-${Math.random().toString(16).slice(2)}`;
 const timeout = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -44,7 +49,7 @@ async function retainedAbandon(name: string): Promise<ChildProcess> {
       "-ExecutionPolicy",
       "Bypass",
       "-File",
-      join(process.cwd(), "dist-test", "test-fixtures", "windows-named-mutex-retained-abandon.ps1"),
+      join(distTestRoot, "test-fixtures", "windows-named-mutex-retained-abandon.ps1"),
       "-Name",
       name,
     ],
@@ -196,21 +201,19 @@ test("test-only seal worker retains abandoned sidecar until independent contende
     return;
   }
   assert.ok(
-    existsSync(join(process.cwd(), "dist-test", "windows-named-mutex-broker.ps1")),
-    "tests must use the dist-test-only copied broker asset",
+    existsSync(join(distTestRoot, "native", "windows-native-helper", "win-x64", "gamebuddy-win-helper.exe")),
+    "tests must use the compiled gamebuddy-win-helper.exe native helper",
   );
   assert.equal(
-    existsSync(join(process.cwd(), "dist", "test-fixtures", "windows-named-mutex-safety-seal-worker.js")),
+    existsSync(join(distRoot, "test-fixtures", "windows-named-mutex-safety-seal-worker.js")),
     false,
     "production artifact must not contain test worker",
   );
   const name = windowsNamedMutexName(unique());
   const retained = await retainedAbandon(name);
-  const worker = fork(
-    join(process.cwd(), "dist-test", "test-fixtures", "windows-named-mutex-safety-seal-worker.js"),
-    [name],
-    { stdio: ["ignore", "ignore", "ignore", "ipc"] },
-  );
+  const worker = fork(join(distTestRoot, "test-fixtures", "windows-named-mutex-safety-seal-worker.js"), [name], {
+    stdio: ["ignore", "ignore", "ignore", "ipc"],
+  });
   try {
     const message = await Promise.race([
       once(worker, "message").then(([value]) => value as { type: string; name?: string; error?: string }),

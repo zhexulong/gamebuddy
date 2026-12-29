@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { access, copyFile, lstat, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { access, copyFile, lstat, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -9,6 +9,8 @@ export const hostRoot = resolve(dirname(scriptPath), "..");
 const repositoryRoot = resolve(hostRoot, "..");
 export const defaultCrateRoot = resolve(hostRoot, "native-rs", "gamebuddy-win-helper");
 export const defaultOutputRoot = resolve(defaultCrateRoot, ".dist", "win-x64");
+export const outputRoot = defaultOutputRoot;
+export const releaseBootstrapParent = resolve(defaultCrateRoot, ".release-bootstrap-helper");
 export const WINDOWS_NATIVE_HELPER_RS_MANIFEST_SCHEMA = "gamebuddy-win-helper-manifest/v1";
 export const HELPER_FILE_NAME = "gamebuddy-win-helper.exe";
 export const MANIFEST_FILE_NAME = "windows-native-helper.manifest.json";
@@ -331,6 +333,29 @@ export async function buildWindowsNativeHelperRs({ crateRoot = defaultCrateRoot,
     commands: manifest.commands,
     verified,
   });
+}
+
+export async function readVerifiedPair() {
+  try {
+    const verified = await verifyWindowsNativeHelperRsPair({ root: outputRoot });
+    return Object.freeze({ raw: verified, sha256: verified.sha256, outputRoot });
+  } catch {
+    return undefined;
+  }
+}
+
+export async function buildFreshWindowsReleaseBootstrapHelper() {
+  if (process.platform !== "win32") throw new Error("windows_native_helper_build_requires_windows");
+  await mkdir(releaseBootstrapParent, { recursive: true });
+  const pairRoot = await mkdtemp(resolve(releaseBootstrapParent, "pair-"));
+  try {
+    const result = await buildWindowsNativeHelperRs({ outputRoot: pairRoot });
+    return Object.freeze({ helperPath: result.helperPath, manifestPath: result.manifestPath, pairRoot });
+  } catch (error) {
+    try { await rm(pairRoot, { recursive: true, force: false }); }
+    catch { throw new Error("windows_native_helper_release_bootstrap_cleanup_failed"); }
+    throw error;
+  }
 }
 
 if (process.argv[1] === scriptPath) {
