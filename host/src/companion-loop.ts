@@ -768,6 +768,8 @@ export class CompanionLoop {
      * </p>
      */
     let producedText = false;
+    /** Whether any epoch of this turn spoke; a steer re-arms the epoch's speech slot, never the turn's record. */
+    let turnSpoke = false;
     /** Did any of this turn's assistant messages ask to run a tool? A tool call is a turn even when it says nothing. */
     let producedToolCall = false;
     /** Did Pi report at least one assistant message for this turn? */
@@ -825,7 +827,7 @@ export class CompanionLoop {
     let assistantFailed = false;
     const thinkingObservation = createThinkingObservation();
     let toolSpeechBubble: NativeCompanionTurnBubble | undefined;
-    let lastCommittedToolSpeechBubble: NativeCompanionTurnBubble | undefined;
+    let lastCommittedBubble: NativeCompanionTurnBubble | undefined;
     let toolSpeechDelivered = false;
     /**
      * Publishes `speaking` for the text now arriving.
@@ -935,6 +937,7 @@ export class CompanionLoop {
           );
         if (assistantFacts.hasText) {
           producedText = true;
+          turnSpoke = true;
           // THE DEBT IS PAID HERE. A player-opened turn binds the silent-ending gate closed because it is owed a line; once
           // she has produced one, staying quiet is allowed. Without this the refusal was permanent for the rest of the
           // turn and the model asked again - `multiplayer-loop-cf5a22e4`, 210 calls in one run.
@@ -1108,9 +1111,10 @@ export class CompanionLoop {
             nativeContentObserver,
             onSpoken: (spoken) => {
               producedText = true;
+              turnSpoke = true;
               spokeBeforeTerminator = true;
               toolSpeechBubble = spoken.bubble;
-              lastCommittedToolSpeechBubble = spoken.bubble;
+              lastCommittedBubble = spoken.bubble;
               toolSpeechDelivered = true;
               noteTextArriving();
               if (this.#activeOpener !== undefined && this.#expressionTurnGate !== undefined) {
@@ -1128,7 +1132,11 @@ export class CompanionLoop {
         producedText = false;
         spokeBeforeTerminator = false;
         silentTerminator = undefined;
-        nativeContentObserver?.rearmTurnDeliveryForSteer();
+        const flushed = nativeContentObserver?.rearmTurnDeliveryForSteer();
+        if (flushed?.delivered === 1) {
+          lastCommittedBubble = flushed.bubble;
+          turnSpoke = true;
+        }
       };
       /**
        * Pi settled this turn: record how it ended, name it on the evidence sink, and release the turn's wait.
@@ -1278,7 +1286,7 @@ export class CompanionLoop {
       this.#activeTurnSpeech = undefined;
       turnDelivery = resolveSettledTurnDelivery({
         toolSpeechBubble,
-        lastCommittedToolSpeechBubble,
+        lastCommittedBubble,
         silentTerminator,
         spokeBeforeTerminator,
         nativeContentObserver,
@@ -1326,7 +1334,7 @@ export class CompanionLoop {
       // would invent an ending from a missing event. `producedToolCall` is read from the message's own content, not from
       // `tool_execution_start`: the rule is about what the assistant asked for, and a turn that asked for a tool is not
       // a turn that said nothing.
-      if (turnOutcome === undefined && sawAssistantMessage && !producedText && !producedToolCall && !assistantFailed)
+      if (turnOutcome === undefined && sawAssistantMessage && !turnSpoke && !producedToolCall && !assistantFailed)
         throwUnansweredTurnError(batchId, opener, thinkingObservation);
       // The turn settled. If Pi classified its final message as abort/error the outcome says so; otherwise
       // the turn completed. `unobserved` is impossible here — reaching this point means the turn ran.
@@ -1349,7 +1357,7 @@ export class CompanionLoop {
       // with "did the work and said nothing about it". `producedText` and not the bubble count is the second half: a
       // part the surface withheld is a delivery gap with its own accounting (`delivery_mismatch`, `suppressed{...}`), and
       // reading it as her silence would name a defect in the pipeline as a choice she made.
-      this.pump.turnProduction = turnProductionOf(producedWork, producedText);
+      this.pump.turnProduction = turnProductionOf(producedWork, turnSpoke);
       // One line per turn that had text to deliver: THREE populations, each counted where it was measured - the parts Pi's
       // stream produced, the parts the projection reported as presented, and the parts it named as withheld with a reason.
       // The record carries no residual: a stored difference reads like a fourth measurement and, summed across turns with
@@ -1656,7 +1664,7 @@ function isUserLifecycleMessage(message: unknown): boolean {
 function resolveSettledTurnDelivery(
   input: Readonly<{
     toolSpeechBubble: NativeCompanionTurnBubble | undefined;
-    lastCommittedToolSpeechBubble: NativeCompanionTurnBubble | undefined;
+    lastCommittedBubble: NativeCompanionTurnBubble | undefined;
     silentTerminator: SilentTerminatorSuppression | undefined;
     spokeBeforeTerminator: boolean;
     nativeContentObserver: NativeCompanionContentObserver | undefined;
@@ -1666,16 +1674,16 @@ function resolveSettledTurnDelivery(
     return Object.freeze({ delivered: 1 as const, bubble: input.toolSpeechBubble });
   }
   if (input.silentTerminator !== undefined && !input.spokeBeforeTerminator) {
-    return input.lastCommittedToolSpeechBubble !== undefined
-      ? Object.freeze({ delivered: 1 as const, bubble: input.lastCommittedToolSpeechBubble })
+    return input.lastCommittedBubble !== undefined
+      ? Object.freeze({ delivered: 1 as const, bubble: input.lastCommittedBubble })
       : Object.freeze({ delivered: 0 as const, reason: input.silentTerminator });
   }
   if (input.nativeContentObserver === undefined) {
     return Object.freeze({ delivered: 0 as const, reason: NO_NATIVE_PRESENTER });
   }
   const delivery = input.nativeContentObserver.deliverTurn();
-  if (delivery.delivered === 0 && input.lastCommittedToolSpeechBubble !== undefined) {
-    return Object.freeze({ delivered: 1 as const, bubble: input.lastCommittedToolSpeechBubble });
+  if (delivery.delivered === 0 && input.lastCommittedBubble !== undefined) {
+    return Object.freeze({ delivered: 1 as const, bubble: input.lastCommittedBubble });
   }
   return delivery;
 }

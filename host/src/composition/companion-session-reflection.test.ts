@@ -557,6 +557,41 @@ test("recordPendingCompanionReflection preserves saveId and totalDays from marke
     rmSync(root, { recursive: true, force: true });
   }
 });
+test("reflection save env restores only values it still owns and leaves a newer active Game scope intact", async () => {
+  const root = mkdtempSync(join(tmpdir(), "companion-reflection-scope-owner-"));
+  const previousSaveId = process.env.GAMEBUDDY_SAVE_ID;
+  const previousTotalDays = process.env.GAMEBUDDY_TOTAL_DAYS;
+  process.env.GAMEBUDDY_SAVE_ID = "save_active_game";
+  process.env.GAMEBUDDY_TOTAL_DAYS = "3";
+  try {
+    const outcome = await reflectCompanionSessionOnce(
+      { runtimeCwd: root, saveId: "save_active_game", totalDays: 3, timeoutMs: 5_000 },
+      {
+        plan: async () =>
+          Object.freeze({
+            kind: "run" as const,
+            attempt: Object.freeze({
+              run: async () => {
+                process.env.GAMEBUDDY_TOTAL_DAYS = "4";
+              },
+              abort: () => {},
+              close: () => {},
+            }),
+          }),
+      },
+    );
+    assert.equal(outcome, "completed");
+    assert.equal(process.env.GAMEBUDDY_SAVE_ID, "save_active_game");
+    assert.equal(process.env.GAMEBUDDY_TOTAL_DAYS, "4");
+  } finally {
+    if (previousSaveId === undefined) delete process.env.GAMEBUDDY_SAVE_ID;
+    else process.env.GAMEBUDDY_SAVE_ID = previousSaveId;
+    if (previousTotalDays === undefined) delete process.env.GAMEBUDDY_TOTAL_DAYS;
+    else process.env.GAMEBUDDY_TOTAL_DAYS = previousTotalDays;
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("reflectCompanionSessionOnce accepts worldExperienceSummary and forwards it through a persisted reflection marker", async () => {
   const root = mkdtempSync(join(tmpdir(), "companion-reflection-world-experience-"));
   try {

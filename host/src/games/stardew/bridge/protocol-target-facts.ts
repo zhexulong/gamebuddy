@@ -1646,21 +1646,23 @@ export function isMineEntranceTargetFact(value: unknown): boolean {
 }
 
 /**
- * One row of a shop counter's stock, as `shopTargets.stockPrices` publishes it: the item id and what the menu charges
- * for ONE unit of it.
+ * One row of a shop counter's stock, as `shopTargets.stockPrices` publishes it: the item id, what the menu charges
+ * for ONE unit of it, and whether the entry is a recipe rather than the edible item whose name it borrows.
  *
  * The pair is a row, not two parallel lists: the id is the identity and the price is its fact, and a reader that paired
  * them by position would report a price for the wrong item the first time a row moved. `price` is
  * `ItemStockInformation.Price` verbatim - the number `ShopMenu` multiplies by the quantity - so `price * quantity` is the
  * arithmetic the game performs, which is what makes a comparison against `snapshot.money` a statement about the wallet
- * rather than about the reader's guess.
+ * rather than about the reader's guess. `isRecipe` is the engine's own `ISalable.IsRecipe` and is omitted when false;
+ * a `(O)210` Hashbrowns recipe at the Saloon is a recipe, not edible Hashbrowns.
  */
 function isShopStockPriceFact(value: unknown): boolean {
   return (
     isRecord(value) &&
-    hasExactKeys(value, ["qualifiedItemId", "price"]) &&
+    hasExactKeysOrOptional(value, ["qualifiedItemId", "price"], ["isRecipe"]) &&
     isQualifiedItemId(value.qualifiedItemId) &&
-    isNonNegativeSafeInteger(value.price)
+    isNonNegativeSafeInteger(value.price) &&
+    (value.isRecipe === undefined || typeof value.isRecipe === "boolean")
   );
 }
 

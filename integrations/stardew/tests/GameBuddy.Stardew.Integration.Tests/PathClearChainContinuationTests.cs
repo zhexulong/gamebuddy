@@ -160,7 +160,7 @@ public sealed class PathClearChainContinuationTests
         Field(accepted.Evidence!, "requested").Should().Be(
             $"{ApproachTargetX},{Row}", "`requested` is the tile the ACTION works on, not a standing point");
         Field(accepted.Evidence!, "remaining_clears").Should().Be(
-            "2", "the blocker, and the tile the action works on behind it: the search's own size for this route");
+            "1", "the corridor blocker is the approach's own clear; the action target tile is not part of the route to a standing tile");
 
         // THE ARRIVAL the measured run recorded four times: the blocker is still there and the tile beyond it is what the
         // action asked for.
@@ -188,7 +188,8 @@ public sealed class PathClearChainContinuationTests
         Field(resumed.Evidence!, "resumed").Should().Be("true", "the approach the chain was walking for is running again");
 
         // AND THE TILE THE ACTION ASKED FOR IS REACHED: the walk the cut bought ends beside it and the action itself runs.
-        ArriveAt(world, manager, ApproachTargetX - 1, Row);
+        StandOn(world, ApproachTargetX - 1, Row);
+        manager.Update();
         LocalExecutionReceipt working = Receipt(manager, ApproachRequest);
         this.output.WriteLine($"approach at the action's tile: {working.State}/{working.ReasonCode} {working.Evidence}");
         working.State.Should().Be(ExecutionState.Accepted, working.Evidence);
@@ -219,7 +220,7 @@ public sealed class PathClearChainContinuationTests
         LocalExecutionReceipt accepted = ToolApproachClearStepTests.Request(
             manager, ApproachRequest, PathClearancePolicy.Action, ApproachTargetX, Row, corridor.WeedTargetId());
         this.output.WriteLine($"two-deep approach accepted: {accepted.State}/{accepted.ReasonCode} {accepted.Evidence}");
-        Field(accepted.Evidence!, "remaining_clears").Should().Be("3", "both blockers and the tile the action works on");
+        Field(accepted.Evidence!, "remaining_clears").Should().Be("2", "both corridor blockers, without counting the action's own target tile");
 
         ArriveAt(world, manager, ApproachBlockerX - 1, Row);
         manager.TryGetReceipt(ApproachCut(1), out LocalExecutionReceipt firstCut).Should().BeTrue(
@@ -235,7 +236,8 @@ public sealed class PathClearChainContinuationTests
         LandTheSwing(manager, world, ApproachBlockerX + 1, Row, ApproachCut(2));
         Field(Receipt(manager, ApproachRequest).Evidence!, "hop").Should().Be("2");
 
-        ArriveAt(world, manager, ApproachTargetX - 1, Row);
+        StandOn(world, ApproachTargetX - 1, Row);
+        manager.Update();
         LocalExecutionReceipt working = Receipt(manager, ApproachRequest);
         this.output.WriteLine($"two-deep approach at the action's tile: {working.State}/{working.ReasonCode} {working.Evidence}");
         working.ReasonCode.Should().Be("tool_swing_started", "the action the chain was walking towards is the one that runs");

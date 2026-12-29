@@ -9,6 +9,7 @@ import {
 import { defineTool, type ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { COMPANION_REFLECTION_PENDING_FILE, reflectCompanionSessionOnce } from "../../companion-session-reflection.js";
 import { appendPhysicalFrictionObservations } from "../physical-friction-ledger.js";
+import { createGameNoteSaveScope, totalDaysFromSnapshot, totalDaysFromWorldFact } from "./game-note-save-scope.js";
 import { Type } from "typebox";
 import {
   type HostNodeAdmissionResult,
@@ -162,6 +163,8 @@ import {
   consumeGameVoicePresentationAttachment,
   type GameVoicePresentationAttachment,
 } from "../../../voice-gateway-client.js";
+import type { ProductionGamePermit } from "../../../continuity-semantic-store/continuity-semantic-production-store.js";
+import type { GameRuntimeBindingExecution } from "../continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.internal.js";
 import {
   createStableGameRuntimeBindingIdentity,
   createStardewRecoveryBindingContext,
@@ -173,6 +176,8 @@ import { materializeAuthenticatedStardewLaunchPorts } from "../stardew-integrati
 import {
   type GameRuntimeMaterializer,
   type MaterializedGameRuntime,
+  type OpaqueS4cMaterializationAdmission,
+  type RuntimeDisposal,
   materializeExactEnter,
 } from "./continuity-semantic-game-runtime-materializer.internal.js";
 import { createGameRuntimeAttachment } from "./game-runtime-attachment.js";
@@ -3509,11 +3514,9 @@ export function createGameCompanionLoop(input: GameCompanionLoopInput): Companio
   return loop;
 }
 
-async function runReflectWithEnvRestore(
+async function runReflectWithSettlement(
   runReflect: (runtimeCwd: string) => Promise<unknown>,
   runtimeCwd: string,
-  previousSaveId: string | undefined,
-  previousTotalDays: string | undefined,
   onFinally: () => void,
 ): Promise<void> {
   try {
@@ -3522,10 +3525,6 @@ async function runReflectWithEnvRestore(
     // Day-boundary reflection failure stays non-blocking.
   } finally {
     onFinally();
-    if (previousSaveId === undefined) delete process.env.GAMEBUDDY_SAVE_ID;
-    else process.env.GAMEBUDDY_SAVE_ID = previousSaveId;
-    if (previousTotalDays === undefined) delete process.env.GAMEBUDDY_TOTAL_DAYS;
-    else process.env.GAMEBUDDY_TOTAL_DAYS = previousTotalDays;
   }
 }
 
@@ -3575,57 +3574,39 @@ export function createGameDayStartedHandler(
   let reflectionInFlight = false;
   let lastReflectedTotalDays: number | null = null;
   return async ({ totalDays }) => {
-    const previousSaveId = process.env.GAMEBUDDY_SAVE_ID;
-    const previousTotalDays = process.env.GAMEBUDDY_TOTAL_DAYS;
-    let restoreDeferred = false;
-    try {
-      if (saveId) process.env.GAMEBUDDY_SAVE_ID = saveId;
-      if (totalDays !== null) {
-        process.env.GAMEBUDDY_TOTAL_DAYS = String(totalDays);
-        await pruneNotes({
-          continuityId,
-          runtimeCwd: runtime.paths.runtimeCwd,
-          saveId,
-          currentTotalDays: totalDays,
-        }).catch(() => 0);
-      }
-      const pendingExists = existsSync(join(runtime.paths.runtimeCwd, COMPANION_REFLECTION_PENDING_FILE));
-      if (totalDays !== null && !reflectionInFlight && !pendingExists) {
+    if (totalDays !== null) {
+      await pruneNotes({
+        continuityId,
+        runtimeCwd: runtime.paths.runtimeCwd,
+        saveId,
+        currentTotalDays: totalDays,
+      }).catch(() => 0);
+    }
+    const pendingExists = existsSync(join(runtime.paths.runtimeCwd, COMPANION_REFLECTION_PENDING_FILE));
+    if (totalDays !== null && !reflectionInFlight && !pendingExists) {
+      await deps.syncSharedPremisesForDayBoundary?.(totalDays).catch(() => undefined);
+    }
+    await runtime.refreshSharedPremisesAtDayBoundary({
+      ...(totalDays === null ? {} : { currentTotalDays: totalDays }),
+      reflectSettled: !reflectionInFlight && !pendingExists,
+    });
+    if (totalDays !== null && totalDays !== lastReflectedTotalDays && !reflectionInFlight && !pendingExists) {
+      lastReflectedTotalDays = totalDays;
+      reflectionInFlight = true;
+      const reflectPromise = runReflectWithSettlement(
+        (cwd) => runReflect(cwd, { saveId, totalDays }),
+        runtime.paths.runtimeCwd,
+        () => {
+          reflectionInFlight = false;
+        },
+      );
+      await awaitReflectSettlement(reflectPromise, settleReflectBeforeTurnMs);
+      if (settleReflectBeforeTurnMs > 0 && !reflectionInFlight) {
         await deps.syncSharedPremisesForDayBoundary?.(totalDays).catch(() => undefined);
-      }
-      await runtime.refreshSharedPremisesAtDayBoundary({
-        ...(totalDays === null ? {} : { currentTotalDays: totalDays }),
-        reflectSettled: !reflectionInFlight && !pendingExists,
-      });
-      if (totalDays !== null && totalDays !== lastReflectedTotalDays && !reflectionInFlight && !pendingExists) {
-        lastReflectedTotalDays = totalDays;
-        reflectionInFlight = true;
-        restoreDeferred = true;
-        const reflectPromise = runReflectWithEnvRestore(
-          (cwd) => runReflect(cwd, { saveId, totalDays }),
-          runtime.paths.runtimeCwd,
-          previousSaveId,
-          previousTotalDays,
-          () => {
-            reflectionInFlight = false;
-          },
-        );
-        await awaitReflectSettlement(reflectPromise, settleReflectBeforeTurnMs);
-        if (settleReflectBeforeTurnMs > 0 && !reflectionInFlight) {
-          restoreDeferred = false;
-          await deps.syncSharedPremisesForDayBoundary?.(totalDays).catch(() => undefined);
-          await runtime.refreshSharedPremisesAtDayBoundary({
-            currentTotalDays: totalDays,
-            reflectSettled: true,
-          });
-        }
-      }
-    } finally {
-      if (!restoreDeferred) {
-        if (previousSaveId === undefined) delete process.env.GAMEBUDDY_SAVE_ID;
-        else process.env.GAMEBUDDY_SAVE_ID = previousSaveId;
-        if (previousTotalDays === undefined) delete process.env.GAMEBUDDY_TOTAL_DAYS;
-        else process.env.GAMEBUDDY_TOTAL_DAYS = previousTotalDays;
+        await runtime.refreshSharedPremisesAtDayBoundary({
+          currentTotalDays: totalDays,
+          reflectSettled: true,
+        });
       }
     }
   };
@@ -3635,6 +3616,420 @@ function createSaveVisitRecorder(store: SaveVisitStore, saveId: string): (observ
   return (observedTotalDays) => {
     void store.recordSaveVisitTotalDays(saveId, observedTotalDays).catch(() => undefined);
   };
+}
+
+function initialGameNoteTotalDays(
+  execution: Readonly<{
+    launch: Readonly<{ initialFacts: readonly WorldFact[] }>;
+    connection: GameConnection;
+  }>,
+): number | null {
+  for (const fact of execution.launch.initialFacts) {
+    const totalDays = totalDaysFromWorldFact(fact);
+    if (totalDays !== null) return totalDays;
+  }
+  const connectionState = (execution.connection as { state?: { snapshot?: Snapshot | null } } | undefined)?.state;
+  return totalDaysFromSnapshot(connectionState?.snapshot);
+}
+
+type GameEnterMountState = {
+  revealProgramReaders: () => void;
+  announceHostFact: (fact: WorldFact, producedBy: FactProducer) => void;
+  observeSettledProgramNodes: (
+    nodes: readonly Readonly<{ actionId?: string; state?: string; reasonCode?: string }>[],
+  ) => void;
+};
+
+type GameEnterMount = Readonly<{
+  runTrace: RunTrace;
+  ports: ReturnType<typeof materializeAuthenticatedStardewLaunchPorts>;
+  recovery: ReturnType<typeof readStardewRecoveryBindingContext>;
+  recoveryJournal: StardewLogicalActionRecoveryJournal;
+  companionLocale: CompanionLocale;
+  constructed: Awaited<ReturnType<typeof createMaterializedGameRuntime>>;
+  closeFixedTools: () => Promise<void>;
+  bodyProgramMounted: boolean;
+  planWaitController: ReturnType<typeof createPlanWaitController>;
+  speechBridge: ReturnType<typeof createCompanionTurnSpeechBridge>;
+  state: GameEnterMountState;
+}>;
+
+async function prepareGameEnterMount(
+  execution: GameRuntimeBindingExecution,
+  admission: OpaqueS4cMaterializationAdmission,
+  permit: ProductionGamePermit,
+  options: HostGameRuntimeMaterializerOptions,
+): Promise<GameEnterMount> {
+  // One recorder per Game runtime: the run id is the game session this runtime is bound to.
+  const runTrace = createRunTrace(permit.gameSessionId);
+  const mountedPolicy = execution.connection.module.parsePolicy(execution.connection.module.defaultPolicy);
+  const retainedPolicyIdentity = readBodyProgramPolicyIdentity(execution.connection);
+  const recoveryIdentity = createStableGameRuntimeBindingIdentity(execution);
+  const recoveryJournal = await tracedStep(
+    runTrace,
+    RUN_SPAN_NAMES.journalRead,
+    { journal: "recovery", at: "mount" },
+    () =>
+      StardewLogicalActionRecoveryJournal.open(
+        Object.freeze({
+          directory: join(
+            execution.runtimeRoot,
+            "stardew-recovery",
+            recoveryIdentity.continuityId,
+            recoveryIdentity.saveId,
+            recoveryIdentity.worldId,
+          ),
+          scope: recoveryIdentity,
+        }),
+      ),
+  );
+  const bodyProgramAdmission = new HostNodeAdmissionService(
+    recoveryJournal,
+    createStardewBodyNodeAdmissionValidator(execution.connection, mountedPolicy, retainedPolicyIdentity),
+  );
+  const ports = materializeAuthenticatedStardewLaunchPorts(
+    execution,
+    admission,
+    createTracedBodyNodeAdmission(runTrace, (challenge: BodyNodeAdmissionChallenge) =>
+      bodyProgramAdmission.admit(challenge),
+    ),
+  );
+  const recoveryContext = createStardewRecoveryBindingContext(execution, recoveryJournal);
+  const bodyProgramConsumer = Object.freeze(Object.create(null)) as BodyProgramConsumer;
+  // The Mod owns the capability surface (architecture #635), so when it says it cannot honour a program the Host
+  // must not mount one. Measured 2026-10-18: the companion submitted real programs and every submission came
+  // back `body_program_journal_unavailable`, because the journal opened only as far as `RecoveryRequired` and
+  // composed no controller - an advertised capability that could not be honoured, which reads to the model as a
+  // broken tool rather than an absent one.
+  const bodyProgramUnavailableReason =
+    (execution.connection as { state?: { bodyProgramUnavailableReason?: string | null } }).state
+      ?.bodyProgramUnavailableReason ?? null;
+  const bodyProgramMounted = bodyProgramUnavailableReason === null;
+  // The decision is REPORTED, not just applied: whether the companion can batch a day's work at all hinges on it,
+  // and when the tools went missing between two runs the artifacts said nothing about why (measured 2026-10-18:
+  // manifests from 10:41-11:15 carry the three program tools, every manifest from 13:06 on carries none, and the
+  // Mod's own log for the later runs says the routes are live). The marker lands in the run log next to the
+  // harness's own, so "the companion did not batch" can be told apart from "it was never offered the tool".
+  // The two readers are deferred, so the marker also says how far the offer went.
+  process.stderr.write(
+    `BODY_PROGRAM_MOUNT ${JSON.stringify({
+      unavailableReason: bodyProgramUnavailableReason,
+      mounted: bodyProgramMounted,
+      readers: bodyProgramMounted ? "after_first_submission" : null,
+    })}\n`,
+  );
+  if (bodyProgramMounted)
+    bodyProgramConsumers.set(bodyProgramConsumer, { port: ports.bodyProgram, available: true, active: 0 });
+  mountedBodyProgramPort = ports.bodyProgram;
+  const closeFixedTools = bodyProgramMounted ? createBodyProgramToolCloser(bodyProgramConsumer) : async () => {};
+  // Resolve exactly once for this construction; closures and adapter tools
+  // share this same object while live state remains freshly read per call.
+  const state: GameEnterMountState = {
+    revealProgramReaders: () => {},
+    announceHostFact: () => {},
+    observeSettledProgramNodes: () => {},
+  };
+  // The settled digest's route onto the pump, and the one a refused stale-reading refresh takes. Assigned the
+  // moment the Host service exists - the tools and the pump's port are built first and cannot see it - and a fact
+  // that arrives before then (it cannot: nothing has been submitted and no turn has been opened) is dropped by the
+  // no-op rather than queued somewhere else.
+  const planWaitController = createPlanWaitController(new Set());
+  const speechBridge = createCompanionTurnSpeechBridge();
+  const stardewSayTool = createStardewSayTool(speechBridge.speak);
+  const bodyProgramTools = bodyProgramMounted
+    ? createBodyProgramTools(
+        bodyProgramConsumer,
+        execution.connection,
+        mountedPolicy,
+        retainedPolicyIdentity,
+        () => state.revealProgramReaders(),
+        runTrace,
+        (fact) => state.announceHostFact(fact, FACT_PRODUCER.programSettlement),
+        permit.gameSessionId,
+        planWaitController.waitControl,
+        (settledNodes) => state.observeSettledProgramNodes(settledNodes),
+      )
+    : Object.freeze([]);
+  const fixedTools = Object.freeze([stardewSayTool, ...bodyProgramTools]);
+  const recovery = tracedStep(runTrace, RUN_SPAN_NAMES.journalRead, { journal: "recovery", at: "binding" }, () =>
+    readStardewRecoveryBindingContext(recoveryContext),
+  );
+  // Resolved once, because two things need the SAME answer: the runtime's presentation profile and the locale of
+  // the Host's own status lines. Two reads could disagree after a Settings change between them.
+  const companionLocale = options.companionLocale ?? (await resolveCompanionLocale(execution.runtimeRoot));
+  let constructed: Awaited<ReturnType<typeof createMaterializedGameRuntime>>;
+  try {
+    constructed = await createMaterializedGameRuntime(
+      execution.principal,
+      execution.world,
+      execution.runtimeRoot,
+      execution.connection,
+      ports.presentation,
+      permit.gameSessionId,
+      options.gameOperationalGateNonceSha256,
+      options.gameVoicePresentation,
+      companionLocale,
+      options.onCompanionTextPresented,
+      fixedTools,
+      Object.freeze({
+        resolvedPolicy: mountedPolicy,
+        recoveryJournal,
+        recoveryBinding: Object.freeze({ scope: recovery.identity, bindingIdentity: recovery.identity }),
+        recoveryPort: Object.freeze({
+          scope: recovery.identity,
+          bindingIdentity: recovery.identity,
+          queryExecutionReceipt: recovery.queryExecutionReceipt,
+        }),
+      }),
+      options.identityProfile,
+      options.worldBook,
+      runTrace,
+    );
+  } catch (error) {
+    await closeFixedTools();
+    await recoveryJournal.close();
+    throw error;
+  }
+  return {
+    runTrace,
+    ports,
+    recovery,
+    recoveryJournal,
+    companionLocale,
+    constructed,
+    closeFixedTools,
+    bodyProgramMounted,
+    planWaitController,
+    speechBridge,
+    state,
+  };
+}
+
+async function composeGameEnterRuntime(
+  execution: GameRuntimeBindingExecution,
+  permit: ProductionGamePermit,
+  options: HostGameRuntimeMaterializerOptions,
+  mount: GameEnterMount,
+  runtime: RuntimeSession,
+  activateIngress: (host: CompanionHostService) => void,
+): Promise<RuntimeDisposal> {
+  const {
+    runTrace,
+    ports,
+    recovery,
+    recoveryJournal,
+    companionLocale,
+    constructed,
+    closeFixedTools,
+    bodyProgramMounted,
+    planWaitController,
+    speechBridge,
+    state,
+  } = mount;
+  const noteSaveScope = createGameNoteSaveScope({
+    saveId: execution.world.saveId,
+    totalDays: initialGameNoteTotalDays(execution),
+  });
+  const experienceBridge = createMaterializerExperienceBridge({
+    continuityId: execution.principal.continuityId,
+    runtimeCwd: runtime.paths.runtimeCwd,
+    saveId: execution.world.saveId,
+    sourceSessionId: permit.gameSessionId,
+    locale: companionLocale,
+    readSnapshot: () => (execution.connection.state as { snapshot?: Snapshot | null } | undefined)?.snapshot ?? null,
+    settledDigestKind: PROGRAM_SETTLED_DIGEST_SEMANTIC_KIND,
+  });
+  state.observeSettledProgramNodes = experienceBridge.onSettledProgramNodes;
+  // The export lands beside this runtime's run manifest and is rewritten while the run is live (see
+  // `startRunTraceFile`): the evidence package is written before teardown, and a killed run never reaches
+  // teardown at all, so a trace written only by the flush below would not exist for either.
+  const traceFile = startRunTraceFile(join(dirname(runtime.paths.runManifestPath), RUN_TRACE_FILE_NAME), runTrace);
+  if (bodyProgramMounted) state.revealProgramReaders = mountProgramReadersAfterSubmission(runtime.session);
+  await runtime.recoverStardewExecutionReceipts?.(
+    Object.freeze({
+      scope: recovery.identity,
+      bindingIdentity: recovery.identity,
+      queryExecutionReceipt: recovery.queryExecutionReceipt,
+    }),
+  );
+  const liveSourceAttester = options.liveSourceAttester;
+  const gameVoicePayload =
+    options.gameVoicePresentation === undefined
+      ? undefined
+      : consumeGameVoicePresentationAttachment(options.gameVoicePresentation);
+  const loop = createGameCompanionLoop({
+    session: runtime.session,
+    liveSourceAttester,
+    voiceSink: gameVoicePayload?.streamingSink,
+    volatileContext: constructed.volatileAuthoredContext,
+    connection: execution.connection,
+    runTrace,
+    expressionTurnGate: runtime.expressionTurnGate,
+    onBatchDeliveredFacts: (facts) => appendPhysicalFrictionObservations(runtime.paths.runtimeCwd, facts),
+    onDayStartedBeforeTurn: createGameDayStartedHandler(
+      recovery.identity.continuityId,
+      execution.world.saveId,
+      runtime,
+      {
+        syncSharedPremisesForDayBoundary: (totalDays) => experienceBridge.syncSharedPremisesForDayBoundary(totalDays),
+        readWorldExperienceSummary: () => experienceBridge.formatLivedExperienceForReflection(),
+        settleReflectBeforeTurnMs: 25_000,
+      },
+    ),
+    // The run's own answer to "what did the model read": beside the run manifest, so the harness captures it with
+    // the session it describes and no product path reads it.
+    environmentFactsRecord: createEnvironmentFactsRecord(environmentFactsRecordPath(runtime.paths)),
+    // The Host's Host-minted-fact route, which is the same one the settled digest rides: assigned the moment the
+    // service exists, and unreachable before then because the Host is what drives a stale reading's measurement.
+    publish: (fact) => state.announceHostFact(fact, FACT_PRODUCER.worldStateRefreshRefused),
+  });
+  planWaitController.bindLoop(loop);
+  speechBridge.bindLoop(loop);
+  const saveVisitStore = new SaveVisitStore(saveVisitStorePath(runtime.paths.runtimeCwd));
+  const saveVisitRecord = await saveVisitStore.read(execution.world.saveId);
+  const lifecycle = new IntegrationLifecycleSnapshot(execution.connection.module, execution.connection);
+  const host = new CompanionHostService(
+    loop,
+    execution.launch.events,
+    (reasonCode) => {
+      lifecycle.markConnectionUnavailable();
+      // Loss containment must retain cancellation rejection: seal adapter
+      // authority first, then contain every remaining async teardown path.
+      execution.launch.revoke(reasonCode);
+      void (async () => {
+        try {
+          await runtime.interruptIntegrationExecutions?.(`integration_${reasonCode}`);
+        } catch {
+          // The revoked runtime cannot reopen. The rejected cancellation
+          // has been observed and contained rather than discarded.
+        }
+        try {
+          runtime.gameplaySubagent?.cancel(`integration_${reasonCode}`);
+        } catch {
+          // Cancellation is best-effort only after authority revocation.
+        }
+      })();
+    },
+    runtime.interruption,
+    async (epoch, reasonCode) => {
+      if (runtime.cancelIntegrationEpoch === undefined) throw new Error("stop_ledger_cancellation_unavailable");
+      await runtime.cancelIntegrationEpoch(epoch, reasonCode);
+    },
+    async (reasonCode) => {
+      if (runtime.gameplaySubagent === undefined) return;
+      await runtime.gameplaySubagent.cancel(reasonCode);
+    },
+    constructed.turnTracker,
+    experienceBridge.wrapReceiptBinder(runtime.bindIntegrationReceipt),
+    liveSourceAttester,
+    // The last mile of "the player speaks and the work stops". The Mod has been able to cancel a program since
+    // the journal was written, but nothing on this side ever asked: a STOP sealed the model and left the body
+    // walking, because a submitted program is immutable and the Mod only refuses NEW intents.
+    //
+    // `stopEpoch` is the STOP epoch this interruption just opened, which is exactly the monotonic fence the Mod
+    // checks against its own journal. A bridge that is already gone cannot cancel anything, so a refusal there is
+    // reported rather than thrown - the STOP itself has already succeeded by this point and must not be undone by
+    // a transport that no longer exists.
+    (stopEpoch: number) =>
+      activeSubmittedProgramIds.size === 0 &&
+      lastAcceptedProgramId === null &&
+      programStatusProgress.inFlight().programmes.length === 0
+        ? Promise.resolve()
+        : stopBodyPrograms(mountedBodyProgramPort, stopEpoch).catch((error: unknown) => {
+            throw new Error(`body_program_stop_refused:${String(error instanceof Error ? error.message : error)}`);
+          }),
+    runTrace,
+    planWaitController.detachAll,
+    options.onHostMintedFact,
+  );
+  // The settled digest rides the pump from here on. `host` is the only layer that owns it, which is why the
+  // tools' sink was left unbound until this line.
+  host.setSaveVisitTimeline(
+    saveVisitRecord.lastVisitedTotalDays,
+    createSaveVisitRecorder(saveVisitStore, execution.world.saveId),
+  );
+  state.announceHostFact = experienceBridge.wrapHostFactAcceptor(host.acceptHostMintedFact);
+  // Attach telemetry AFTER CompanionHostService subscribes to `launch.events.onFact` so
+  // buffered startup facts (opening `multiplayer_chat` lines) are never drained before Host attaches.
+  experienceBridge.attachFactSource(execution.launch.events.onFact);
+  const detachNoteSaveScopeFacts = execution.launch.events.onFact(noteSaveScope.observeFact);
+  const operationalGateEvidence =
+    options.gameOperationalGateNonceSha256 === undefined
+      ? undefined
+      : createGameOperationalGateEvidenceProjection(
+          execution.connection.module,
+          execution.connection,
+          execution.launch.events,
+          host,
+        );
+  // Pass an explicit narrow observer adapter. Do not rely on the Host
+  // service object being structurally compatible across mixed emitted
+  // generations; this is the exact Pi turn lifecycle surface.
+  loop.attachProviderObserver(options.onProviderEvent);
+  loop.attachTurnObserver(
+    Object.freeze({
+      beginPlayerBatch: (batchId: string) => host.beginPlayerBatch(batchId),
+      endBatch: (batchId: string | undefined) => host.endBatch(batchId),
+    }),
+  );
+  if (
+    runtime.presentation?.surface === "game" &&
+    runtime.presentation.textPort !== undefined &&
+    runtime.presentation.admissionProvider !== undefined
+  ) {
+    loop.attachNativeGameContentPresenter(
+      host.createNativeAssistantContentPresenter({
+        sessionId: runtime.presentation.sessionId,
+        locale: runtime.presentation.profile.locale,
+        admissionProvider: runtime.presentation.admissionProvider,
+        textPort: runtime.presentation.textPort,
+      }),
+    );
+  }
+  if (gameVoicePayload !== undefined) host.attachVoiceStopper(gameVoicePayload.stopVoice);
+  // The player-facing STATUS lane. A Game run's only other outward line is her own voice
+  // (`presentNativeAssistantContent`), which needs a turn that exists and says something she means - so a run
+  // waiting on the provider had no way to say anything at all. This is the same narrow notice capability Preview
+  // mounts, addressed to the same authenticated presentation bridge, and it is a different request on the wire
+  // (`system_notice_request`), never a `companion_text` piece.
+  host.attachSystemNoticePresenter(createFarmhandSystemNoticePresenter(ports.presentation), companionLocale);
+  // The capsule's semantic half. Installed beside the notice presenter because both are the Host's only words to the
+  // in-game surface, and a session whose bridge cannot push a status is a session whose capsule falls back to the Mod's
+  // own lobby reading - which is a real state, not a failure.
+  host.attachCompanionStatusPresenter(createFarmhandCompanionStatusPresenter(ports.presentation));
+  const disposeNoteSaveScope = noteSaveScope.activate();
+  return Object.freeze({
+    session: runtime.session,
+    piSessionId: runtime.piSessionId,
+    clearGameNoteSaveScope: () => {
+      detachNoteSaveScopeFacts();
+      disposeNoteSaveScope();
+    },
+    ...(runtime.gameplaySubagent === undefined ? {} : { gameplaySubagent: runtime.gameplaySubagent }),
+    ...(runtime.clearGameOperationalGateMarker === undefined
+      ? {}
+      : {
+          clearGameOperationalGateMarker: runtime.clearGameOperationalGateMarker,
+        }),
+    ...(operationalGateEvidence === undefined ? {} : { operationalGateEvidence }),
+    closeRecoveryJournal: () => recoveryJournal.close(),
+    // Written last on purpose, and written again HERE after the interval writer has been running: the export is
+    // the run's own evidence, so it must include every span that settled before teardown. Perfetto and
+    // chrome://tracing open it directly.
+    flushRunTrace: () => traceFile.stop(),
+    flushExperienceEpisode: experienceBridge.flushAndDispose,
+    closeFixedTools,
+    ...(constructed.clearAuthoredContext === undefined
+      ? {}
+      : { clearAuthoredContext: constructed.clearAuthoredContext }),
+    connected: Object.freeze({
+      host,
+      lifecycleSnapshot: () => lifecycle.snapshot(),
+      ...(operationalGateEvidence === undefined ? {} : { nextOperationalGateEvidence: operationalGateEvidence.next }),
+      markClosing: () => lifecycle.markClosing(),
+      activateIngress: () => activateIngress(host),
+    }),
+  });
 }
 
 export function createHostGameRuntimeMaterializer(
@@ -3650,317 +4045,11 @@ export function createHostGameRuntimeMaterializer(
   return Object.freeze({
     async materializeEnter(reservation, permit): Promise<MaterializedGameRuntime> {
       return await materializeExactEnter(reservation, permit, async (execution, admission) => {
-        // One recorder per Game runtime: the run id is the game session this runtime is bound to.
-        const runTrace = createRunTrace(permit.gameSessionId);
-        const mountedPolicy = execution.connection.module.parsePolicy(execution.connection.module.defaultPolicy);
-        const retainedPolicyIdentity = readBodyProgramPolicyIdentity(execution.connection);
-        const recoveryIdentity = createStableGameRuntimeBindingIdentity(execution);
-        const recoveryJournal = await tracedStep(
-          runTrace,
-          RUN_SPAN_NAMES.journalRead,
-          { journal: "recovery", at: "mount" },
-          () =>
-            StardewLogicalActionRecoveryJournal.open(
-              Object.freeze({
-                directory: join(
-                  execution.runtimeRoot,
-                  "stardew-recovery",
-                  recoveryIdentity.continuityId,
-                  recoveryIdentity.saveId,
-                  recoveryIdentity.worldId,
-                ),
-                scope: recoveryIdentity,
-              }),
-            ),
-        );
-        const bodyProgramAdmission = new HostNodeAdmissionService(
-          recoveryJournal,
-          createStardewBodyNodeAdmissionValidator(execution.connection, mountedPolicy, retainedPolicyIdentity),
-        );
-        const ports = materializeAuthenticatedStardewLaunchPorts(
-          execution,
-          admission,
-          createTracedBodyNodeAdmission(runTrace, (challenge: BodyNodeAdmissionChallenge) =>
-            bodyProgramAdmission.admit(challenge),
-          ),
-        );
-        const recoveryContext = createStardewRecoveryBindingContext(execution, recoveryJournal);
-        const bodyProgramConsumer = Object.freeze(Object.create(null)) as BodyProgramConsumer;
-        // The Mod owns the capability surface (architecture #635), so when it says it cannot honour a program the Host
-        // must not mount one. Measured 2026-10-18: the companion submitted real programs and every submission came
-        // back `body_program_journal_unavailable`, because the journal opened only as far as `RecoveryRequired` and
-        // composed no controller - an advertised capability that could not be honoured, which reads to the model as a
-        // broken tool rather than an absent one.
-        const bodyProgramUnavailableReason =
-          (execution.connection as { state?: { bodyProgramUnavailableReason?: string | null } }).state
-            ?.bodyProgramUnavailableReason ?? null;
-        const bodyProgramMounted = bodyProgramUnavailableReason === null;
-        // The decision is REPORTED, not just applied: whether the companion can batch a day's work at all hinges on it,
-        // and when the tools went missing between two runs the artifacts said nothing about why (measured 2026-10-18:
-        // manifests from 10:41-11:15 carry the three program tools, every manifest from 13:06 on carries none, and the
-        // Mod's own log for the later runs says the routes are live). The marker lands in the run log next to the
-        // harness's own, so "the companion did not batch" can be told apart from "it was never offered the tool".
-        // The two readers are deferred, so the marker also says how far the offer went.
-        process.stderr.write(
-          `BODY_PROGRAM_MOUNT ${JSON.stringify({
-            unavailableReason: bodyProgramUnavailableReason,
-            mounted: bodyProgramMounted,
-            readers: bodyProgramMounted ? "after_first_submission" : null,
-          })}\n`,
-        );
-        if (bodyProgramMounted)
-          bodyProgramConsumers.set(bodyProgramConsumer, { port: ports.bodyProgram, available: true, active: 0 });
-        mountedBodyProgramPort = ports.bodyProgram;
-        const closeFixedTools = bodyProgramMounted ? createBodyProgramToolCloser(bodyProgramConsumer) : async () => {};
-        // Resolve exactly once for this construction; closures and adapter tools
-        // share this same object while live state remains freshly read per call.
-        let revealProgramReaders = (): void => {};
-        // The settled digest's route onto the pump, and the one a refused stale-reading refresh takes. Assigned the
-        // moment the Host service exists - the tools and the pump's port are built first and cannot see it - and a fact
-        // that arrives before then (it cannot: nothing has been submitted and no turn has been opened) is dropped by the
-        // no-op rather than queued somewhere else.
-        let announceHostFact: (fact: WorldFact, producedBy: FactProducer) => void = () => {};
-        let observeSettledProgramNodes: (
-          nodes: readonly Readonly<{ actionId?: string; state?: string; reasonCode?: string }>[],
-        ) => void = () => {};
-        const planWaitController = createPlanWaitController(new Set());
-        const speechBridge = createCompanionTurnSpeechBridge();
-        const stardewSayTool = createStardewSayTool(speechBridge.speak);
-        const bodyProgramTools = bodyProgramMounted
-          ? createBodyProgramTools(
-              bodyProgramConsumer,
-              execution.connection,
-              mountedPolicy,
-              retainedPolicyIdentity,
-              () => revealProgramReaders(),
-              runTrace,
-              (fact) => announceHostFact(fact, FACT_PRODUCER.programSettlement),
-              permit.gameSessionId,
-              planWaitController.waitControl,
-              (settledNodes) => observeSettledProgramNodes(settledNodes),
-            )
-          : Object.freeze([]);
-        const fixedTools = Object.freeze([stardewSayTool, ...bodyProgramTools]);
-        const recovery = tracedStep(runTrace, RUN_SPAN_NAMES.journalRead, { journal: "recovery", at: "binding" }, () =>
-          readStardewRecoveryBindingContext(recoveryContext),
-        );
-        // Resolved once, because two things need the SAME answer: the runtime's presentation profile and the locale of
-        // the Host's own status lines. Two reads could disagree after a Settings change between them.
-        const companionLocale = options.companionLocale ?? (await resolveCompanionLocale(execution.runtimeRoot));
-        let constructed: Readonly<{
-          runtime: RuntimeSession;
-          turnTracker: GameTurnLineageTracker;
-          clearAuthoredContext?: () => Promise<void>;
-          volatileAuthoredContext?: CompanionTurnVolatileContext;
-        }>;
-        try {
-          constructed = await createMaterializedGameRuntime(
-            execution.principal,
-            execution.world,
-            execution.runtimeRoot,
-            execution.connection,
-            ports.presentation,
-            permit.gameSessionId,
-            options.gameOperationalGateNonceSha256,
-            options.gameVoicePresentation,
-            companionLocale,
-            options.onCompanionTextPresented,
-            fixedTools,
-            Object.freeze({
-              resolvedPolicy: mountedPolicy,
-              recoveryJournal,
-              recoveryBinding: Object.freeze({ scope: recovery.identity, bindingIdentity: recovery.identity }),
-              recoveryPort: Object.freeze({
-                scope: recovery.identity,
-                bindingIdentity: recovery.identity,
-                queryExecutionReceipt: recovery.queryExecutionReceipt,
-              }),
-            }),
-            options.identityProfile,
-            options.worldBook,
-            runTrace,
-          );
-        } catch (error) {
-          await closeFixedTools();
-          await recoveryJournal.close();
-          throw error;
-        }
+        const mount = await prepareGameEnterMount(execution, admission, permit, options);
+        const constructed = mount.constructed;
         const runtime = constructed.runtime;
-        const experienceBridge = createMaterializerExperienceBridge({
-          continuityId: execution.principal.continuityId,
-          runtimeCwd: runtime.paths.runtimeCwd,
-          saveId: execution.world.saveId,
-          sourceSessionId: permit.gameSessionId,
-          locale: companionLocale,
-          readSnapshot: () =>
-            (execution.connection.state as { snapshot?: Snapshot | null } | undefined)?.snapshot ?? null,
-          settledDigestKind: PROGRAM_SETTLED_DIGEST_SEMANTIC_KIND,
-        });
-        observeSettledProgramNodes = experienceBridge.onSettledProgramNodes;
-        // The export lands beside this runtime's run manifest and is rewritten while the run is live (see
-        // `startRunTraceFile`): the evidence package is written before teardown, and a killed run never reaches
-        // teardown at all, so a trace written only by the flush below would not exist for either.
-        const traceFile = startRunTraceFile(
-          join(dirname(runtime.paths.runManifestPath), RUN_TRACE_FILE_NAME),
-          runTrace,
-        );
-        if (bodyProgramMounted) revealProgramReaders = mountProgramReadersAfterSubmission(runtime.session);
-        await runtime.recoverStardewExecutionReceipts?.(
-          Object.freeze({
-            scope: recovery.identity,
-            bindingIdentity: recovery.identity,
-            queryExecutionReceipt: recovery.queryExecutionReceipt,
-          }),
-        );
-        const liveSourceAttester = options.liveSourceAttester;
-        const gameVoicePayload =
-          options.gameVoicePresentation === undefined
-            ? undefined
-            : consumeGameVoicePresentationAttachment(options.gameVoicePresentation);
-        const loop = createGameCompanionLoop({
-          session: runtime.session,
-          liveSourceAttester,
-          voiceSink: gameVoicePayload?.streamingSink,
-          volatileContext: constructed.volatileAuthoredContext,
-          connection: execution.connection,
-          runTrace,
-          expressionTurnGate: runtime.expressionTurnGate,
-          onBatchDeliveredFacts: (facts) => appendPhysicalFrictionObservations(runtime.paths.runtimeCwd, facts),
-          onDayStartedBeforeTurn: createGameDayStartedHandler(
-            recovery.identity.continuityId,
-            execution.world.saveId,
-            runtime,
-            {
-              syncSharedPremisesForDayBoundary: (totalDays) =>
-                experienceBridge.syncSharedPremisesForDayBoundary(totalDays),
-              readWorldExperienceSummary: () => experienceBridge.formatLivedExperienceForReflection(),
-              settleReflectBeforeTurnMs: 25_000,
-            },
-          ),
-          // The run's own answer to "what did the model read": beside the run manifest, so the harness captures it with
-          // the session it describes and no product path reads it.
-          environmentFactsRecord: createEnvironmentFactsRecord(environmentFactsRecordPath(runtime.paths)),
-          // The Host's Host-minted-fact route, which is the same one the settled digest rides: assigned the moment the
-          // service exists, and unreachable before then because the Host is what drives a stale reading's measurement.
-          publish: (fact) => announceHostFact(fact, FACT_PRODUCER.worldStateRefreshRefused),
-        });
-        planWaitController.bindLoop(loop);
-        speechBridge.bindLoop(loop);
-        const saveVisitStore = new SaveVisitStore(saveVisitStorePath(runtime.paths.runtimeCwd));
-        const saveVisitRecord = await saveVisitStore.read(execution.world.saveId);
-        const lifecycle = new IntegrationLifecycleSnapshot(execution.connection.module, execution.connection);
-        const host = new CompanionHostService(
-          loop,
-          execution.launch.events,
-          (reasonCode) => {
-            lifecycle.markConnectionUnavailable();
-            // Loss containment must retain cancellation rejection: seal adapter
-            // authority first, then contain every remaining async teardown path.
-            execution.launch.revoke(reasonCode);
-            void (async () => {
-              try {
-                await runtime.interruptIntegrationExecutions?.(`integration_${reasonCode}`);
-              } catch {
-                // The revoked runtime cannot reopen. The rejected cancellation
-                // has been observed and contained rather than discarded.
-              }
-              try {
-                runtime.gameplaySubagent?.cancel(`integration_${reasonCode}`);
-              } catch {
-                // Cancellation is best-effort only after authority revocation.
-              }
-            })();
-          },
-          runtime.interruption,
-          async (epoch, reasonCode) => {
-            if (runtime.cancelIntegrationEpoch === undefined) throw new Error("stop_ledger_cancellation_unavailable");
-            await runtime.cancelIntegrationEpoch(epoch, reasonCode);
-          },
-          async (reasonCode) => {
-            if (runtime.gameplaySubagent === undefined) return;
-            await runtime.gameplaySubagent.cancel(reasonCode);
-          },
-          constructed.turnTracker,
-          experienceBridge.wrapReceiptBinder(runtime.bindIntegrationReceipt),
-          liveSourceAttester,
-          // The last mile of "the player speaks and the work stops". The Mod has been able to cancel a program since
-          // the journal was written, but nothing on this side ever asked: a STOP sealed the model and left the body
-          // walking, because a submitted program is immutable and the Mod only refuses NEW intents.
-          //
-          // `stopEpoch` is the STOP epoch this interruption just opened, which is exactly the monotonic fence the Mod
-          // checks against its own journal. A bridge that is already gone cannot cancel anything, so a refusal there is
-          // reported rather than thrown - the STOP itself has already succeeded by this point and must not be undone by
-          // a transport that no longer exists.
-          (stopEpoch: number) =>
-            activeSubmittedProgramIds.size === 0 &&
-            lastAcceptedProgramId === null &&
-            programStatusProgress.inFlight().programmes.length === 0
-              ? Promise.resolve()
-              : stopBodyPrograms(mountedBodyProgramPort, stopEpoch).catch((error: unknown) => {
-                  throw new Error(
-                    `body_program_stop_refused:${String(error instanceof Error ? error.message : error)}`,
-                  );
-                }),
-          runTrace,
-          planWaitController.detachAll,
-          options.onHostMintedFact,
-        );
-        // The settled digest rides the pump from here on. `host` is the only layer that owns it, which is why the
-        // tools' sink was left unbound until this line.
-        host.setSaveVisitTimeline(
-          saveVisitRecord.lastVisitedTotalDays,
-          createSaveVisitRecorder(saveVisitStore, execution.world.saveId),
-        );
-        announceHostFact = experienceBridge.wrapHostFactAcceptor(host.acceptHostMintedFact);
-        // Attach telemetry AFTER CompanionHostService subscribes to `launch.events.onFact` so
-        // buffered startup facts (opening `multiplayer_chat` lines) are never drained before Host attaches.
-        experienceBridge.attachFactSource(execution.launch.events.onFact);
-        const operationalGateEvidence =
-          options.gameOperationalGateNonceSha256 === undefined
-            ? undefined
-            : createGameOperationalGateEvidenceProjection(
-                execution.connection.module,
-                execution.connection,
-                execution.launch.events,
-                host,
-              );
-        // Pass an explicit narrow observer adapter. Do not rely on the Host
-        // service object being structurally compatible across mixed emitted
-        // generations; this is the exact Pi turn lifecycle surface.
-        loop.attachProviderObserver(options.onProviderEvent);
-        loop.attachTurnObserver(
-          Object.freeze({
-            beginPlayerBatch: (batchId: string) => host.beginPlayerBatch(batchId),
-            endBatch: (batchId: string | undefined) => host.endBatch(batchId),
-          }),
-        );
-        if (
-          runtime.presentation?.surface === "game" &&
-          runtime.presentation.textPort !== undefined &&
-          runtime.presentation.admissionProvider !== undefined
-        ) {
-          loop.attachNativeGameContentPresenter(
-            host.createNativeAssistantContentPresenter({
-              sessionId: runtime.presentation.sessionId,
-              locale: runtime.presentation.profile.locale,
-              admissionProvider: runtime.presentation.admissionProvider,
-              textPort: runtime.presentation.textPort,
-            }),
-          );
-        }
-        if (gameVoicePayload !== undefined) host.attachVoiceStopper(gameVoicePayload.stopVoice);
-        // The player-facing STATUS lane. A Game run's only other outward line is her own voice
-        // (`presentNativeAssistantContent`), which needs a turn that exists and says something she means - so a run
-        // waiting on the provider had no way to say anything at all. This is the same narrow notice capability Preview
-        // mounts, addressed to the same authenticated presentation bridge, and it is a different request on the wire
-        // (`system_notice_request`), never a `companion_text` piece.
-        host.attachSystemNoticePresenter(createFarmhandSystemNoticePresenter(ports.presentation), companionLocale);
-        // The capsule's semantic half. Installed beside the notice presenter because both are the Host's only words to the
-        // in-game surface, and a session whose bridge cannot push a status is a session whose capsule falls back to the Mod's
-        // own lobby reading - which is a real state, not a failure.
-        host.attachCompanionStatusPresenter(createFarmhandCompanionStatusPresenter(ports.presentation));
         let ingressActivated = false;
-        const activateIngress = (): void => {
+        const activateIngress = (host: CompanionHostService): void => {
           if (ingressActivated) return;
           ingressActivated = true;
           // These launch-owned facts are intentionally withheld until the
@@ -3968,36 +4057,7 @@ export function createHostGameRuntimeMaterializer(
           // cannot speak before both durable admission and STOP authority.
           host.acceptInitialFacts(execution.launch.initialFacts);
         };
-        return Object.freeze({
-          session: runtime.session,
-          piSessionId: runtime.piSessionId,
-          ...(runtime.gameplaySubagent === undefined ? {} : { gameplaySubagent: runtime.gameplaySubagent }),
-          ...(runtime.clearGameOperationalGateMarker === undefined
-            ? {}
-            : {
-                clearGameOperationalGateMarker: runtime.clearGameOperationalGateMarker,
-              }),
-          ...(operationalGateEvidence === undefined ? {} : { operationalGateEvidence }),
-          closeRecoveryJournal: () => recoveryJournal.close(),
-          // Written last on purpose, and written again HERE after the interval writer has been running: the export is
-          // the run's own evidence, so it must include every span that settled before teardown. Perfetto and
-          // chrome://tracing open it directly.
-          flushRunTrace: () => traceFile.stop(),
-          flushExperienceEpisode: experienceBridge.flushAndDispose,
-          closeFixedTools,
-          ...(constructed.clearAuthoredContext === undefined
-            ? {}
-            : { clearAuthoredContext: constructed.clearAuthoredContext }),
-          connected: Object.freeze({
-            host,
-            lifecycleSnapshot: () => lifecycle.snapshot(),
-            ...(operationalGateEvidence === undefined
-              ? {}
-              : { nextOperationalGateEvidence: operationalGateEvidence.next }),
-            markClosing: () => lifecycle.markClosing(),
-            activateIngress,
-          }),
-        });
+        return await composeGameEnterRuntime(execution, permit, options, mount, runtime, activateIngress);
       });
     },
   });

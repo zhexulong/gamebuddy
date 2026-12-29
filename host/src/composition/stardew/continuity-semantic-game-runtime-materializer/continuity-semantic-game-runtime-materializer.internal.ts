@@ -59,6 +59,8 @@ export type RuntimeDisposal = Readonly<{
   closeFixedTools?: () => Promise<void>;
   /** Clears the Game-surface authored m[0] materialization before Pi disposal. */
   clearAuthoredContext?: () => Promise<void>;
+  /** Releases the active Game note save scope after the session is disposed. */
+  clearGameNoteSaveScope?: () => void;
   /** Test-only factories may omit this; production admission rejects it. */
   connected?: ConnectedGameRuntimeConstruction;
 }>;
@@ -318,6 +320,7 @@ async function closeMaterializedRuntime(runtime: RuntimeDisposal): Promise<void>
     errors.push(error);
   }
   attempt(() => runtime.session.dispose());
+  attempt(() => runtime.clearGameNoteSaveScope?.());
   try {
     await runtime.closeRecoveryJournal?.();
   } catch (error) {
@@ -351,6 +354,8 @@ function assertRuntimeDisposal(value: unknown): asserts value is RuntimeDisposal
           typeof (value as RuntimeDisposal).gameplaySubagent!.run !== "function"))) ||
     ((value as RuntimeDisposal).clearGameOperationalGateMarker !== undefined &&
       typeof (value as RuntimeDisposal).clearGameOperationalGateMarker !== "function") ||
+    ((value as RuntimeDisposal).clearGameNoteSaveScope !== undefined &&
+      typeof (value as RuntimeDisposal).clearGameNoteSaveScope !== "function") ||
     ((value as RuntimeDisposal).closeFixedTools !== undefined &&
       typeof (value as RuntimeDisposal).closeFixedTools !== "function") ||
     ((value as RuntimeDisposal).flushRunTrace !== undefined &&

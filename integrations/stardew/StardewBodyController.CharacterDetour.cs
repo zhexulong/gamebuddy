@@ -1,4 +1,5 @@
 using GameBuddy.Stardew.Core;
+using GameBuddy.Stardew.Core.BodyPrograms;
 using Microsoft.Xna.Framework;
 using StardewValley;
 using StardewValley.Pathfinding;
@@ -193,4 +194,73 @@ internal sealed partial class StardewBodyController
         this.InstallStagedStep(resumedSpec, resumedPath, localPlayer, tick);
         return true;
     }
+
+    private sealed record ClearingToReach(
+        ClearingPlan Plan,
+        FirstClearStep Step,
+        IReadOnlyDictionary<Point, string> Kinds,
+        (int X, int Y) GoalTile)
+    {
+        public string? KindAt((int X, int Y) tile) =>
+            this.Kinds.TryGetValue(new Point(tile.X, tile.Y), out string? kind) ? kind : null;
+    }
+
+    private static ClearingToReach? ResolveClearingToReach(
+        Farmer localPlayer,
+        Vector2 target,
+        IReadOnlyList<(int X, int Y)>? approachTiles = null)
+    {
+        StardewValley.GameLocation? location = localPlayer.currentLocation;
+        if (location is null)
+            return null;
+        var layer = location.map.Layers[0];
+        Point actor = new((int)localPlayer.Tile.X, (int)localPlayer.Tile.Y);
+        Point targetTile = new((int)target.X, (int)target.Y);
+        var walkable = new HashSet<Point>();
+        for (int x = 0; x < layer.LayerWidth; x += 1)
+            for (int y = 0; y < layer.LayerHeight; y += 1)
+            {
+                if (IsWalkableTile(location, localPlayer, new Vector2(x, y)))
+                    walkable.Add(new Point(x, y));
+            }
+        var clearable = new Dictionary<Point, int>();
+        var kinds = new Dictionary<Point, string>();
+        CollectClearableTiles(location, localPlayer, clearable, kinds);
+        if (clearable.Count == 0)
+            return null;
+        HashSet<(int X, int Y)> walkableTiles = walkable.Select(tile => (tile.X, tile.Y)).ToHashSet();
+        var clearableTiles = clearable.ToDictionary(entry => (entry.Key.X, entry.Key.Y), entry => entry.Value);
+        ClearingPlan plan = approachTiles is { Count: > 0 }
+            ? ClearingPlanner.PlanToAny((actor.X, actor.Y), approachTiles, walkableTiles, clearableTiles)
+            : ClearingPlanner.Plan((actor.X, actor.Y), (targetTile.X, targetTile.Y), walkableTiles, clearableTiles);
+        (int X, int Y) goalTile = plan.Goal
+            ?? (approachTiles is { Count: > 0 } ? approachTiles[0] : (targetTile.X, targetTile.Y));
+        FirstClearStep step = ClearStepPlanner.Resolve((actor.X, actor.Y), plan, walkableTiles);
+        return new ClearingToReach(plan, step, kinds, goalTile);
+    }
+
+    internal ClearStepOffer? ResolveClearStep(
+        Farmer localPlayer,
+        Vector2 targetTile,
+        IReadOnlyList<(int X, int Y)>? approachTiles = null)
+    {
+        try
+        {
+            if (ResolveClearingToReach(localPlayer, targetTile, approachTiles) is not { } resolution)
+                return null;
+            FirstClearStep step = resolution.Step;
+            if (!step.Reachable || step.BlockerTile is null || step.ApproachTile is null)
+                return null;
+            if (ClearingEvidence.DescribeFirstStep(step, resolution.KindAt) is not { } evidence)
+                return null;
+            return new ClearStepOffer(step, evidence, ClearingEvidence.DescribeClearChain(resolution.Plan, resolution.KindAt), resolution.GoalTile);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    /// <summary>What opens a route the engine cannot walk: the first clear, as the receipt names it.</summary>
+    internal sealed record ClearStepOffer(FirstClearStep Step, string Evidence, string? Chain = null, (int X, int Y)? GoalTile = null);
 }

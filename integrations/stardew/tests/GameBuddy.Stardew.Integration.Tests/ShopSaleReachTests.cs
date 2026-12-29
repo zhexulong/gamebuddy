@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using FluentAssertions;
+using GameBuddy.Stardew.Core.Models;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Netcode;
@@ -10,7 +11,9 @@ using StardewValley;
 using StardewValley.Audio;
 using StardewValley.Inventories;
 using StardewValley.Menus;
+using StardewValley.Network;
 using Xunit;
+using static GameBuddy.Stardew.Integration.Tests.ShopTestSupport;
 
 namespace GameBuddy.Stardew.Integration.Tests;
 
@@ -361,6 +364,11 @@ public sealed class ShopSaleReachTests : IDisposable
                 "the corpus carries the NPC-run kind, which is the one round92 asked about")
             .And.Contain(detail => detail.Contains(";distance_required=1;distance=", StringComparison.Ordinal),
                 "and the tile kind too, because a token only one shape can produce would not tell the two apart");
+        receipts.Should().Contain(
+            receipt => receipt.Detail.Contains(
+                ";recipe_learned=Hashbrowns;recipe_kind=cooking;recipe_before=false;recipe_after=true",
+                StringComparison.Ordinal),
+            "the corpus carries the recipe terminal the Saloon defect produced, with its before/after learning facts");
 
         // AND EVERY ONE OF THEM NAMES THE MAP IT HAPPENED ON. `owner_tile` is a coordinate - `4,17` is a tile in Pierre's
         // shop and a tile on the Farm - so a purchase that named the counter and never the map said nothing about where
@@ -536,6 +544,8 @@ public sealed class ShopSaleReachTests : IDisposable
             Purchase("bag_absorbs_thirty_six_units", Bag(12), money: 5000, quantity: 36),
             Purchase("tool_upgrade_needs_no_room", FullBag(), money: 5000, price: 5000,
                 shopId: "ClintUpgrade", consumeOnPurchase: true, requiredToolId: "(T)CopperHoe"),
+            Purchase("recipe_purchase_needs_no_room", FullBag(), money: 500, price: 50,
+                shopId: "Saloon", ownerName: "Gus", itemId: "(O)210", isRecipe: true),
             // A COUNTER WHOSE OWN TILE IS THE SHOP is the OTHER entry form, and the only one the engine gates by
             // distance (`Utility.tileWithinRadiusOfPlayer`, Game1.cs:11509). The corpus carries it so a reader of the
             // receipts can compare the two distance facts: this one states the radius and the measured gap, the
@@ -559,14 +569,17 @@ public sealed class ShopSaleReachTests : IDisposable
         bool consumeOnPurchase = false,
         string? requiredToolId = null,
         string ownerName = "Pierre",
-        bool tileOpened = false)
+        bool tileOpened = false,
+        string itemId = "(O)472",
+        bool isRecipe = false)
     {
         using var shop = new ShopView(shopId, saleCount: 1, Rows, bag);
         Farmer player = BindPlayer(money);
         SaleItem sale = shop.Sales[0];
-        sale.ItemId = "472";
+        sale.ItemId = itemId.StartsWith("(O)", StringComparison.Ordinal) ? itemId[3..] : itemId;
         sale.Stack = 1;
-        sale.ConsumeOnPurchase = consumeOnPurchase;
+        sale.IsRecipe = isRecipe;
+        sale.ConsumeOnPurchase = consumeOnPurchase || isRecipe;
         // Infinite stock: the finite-stock path decrements through `Farmer.team.synchronizedShopStock`
         // (ShopMenu.cs:1398-1405), a multiplayer object this fixture cannot build - and stock is not what any of these
         // scenarios is about. The purse, the pack and the engine's own hook are.
@@ -581,18 +594,18 @@ public sealed class ShopSaleReachTests : IDisposable
             shop.Menu.itemPriceAndStock[sale], currencyHeld, quantity, packPurchases);
 
         long currencyBefore = player.Money;
-        int ownedBefore = Owned(bag, "(O)472");
+        int ownedBefore = Owned(bag, itemId);
         int stockBefore = shop.Menu.itemPriceAndStock[sale].Stock;
 
         if (affordable < 1)
         {
             return (scenario, ExecutionManager.ShopPurchaseAffordabilityEvidence(
-                shopId, "(O)472", price, shopCurrency: 0, currencyHeld));
+                shopId, itemId, price, shopCurrency: 0, currencyHeld));
         }
         if (packPurchases < 1)
         {
             return (scenario, ExecutionManager.ShopPackRefusalEvidence(
-                shopId, "(O)472", quantity, price, shopCurrency: 0, currencyHeld, int.MaxValue, packPurchases, ownedBefore));
+                shopId, itemId, quantity, price, shopCurrency: 0, currencyHeld, int.MaxValue, packPurchases, ownedBefore));
         }
 
         var clicks = new List<string>();
@@ -625,7 +638,7 @@ public sealed class ShopSaleReachTests : IDisposable
             }
         }
 
-        int ownedAfter = Owned(bag, "(O)472");
+        int ownedAfter = Owned(bag, itemId);
         string? upgradedTool = consumeOnPurchase ? goods.QualifiedItemId : null;
         var facts = new ExecutionManager.ShopPurchaseReceiptFacts(
             ShopId: shopId,
@@ -634,7 +647,7 @@ public sealed class ShopSaleReachTests : IDisposable
             Location: "SeedShop",
             OwnerName: ownerName,
             TileOpened: tileOpened,
-            ItemId: "(O)472",
+            ItemId: itemId,
             Requested: quantity,
             Purchased: purchasable,
             UnitPrice: price,
@@ -656,7 +669,12 @@ public sealed class ShopSaleReachTests : IDisposable
             RequiredToolQualifiedId: requiredToolId ?? string.Empty,
             RequiredToolBefore: requiredToolId is null ? 0 : 1,
             RequiredToolAfter: requiredToolId is null ? 0 : 0,
-            PurchaseDialogue: consumeOnPurchase ? "closed" : "none");
+            PurchaseDialogue: consumeOnPurchase ? "closed" : "none",
+            IsRecipe: isRecipe,
+            RecipeKey: isRecipe ? "Hashbrowns" : string.Empty,
+            RecipeKind: isRecipe ? "cooking" : string.Empty,
+            RecipeLearnedBefore: false,
+            RecipeLearnedAfter: isRecipe);
         return (scenario, ExecutionManager.ShopPurchaseReceipt(facts));
     }
 
@@ -709,24 +727,6 @@ public sealed class ShopSaleReachTests : IDisposable
         click.Should().BeGreaterThan(capacity, "and both are decided before the click that charges the purse");
     }
 
-    private static string ReadRepositoryFile(string relative) =>
-        File.ReadAllText(Path.Combine(RepositoryRoot(), relative));
-
-    private static string RepositoryRoot()
-    {
-        foreach (string start in new[] { AppContext.BaseDirectory, Environment.CurrentDirectory })
-        {
-            DirectoryInfo? directory = new(start);
-            for (int depth = 0; directory is not null && depth < 12; depth++, directory = directory.Parent)
-            {
-                if (Directory.Exists(Path.Combine(directory.FullName, "integrations", "stardew")))
-                    return directory.FullName;
-            }
-        }
-
-        throw new DirectoryNotFoundException("repository root not found from " + AppContext.BaseDirectory);
-    }
-
     /// <summary>
     /// A sale whose index is outside the menu's own list is not a page problem, and its refusal says so: the shop does
     /// not sell it, which is a different fact from a page the cursor never reached.
@@ -760,198 +760,4 @@ public sealed class ShopSaleReachTests : IDisposable
             .Should().Be($"shop_item_beyond_last_page:{saleCount - 1}:{pages}");
     }
 
-    private static Farmer BindPlayer(int money, IList<Item?>? bag = null)
-    {
-        var farmer = (Farmer)RuntimeHelpers.GetUninitializedObject(typeof(Farmer));
-        var inventory = new Inventory();
-        Instance(typeof(Farmer), "netItems").SetValue(farmer, new NetRef<Inventory> { Value = inventory });
-        Static(typeof(Game1), "_player").SetValue(null, farmer);
-
-        // The real FarmerTeam constructor registers sprite definitions into a static that needs loaded content
-        // (PlayerStatusList.AddSpriteDefinition), so the team carries only the fields the money authority reads:
-        // GetMoney answers `money` while useSeparateWallets is false (FarmerTeam.cs:625-640).
-        var team = (FarmerTeam)RuntimeHelpers.GetUninitializedObject(typeof(FarmerTeam));
-        Instance(typeof(FarmerTeam), "money").SetValue(team, new NetIntDelta(0));
-        Instance(typeof(FarmerTeam), "useSeparateWallets").SetValue(team, new NetBool(false));
-        // `Farmer.team` is a property over this root (Farmer.cs:1263), not a field, so the root IS the binding.
-        Instance(typeof(Farmer), "teamRoot").SetValue(farmer, new NetRoot<FarmerTeam> { Value = team });
-        farmer._money = money;
-
-        foreach (Item? item in bag ?? Array.Empty<Item?>())
-            inventory.Add(item!);
-        return farmer;
-    }
-
-    /// <summary>
-    /// A real <c>ShopMenu</c> with the paging and purchase fields <c>ShopMenu.Initialize</c> installs (<c>:384-406</c>)
-    /// and the geometry those coordinates come from, so every engine handler this file drives is the engine's own.
-    /// </summary>
-    private sealed class ShopView : IDisposable
-    {
-        internal ShopView(string shopId, int saleCount, int rows, IList<Item?>? bag = null)
-        {
-            this.Menu = (ShopMenu)RuntimeHelpers.GetUninitializedObject(typeof(ShopMenu));
-            this.Menu.ShopId = shopId;
-            this.Menu.currency = 0;
-            this.Menu.safetyTimer = 0;
-            // ShopMenu.Initialize assigns these lists itself; an uninitialized instance has them null, and the click
-            // handler iterates every one of them.
-            this.Menu.forSale = new List<ISalable>();
-            this.Menu.forSaleButtons = new List<ClickableComponent>();
-            this.Menu.itemPriceAndStock = new Dictionary<ISalable, ItemStockInformation>();
-            this.Menu.buyBackItems = new HashSet<ISalable>();
-            Instance(typeof(ShopMenu), "animations").SetValue(
-                this.Menu, Activator.CreateInstance(Instance(typeof(ShopMenu), "animations").FieldType));
-            // tabButtons is a field initializer too, and receiveLeftClick iterates it unconditionally: a null list here
-            // is the NRE the fixture must not ship.
-            Instance(typeof(ShopMenu), "tabButtons").SetValue(
-                this.Menu, Activator.CreateInstance(Instance(typeof(ShopMenu), "tabButtons").FieldType));
-
-            // The geometry ShopMenu.Initialize computes from the viewport (ShopMenu.cs:336, 384-406). It matters:
-            // receiveLeftClick exits the menu on any click outside these bounds (ShopMenu.cs:1144).
-            this.Menu.xPositionOnScreen = 200;
-            this.Menu.yPositionOnScreen = 50;
-            this.Menu.width = 1000;
-            this.Menu.height = 600;
-            this.Menu.upArrow = Component(200 + 1000 + 16, 50 + 16);
-            this.Menu.downArrow = Component(200 + 1000 + 16, 50 + 600 - 64);
-            this.Menu.scrollBar = Component(200 + 1000 + 28, 50 + 16 + 48 + 4);
-            Instance(typeof(ShopMenu), "scrollBarRunner").SetValue(
-                this.Menu, new Rectangle(200 + 1000 + 28, 50 + 16 + 48 + 4, 24, 600 - 64 - 48 - 28));
-
-            for (int index = 0; index < saleCount; index++)
-            {
-                var sale = new SaleItem { ItemId = index.ToString(), Stack = 1 };
-                this.Sales.Add(sale);
-                this.Menu.forSale.Add(sale);
-                this.Menu.itemPriceAndStock[sale] = new ItemStockInformation(Price, int.MaxValue);
-            }
-
-            int rowHeight = (600 - 256) / rows;
-            for (int row = 0; row < rows; row++)
-            {
-                this.Menu.forSaleButtons.Add(new ClickableComponent(
-                    new Rectangle(200 + 16, 50 + 16 + row * rowHeight, 1000 - 32, rowHeight + 4), row.ToString()));
-            }
-
-            this.Bag = bag ?? new List<Item?>();
-            var inventory = (InventoryMenu)RuntimeHelpers.GetUninitializedObject(typeof(InventoryMenu));
-            inventory.inventory = new List<ClickableComponent>();
-            for (int slot = 0; slot < Math.Max(this.Bag.Count, 12); slot++)
-            {
-                inventory.inventory.Add(new ClickableComponent(
-                    new Rectangle(200 + 600 + slot % 6 * 64, 50 + 450 + slot / 6 * 4, 64, 64), slot.ToString()));
-            }
-
-            inventory.actualInventory = this.Bag!;
-            inventory.highlightMethod = item => this.Menu.heldItem?.canStackWith(item) ?? false;
-            this.Menu.inventory = inventory;
-
-            Static(typeof(Game1), "_activeClickableMenu").SetValue(null, this.Menu);
-        }
-
-        internal ShopMenu Menu { get; }
-
-        internal List<SaleItem> Sales { get; } = new();
-
-        internal IList<Item?> Bag { get; }
-
-        /// <summary>The native confirm: the button's own centre, through the menu's click handler.</summary>
-        internal void Confirm(int row)
-        {
-            ClickableComponent button = this.Menu.forSaleButtons[row];
-            this.Menu.receiveLeftClick(button.bounds.Center.X, button.bounds.Center.Y, playSound: true);
-        }
-
-        /// <summary>The native drop: the inventory slot's own centre, which routes to InventoryMenu.leftClick.</summary>
-        internal void Place(int slot)
-        {
-            ClickableComponent component = this.Menu.inventory.inventory[slot];
-            this.Menu.receiveLeftClick(component.bounds.Center.X, component.bounds.Center.Y, playSound: true);
-        }
-
-        internal void ResetCursor() => this.Menu.currentItemIndex = 0;
-
-        public void Dispose() => Static(typeof(Game1), "_activeClickableMenu").SetValue(null, null);
-
-        private static ClickableTextureComponent Component(int x, int y) =>
-            (ClickableTextureComponent)RuntimeHelpers.GetUninitializedObject(typeof(ClickableTextureComponent)) is var arrow
-                ? Set(arrow, x, y)
-                : arrow;
-
-        private static ClickableTextureComponent Set(ClickableTextureComponent arrow, int x, int y)
-        {
-            arrow.bounds = new Rectangle(x, y, 44, 48);
-            arrow.baseScale = 4f;
-            arrow.scale = 4f;
-            return arrow;
-        }
-    }
-
-    /// <summary>
-    /// A sale entry the engine's own purchase can run end to end without item data: <c>GetSalableInstance</c> is
-    /// <c>getOne()</c> (<c>Item.cs:759-813</c>), which answers another instance of this class, and
-    /// <c>actionWhenPurchased</c> is the hook the engine calls with the menu's shop id (<c>ShopMenu.cs:1369</c>).
-    /// </summary>
-    private sealed class SaleItem : Item
-    {
-        internal SaleItem() => this.ItemId = "0";
-
-        internal List<string> PurchasedFrom { get; } = new();
-
-        internal bool ConsumeOnPurchase { get; set; }
-
-        public override string TypeDefinitionId => "(O)";
-
-        public override string DisplayName => "sale";
-
-        public override int maximumStackSize() => 999;
-
-        public override string getDescription() => string.Empty;
-
-        public override bool isPlaceable() => false;
-
-        public override void drawInMenu(
-            SpriteBatch spriteBatch,
-            Vector2 location,
-            float scaleSize,
-            float transparency,
-            float layerDepth,
-            StackDrawType drawStackNumber,
-            Color color,
-            bool drawShadow)
-        {
-        }
-
-        public override bool CanBuyItem(Farmer farmer) => true;
-
-        public override bool actionWhenPurchased(string shopId)
-        {
-            this.PurchasedFrom.Add(shopId);
-            return this.ConsumeOnPurchase;
-        }
-
-        protected override Item GetOneNew() => new SaleItem { ItemId = this.ItemId };
-    }
-
-    private sealed class SilentSoundsHelper : SoundsHelper
-    {
-        public override bool PlayLocal(
-            string cueName,
-            GameLocation location,
-            Vector2? position,
-            int? pitch,
-            SoundContext context,
-            out ICue cue)
-        {
-            cue = null!;
-            return false;
-        }
-    }
-
-    private static FieldInfo Static(Type type, string name) =>
-        type.GetField(name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)!;
-
-    private static FieldInfo Instance(Type type, string name) =>
-        type.GetField(name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)!;
 }

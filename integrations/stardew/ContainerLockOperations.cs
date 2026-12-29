@@ -7,6 +7,129 @@ using StardewValley.Objects;
 
 namespace GameBuddy.Stardew;
 
+internal sealed class ContainerLockTarget
+{
+    internal ContainerLockTarget(string targetId, string kind, int x, int y, Chest chest)
+    {
+        this.TargetId = targetId;
+        this.Kind = kind;
+        this.X = x;
+        this.Y = y;
+        this.Chest = chest;
+    }
+
+    internal string TargetId { get; }
+
+    internal string Kind { get; }
+
+    internal int X { get; }
+
+    internal int Y { get; }
+
+    internal Chest Chest { get; }
+}
+
+internal sealed record ContainerLockResolution(
+    IReadOnlyList<ContainerLockTarget> Targets,
+    string? RefusalReasonCode,
+    string? RefusalEvidence)
+{
+    internal bool Resolved => this.RefusalReasonCode is null;
+
+    internal static ContainerLockResolution Ok(IReadOnlyList<ContainerLockTarget> targets) => new(targets, null, null);
+
+    internal static ContainerLockResolution Refused(string reasonCode, string? evidence) =>
+        new(Array.Empty<ContainerLockTarget>(), reasonCode, evidence);
+}
+
+internal sealed class ContainerMutexWaitState
+{
+    internal NetMutex? Mutex;
+    internal bool Requested;
+    internal bool Granted;
+    internal bool Failed;
+    internal bool Cancelled;
+}
+
+internal sealed class LocalContainerLockSpec
+{
+    internal LocalContainerLockSpec(
+        string executionId,
+        string requestId,
+        string actionId,
+        string location,
+        int startedTick,
+        long deadlineMs,
+        IReadOnlyList<ContainerLockTarget> targets,
+        IReadOnlyList<NetMutex> mutexes,
+        List<ContainerMutexWaitState> waitStates,
+        string activeTargetId,
+        string activeTile,
+        string baseEvidence,
+        Func<GameLocation?, ContainerLockResolution> resolveTargets,
+        Func<string, string, LocalExecutionReceipt> completeAction)
+    {
+        this.ExecutionId = executionId;
+        this.RequestId = requestId;
+        this.ActionId = actionId;
+        this.Location = location;
+        this.StartedTick = startedTick;
+        this.DeadlineMs = deadlineMs;
+        this.Targets = targets;
+        this.Mutexes = mutexes;
+        this.WaitStates = waitStates;
+        this.ActiveTargetId = activeTargetId;
+        this.ActiveTile = activeTile;
+        this.BaseEvidence = baseEvidence;
+        this.ResolveTargets = resolveTargets;
+        this.CompleteAction = completeAction;
+    }
+
+    internal string ExecutionId { get; }
+
+    internal string RequestId { get; }
+
+    internal string ActionId { get; }
+
+    internal string Location { get; }
+
+    internal int StartedTick { get; }
+
+    internal long DeadlineMs { get; }
+
+    internal IReadOnlyList<ContainerLockTarget> Targets { get; }
+
+    internal IReadOnlyList<NetMutex> Mutexes { get; }
+
+    internal List<ContainerMutexWaitState> WaitStates { get; }
+
+    internal string ActiveTargetId { get; }
+
+    internal string ActiveTile { get; }
+
+    internal string BaseEvidence { get; }
+
+    internal Func<GameLocation?, ContainerLockResolution> ResolveTargets { get; }
+
+    internal Func<string, string, LocalExecutionReceipt> CompleteAction { get; }
+}
+
+internal sealed class ContainerLockLease : IDisposable
+{
+    private readonly IReadOnlyList<NetMutex> mutexes;
+    private bool released;
+
+    internal ContainerLockLease(IReadOnlyList<NetMutex> mutexes) => this.mutexes = mutexes;
+
+    public void Dispose()
+    {
+        if (this.released)
+            return;
+        this.released = true;
+        ContainerLockOperations.ReleaseHeld(this.mutexes);
+    }
+}
+
 internal static class ContainerLockOperations
 {
     private const int PendingMutexMaxTicks = 90;
@@ -17,37 +140,149 @@ internal static class ContainerLockOperations
         ContainerMutexWaitState state)
     {
         NetMutex mutex = chest.GetMutex();
+        state.Mutex ??= mutex;
         if (mutex.IsLockHeld())
         {
             state.Granted = true;
             return true;
         }
-        mutex.RequestLock(
-            () =>
-            {
-                if (state.Cancelled)
+        if (!state.Requested)
+        {
+            state.Requested = true;
+            mutex.RequestLock(
+                () =>
                 {
-                    if (mutex.IsLockHeld())
-                        mutex.ReleaseLock();
-                    return;
-                }
-                state.Granted = true;
-            },
-            () => state.Failed = true);
+                    if (state.Cancelled)
+                    {
+                        if (mutex.IsLockHeld())
+                            mutex.ReleaseLock();
+                        return;
+                    }
+                    state.Granted = true;
+                },
+                () => state.Failed = true);
+        }
         if (!state.Granted && !state.Failed)
             mutex.Update(location);
-        return state.Granted || mutex.IsLockHeld();
+        if (mutex.IsLockHeld())
+            state.Granted = true;
+        return state.Granted;
     }
 
     internal static string? TryLockSync(Chest chest, GameLocation location)
     {
-        ContainerMutexWaitState state = new();
+        ContainerMutexWaitState state = new() { Mutex = chest.GetMutex() };
         if (TryRequestLockImmediate(chest, location, state))
             return null;
         state.Cancelled = true;
         if (chest.GetMutex().IsLockHeld())
             chest.GetMutex().ReleaseLock();
         return ExecutionManager.ContainerLockNotGranted;
+    }
+
+    internal static LocalExecutionReceipt? AcquireAllOrWait(
+        BodySlot<LocalContainerLockSpec> slot,
+        string actionId,
+        string requestId,
+        string executionId,
+        int currentTick,
+        long deadlineMs,
+        Func<GameLocation?, ContainerLockResolution> resolveTargets,
+        string activeTargetId,
+        string activeTile,
+        Func<string, string, LocalExecutionReceipt> completeAction,
+        Func<string, string, ExecutionState, string, string?, LocalExecutionReceipt> rememberTerminal,
+        out ContainerLockLease? lease)
+    {
+        lease = null;
+        GameLocation? location = Game1.player?.currentLocation;
+        ContainerLockResolution resolution = resolveTargets(location);
+        if (!resolution.Resolved)
+            return rememberTerminal(requestId, executionId, ExecutionState.Rejected, resolution.RefusalReasonCode!, resolution.RefusalEvidence);
+
+        IReadOnlyList<ContainerLockTarget> targets = resolution.Targets;
+        List<NetMutex> mutexes = UniqueMutexes(targets);
+        if (mutexes.Count == 0)
+        {
+            lease = new ContainerLockLease(Array.Empty<NetMutex>());
+            return null;
+        }
+
+        string baseEvidence = DescribeTargetsEvidence(location, targets);
+        if (ContentionEvidence(mutexes) is string contentionEvidence)
+        {
+            CancelAttempt(CreateWaitStates(mutexes));
+            return rememberTerminal(requestId, executionId, ExecutionState.Rejected, ExecutionManager.ContainerInUse, $"{baseEvidence};{contentionEvidence}");
+        }
+
+        List<ContainerMutexWaitState> waitStates = CreateWaitStates(mutexes);
+        for (int index = 0; index < mutexes.Count; index++)
+        {
+            NetMutex mutex = mutexes[index];
+            ContainerMutexWaitState state = waitStates[index];
+            if (mutex.IsLockHeld())
+            {
+                state.Granted = true;
+                continue;
+            }
+            state.Requested = true;
+            mutex.RequestLock(
+                () =>
+                {
+                    if (state.Cancelled)
+                    {
+                        if (mutex.IsLockHeld())
+                            mutex.ReleaseLock();
+                        return;
+                    }
+                    state.Granted = true;
+                },
+                () => state.Failed = true);
+            if (!state.Granted && !state.Failed)
+                mutex.Update(location!);
+            if (mutex.IsLockHeld())
+                state.Granted = true;
+        }
+
+        if (ContentionEvidence(mutexes) is string racedContention)
+        {
+            CancelAttempt(waitStates);
+            return rememberTerminal(requestId, executionId, ExecutionState.Rejected, ExecutionManager.ContainerInUse, $"{baseEvidence};{racedContention}");
+        }
+        if (AllGranted(waitStates, mutexes))
+        {
+            lease = new ContainerLockLease(mutexes);
+            return null;
+        }
+        if (waitStates.Exists(state => state.Failed))
+        {
+            CancelAttempt(waitStates);
+            return rememberTerminal(requestId, executionId, ExecutionState.Rejected, ExecutionManager.ContainerLockNotGranted, $"{baseEvidence};lock=not_granted");
+        }
+
+        if (!Game1.IsClient)
+        {
+            CancelAttempt(waitStates);
+            return rememberTerminal(requestId, executionId, ExecutionState.Rejected, ExecutionManager.ContainerLockNotGranted, $"{baseEvidence};lock=not_granted");
+        }
+
+        LocalContainerLockSpec spec = new(
+            executionId,
+            requestId,
+            actionId,
+            location!.NameOrUniqueName,
+            currentTick,
+            deadlineMs,
+            targets,
+            mutexes,
+            waitStates,
+            activeTargetId,
+            activeTile,
+            baseEvidence,
+            resolveTargets,
+            completeAction);
+        slot.Assign(spec);
+        return rememberTerminal(requestId, executionId, ExecutionState.Accepted, "accepted", $"{baseEvidence};phase=pending_native_mutex");
     }
 
     internal static LocalExecutionReceipt? AcquireOrWait(
@@ -71,24 +306,32 @@ internal static class ContainerLockOperations
         if (chest.GetMutex().IsLockHeld())
             return null;
         string kind = isFridge ? "fridge" : "chest";
-        string baseEvidence = $"location={location.NameOrUniqueName};target={chestId};tile={targetX},{targetY};container={kind}";
-        if (!Game1.IsClient)
+        Func<GameLocation?, ContainerLockResolution> resolver = live =>
         {
-            if (syncTakeLock(chest, location) is string lockRefusal)
-                return rememberTerminal(requestId, executionId, ExecutionState.Rejected, lockRefusal, $"{baseEvidence};lock=not_granted");
-            return null;
-        }
-        ContainerMutexWaitState waitState = new();
-        if (TryRequestLockImmediate(chest, location, waitState))
-            return null;
-        if (waitState.Failed)
-        {
-            waitState.Cancelled = true;
-            return rememberTerminal(requestId, executionId, ExecutionState.Rejected, ExecutionManager.ContainerLockNotGranted, $"{baseEvidence};lock=not_granted");
-        }
-        LocalContainerLockSpec spec = new(executionId, requestId, actionId, location.NameOrUniqueName, chestId, targetX, targetY, expectedQualifiedItemId, isFridge, currentTick, deadlineMs, waitState, completeAction);
-        slot.Assign(spec);
-        return rememberTerminal(requestId, executionId, ExecutionState.Accepted, "accepted", $"{baseEvidence};phase=pending_native_mutex");
+            string locationName = live?.NameOrUniqueName ?? "none";
+            if (live is null || !string.Equals(live.NameOrUniqueName, location.NameOrUniqueName, StringComparison.Ordinal))
+                return ContainerLockResolution.Refused("chest_target_changed", $"location={location.NameOrUniqueName};target={chestId};tile={targetX},{targetY}");
+            ExecutionManager.StorageContainerResolution resolved = ExecutionManager.ResolveStorageContainerById(live, chestId);
+            if (!resolved.Resolved || resolved.Chest is null)
+                return ContainerLockResolution.Refused(resolved.RefusalReasonCode ?? "chest_target_changed", $"location={locationName};target={chestId};tile={targetX},{targetY}");
+            return ContainerLockResolution.Ok(new[]
+            {
+                new ContainerLockTarget(chestId, kind, resolved.X, resolved.Y, resolved.Chest),
+            });
+        };
+        return AcquireAllOrWait(
+            slot,
+            actionId,
+            requestId,
+            executionId,
+            currentTick,
+            deadlineMs,
+            resolver,
+            chestId,
+            $"{targetX},{targetY}",
+            completeAction,
+            rememberTerminal,
+            out _);
     }
 
     internal static void Advance(
@@ -103,45 +346,55 @@ internal static class ContainerLockOperations
             return;
 
         GameLocation? location = Game1.player?.currentLocation;
-        if (location is null || !string.Equals(location.NameOrUniqueName, spec.Location, StringComparison.Ordinal))
+        ContainerLockResolution resolution = spec.ResolveTargets(location);
+        if (!resolution.Resolved)
         {
-            CancelPending(slot, spec, chest: null, ExecutionState.Rejected, "chest_target_changed",
-                $"location={spec.Location};target={spec.ChestId};tile={spec.TargetX},{spec.TargetY}", advanceRevision, rememberTerminal);
+            CancelPending(slot, spec, ExecutionState.Rejected, resolution.RefusalReasonCode!, resolution.RefusalEvidence ?? spec.BaseEvidence, advanceRevision, rememberTerminal);
+            return;
+        }
+        if (!TargetsStillMatch(spec.Targets, resolution.Targets))
+        {
+            CancelPending(slot, spec, ExecutionState.Rejected, "chest_target_changed", $"{spec.BaseEvidence};lock=changed", advanceRevision, rememberTerminal);
             return;
         }
 
-        ExecutionManager.StorageContainerResolution resolved = ExecutionManager.ResolveStorageContainerById(location, spec.ChestId);
-        if (!resolved.Resolved || resolved.Chest is null)
+        for (int index = 0; index < spec.WaitStates.Count; index++)
         {
-            CancelPending(slot, spec, chest: null, ExecutionState.Rejected, resolved.RefusalReasonCode ?? "chest_target_changed",
-                $"target={spec.ChestId}", advanceRevision, rememberTerminal);
-            return;
+            ContainerMutexWaitState state = spec.WaitStates[index];
+            NetMutex? mutex = state.Mutex;
+            if (mutex is null)
+                continue;
+            if (mutex.IsLocked() && !mutex.IsLockHeld())
+            {
+                CancelPending(slot, spec, ExecutionState.Rejected, ExecutionManager.ContainerInUse, $"{spec.BaseEvidence};lock=held_by_other_player", advanceRevision, rememberTerminal);
+                return;
+            }
+            if (!state.Granted && !state.Failed && !mutex.IsLockHeld())
+                mutex.Update(location!);
+            if (mutex.IsLockHeld())
+                state.Granted = true;
         }
 
-        Chest chest = resolved.Chest;
-        NetMutex mutex = chest.GetMutex();
-        if (!spec.WaitState.Granted && !spec.WaitState.Failed && !mutex.IsLockHeld())
-            mutex.Update(location);
-
-        if (spec.WaitState.Granted || mutex.IsLockHeld())
+        if (AllGranted(spec.WaitStates, spec.Mutexes))
         {
             slot.Clear();
             advanceRevision();
-            _ = spec.CompleteAction(spec.ExecutionId, spec.RequestId);
+            try
+            {
+                _ = spec.CompleteAction(spec.ExecutionId, spec.RequestId);
+            }
+            finally
+            {
+                CancelAttempt(spec.WaitStates);
+            }
             return;
         }
 
-        string kind = spec.IsFridge ? "fridge" : "chest";
-        string baseEvidence = $"location={spec.Location};target={spec.ChestId};tile={spec.TargetX},{spec.TargetY};container={kind}";
-        if (ExecutionManager.ReadContainerContentionRefusal(chest) is string contentionRefusal)
+        if (spec.WaitStates.Exists(state => state.Failed)
+            || currentTick - spec.StartedTick >= PendingMutexMaxTicks
+            || nowMs >= spec.DeadlineMs)
         {
-            CancelPending(slot, spec, chest, ExecutionState.Rejected, contentionRefusal, $"{baseEvidence};lock=held_by_other_player", advanceRevision, rememberTerminal);
-            return;
-        }
-
-        if (spec.WaitState.Failed || currentTick - spec.StartedTick >= PendingMutexMaxTicks || nowMs >= spec.DeadlineMs)
-        {
-            CancelPending(slot, spec, chest, ExecutionState.Rejected, ExecutionManager.ContainerLockNotGranted, $"{baseEvidence};lock=not_granted", advanceRevision, rememberTerminal);
+            CancelPending(slot, spec, ExecutionState.Rejected, ExecutionManager.ContainerLockNotGranted, $"{spec.BaseEvidence};lock=not_granted", advanceRevision, rememberTerminal);
         }
     }
 
@@ -155,14 +408,7 @@ internal static class ContainerLockOperations
         LocalContainerLockSpec? spec = slot.Peek();
         if (spec is null)
             return;
-        GameLocation? location = Game1.player?.currentLocation;
-        Chest? chest = location is not null
-            ? ExecutionManager.ResolveStorageContainerById(location, spec.ChestId).Chest
-            : null;
-        string kind = spec.IsFridge ? "fridge" : "chest";
-        CancelPending(slot, spec, chest, state, reasonCode,
-            $"location={spec.Location};target={spec.ChestId};tile={spec.TargetX},{spec.TargetY};container={kind};phase=pending_native_mutex",
-            advanceRevision, rememberTerminal);
+        CancelPending(slot, spec, state, reasonCode, $"{spec.BaseEvidence};phase=pending_native_mutex", advanceRevision, rememberTerminal);
     }
 
     internal static bool ActiveMismatches(BodySlot<LocalContainerLockSpec> slot, string requestId, string executionId) =>
@@ -184,27 +430,116 @@ internal static class ContainerLockOperations
             receipt?.ReasonCode ?? "accepted",
             new Dictionary<string, string>
             {
-                ["target"] = spec.ChestId,
-                ["tile"] = $"{spec.TargetX},{spec.TargetY}",
+                ["target"] = spec.ActiveTargetId,
+                ["tile"] = spec.ActiveTile,
                 ["phase"] = "pending_native_mutex",
             },
             null,
             true);
     }
 
+    internal static void ReleaseHeld(IReadOnlyList<NetMutex> mutexes)
+    {
+        foreach (NetMutex mutex in mutexes)
+        {
+            if (mutex.IsLockHeld())
+                mutex.ReleaseLock();
+        }
+    }
+
+    private static List<NetMutex> UniqueMutexes(IReadOnlyList<ContainerLockTarget> targets)
+    {
+        List<NetMutex> mutexes = new();
+        foreach (ContainerLockTarget target in targets)
+        {
+            NetMutex mutex = target.Chest.GetMutex();
+            if (!mutexes.Exists(candidate => ReferenceEquals(candidate, mutex)))
+                mutexes.Add(mutex);
+        }
+        return mutexes;
+    }
+
+    private static List<ContainerMutexWaitState> CreateWaitStates(IReadOnlyList<NetMutex> mutexes)
+    {
+        List<ContainerMutexWaitState> states = new(mutexes.Count);
+        foreach (NetMutex mutex in mutexes)
+            states.Add(new ContainerMutexWaitState { Mutex = mutex });
+        return states;
+    }
+
+    private static string? ContentionEvidence(IReadOnlyList<NetMutex> mutexes)
+    {
+        foreach (NetMutex mutex in mutexes)
+        {
+            if (mutex.IsLocked() && !mutex.IsLockHeld())
+                return "lock=held_by_other_player";
+        }
+        return null;
+    }
+
+    private static bool AllGranted(IReadOnlyList<ContainerMutexWaitState> states, IReadOnlyList<NetMutex> mutexes)
+    {
+        for (int index = 0; index < states.Count; index++)
+        {
+            ContainerMutexWaitState state = states[index];
+            if (!state.Granted && !mutexes[index].IsLockHeld())
+                return false;
+        }
+        return states.Count > 0;
+    }
+
+    private static bool TargetsStillMatch(IReadOnlyList<ContainerLockTarget> expected, IReadOnlyList<ContainerLockTarget> actual)
+    {
+        if (expected.Count != actual.Count)
+            return false;
+        for (int index = 0; index < expected.Count; index++)
+        {
+            ContainerLockTarget left = expected[index];
+            ContainerLockTarget right = actual[index];
+            if (!string.Equals(left.TargetId, right.TargetId, StringComparison.Ordinal)
+                || !string.Equals(left.Kind, right.Kind, StringComparison.Ordinal)
+                || left.X != right.X
+                || left.Y != right.Y
+                || !ReferenceEquals(left.Chest, right.Chest))
+                return false;
+        }
+        return true;
+    }
+
+    private static string DescribeTargetsEvidence(GameLocation? location, IReadOnlyList<ContainerLockTarget> targets)
+    {
+        string locationName = location?.NameOrUniqueName ?? "none";
+        if (targets.Count == 1)
+        {
+            ContainerLockTarget target = targets[0];
+            return $"location={locationName};target={target.TargetId};tile={target.X},{target.Y};container={target.Kind}";
+        }
+        List<string> rows = new(targets.Count);
+        foreach (ContainerLockTarget target in targets)
+            rows.Add($"{target.TargetId}:{target.Kind}@{target.X},{target.Y}");
+        return $"location={locationName};targets={string.Join("|", rows)}";
+    }
+
+    private static void CancelAttempt(List<ContainerMutexWaitState> states)
+    {
+        foreach (ContainerMutexWaitState state in states)
+        {
+            state.Cancelled = true;
+            if (state.Mutex is { } mutex && mutex.IsLockHeld())
+                mutex.ReleaseLock();
+        }
+    }
+
     private static void CancelPending(
         BodySlot<LocalContainerLockSpec> slot,
         LocalContainerLockSpec spec,
-        Chest? chest,
         ExecutionState state,
         string reasonCode,
         string evidence,
         Action advanceRevision,
         Func<string, string, ExecutionState, string, string?, LocalExecutionReceipt> rememberTerminal)
     {
-        spec.WaitState.Cancelled = true;
-        if (chest is not null && chest.GetMutex().IsLockHeld())
-            chest.GetMutex().ReleaseLock();
+        CancelAttempt(spec.WaitStates);
         slot.Clear();
         advanceRevision();
         _ = rememberTerminal(spec.RequestId, spec.ExecutionId, state, reasonCode, evidence);

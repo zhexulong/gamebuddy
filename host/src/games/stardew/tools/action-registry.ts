@@ -611,13 +611,13 @@ export const STARDEW_ACTION_ADAPTERS = Object.freeze([
   actionAdapter(
     "craft_item",
     "Craft an item",
-    "Craft one learned recipe from the Farmhand's own inventory through the native recipe path, with honest item conservation evidence.",
+    "Craft one learned recipe from the Farmhand's backpack, or beside an adjacent Workbench from its neighboring chests and fridge when the fridge tile is a neighbor, through the native recipe path with honest item conservation evidence.",
     ["recipe", "crafting"],
   ),
   actionAdapter(
     "cook_recipe",
     "Cook a recipe",
-    "Cook one learned cooking recipe at a live adjacent cooking station through the native recipe path, with honest item conservation evidence.",
+    "Cook one learned cooking recipe at a live adjacent cooking station through the native recipe path: a kitchen tile uses the unlocked fridge and placed mini-fridges with the backpack, while a cookout kit stays backpack-only, with honest item conservation evidence.",
     ["recipe", "cooking"],
   ),
   actionAdapter(

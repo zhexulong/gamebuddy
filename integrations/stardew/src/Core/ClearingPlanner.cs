@@ -24,6 +24,8 @@ public sealed record ClearingPlan(bool Reachable, IReadOnlyList<(int X, int Y)> 
     /// </summary>
     public bool BudgetExhausted { get; init; }
 
+    public (int X, int Y)? Goal { get; init; }
+
     /// <summary>The named refusal: this clearing is too expensive to plan, not impossible.</summary>
     public static ClearingPlan TooExpensiveToPlan => Unreachable with { BudgetExhausted = true };
 }
@@ -89,6 +91,33 @@ public static class ClearingPlanner
         return PlanCore(actor, target, walkable, clearable, memo, expanding, ref budget);
     }
 
+    public static ClearingPlan PlanToAny(
+        (int X, int Y) actor,
+        IReadOnlyList<(int X, int Y)> targets,
+        IReadOnlySet<(int X, int Y)> walkable,
+        IReadOnlyDictionary<(int X, int Y), int> clearable)
+    {
+        ArgumentNullException.ThrowIfNull(targets);
+        ClearingPlan best = ClearingPlan.Unreachable;
+        bool refusedForBudget = false;
+        var seen = new HashSet<(int X, int Y)>();
+        foreach ((int X, int Y) target in targets)
+        {
+            if (!seen.Add(target))
+                continue;
+            ClearingPlan candidate = Plan(actor, target, walkable, clearable);
+            if (!candidate.Reachable)
+            {
+                refusedForBudget |= candidate.BudgetExhausted;
+                continue;
+            }
+            if (best.Reachable && best.Cost <= candidate.Cost)
+                continue;
+            best = candidate;
+        }
+        return !best.Reachable && refusedForBudget ? ClearingPlan.TooExpensiveToPlan : best;
+    }
+
     private static ClearingPlan PlanCore(
         (int X, int Y) actor,
         (int X, int Y) target,
@@ -99,7 +128,7 @@ public static class ClearingPlanner
         ref int budget)
     {
         if (actor == target)
-            return new ClearingPlan(true, Array.Empty<(int X, int Y)>(), 0);
+            return new ClearingPlan(true, Array.Empty<(int X, int Y)>(), 0) { Goal = target };
         if (memo.TryGetValue(target, out ClearingPlan? cached) && cached is not null)
             return cached;
 
@@ -162,7 +191,7 @@ public static class ClearingPlanner
                 continue;
 
             if (tile == target)
-                return new ClearingPlan(true, clearedBy[tile].ToList(), cost);
+                return new ClearingPlan(true, clearedBy[tile].ToList(), cost) { Goal = target };
 
             foreach ((int dx, int dy) in Cardinal)
             {
@@ -236,7 +265,7 @@ public static class ClearingPlanner
             int cost = approach.Cost + targetCost;
             if (best.Reachable && best.Cost <= cost)
                 continue;
-            best = new ClearingPlan(true, clears, cost);
+            best = new ClearingPlan(true, clears, cost) { Goal = target };
         }
 
         // A refused approach makes the whole answer a refusal, not a wall: the route may be one clear further

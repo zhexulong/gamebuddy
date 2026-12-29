@@ -1160,7 +1160,7 @@ export type Snapshot = Readonly<{
      * prices at all (not measured), never "free" - `compilePlanScript` refuses an unaffordable purchase only when a
      * price for the named item and `snapshot.money` are both present.
      */
-    stockPrices?: readonly Readonly<{ qualifiedItemId: string; price: number }>[];
+    stockPrices?: readonly Readonly<{ qualifiedItemId: string; price: number; isRecipe?: boolean }>[];
     /**
      * The trading window this counter's OWN owner entry declares, in the engine's own 24h minutes - the `TIME`
      * game-state query `ShopBuilder.GetCurrentOwners` evaluates (`ShopBuilder.cs:209-212`), read out of `Data/Shops`

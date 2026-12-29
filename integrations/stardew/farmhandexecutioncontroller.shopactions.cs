@@ -415,6 +415,9 @@ internal sealed partial class ExecutionManager : IExecutionLedger, IDispatchExec
     /// lists cannot drift, and no price here is a second measurement of the number the seed family carries.
     /// </para>
     /// </summary>
+    internal static BridgeShopStockPrice ShopStockPriceRow(string qualifiedItemId, int price, bool isRecipe) =>
+        new BridgeShopStockPrice(qualifiedItemId, price, isRecipe ? true : null);
+
     internal static BridgeShopTarget? PublishShopCounter(DiscoveredShopCounter counter, GameLocation location, Farmer player)
     {
         if (!ReadShopStock(
@@ -422,13 +425,17 @@ internal sealed partial class ExecutionManager : IExecutionLedger, IDispatchExec
             counter.ShopData,
             out int stockCount,
             out List<string> stockItemIds,
-            out Dictionary<string, int> priceByQualifiedItemId))
+            out Dictionary<string, int> priceByQualifiedItemId,
+            out Dictionary<string, bool> recipeByQualifiedItemId))
             return null;
         List<BridgeShopStockPrice> stockPrices = new();
         foreach (string qualifiedItemId in stockItemIds)
         {
             if (priceByQualifiedItemId.TryGetValue(qualifiedItemId, out int unitPrice))
-                stockPrices.Add(new BridgeShopStockPrice(qualifiedItemId, unitPrice));
+                stockPrices.Add(ShopStockPriceRow(
+                    qualifiedItemId,
+                    unitPrice,
+                    recipeByQualifiedItemId.TryGetValue(qualifiedItemId, out bool isRecipe) && isRecipe));
         }
         (int OpensAt, int ClosesAt)? window = DeclaredOwnerWindow(counter.Owner);
         return new BridgeShopTarget(
@@ -452,11 +459,13 @@ internal sealed partial class ExecutionManager : IExecutionLedger, IDispatchExec
         ShopData shopData,
         out int stockCount,
         out List<string> stockItemIds,
-        out Dictionary<string, int> priceByQualifiedItemId)
+        out Dictionary<string, int> priceByQualifiedItemId,
+        out Dictionary<string, bool> recipeByQualifiedItemId)
     {
         stockCount = 0;
         stockItemIds = new List<string>();
         priceByQualifiedItemId = new Dictionary<string, int>(StringComparer.Ordinal);
+        recipeByQualifiedItemId = new Dictionary<string, bool>(StringComparer.Ordinal);
         try
         {
             Dictionary<ISalable, ItemStockInformation>? here = ShopBuilder.GetShopStock(shopId, shopData);
@@ -485,6 +494,7 @@ internal sealed partial class ExecutionManager : IExecutionLedger, IDispatchExec
                 // (:1920). Falling back to a sale price here would publish a number the menu does NOT charge, which
                 // is the defect a guard in this place looks like it fixes.
                 priceByQualifiedItemId.TryAdd(qualifiedItemId, entry.Value.Price);
+                recipeByQualifiedItemId.TryAdd(qualifiedItemId, entry.Key.IsRecipe);
                 if (stockItemIds.Count < 16)
                     stockItemIds.Add(qualifiedItemId);
             }
@@ -495,6 +505,7 @@ internal sealed partial class ExecutionManager : IExecutionLedger, IDispatchExec
             stockCount = 0;
             stockItemIds.Clear();
             priceByQualifiedItemId.Clear();
+            recipeByQualifiedItemId.Clear();
             return false;
         }
     }
@@ -739,6 +750,20 @@ internal sealed partial class ExecutionManager : IExecutionLedger, IDispatchExec
         if (offer.IsRecipe)
             return true;
         return requiredToolId is not null && string.Equals(shopId, ShopUpgradeCounter, StringComparison.Ordinal);
+    }
+
+    internal static void CloseOpenedShopMenu(ShopMenu? openedMenu)
+    {
+        if (openedMenu is not null && ReferenceEquals(Game1.activeClickableMenu, openedMenu))
+        {
+            try
+            {
+                Game1.exitActiveMenu();
+            }
+            catch (Exception)
+            {
+            }
+        }
     }
 
     /// <summary>
@@ -1182,6 +1207,11 @@ internal sealed partial class ExecutionManager : IExecutionLedger, IDispatchExec
             ? string.Empty
             : actor.Items.GetById(requiredToolId).FirstOrDefault()?.QualifiedItemId ?? string.Empty;
         int requiredToolBefore = requiredToolId is null ? 0 : actor.Items.CountId(requiredToolId);
+        bool isRecipe = offer.IsRecipe;
+        string recipeKey = isRecipe ? ((offer as Item)?.BaseName ?? offer.Name) : string.Empty;
+        string recipeKind = isRecipe && (offer as Item)?.Category == -7 ? "cooking" : "crafting";
+        bool recipeLearnedBefore = isRecipe
+            && (recipeKind == "cooking" ? actor.cookingRecipes : actor.craftingRecipes).ContainsKey(recipeKey);
 
         Item? goods = offer.GetSalableInstance() as Item;
         int packPurchases = goods is null
@@ -1326,106 +1356,21 @@ internal sealed partial class ExecutionManager : IExecutionLedger, IDispatchExec
             // not world state: no game fact depends on it.
             menu.safetyTimer = 0;
 
-            for (int bought = 0; bought < purchasable; bought++)
-            {
-                if (Game1.activeClickableMenu is not ShopMenu stillOpen || !ReferenceEquals(stillOpen, menu))
-                {
-                    purchaseRefusal = ShopPurchaseRefusal("menu_closed");
-                    break;
-                }
-
-                int saleRow = SaleIndexOf(menu);
-                if (saleRow < 0)
-                {
-                    purchaseRefusal = $"shop_item_absent_from_sale:{RefusalProbe.ReasonCodeToken(expectedItemId)}";
-                    break;
-                }
-
-                saleRow = ShopSaleRowInView(menu, saleRow, out string? loopPageRefusal);
-                if (saleRow < 0)
-                {
-                    purchaseRefusal = loopPageRefusal;
-                    break;
-                }
-
-                ClickableComponent button = menu.forSaleButtons[saleRow];
-                long currencyBeforeClick = ShopMenu.getPlayerCurrencyAmount(actor, shopCurrency);
-                int? stockBeforeClick = stock.TryGetValue(offer, out ItemStockInformation? s0) && s0 is not null ? s0.Stock : null;
-                int safetyBefore = menu.safetyTimer;
-                bool heldNull = menu.heldItem is null;
-                int clickX = button.bounds.Center.X;
-                int clickY = button.bounds.Center.Y;
-                bool addressedToButton = button.containsPoint(clickX, clickY);
-
-                // The engine's own confirm path: ShopMenu.receiveLeftClick is the handler a player's click runs, and
-                // its purchase branch does the money, the stock limit, the stacking and `actionWhenPurchased`
-                // (ShopMenu.cs:1096-1140, 1319-1421). Nothing about the trade is computed here.
-                menu.receiveLeftClick(clickX, clickY, playSound: true);
-
-                long currencyAfterClick = ShopMenu.getPlayerCurrencyAmount(actor, shopCurrency);
-                int? stockAfterClick = stock.TryGetValue(offer, out ItemStockInformation? s1) && s1 is not null ? s1.Stock : null;
-                clickDiagnostics.Add(
-                    $"click{bought}:row={saleRow}|cursor={menu.currentItemIndex}|at={clickX},{clickY}|addressed={addressedToButton}|"
-                    + $"safety_before={safetyBefore}|held_null={heldNull}|"
-                    + $"currency={currencyBeforeClick}->{currencyAfterClick}|"
-                    + $"stock={ShopStockToken(stockBeforeClick)}->{ShopStockToken(stockAfterClick)}|"
-                    + $"held_after={menu.heldItem?.QualifiedItemId ?? "none"}");
-
-                if (currencyAfterClick == currencyBeforeClick)
-                {
-                    // The engine's purchase charged nothing. Two shapes produce that, and they need different answers:
-                    // an item already on the cursor reaches only the `held_item.canStackWith(item)` branch
-                    // (ShopMenu.cs:1431), which silently does nothing when the two do not stack; with an empty cursor
-                    // the click never entered the branch at all.
-                    purchaseRefusal = ShopPurchaseRefusal(heldNull ? "native_click_refused" : "held_item_occupied");
-                    break;
-                }
-
-                // The purchase leaves the goods ON THE CURSOR, not in the inventory: tryToPurchaseItem assigns
-                // heldItem = item.GetSalableInstance() (ShopMenu.cs:1352) and only clears it for items whose
-                // actionWhenPurchased consumed them (:1369-1378). A real player then clicks an inventory slot to put
-                // them away, so this does the same: receiveLeftClick routes coordinates inside the inventory to
-                // inventory.leftClick (ShopMenu.cs:1094), the game's own placement step.
-                Item? held = menu.heldItem as Item;
-                string heldBeforeDrop = held?.QualifiedItemId ?? "none";
-                int dropSlot = -1;
-                string dropAt = "none";
-                if (held is not null)
-                {
-                    // The ITEM LIST is what decides, not ClickableComponent.item: the menu builds its slots as
-                    // `new ClickableComponent(bounds, j.ToString())` (InventoryMenu.cs:103) and never assigns `.item`,
-                    // so selecting on that field picked slot 0 every time.
-                    List<ClickableComponent>? slots = menu.inventory?.inventory;
-                    IList<Item>? actual = menu.inventory?.actualInventory;
-                    if (slots is not null && actual is not null)
-                    {
-                        dropSlot = ShopDropSlot(actual, held);
-                        if (dropSlot >= 0 && (dropSlot >= slots.Count || slots[dropSlot].bounds.Width <= 0))
-                            dropSlot = -1;
-                    }
-
-                    if (dropSlot >= 0)
-                    {
-                        dropAt = $"{slots![dropSlot].bounds.Center.X},{slots[dropSlot].bounds.Center.Y}";
-                        menu.receiveLeftClick(
-                            slots[dropSlot].bounds.Center.X,
-                            slots[dropSlot].bounds.Center.Y,
-                            playSound: true);
-                    }
-                }
-                string heldAfterDrop = menu.heldItem?.QualifiedItemId ?? "none";
-                dropDiagnostics.Add(
-                    $"drop{bought}:slot={dropSlot}|at={dropAt}|held={heldBeforeDrop}->{heldAfterDrop}");
-
-                if (menu.heldItem is Item stranded)
-                {
-                    purchaseRefusal = ShopInventoryRefusal(stranded);
-                    break;
-                }
-            }
+            purchaseRefusal = ShopPurchaseClickDriver.Run(
+                menu,
+                offer,
+                stock,
+                actor,
+                expectedItemId,
+                purchasable,
+                shopCurrency,
+                clickDiagnostics,
+                dropDiagnostics);
         }
         catch (Exception nativeException)
         {
+            if (menu is null && Game1.activeClickableMenu is ShopMenu leakedMenu)
+                menu = leakedMenu;
             return this.RememberTerminal(
                 request.RequestId,
                 executionId,
@@ -1433,18 +1378,9 @@ internal sealed partial class ExecutionManager : IExecutionLedger, IDispatchExec
                 "shop_purchase_native_exception",
                 $"shop={target.ShopId};item={expectedItemId};native_exception={nativeException.GetType().Name}");
         }
-
-        // Close whatever is still open, using the native step (Game1.exitActiveMenu is what
-        // ShopMenu's own exit path calls), so the body is free for the next action.
-        if (Game1.activeClickableMenu is ShopMenu)
+        finally
         {
-            try
-            {
-                Game1.exitActiveMenu();
-            }
-            catch (Exception)
-            {
-            }
+            CloseOpenedShopMenu(menu);
         }
 
         long currencyAfter = ShopMenu.getPlayerCurrencyAmount(actor, shopCurrency);
@@ -1452,6 +1388,8 @@ internal sealed partial class ExecutionManager : IExecutionLedger, IDispatchExec
             .Where(i => string.Equals(i.QualifiedItemId, expectedItemId, StringComparison.Ordinal))
             .Sum(i => i.Stack);
         int gained = ownedAfter - ownedBefore;
+        bool recipeLearnedAfter = isRecipe
+            && (recipeKind == "cooking" ? actor.cookingRecipes : actor.craftingRecipes).ContainsKey(recipeKey);
         // The upgrade the engine ran also MOUNTS ITS OWN NOTICE and freezes the actor: `Tool.actionWhenPurchased` calls
         // Game1.exitActiveMenu then Game1.DrawDialogue(Clint, ...) (Tool.cs:892-893), and DrawDialogue pushes a
         // DialogueBox onto activeClickableMenu and sets player.CanMove = false (Game1.cs:9614-9625). The body is only
@@ -1497,7 +1435,12 @@ internal sealed partial class ExecutionManager : IExecutionLedger, IDispatchExec
             RequiredToolQualifiedId: requiredToolQualifiedId,
             RequiredToolBefore: requiredToolBefore,
             RequiredToolAfter: requiredToolAfter,
-            PurchaseDialogue: purchaseDialogue));
+            PurchaseDialogue: purchaseDialogue,
+            IsRecipe: isRecipe,
+            RecipeKey: recipeKey,
+            RecipeKind: recipeKind,
+            RecipeLearnedBefore: recipeLearnedBefore,
+            RecipeLearnedAfter: recipeLearnedAfter));
 
         ShopPurchaseOutcome outcome = ShopPurchaseOutcomeFor(
             currencyBefore,
@@ -1509,7 +1452,10 @@ internal sealed partial class ExecutionManager : IExecutionLedger, IDispatchExec
             daysLeftForToolUpgrade,
             requiredToolId,
             requiredToolBefore,
-            requiredToolAfter);
+            requiredToolAfter,
+            isRecipe,
+            recipeLearnedBefore,
+            recipeLearnedAfter);
         return this.RememberTerminal(
             request.RequestId,
             executionId,
@@ -1651,7 +1597,7 @@ internal sealed partial class ExecutionManager
         {
             if (shopData is null)
                 continue;
-            if (!ReadShopStock(shopId, shopData, out _, out _, out Dictionary<string, int> priceByQualifiedItemId))
+            if (!ReadShopStock(shopId, shopData, out _, out _, out Dictionary<string, int> priceByQualifiedItemId, out _))
                 continue;
             foreach (string seedId in seedIds)
             {
@@ -1855,4 +1801,95 @@ internal sealed partial class ExecutionManager
             return string.Empty;
         }
     }
+}
+
+
+/// <summary>
+/// The native click half of shop_purchase, extracted from RequestLocalShopPurchase so the request body keeps
+/// its admission/refusal order while the per-unit click loop stays one cohesive helper.
+/// </summary>
+internal static class ShopPurchaseClickDriver
+{
+    internal static string? Run(
+        ShopMenu menu,
+        ISalable offer,
+        Dictionary<ISalable, ItemStockInformation> stock,
+        Farmer actor,
+        string expectedItemId,
+        int purchasable,
+        int shopCurrency,
+        List<string> clickDiagnostics,
+        List<string> dropDiagnostics)
+    {
+        for (int bought = 0; bought < purchasable; bought++)
+        {
+            if (Game1.activeClickableMenu is not ShopMenu stillOpen || !ReferenceEquals(stillOpen, menu))
+                return ExecutionManager.ShopPurchaseRefusal("menu_closed");
+
+            int saleRow = SaleIndexOf(menu, expectedItemId);
+            if (saleRow < 0)
+                return $"shop_item_absent_from_sale:{RefusalProbe.ReasonCodeToken(expectedItemId)}";
+
+            saleRow = ExecutionManager.ShopSaleRowInView(menu, saleRow, out string? loopPageRefusal);
+            if (saleRow < 0)
+                return loopPageRefusal;
+
+            ClickableComponent button = menu.forSaleButtons[saleRow];
+            long currencyBeforeClick = ShopMenu.getPlayerCurrencyAmount(actor, shopCurrency);
+            int? stockBeforeClick = stock.TryGetValue(offer, out ItemStockInformation? s0) && s0 is not null ? s0.Stock : null;
+            int safetyBefore = menu.safetyTimer;
+            bool heldNull = menu.heldItem is null;
+            int clickX = button.bounds.Center.X;
+            int clickY = button.bounds.Center.Y;
+            bool addressedToButton = button.containsPoint(clickX, clickY);
+
+            menu.receiveLeftClick(clickX, clickY, playSound: true);
+
+            long currencyAfterClick = ShopMenu.getPlayerCurrencyAmount(actor, shopCurrency);
+            int? stockAfterClick = stock.TryGetValue(offer, out ItemStockInformation? s1) && s1 is not null ? s1.Stock : null;
+            clickDiagnostics.Add(
+                $"click{bought}:row={saleRow}|cursor={menu.currentItemIndex}|at={clickX},{clickY}|addressed={addressedToButton}|"
+                + $"safety_before={safetyBefore}|held_null={heldNull}|"
+                + $"currency={currencyBeforeClick}->{currencyAfterClick}|"
+                + $"stock={ExecutionManager.ShopStockToken(stockBeforeClick)}->{ExecutionManager.ShopStockToken(stockAfterClick)}|"
+                + $"held_after={menu.heldItem?.QualifiedItemId ?? "none"}");
+
+            if (currencyAfterClick == currencyBeforeClick)
+                return ExecutionManager.ShopPurchaseRefusal(heldNull ? "native_click_refused" : "held_item_occupied");
+
+            DropPurchasedGoods(menu, bought, dropDiagnostics);
+            if (menu.heldItem is Item stranded)
+                return ExecutionManager.ShopInventoryRefusal(stranded);
+        }
+        return null;
+    }
+
+    private static void DropPurchasedGoods(ShopMenu menu, int bought, List<string> dropDiagnostics)
+    {
+        Item? held = menu.heldItem as Item;
+        string heldBeforeDrop = held?.QualifiedItemId ?? "none";
+        int dropSlot = -1;
+        string dropAt = "none";
+        if (held is not null)
+        {
+            List<ClickableComponent>? slots = menu.inventory?.inventory;
+            IList<Item>? actual = menu.inventory?.actualInventory;
+            if (slots is not null && actual is not null)
+            {
+                dropSlot = ExecutionManager.ShopDropSlot(actual, held);
+                if (dropSlot >= 0 && (dropSlot >= slots.Count || slots[dropSlot].bounds.Width <= 0))
+                    dropSlot = -1;
+            }
+            if (dropSlot >= 0)
+            {
+                dropAt = $"{slots![dropSlot].bounds.Center.X},{slots[dropSlot].bounds.Center.Y}";
+                menu.receiveLeftClick(slots[dropSlot].bounds.Center.X, slots[dropSlot].bounds.Center.Y, playSound: true);
+            }
+        }
+        string heldAfterDrop = menu.heldItem?.QualifiedItemId ?? "none";
+        dropDiagnostics.Add($"drop{bought}:slot={dropSlot}|at={dropAt}|held={heldBeforeDrop}->{heldAfterDrop}");
+    }
+
+    private static int SaleIndexOf(ShopMenu menu, string expectedItemId) =>
+        menu.forSale.FindIndex(candidate => string.Equals(candidate?.QualifiedItemId, expectedItemId, StringComparison.Ordinal));
 }

@@ -354,18 +354,16 @@ internal sealed partial class FarmhandTargetDiscovery
     {
         Dictionary<string, string>? table = CraftingRecipe.cookingRecipes;
         if (table is null) return Array.Empty<BridgeRecipeTarget>();
+        RecipeDiscoveryMaterials materials = RecipeContainerAccess.ResolveDiscoveryMaterials(player, cooking: true);
         List<BridgeRecipeTarget> result = new();
         foreach (string recipeKey in player.cookingRecipes.Keys.OrderBy(key => key, StringComparer.Ordinal))
         {
             if (!table.ContainsKey(recipeKey)) continue;
             if (ExecutionManager.TryBuildWireRecipeIdentity(table.Keys, recipeKey) is not { } wireIdentity) continue;
             CraftingRecipe recipe = new(recipeKey, isCookingRecipe: true);
-            result.Add(new BridgeRecipeTarget(wireIdentity, recipe.DisplayName, recipe.doesFarmerHaveIngredientsInInventory(null), ExecutionManager.MissingRecipeIngredients(player, recipe), ContentDataQuery.PublishedDescription(recipe.description)));
+            result.Add(new BridgeRecipeTarget(wireIdentity, recipe.DisplayName, recipe.doesFarmerHaveIngredientsInInventory(materials.ExtraItems), ExecutionManager.MissingRecipeIngredients(player, recipe, materials.ContainerSources), ContentDataQuery.PublishedDescription(recipe.description)));
         }
-        return result
-            .OrderByDescending(target => target.IngredientsAvailable)
-            .Take(64)
-            .ToArray();
+        return result.OrderByDescending(target => target.IngredientsAvailable).Take(64).ToArray();
     }
 
     internal static IReadOnlyList<BridgeCookingStationTarget> DiscoverCookingStationTargets(Farmer player)
@@ -400,6 +398,7 @@ internal sealed partial class FarmhandTargetDiscovery
     {
         Dictionary<string, string>? table = CraftingRecipe.craftingRecipes;
         if (table is null) return Array.Empty<BridgeRecipeTarget>();
+        RecipeDiscoveryMaterials materials = RecipeContainerAccess.ResolveDiscoveryMaterials(player, cooking: false);
         List<BridgeRecipeTarget> result = new();
         foreach (string recipeKey in player.craftingRecipes.Keys.OrderBy(key => key, StringComparer.Ordinal))
         {
@@ -407,12 +406,9 @@ internal sealed partial class FarmhandTargetDiscovery
             if (ExecutionManager.TryBuildWireRecipeIdentity(table.Keys, recipeKey) is not { } wireIdentity) continue;
             CraftingRecipe recipe = new(recipeKey, isCookingRecipe: false);
             if (!string.Equals(recipe.name, recipeKey, StringComparison.Ordinal)) continue;
-            result.Add(new BridgeRecipeTarget(wireIdentity, recipe.DisplayName, recipe.doesFarmerHaveIngredientsInInventory(), ExecutionManager.MissingRecipeIngredients(player, recipe), ContentDataQuery.PublishedDescription(recipe.description)));
+            result.Add(new BridgeRecipeTarget(wireIdentity, recipe.DisplayName, recipe.doesFarmerHaveIngredientsInInventory(materials.ExtraItems), ExecutionManager.MissingRecipeIngredients(player, recipe, materials.ContainerSources), ContentDataQuery.PublishedDescription(recipe.description)));
         }
-        return result
-            .OrderByDescending(target => target.IngredientsAvailable)
-            .Take(64)
-            .ToArray();
+        return result.OrderByDescending(target => target.IngredientsAvailable).Take(64).ToArray();
     }
 
     internal static IReadOnlyList<BridgeWaterTarget> DiscoverWaterTargets(Farmer player, out int omitted) =>

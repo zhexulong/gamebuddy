@@ -10207,7 +10207,7 @@
       }
     },
     "shopStockPrice": {
-      "description": "One (item id, unit price) pair of a counter's stock: `price` is ItemStockInformation.Price verbatim, the number ShopMenu multiplies by the quantity, so `price * quantity` is the arithmetic the game performs.",
+      "description": "One (item id, unit price, isRecipe) pair of a counter's stock: `price` is ItemStockInformation.Price verbatim, the number ShopMenu multiplies by the quantity, so `price * quantity` is the arithmetic the game performs. `isRecipe` is the engine's own ISalable.IsRecipe and is absent when false, so a recipe that borrows an edible item's name and id like (O)210 at the Saloon is never read as edible food.",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -10222,6 +10222,10 @@
         "price": {
           "type": "integer",
           "minimum": 0
+        },
+        "isRecipe": {
+          "type": "boolean",
+          "description": "Present as true only when the stock entry is a recipe (ISalable.IsRecipe); omitted otherwise."
         }
       }
     },

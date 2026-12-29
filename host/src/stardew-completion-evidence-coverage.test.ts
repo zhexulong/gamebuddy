@@ -2603,6 +2603,101 @@ test("shop_purchase: a tool upgrade is its OWN terminal, and the upgrade facts d
   );
 });
 
+test("shop_purchase: a recipe purchase is its OWN terminal, and the recipe facts decide it", () => {
+  const recipe: readonly (readonly [string, string])[] = [
+    ["shop", "Saloon"],
+    ["location", "Saloon"],
+    ["owner", "Gus"],
+    ["entry", "npc_owner"],
+    ["distance_required", "none"],
+    ["why", "engine_has_no_gate_for_npc_counters"],
+    ["item", "(O)210"],
+    ["requested", "1"],
+    ["purchased", "1"],
+    ["unit_price", "50"],
+    ["money_before", "500"],
+    ["money_after", "450"],
+    ["owned_before", "0"],
+    ["owned_after", "0"],
+    ["gained", "0"],
+    ["stock_before", "1"],
+    ["stock_after", "0"],
+    ["owner_tile", "12,18"],
+    ["menu_closed", "true"],
+    ["clicks", "1[click0:row=0|cursor=0|held_after=none]"],
+    ["drops", "0[]"],
+    ["recipe_learned", "Hashbrowns"],
+    ["recipe_kind", "cooking"],
+    ["recipe_before", "false"],
+    ["recipe_after", "true"],
+  ];
+  const withField = (key: string, value: string | null) =>
+    recipe.flatMap(([fieldKey, fieldValue]) => {
+      if (fieldKey === key) return value === null ? [] : [[fieldKey, value] as const];
+      return [[fieldKey, fieldValue] as const];
+    });
+
+  assert.equal(
+    completionEvidence("shop_purchase", "recipe_purchased", detail(recipe)),
+    true,
+    "the engine learned the recipe after the purse paid, even though the pack gained nothing",
+  );
+  assert.equal(
+    completionEvidence("shop_purchase", "item_purchased", detail(recipe)),
+    false,
+    "the ordinary terminal refuses the recipe fields: the two shapes do not blur",
+  );
+  assert.equal(
+    completionEvidence("shop_purchase", "tool_upgrade_purchased", detail(recipe)),
+    false,
+    "a learned recipe is not a tool upgrade",
+  );
+  assert.equal(
+    completionEvidence("shop_purchase", "recipe_purchased", detail(withField("recipe_before", "true"))),
+    false,
+    "a recipe already known before the purchase did not arrive from it",
+  );
+  assert.equal(
+    completionEvidence("shop_purchase", "recipe_purchased", detail(withField("recipe_after", "false"))),
+    false,
+    "a recipe not learned after the purchase is a spend without goods",
+  );
+  assert.equal(
+    completionEvidence("shop_purchase", "recipe_purchased", detail(withField("recipe_kind", "grilling"))),
+    false,
+    "the engine's two recipe tables are cooking and crafting, never a third word",
+  );
+  assert.equal(
+    completionEvidence("shop_purchase", "recipe_purchased", detail(withField("recipe_learned", "none"))),
+    false,
+    "the learned recipe must be named, never the absence word",
+  );
+  assert.equal(
+    completionEvidence("shop_purchase", "recipe_purchased", detail(withField("recipe_learned", null))),
+    false,
+    "a recipe terminal without the learned key proves nothing",
+  );
+  assert.equal(
+    completionEvidence("shop_purchase", "recipe_purchased", detail(withField("money_after", "500"))),
+    false,
+    "no money moved, so no recipe was bought",
+  );
+  assert.equal(
+    completionEvidence("shop_purchase", "recipe_purchased", detail(withField("menu_closed", "false"))),
+    false,
+    "the menu stayed open, so the purchase did not settle",
+  );
+  assert.equal(
+    completionEvidence(
+      "shop_purchase",
+      "recipe_purchased",
+      detail([...withField("owned_after", "1"), ["gained", "1"] as const]),
+    ),
+    false,
+    "a recipe entry is consumed by the engine, never added to the pack",
+  );
+});
+
 test("respond_level_up: the profession branch settles, and a contradicting receipt does not", () => {
   // The rule accepts ONE shape, so the generated cases above - which remove a key at a time - cannot tell its
   // validate clause from `() => true`: removing a required key already fails `declaredCompletionEvidence`'s required-set

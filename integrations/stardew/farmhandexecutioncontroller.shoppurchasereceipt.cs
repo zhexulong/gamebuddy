@@ -51,7 +51,10 @@ internal sealed partial class ExecutionManager
         int daysLeftForToolUpgrade,
         string? requiredToolId,
         int requiredToolBefore,
-        int requiredToolAfter)
+        int requiredToolAfter,
+        bool isRecipe = false,
+        bool recipeLearnedBefore = false,
+        bool recipeLearnedAfter = false)
     {
         bool paid = currencyAfter < currencyBefore;
         bool requiredToolTaken = requiredToolId is not null && requiredToolAfter == requiredToolBefore - 1;
@@ -67,6 +70,9 @@ internal sealed partial class ExecutionManager
             && daysLeftForToolUpgrade > 0
             && requiredToolTaken)
             return new ShopPurchaseOutcome(ExecutionState.Succeeded, "tool_upgrade_purchased");
+
+        if (paid && isRecipe && !recipeLearnedBefore && recipeLearnedAfter)
+            return new ShopPurchaseOutcome(ExecutionState.Succeeded, "recipe_purchased");
 
         if (paid && gained > 0)
             return new ShopPurchaseOutcome(ExecutionState.Succeeded, "item_purchased");
@@ -100,6 +106,20 @@ internal sealed partial class ExecutionManager
             + $";required_tool={(requiredToolQualifiedId.Length == 0 ? "none" : requiredToolQualifiedId)}"
             + $";required_before={requiredToolBefore};required_after={requiredToolAfter}"
             + $";purchase_dialogue={purchaseDialogue}";
+    }
+
+    internal static string ShopRecipePurchaseEvidence(
+        bool isRecipe,
+        string recipeKey,
+        string recipeKind,
+        bool recipeLearnedBefore,
+        bool recipeLearnedAfter)
+    {
+        if (!isRecipe)
+            return string.Empty;
+        return $";recipe_learned={recipeKey};recipe_kind={recipeKind}"
+            + $";recipe_before={recipeLearnedBefore.ToString().ToLowerInvariant()}"
+            + $";recipe_after={recipeLearnedAfter.ToString().ToLowerInvariant()}";
     }
 
     /// <summary>
@@ -171,7 +191,12 @@ internal sealed partial class ExecutionManager
         string RequiredToolQualifiedId,
         int RequiredToolBefore,
         int RequiredToolAfter,
-        string PurchaseDialogue) : IReadsAWorldStateBeforeAndAfter
+        string PurchaseDialogue,
+        bool IsRecipe = false,
+        string RecipeKey = "",
+        string RecipeKind = "",
+        bool RecipeLearnedBefore = false,
+        bool RecipeLearnedAfter = false) : IReadsAWorldStateBeforeAndAfter
     {
         public string ActionId => "shop_purchase";
 
@@ -227,7 +252,13 @@ internal sealed partial class ExecutionManager
                 facts.RequiredToolQualifiedId,
                 facts.RequiredToolBefore,
                 facts.RequiredToolAfter,
-                facts.PurchaseDialogue);
+                facts.PurchaseDialogue)
+            + ShopRecipePurchaseEvidence(
+                facts.IsRecipe,
+                facts.RecipeKey,
+                facts.RecipeKind,
+                facts.RecipeLearnedBefore,
+                facts.RecipeLearnedAfter);
     }
 
     /// <summary>

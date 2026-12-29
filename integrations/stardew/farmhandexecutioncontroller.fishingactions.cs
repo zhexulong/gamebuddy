@@ -522,25 +522,26 @@ internal sealed partial class ExecutionManager
             int inventoryAfter = junkId.Length > 0 ? CountQualifiedItem(Game1.player, junkId) : 0;
             float staminaAfter = Game1.player.Stamina;
             int baitAfter = rod.GetBait()?.Stack ?? 0;
-            string evidence = string.Format(
-                CultureInfo.InvariantCulture,
-                "location={0};target={1};tile={2},{3};junk_qualified_item_id={4};display_name={5};cast_to_credit_ms={6};bait_before={7};bait_left={8};bait_consumed={9};stamina_before={10};stamina_after={11};stamina_delta={12};inventory_before={13};inventory_after={14};phase=awaiting_catch_window",
-                spec.Location,
-                spec.TargetId,
-                spec.TargetX,
-                spec.TargetY,
-                junkId,
-                junkId.Length > 0 ? RequireDisplayName(junkId) : "unknown",
-                nowMs - spec.StartedAtMs,
-                spec.BaitBefore,
-                baitAfter,
-                spec.BaitBefore - baitAfter,
-                spec.StaminaBefore.ToString("0.####", CultureInfo.InvariantCulture),
-                staminaAfter.ToString("0.####", CultureInfo.InvariantCulture),
-                (staminaAfter - spec.StaminaBefore).ToString("0.####", CultureInfo.InvariantCulture),
-                inventoryBefore,
-                inventoryAfter);
-            this.SettleFishingCast(spec, ExecutionState.Failed, "fish_here_caught_junk", evidence);
+            Dictionary<string, string> evidence = new()
+            {
+                ["location"] = spec.Location,
+                ["target"] = spec.TargetId,
+                ["tile"] = $"{spec.TargetX},{spec.TargetY}",
+                ["junk_qualified_item_id"] = junkId,
+                ["display_name"] = junkId.Length > 0 ? RequireDisplayName(junkId) : "unknown",
+                ["cast_to_credit_ms"] = (nowMs - spec.StartedAtMs).ToString(CultureInfo.InvariantCulture),
+                ["bait_before"] = spec.BaitBefore.ToString(CultureInfo.InvariantCulture),
+                ["bait_left"] = baitAfter.ToString(CultureInfo.InvariantCulture),
+                ["bait_consumed"] = (spec.BaitBefore - baitAfter).ToString(CultureInfo.InvariantCulture),
+                ["stamina_before"] = spec.StaminaBefore.ToString("0.####", CultureInfo.InvariantCulture),
+                ["stamina_after"] = staminaAfter.ToString("0.####", CultureInfo.InvariantCulture),
+                ["stamina_delta"] = (staminaAfter - spec.StaminaBefore).ToString("0.####", CultureInfo.InvariantCulture),
+                ["inventory_before"] = inventoryBefore.ToString(CultureInfo.InvariantCulture),
+                ["inventory_after"] = inventoryAfter.ToString(CultureInfo.InvariantCulture),
+                ["phase"] = "awaiting_catch_window",
+            };
+            string evidenceText = ToolActionEvidence.Compose(ToolActionEvidence.FishingJunk, evidence);
+            this.SettleFishingCast(spec, ExecutionState.Failed, "fish_here_caught_junk", evidenceText);
             return true;
         }
         if (!rod.hit && !rod.isFishing && !rod.pullingOutOfWater && !rod.fishCaught && !rod.isReeling)
