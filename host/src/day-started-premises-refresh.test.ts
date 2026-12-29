@@ -4,7 +4,7 @@ import test from "node:test";
 
 import { DEFAULT_IDENTITY_PROFILE, writeIdentityProfile } from "./identity-profile.js";
 import { bindWindowsStaleLockReclaimer } from "./path-lock.js";
-import { createRuntimeWithFixedToolsCore, type CompanionIdentity } from "./runtime-core.internal.js";
+import { type CompanionIdentity, createRuntimeWithFixedToolsCore } from "./runtime-core.internal.js";
 import { SharedPremisesStore, sharedPremisesStorePath } from "./shared-premises-store.js";
 import { canonicalTestRoot } from "./test-support/canonical-test-root.test-support.js";
 import { createBuildWindowsStaleLockReclaimer } from "./windows-stale-lock-reclaimer/index.js";
@@ -22,7 +22,7 @@ process.once("exit", () => {
   }
 });
 
-test("day_started refreshes systemPrompt preamble ONLY when reflect settled AND premises changed", async () => {
+test("day_started keeps systemPrompt byte-identical for KV prefix cache and delivers premise updates as a trailing turn message once settled", async () => {
   const root = await canonicalTestRoot("gb-day-refresh-");
   roots.push(root);
   const identity: CompanionIdentity = Object.freeze({
@@ -48,6 +48,7 @@ test("day_started refreshes systemPrompt preamble ONLY when reflect settled AND 
   );
 
   try {
+    const initialSystemPrompt = runtime.session.systemPrompt;
     await writeIdentityProfile(runtime.paths.identityProfilePath, DEFAULT_IDENTITY_PROFILE);
     const store = new SharedPremisesStore(sharedPremisesStorePath(runtime.paths.runtimeCwd));
     await store.applyHistorianUpdate(identity.saveId!, {
@@ -57,36 +58,63 @@ test("day_started refreshes systemPrompt preamble ONLY when reflect settled AND 
       writtenAtTotalDays: 2,
     });
 
-    // Unsettled reflect must defer cleanly without altering prompt.
+    const emitTurnStart = () =>
+      runtime.session.extensionRunner.emitBeforeAgentStart(
+        { messageType: "user", prompt: "早安", images: [] },
+        { cwd: runtime.paths.runtimeCwd, customPrompt: runtime.session.systemPrompt },
+      );
+
+    // Unsettled reflect must defer cleanly without altering prompt or queueing an update message.
     const deferred = await runtime.refreshSharedPremisesAtDayBoundary({
       currentTotalDays: 3,
       reflectSettled: false,
     });
     assert.deepEqual(deferred, { refreshed: false, reason: "deferred_reflect_unsettled" });
-    assert.equal(runtime.session.systemPrompt.includes("刚搬来那两天各自忙各自的"), false);
+    assert.equal(runtime.session.systemPrompt, initialSystemPrompt);
+    assert.equal(
+      (await emitTurnStart()).messages.some((m) => m.customType === "gamebuddy_shared_premises_update"),
+      false,
+    );
 
-    // Settled reflect with changed premises refreshes prompt once.
+    // Settled reflect with changed premises keeps systemPrompt byte-identical and queues one trailing turn update.
     const refreshed = await runtime.refreshSharedPremisesAtDayBoundary({
       currentTotalDays: 3,
       reflectSettled: true,
     });
     assert.deepEqual(refreshed, { refreshed: true, reason: "day_started_updated" });
-    assert.equal(runtime.session.systemPrompt.includes("刚搬来那两天各自忙各自的"), true);
+    assert.equal(runtime.session.systemPrompt, initialSystemPrompt);
+    const updatedStart = await emitTurnStart();
+    const updateMsg = updatedStart.messages.find((m) => m.customType === "gamebuddy_shared_premises_update");
+    assert.ok(updateMsg, "updated shared premises must arrive as a trailing turn message");
+    assert.match(
+      String(updateMsg.content),
+      /<<<SHARED PREMISES[\s\S]*刚搬来那两天各自忙各自的[\s\S]*SHARED PREMISES>>>/u,
+    );
 
-    // Subsequent intra-day check with no change preserves prefix byte-identically.
+    // One-shot delivery + intra-day check with no change preserves prefix byte-identically and sends no repeat.
     const unchanged = await runtime.refreshSharedPremisesAtDayBoundary({
       currentTotalDays: 3,
       reflectSettled: true,
     });
     assert.deepEqual(unchanged, { refreshed: false, reason: "unchanged" });
+    assert.equal(
+      (await emitTurnStart()).messages.some((m) => m.customType === "gamebuddy_shared_premises_update"),
+      false,
+    );
+    assert.equal(runtime.session.systemPrompt, initialSystemPrompt);
 
-    // Rolling back save totalDays filters out future day-2 premise on day 1 boundary.
+    // Rolling back save totalDays filters out future day-2 premise via trailing withdrawal notice, never mutating systemPrompt.
     const rolledBack = await runtime.refreshSharedPremisesAtDayBoundary({
       currentTotalDays: 1,
       reflectSettled: true,
     });
     assert.deepEqual(rolledBack, { refreshed: true, reason: "day_started_updated" });
-    assert.equal(runtime.session.systemPrompt.includes("刚搬来那两天各自忙各自的"), false);
+    assert.equal(runtime.session.systemPrompt, initialSystemPrompt);
+    const rollbackStart = await emitTurnStart();
+    const rollbackMsg = rollbackStart.messages.find((m) => m.customType === "gamebuddy_shared_premises_update");
+    assert.ok(rollbackMsg, "rolled-back premises must emit an explicit withdrawal update at the turn tail");
+    assert.equal(String(rollbackMsg.content).includes("刚搬来那两天各自忙各自的"), false);
+    assert.match(String(rollbackMsg.content), /已撤回/u);
   } finally {
     runtime.session.dispose();
   }

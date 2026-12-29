@@ -28,6 +28,7 @@ import type { ChatRuntimeBindingExecution } from "./continuity-semantic-chat-run
 import { prepareExactChatRuntimeConstruction } from "./continuity-semantic-chat-runtime/continuity-semantic-chat-runtime-construction.internal.js";
 import type { ProductionChatRuntimePermit } from "./continuity-semantic-store/continuity-semantic-production-store.js";
 import { createExpressionTurnGate, type ExpressionTurnGate } from "./expression-turn-gate.js";
+import type { ActionRegistration, ExecutionReceipt } from "./extensions/stardew/bridge/protocol.js";
 import type { GameConnection } from "./game-connection.js";
 import {
   assertIntegrationAdapter,
@@ -49,24 +50,29 @@ import {
   writeIdentityProfile,
   writeIdentityProfileBinding,
 } from "./identity-profile.js";
+import { magicContextContentLanguage } from "./magic-context-content-language.js";
 import {
   resolveHostMagicContextEmbeddingConfig,
   resolveHostMagicContextModelCacheDir,
   scheduleHostLocalEmbeddingPrewarm,
 } from "./magic-context-embedding-config.js";
-import { magicContextContentLanguage } from "./magic-context-content-language.js";
 import { projectHistorianModel } from "./magic-context-historian-projection.internal.js";
 import { protectedToolsForRun } from "./magic-context-protected-tools.js";
+import type { CompanionThinkingLevel } from "./model-thinking-levels.generated.js";
 import { anchorPiSessionGreeting } from "./pi-session-greeting-anchor.internal.js";
 import { alignSessionToTranscriptRows } from "./pi-session-variant-branch.internal.js";
 import type { PresentationRuntime } from "./presentation.js";
-import type { ActionRegistration, ExecutionReceipt } from "./extensions/stardew/bridge/protocol.js";
 import {
   createProviderTurnHeaderScope,
   PROVIDER_TURN_HEADER_EXTENSION_NAME,
   type ProviderTurnHeaderScope,
   providerTurnHeaderExtension,
 } from "./provider-turn-header.internal.js";
+import type {
+  ReceiptRecoveryOutcome,
+  ReceiptRecoveryPort,
+  ReceiptRecoverySupervisor,
+} from "./receipt-recovery/exact-receipt-recovery.js";
 import { actionRegistryRevision, writeOrVerifyRunManifest } from "./run-manifest.js";
 import { RUN_SPAN_NAMES, type RunTrace, tracedStep } from "./run-trace.js";
 import {
@@ -76,20 +82,18 @@ import {
   type RuntimePaths,
   resolveRuntimePaths,
 } from "./runtime-identity.js";
-import type { CompanionThinkingLevel } from "./model-thinking-levels.generated.js";
 import {
   resolveCompanionLocale,
   resolveGamePromptAddition,
   resolveLocalEmbeddingEnabled,
   resolveSamplingTemperature,
 } from "./settings/player-preference-store.js";
+import { renderSharedPremisesBlock } from "./shared-premises.js";
 import { readSessionSharedPremises } from "./shared-premises-source.js";
-import type { ReceiptRecoverySupervisor } from "./receipt-recovery/exact-receipt-recovery.js";
-import type { ReceiptRecoveryOutcome, ReceiptRecoveryPort } from "./receipt-recovery/exact-receipt-recovery.js";
 import type { TavernAuthoredContextCatalog } from "./tavern/catalog-service.js";
+import { DEFAULT_COMPANION_PRESET } from "./tavern/default-companion-preset.js";
 import { mergeModelProviderEntry, modelProviderEntry } from "./tavern/pi-provider-store.js";
 import { createPresetBindingStore } from "./tavern/preset-binding.js";
-import { DEFAULT_COMPANION_PRESET } from "./tavern/default-companion-preset.js";
 import {
   formatPresetOverlap,
   type GameSessionPreset,
@@ -1060,14 +1064,39 @@ async function readGameRelationshipTone(
   });
 }
 
-function makeSharedPremisesRefreshExtension(promptState: { current: string }) {
+function renderSharedPremisesTurnUpdate(
+  tone: Readonly<{ tone: string | null; proposal: string | null }> | null,
+): string {
+  const parts: string[] = [];
+  if (tone?.tone !== null && tone?.tone !== undefined && tone.tone.length > 0) {
+    parts.push(renderSharedPremisesBlock(tone.tone));
+  }
+  if (tone?.proposal !== null && tone?.proposal !== undefined && tone.proposal.length > 0) {
+    parts.push(tone.proposal);
+  }
+  if (parts.length > 0) return parts.join("\n\n");
+  return "<<<SHARED PREMISES\n（先前固化的共同前提已撤回，改回以当下互动和最新记忆为准。）\nSHARED PREMISES>>>";
+}
+
+function makeSharedPremisesRefreshExtension(state: { pendingUpdate: string | null }) {
   return (pi: import("@earendil-works/pi-coding-agent").ExtensionAPI): void => {
-    pi.on("before_agent_start", (event) => {
-      if (event.systemPromptOptions.customPrompt !== promptState.current) {
-        event.systemPromptOptions.customPrompt = promptState.current;
-      }
+    pi.on("before_agent_start", () => {
+      if (state.pendingUpdate === null) return;
+      const content = state.pendingUpdate;
+      state.pendingUpdate = null;
+      return {
+        message: {
+          customType: "gamebuddy_shared_premises_update",
+          content,
+          display: false,
+        },
+      };
     });
   };
+}
+
+function premisesDigestKey(tone: Readonly<{ tone: string | null; proposal: string | null }> | null): string {
+  return JSON.stringify(tone === null ? null : { tone: tone.tone, proposal: tone.proposal });
 }
 
 function buildSharedPremisesRefresher(
@@ -1077,13 +1106,11 @@ function buildSharedPremisesRefresher(
     runtimeCwd: string;
     identityProfilePath: string;
     saveId: string | undefined;
-    session: unknown;
     initialTone: Readonly<{ tone: string | null; proposal: string | null }> | null;
-    buildPrompt: (tone: Readonly<{ tone: string | null; proposal: string | null }> | null) => string;
-    promptState: { current: string };
+    premisesState: { pendingUpdate: string | null };
   }>,
 ) {
-  let mountedPremisesKey = JSON.stringify(input.initialTone ?? null);
+  let mountedPremisesKey = premisesDigestKey(input.initialTone);
   return async (
     args: Readonly<{ currentTotalDays?: number; reflectSettled: boolean }>,
   ): Promise<
@@ -1102,27 +1129,12 @@ function buildSharedPremisesRefresher(
       input.saveId,
       args.currentTotalDays,
     );
-    const nextKey = JSON.stringify(nextTone ?? null);
+    const nextKey = premisesDigestKey(nextTone);
     if (nextKey === mountedPremisesKey) return Object.freeze({ refreshed: false, reason: "unchanged" });
     mountedPremisesKey = nextKey;
-    const nextPrompt = input.buildPrompt(nextTone);
-    input.promptState.current = nextPrompt;
-    syncSessionCustomPromptOptions(input.session, nextPrompt);
+    input.premisesState.pendingUpdate = renderSharedPremisesTurnUpdate(nextTone);
     return Object.freeze({ refreshed: true, reason: "day_started_updated" });
   };
-}
-
-function syncSessionCustomPromptOptions(session: unknown, nextPrompt: string): void {
-  const promptHost = session as {
-    _baseSystemPromptOptions?: { customPrompt?: string };
-    _runSystemPromptOptions?: { customPrompt?: string };
-  };
-  if (promptHost._baseSystemPromptOptions !== undefined) {
-    promptHost._baseSystemPromptOptions = { ...promptHost._baseSystemPromptOptions, customPrompt: nextPrompt };
-  }
-  if (promptHost._runSystemPromptOptions !== undefined) {
-    promptHost._runSystemPromptOptions = { ...promptHost._runSystemPromptOptions, customPrompt: nextPrompt };
-  }
 }
 
 function assembleSurfaceCompanionSystemPrompt(
@@ -1632,7 +1644,7 @@ export async function createRuntimeWithFixedToolsCore(
   // the CONTINUITY, so a player who pinned a tone after last night's argument hears it in the next Game session as well as
   // in Chat. One read at mount, because the prompt is built once and the KV prefix must stay byte-identical for the
   // session's life; `null` means this continuity has no tone, which is the state every card starts in and not a failure.
-  let currentGameRelationshipTone = await readGameRelationshipTone(
+  const currentGameRelationshipTone = await readGameRelationshipTone(
     runtimeSurface,
     identity.continuityId,
     paths.runtimeCwd,
@@ -1694,7 +1706,7 @@ export async function createRuntimeWithFixedToolsCore(
     { surface: runtimeSurface, preset: gameSessionPreset !== null, addition: gamePromptAddition !== undefined },
     () => buildCompanionSystemPrompt(currentGameRelationshipTone),
   );
-  const promptState = { current: companionSystemPrompt };
+  const sharedPremisesState: { pendingUpdate: string | null } = { pendingUpdate: null };
   const providerTurnHeader = createProviderTurnHeaderScope();
   const expressionTurnGate = createExpressionTurnGate();
   const loader = new DefaultResourceLoader({
@@ -1712,7 +1724,7 @@ export async function createRuntimeWithFixedToolsCore(
       {
         name: "gamebuddy-shared-premises-refresh",
         hidden: true,
-        factory: makeSharedPremisesRefreshExtension(promptState),
+        factory: makeSharedPremisesRefreshExtension(sharedPremisesState),
       },
     ],
     noSkills: true,
@@ -2143,10 +2155,8 @@ export async function createRuntimeWithFixedToolsCore(
       runtimeCwd: paths.runtimeCwd,
       identityProfilePath: paths.identityProfilePath,
       saveId: identity.saveId,
-      session,
       initialTone: currentGameRelationshipTone,
-      buildPrompt: buildCompanionSystemPrompt,
-      promptState,
+      premisesState: sharedPremisesState,
     });
 
     return {
