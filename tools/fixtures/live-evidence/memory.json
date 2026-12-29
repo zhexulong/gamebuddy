@@ -1,8 +1,8 @@
 {
   "schema": "gamebuddy_release_live_evidence/v1",
   "surface": "memory",
-  "capturedAt": "2026-12-29T20:05:58Z",
-  "pinnedSha": "cd00c6efe776117eae9265ce8675058d621fe1af",
+  "capturedAt": "2026-12-29T20:16:10Z",
+  "pinnedSha": "aae1cac5f67614467fafa85cb249211b5a5da398",
   "verdict": "not_measured",
   "reason": "provider_credential_absent: CPA_OAI_API_KEY is not set, so the historian fold never ran and blocked() wrote no report",
   "readings": [
