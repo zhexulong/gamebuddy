@@ -321,6 +321,7 @@ export function buildLayers() {
       name: "host",
       command: process.execPath,
       args: [HOST_TYPESCRIPT, "--project", HOST_PROJECT, "--noEmit"],
+      preProjects: ["packages/voice-protocol/tsconfig.json"],
       diagnostic: HOST_DIAGNOSTIC,
       skipReason: (root) =>
         existsSync(join(root, HOST_TYPESCRIPT)) ? null : `${HOST_TYPESCRIPT} is not in this checkout`,
@@ -468,30 +469,8 @@ export function runToLog({ command, args, cwd, run = spawnSync, timeoutMs, logPa
  * folder), `failed` is the commit refusing, `passed` is the compiler agreeing. Only the last two say anything about the
  * commit, which is why `not_measured` never becomes a zero.
  */
-export function runLayer({ layer, root, run = spawnSync, timeoutMs = LAYER_TIMEOUT_MS, logDirectory = tmpdir() }) {
-  const skipReason = layer.skipReason?.(root) ?? null;
-  if (skipReason !== null)
-    return {
-      name: layer.name,
-      outcome: "not_measured",
-      exitCode: null,
-      ms: 0,
-      diagnostics: [],
-      notCovered: [],
-      tail: [],
-      reason: skipReason,
-    };
-  const { outcome, ms, lines } = runToLog({
-    command: layer.command,
-    args: layer.args,
-    cwd: root,
-    run,
-    timeoutMs,
-    logPath: join(logDirectory, `head-build-${layer.name}-${process.pid}.log`),
-  });
-  // One diagnostic per fact: MSBuild prints each C# error once per failing project and once again in its summary, so the
-  // same line arrives twice and `errors=` would then count four for two. The text carries file, line and code, so two
-  // identical lines are one diagnostic reported twice rather than two findings.
+function layerVerdictFromRun({ layer, outcome, ms, lines, timeoutMs }) {
+  // One diagnostic per fact: MSBuild prints each C# error once per failing project and once again in its summary.
   const diagnostics = [...new Set(lines.filter((line) => layer.diagnostic.test(line)))];
   // What the layer DECLARES it did not cover: the C# authority prints one line per project it excluded, with the cost,
   // and a reader of this gate's output has to see that the population it measured was narrower than the tree.
@@ -510,6 +489,45 @@ export function runLayer({ layer, root, run = spawnSync, timeoutMs = LAYER_TIMEO
   }
   const exitCode = typeof outcome.status === "number" ? outcome.status : 1;
   return { ...base, outcome: exitCode === 0 ? "passed" : "failed", exitCode };
+}
+
+export function runLayer({ layer, root, run = spawnSync, timeoutMs = LAYER_TIMEOUT_MS, logDirectory = tmpdir() }) {
+  const skipReason = layer.skipReason?.(root) ?? null;
+  if (skipReason !== null)
+    return {
+      name: layer.name,
+      outcome: "not_measured",
+      exitCode: null,
+      ms: 0,
+      diagnostics: [],
+      notCovered: [],
+      tail: [],
+      reason: skipReason,
+    };
+  let preMs = 0;
+  for (const [index, preProject] of (layer.preProjects ?? []).entries()) {
+    if (!existsSync(join(root, preProject))) continue;
+    const preRun = runToLog({
+      command: layer.command,
+      args: [HOST_TYPESCRIPT, "--project", preProject],
+      cwd: root,
+      run,
+      timeoutMs,
+      logPath: join(logDirectory, `head-build-${layer.name}-pre-${index}-${process.pid}.log`),
+    });
+    preMs += preRun.ms;
+    const preVerdict = layerVerdictFromRun({ layer, ...preRun, ms: preMs, timeoutMs });
+    if (preVerdict.outcome !== "passed") return preVerdict;
+  }
+  const mainRun = runToLog({
+    command: layer.command,
+    args: layer.args,
+    cwd: root,
+    run,
+    timeoutMs,
+    logPath: join(logDirectory, `head-build-${layer.name}-${process.pid}.log`),
+  });
+  return layerVerdictFromRun({ layer, ...mainRun, ms: preMs + mainRun.ms, timeoutMs });
 }
 
 /** Every layer's verdict, in the order they are declared: nothing is skipped to save time. */
@@ -1115,14 +1133,81 @@ export function linkSubmoduleTrees({ git, worktree, root = REPOSITORY_ROOT, revi
 }
 
 export function unlinkSubmoduleTrees({ git, worktree, revision }) {
-  for (const entry of submoduleLinks({ git, revision })) {
-    const link = join(worktree, entry.path);
+  unlinkSymbolicLinks(submoduleLinks({ git, revision }).map((entry) => join(worktree, entry.path)));
+}
+
+function unlinkSymbolicLinks(paths) {
+  for (const link of paths) {
     try {
       if (lstatSync(link).isSymbolicLink()) unlinkSync(link);
     } catch {
-      // Already unlinked, or the worktree was never created.
+      // Already unlinked, or never created.
     }
   }
+}
+
+function staleGitmodulePaths(worktree) {
+  const modulesFile = join(worktree, ".gitmodules");
+  if (!existsSync(modulesFile)) return [];
+  try {
+    return cleanOutputLines(readFileSync(modulesFile, "utf8"))
+      .map((line) => /^\s*path\s*=\s*(.+?)\s*$/u.exec(line)?.[1] ?? null)
+      .filter((rel) => rel !== null && rel.length > 0)
+      .map((rel) => join(worktree, rel));
+  } catch {
+    return [];
+  }
+}
+
+export function defaultIsPidAlive(pid) {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return error?.code === "EPERM";
+  }
+}
+
+/**
+ * Reaps leftover `gb-head-build-<pid>` directories whose owning process is dead (e.g. after SIGKILL/TerminateProcess),
+ * unlinking junctions and submodule links before `git worktree remove --force` + `prune` so targets are never touched.
+ */
+export function reapStaleHeadBuildWorktrees({
+  container = process.env.GAMEBUDDY_HEAD_BUILD_DIR ?? tmpdir(),
+  root = REPOSITORY_ROOT,
+  git = gitRunner({ root }),
+  currentPid = process.pid,
+  isPidAlive = defaultIsPidAlive,
+} = {}) {
+  if (!existsSync(container)) return { examined: 0, removed: [], active: [] };
+  let entries;
+  try {
+    entries = readdirSync(container, { withFileTypes: true });
+  } catch {
+    return { examined: 0, removed: [], active: [] };
+  }
+  let examined = 0;
+  const removed = [];
+  const active = [];
+  for (const entry of entries) {
+    if (!entry.isDirectory()) continue;
+    const match = /^gb-head-build-(\d+)$/u.exec(entry.name);
+    if (match === null) continue;
+    examined += 1;
+    const pid = Number.parseInt(match[1], 10);
+    const stalePath = join(container, entry.name);
+    if (pid === currentPid || isPidAlive(pid)) {
+      active.push({ path: stalePath, pid });
+      continue;
+    }
+    unlinkSymbolicLinks([
+      ...junctionPlan({ worktree: stalePath, root }).map((plan) => plan.link),
+      ...staleGitmodulePaths(stalePath),
+    ]);
+    if (removeWorktree({ git, worktree: stalePath, root })) removed.push({ path: stalePath, pid });
+  }
+  return { examined, removed, active };
 }
 
 /**
@@ -1226,11 +1311,13 @@ export function runHeadBuild({
   root = REPOSITORY_ROOT,
   git = gitRunner({ root }),
   run = spawnSync,
+  isPidAlive = defaultIsPidAlive,
   updateBaseline = false,
 } = {}) {
   const resolved = resolveCommit({ rev, git });
   if (resolved.blocked !== undefined) return blockedReading(rev, resolved.blocked.code, resolved.blocked.detail);
 
+  if (worktree === null) reapStaleHeadBuildWorktrees({ container, root, git, isPidAlive });
   const path = worktree ?? join(container, `gb-head-build-${process.pid}`);
   if (existsSync(path))
     return blockedReading(

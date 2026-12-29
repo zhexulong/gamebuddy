@@ -1268,13 +1268,12 @@ E("accompany_player", "expression", FarmhandActionHandlerGroup.Expression, SelfW
         // the native bodies are lane-owned partials
         // (farmhandexecutioncontroller.{crafting,cooking,crabpot,shipping}actions.cs)
         // whose placeholder terminals are replaced by lanes B/C/D/E.
-        // craft_item and cook_recipe share one shape: both carry the opaque recipe
-        // content identity in expectedTargetId, which the Mod re-validates against
-        // the live craftingRecipes/cookingRecipes table on the game thread (an
-        // unknown or unlearned recipe fails closed). cook_recipe's W-rule cooking
-        // station adjacency is derived and re-checked Mod-side from the live world,
-        // exactly like the other action-level game-thread re-validations, rather
-        // than trusting a client-supplied station coordinate.
+        // craft_item and cook_recipe carry the opaque recipe identity in expectedTargetId, re-validated
+        // against live craftingRecipes/cookingRecipes on the game thread (unknown/unlearned fails closed).
+        // cook_recipe derives and re-checks station adjacency Mod-side; a kitchen tile adds the unlocked
+        // fridge and placed mini-fridges while a cookout kit stays backpack-only. craft_item adds the 8
+        // neighboring Workbench chests plus the fridge when its tile is a neighbor; both hold every
+        // material container NetMutex atomically through one shared helper before checking/consuming.
         // collect_crab_pot_output reuses the machine-collect target shape;
         // ship_item names a shipping bin and an item, with no slot: a walk to a bin
         // takes tens of ticks and a magnet pickup or a stack merge shifts every slot

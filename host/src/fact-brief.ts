@@ -70,6 +70,7 @@ import {
   formatGameClock,
   formatGameEnvironmentFacts,
   formatRipeCrops,
+  formatWorldTenths,
   gameLocationName,
   isBodyBusyForRecall,
   isSceneHoldDisposition,
@@ -1328,10 +1329,9 @@ function formatHeldSeeds(world: Snapshot, freshness: PackFreshness = NO_PACK_FRE
  * </p>
  *
  * <p>
- * THE FIGURE IS THE WIRE'S OWN AND IS NOT COMPLETED. `protocol.ts` refuses a snapshot whose `health` is not a finite
- * number and the Mod publishes no maximum beside it, so a percentage or a `45/100` would be a number this file invented -
- * the rule `formatGameStamina` already follows for stamina, and the reason the value prints bare. ABSENT PRINTS NOTHING:
- * an unreadable reading is silence, never a healthy default.
+ * THE FIGURE IS THE WIRE'S OWN AND IS NOT COMPLETED: a published `maxHealth` is shown beside it as `health/maxHealth`,
+ * while an absent maximum keeps the bare value - never an invented `/100`, the rule `formatGameStamina` follows for
+ * stamina. ABSENT PRINTS NOTHING: an unreadable reading is silence, never a healthy default.
  * </p>
  */
 /**
@@ -1360,6 +1360,9 @@ function formatOwnMoney(world: Snapshot): string {
 function formatOwnHealth(world: Snapshot): string {
   const health = world.health;
   if (typeof health !== "number" || !Number.isFinite(health)) return "";
+  const maxHealth = world.maxHealth;
+  if (typeof maxHealth === "number" && Number.isFinite(maxHealth) && maxHealth > 0)
+    return `血量: ${String(health)}/${formatWorldTenths(maxHealth)}`;
   return `血量: ${String(health)}`;
 }
 

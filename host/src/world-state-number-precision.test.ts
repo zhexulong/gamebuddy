@@ -93,14 +93,16 @@ function numericFieldsOf(block: string): readonly NumberField[] {
 const MEASURED_STAMINA: readonly number[] = [254.20001, 63.699966, 245.90004, 73.80031, 65.10014, 0, 270];
 
 /** A snapshot whose only varying fact is the stamina reading, so the block under it is the real composer's output. */
-function snapshotWith(stamina: number): Snapshot {
+function snapshotWith(stamina: number, maxStamina?: number | null, maxHealth?: number | null): Snapshot {
   return {
     revision: 771,
     location: "Farm",
     discoveryRadius: 6,
     tile: { x: 65, y: 20 },
     stamina,
+    maxStamina,
     health: 100,
+    maxHealth,
     actionable: true,
     capabilities: [],
     catalogRevision: 3,
@@ -119,8 +121,8 @@ function snapshotWith(stamina: number): Snapshot {
   } as unknown as Snapshot;
 }
 
-function blockOf(stamina: number): string {
-  const snapshot = snapshotWith(stamina);
+function blockOf(stamina: number, maxStamina?: number | null, maxHealth?: number | null): string {
+  const snapshot = snapshotWith(stamina, maxStamina, maxHealth);
   return composeWorldState({ snapshot, revision: snapshot.revision, ageTurns: 0, ageMs: 0, contentAgeMs: 0 });
 }
 
@@ -171,4 +173,30 @@ test("a_number_reaches_the_prompt_at_the_precision_it_is_meant: the range surviv
   assert.notEqual(formatGameStamina(0.1, false, true), formatGameStamina(0, false, true));
   assert.equal(formatGameStamina(-15, false, true), "体力: -15", "a drained reading keeps its sign");
   assert.equal(formatGameStamina(Number.NaN, true, true), "", "an unreadable reading stays silent, never zero");
+});
+
+test("a_number_reaches_the_prompt_at_the_precision_it_is_meant: published maxima show at the same tenths precision", () => {
+  assert.equal(formatGameStamina(254.20001, false, true, 270), "体力: 254.2/270");
+  assert.equal(formatGameStamina(20, true, true, 270), "体力: 20/270（已疲惫）");
+  assert.equal(formatGameStamina(254.2, false, false, 270), "stamina: 254.2/270");
+  assert.equal(formatGameStamina(254.2, false, true, 270.00001), "体力: 254.2/270");
+  assert.equal(formatGameStamina(254.2, false, true, null), "体力: 254.2");
+  assert.equal(formatGameStamina(254.2, false, true, 0), "体力: 254.2");
+  assert.equal(formatGameStamina(254.2, false, true, -1), "体力: 254.2");
+  assert.equal(formatGameStamina(254.2, false, true, Number.NaN), "体力: 254.2");
+
+  const withMaxima = blockOf(254.20001, 270, 100.00001);
+  assert.match(withMaxima, /体力: 254\.2\/270/u);
+  assert.match(withMaxima, /血量: 100\/100/u);
+  const fields = numericFieldsOf(withMaxima);
+  assert.deepEqual(
+    fields.filter((field) => field.raw.length > 0),
+    [],
+    `maximum fields keep the line's tenth precision: ${withMaxima}`,
+  );
+  const bare = blockOf(254.20001, 0, -1);
+  assert.match(bare, /体力: 254\.2(?:；|$)/u);
+  assert.equal(/体力: 254\.2\//u.test(bare), false, `an invalid maximum stays absent: ${bare}`);
+  assert.match(bare, /血量: 100(?:；|$)/u);
+  assert.equal(/血量: 100\//u.test(bare), false, `an invalid maximum stays absent: ${bare}`);
 });

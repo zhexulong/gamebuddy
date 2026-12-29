@@ -48,10 +48,7 @@ import { createWorldBookTools, validateWorldBook, worldBookMetadata } from "./wo
  * register from becoming a second, hand-maintained copy of the property.
  * </p>
  */
-const STATED_EXCEPTIONS: Readonly<Record<string, string>> = Object.freeze({
-  "stardew_look_up:subject":
-    "the description lists the subjects and what each answers (`Subjects: affordances (...)`, `crops (...)`) but never names the key that carries one, so the call shape has to be guessed",
-});
+const STATED_EXCEPTIONS: Readonly<Record<string, string>> = Object.freeze({});
 
 type UndescribedParameter = Readonly<{ tool: string; parameter: string }>;
 
@@ -261,7 +258,9 @@ test("a stated exception that has outlived its omission is red, so the register 
     description: `${lookUp.description} \`subject\` names one of them, \`query\` is the words it is asked with.`,
   });
 
-  const coverage = parameterCoverage([described], STATED_EXCEPTIONS);
+  const coverage = parameterCoverage([described], {
+    "stardew_look_up:subject": "stale exception fixture for expired-exception falsifier",
+  });
   assert.deepEqual(coverage.undescribed.map(offenceCode), []);
   assert.deepEqual(coverage.expiredExceptions, ["stardew_look_up:subject"]);
 });

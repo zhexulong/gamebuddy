@@ -48,6 +48,10 @@ const RICH = {
   actorDispositionKind: "minigame_mount",
   mineLevel: 12,
   deepestMineLevel: 15,
+  stamina: 254.2,
+  maxStamina: 270,
+  health: 45,
+  maxHealth: 120,
 } as unknown as GameEnvironmentFactsSource;
 
 const leaked = (line: string): readonly string[] =>

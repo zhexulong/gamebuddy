@@ -605,6 +605,46 @@ test("a shop answer names every counter it counts, with the tile to walk to and 
     );
 });
 
+test("a recipe stock row is flagged so a recipe is not read as edible food", () => {
+  const [counter] = shopCounters();
+  const recipeCounter = {
+    ...counter,
+    stockCount: 2,
+    stockItemIds: ["(O)210", "(O)472"],
+    stockPrices: [
+      { qualifiedItemId: "(O)210", price: 50, isRecipe: true },
+      { qualifiedItemId: "(O)472", price: 20 },
+    ],
+  };
+  const answer = lookUp(farmWith({ shopTargets: [recipeCounter] }), "affordances", "", SHOP_SURFACE);
+  const sells = (groupsOf(answer)[0]?.counters as readonly Record<string, any>[])[0]?.sells;
+  assert.deepEqual(sells, [
+    { qualifiedItemId: "(O)210", price: 50, isRecipe: true },
+    { qualifiedItemId: "(O)472", price: 20 },
+  ]);
+  assert.equal("isRecipe" in (sells?.[1] ?? {}), false, "an ordinary item carries no recipe flag");
+});
+
+test("the map-wide shop lookup keeps isRecipe on its sells row", () => {
+  const [counter] = shopCounters();
+  const recipeCounter = {
+    ...counter,
+    stockCount: 2,
+    stockItemIds: ["(O)210", "(O)472"],
+    stockPrices: [
+      { qualifiedItemId: "(O)210", price: 50, isRecipe: true },
+      { qualifiedItemId: "(O)472", price: 20 },
+    ],
+  };
+  const answer = lookUp(farmWith({ shopTargets: [recipeCounter] }), "shops");
+  assert.ok("answer" in answer);
+  const rows = (answer.answer as Record<string, any>).rows as readonly Record<string, any>[];
+  assert.deepEqual(rows[0]?.sells, [
+    { qualifiedItemId: "(O)210", price: 50, isRecipe: true },
+    { qualifiedItemId: "(O)472", price: 20 },
+  ]);
+});
+
 test("a counter that published no price for an item says so instead of printing free", () => {
   const [counter] = shopCounters();
   const answer = lookUp(

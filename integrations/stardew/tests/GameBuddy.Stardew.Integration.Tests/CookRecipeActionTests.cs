@@ -14,18 +14,15 @@ namespace GameBuddy.Stardew.Integration.Tests;
 ///
 /// The full decision record lives in the lane-owned partial header
 /// (farmhandexecutioncontroller.cookingactions.cs). Its load-bearing facts:
-///  - seam_decision=(a): backpack-only cooking (who.Items). The fridge /
-///    mini-fridge linkage is explicitly excluded because
-///    GameLocation.ActivateKitchen (GameLocation.cs:7984) reaches the material
-///    containers only inside a MultipleMutexRequest callback (:8001) whose
-///    success path mounts CraftingPage (:8013) and whose only release is that
-///    menu's exitFunction; there is no menu-free request/release of the fridge
-///    NetMutex, so a headless request would leak the lock or race the host
-///    player's fridge access;
+///  - seam_decision=(a): a kitchen tile includes the unlocked kitchen fridge
+///    and placed mini-fridges as material containers (GameLocation.cs:8185-8218)
+///    through the shared multi-container NetMutex helper, and the same
+///    containers feed Qi Seasoning; the cookout kit (BC)278 stays backpack-only
+///    (Torch.cs:86-90). The menu-only ActivateKitchen is never invoked;
 ///  - the station is derived Mod-side from the live world within the vanilla
 ///    interaction radius (GameLocation.cs:14043) from either the Buildings
 ///    "Action" Kitchen tile (GameLocation.cs:8730-8732) or the cookout kit
-///    (BC)278 (Torch.cs:86-89); the menu-only ActivateKitchen is never invoked;
+///    (BC)278 (Torch.cs:86-89);
 ///  - the rule gates are the live CraftingRecipe.cookingRecipes table plus
 ///    Game1.player.cookingRecipes (learned), both fail-closed, because the
 ///    vanilla CraftingRecipe constructor silently falls back to "Torch" for an
@@ -174,6 +171,8 @@ public sealed class CookRecipeActionTests
     [InlineData("recipe_unknown")]
     [InlineData("recipe_identity_ambiguous")]
     [InlineData("recipe_ingredients_unavailable")]
+    [InlineData("container_in_use")]
+    [InlineData("container_lock_not_granted")]
     [InlineData("cooking_station_not_adjacent")]
     [InlineData("cooking_recipes_unavailable")]
     [InlineData("world_not_ready")]
@@ -223,13 +222,14 @@ public sealed class CookRecipeActionTests
         recipe.GetMethod("ConsumeAdditionalIngredients", BindingFlags.Public | BindingFlags.Static)
             .Should().NotBeNull("the seasoning consumption is CraftingRecipe.ConsumeAdditionalIngredients");
 
-        // The fridge material containers are only reachable through the menu-only
-        // MultipleMutexRequest callback, which is exactly why seam decision (a)
-        // excludes them. Pin that the menu-only entry still exists in the target
-        // version so a rebaseline re-opens the decision instead of silently
-        // changing what "no fridge" means.
+        // The kitchen material containers are the same ones the vanilla menu
+        // gathers; pin the native members the lifted transaction reads.
         typeof(StardewValley.GameLocation).GetMethod("ActivateKitchen", BindingFlags.Public | BindingFlags.Instance)
-            .Should().NotBeNull("ActivateKitchen is the menu-only kitchen entry the excluded fridge linkage lives behind");
+            .Should().NotBeNull("ActivateKitchen is the vanilla kitchen entry whose material-container semantics are lifted headlessly");
+        typeof(StardewValley.GameLocation).GetMethod("GetFridge", BindingFlags.Public | BindingFlags.Instance)
+            .Should().NotBeNull("GetFridge supplies the unlocked kitchen fridge material container");
+        typeof(StardewValley.GameLocation).GetMethod("GetFridgePosition", BindingFlags.Public | BindingFlags.Instance)
+            .Should().NotBeNull("GetFridgePosition locates the fridge tile for Workbench neighbor resolution");
 
         this.output.WriteLine(
             $"target_version_pins=Farmer.cookedRecipe,Farmer.NotifyQuests,Quest.OnRecipeCrafted,{recipe.Name}.doesFarmerHaveIngredientsInInventory,{recipe.Name}.consumeIngredients,{recipe.Name}.createItem,{recipe.Name}.DoesFarmerHaveAdditionalIngredientsInInventory,{recipe.Name}.ConsumeAdditionalIngredients,{typeof(StardewValley.GameLocation).FullName}.ActivateKitchen;superseded_absent=Farmer.checkForQuestComplete");
@@ -243,13 +243,14 @@ public sealed class CookRecipeActionTests
     public void StaticReview_RecordsCookRecipeSeamDecision()
     {
         const string pin =
-            "seam_decision=(a);fridge=excluded(no_menu_free_MultipleMutexRequest_release);" +
+            "seam_decision=(a);kitchen_containers=unlocked_GetFridge+placed_mini_fridges_atomic_NetMutex;" +
+            "cookout_kit=backpack_only_(Torch.cs:86-90);" +
             "station=Buildings_Action_Kitchen_tile_or_cookout_kit_(BC)278_within_radius_1;" +
-            "menu_entry_never_invoked=GameLocation.ActivateKitchen(GameLocation.cs:7984);" +
+            "menu_entry_never_invoked=GameLocation.ActivateKitchen(GameLocation.cs:8185-8218);" +
             "catalog_fallback_guard=CraftingRecipe.cookingRecipes_contains_key;" +
             "learned_gate=Game1.player.cookingRecipes;" +
             "conservation=Farmer.addItemToInventory+Game1.createItemDebris(addItemToInventoryBool_never_used)+space_precheck_retained_non_aborting;" +
-            "seasoning=included_backpack_only;wire_recipe_identity=exact_key_or_unique_underscore_alias;" +
+            "seasoning=included_with_kitchen_containers;wire_recipe_identity=exact_key_or_unique_underscore_alias;" +
             "success_reason_code=dish_cooked;dropped_reason_code=dish_cooked_dropped_on_ground;partial_reason_code=dish_cooked_output_dropped;" +
             "live_evidence=pending_native_local_fixture(native_cook_recipe_v1)";
         // The pin is the artifact: it must still name the seam decision AND still say the live evidence is pending.

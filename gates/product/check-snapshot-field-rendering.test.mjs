@@ -117,13 +117,14 @@ function withoutWaterLine(source) {
 }
 
 /**
- * The environment line without its body facts: the one call that hands `stamina` (and the `exhausted` flag beside it) to
- * the text she reads, gone. Both are still on the wire, and a player surface may print them - neither is her reading it.
+ * The environment line without its body facts: the one call that hands `stamina`, `maxStamina` (and the `exhausted`
+ * flag beside them) to the text she reads, gone. They are still on the wire, and a player surface may print them -
+ * neither is her reading it.
  */
 function withoutStaminaFact(source) {
   const before = source.split("\n").length;
   const rewritten = source.replace(
-    / {4}bodyFact\(formatGameStamina\(source\.stamina, source\.exhausted, zh\)\),\n/u,
+    / {4}bodyFact\(formatGameStamina\(source\.stamina, source\.exhausted, zh, source\.maxStamina\)\),\n/u,
     "",
   );
   assert.equal(rewritten.split("\n").length, before - 1, "the stamina fact is one line of the environment composition");
@@ -212,8 +213,12 @@ test("a fact printed only for the player is named, because the player's surface 
   );
   assert.deepEqual(
     codes(reading.violations),
-    ["fact_not_visible_to_the_companion:stamina", "fact_not_visible_to_the_companion:exhausted"],
-    "the two fields the player's panel prints and the companion's text does not",
+    [
+      "fact_not_visible_to_the_companion:stamina",
+      "fact_not_visible_to_the_companion:maxStamina",
+      "fact_not_visible_to_the_companion:exhausted",
+    ],
+    "the fields the player's panel prints and the companion's text does not",
   );
   assert.equal(dispositionOf(reading, "stamina")?.renderedTo, "player", "the report names the audience that got it");
   assert.equal(dispositionOf(reading, "stamina")?.printedBy, SOURCES.playerHud, "and the surface that printed it");

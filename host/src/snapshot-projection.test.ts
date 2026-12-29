@@ -251,6 +251,40 @@ test("Game snapshot projection is bounded, deterministic, frozen, and excludes a
   assert.ok(Object.isFrozen(first.inventory.toolLabels));
 });
 
+test("general body physiology and farming context render as separate scoped lines", () => {
+  const projection = projectGameSnapshotContext(
+    {
+      ...modalSource,
+      location: "Farm",
+      capabilities: ["till_soil", "water_crop"],
+      stamina: 123.4,
+      exhausted: true,
+      health: 88,
+      soilTiles: [{ x: 5, y: 10, blockX: 5, blockY: 10, blockW: 1, blockH: 1 }],
+    },
+    1_000,
+    1_250,
+  );
+  if (!projection.available) throw new Error("projection_unavailable");
+  const lines = projection.text.split("\n");
+  const body = lines.find((line) => line.startsWith("- Body: ")) ?? "";
+  const farming = lines.find((line) => line.startsWith("- Farming: ")) ?? "";
+  assert.ok(body !== "", "the projection must print a Body line");
+  assert.ok(farming !== "", "the projection must print a Farming line");
+  assert.match(body, /Stamina=123\.4/);
+  assert.match(body, /Exhausted=true/);
+  assert.match(body, /Health=88/);
+  assert.doesNotMatch(body, /SoilTiles|CanTill|CanWater/, "body physiology must not carry farming fields");
+  assert.match(farming, /SoilTiles=1/);
+  assert.match(farming, /CanTill=true/);
+  assert.match(farming, /CanWater=true/);
+  assert.doesNotMatch(farming, /Stamina|Exhausted|Health/, "the Farming line must stay strictly scoped");
+  assert.ok(
+    Buffer.byteLength(projection.text, "utf8") <= 1024,
+    "the projection text stays within MAX_PROJECTION_TEXT_BYTES",
+  );
+});
+
 test("Game snapshot projection reports unavailable and bounds snapshot age", () => {
   assert.deepEqual(projectGameSnapshotContext(undefined, 1, 2), {
     schema: "gamebuddy-game-snapshot-projection/v1",

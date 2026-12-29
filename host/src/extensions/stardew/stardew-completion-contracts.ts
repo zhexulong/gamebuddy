@@ -2616,29 +2616,76 @@ const ENGINE_HAS_NO_GATE_FOR_NPC_COUNTERS = "engine_has_no_gate_for_npc_counters
  * distance_required/distance/why triple and `location` the ordinary terminal carries.
  * </para>
  */
+const SHOP_BASE_EVIDENCE_KEYS = [
+  "shop",
+  "location",
+  "owner",
+  "entry",
+  "item",
+  "requested",
+  "purchased",
+  "unit_price",
+  "money_before",
+  "money_after",
+  "owned_before",
+  "owned_after",
+  "gained",
+  "stock_before",
+  "stock_after",
+  "owner_tile",
+  "menu_closed",
+  "clicks",
+  "drops",
+] as const;
+
+function hasShopBaseTradeEvidence(e: Readonly<Record<string, string>>): boolean {
+  return (
+    hasBoundedNonemptyEvidenceValue(e.location) &&
+    (e.owner?.length ?? 0) > 0 &&
+    (e.entry === "tile_action" || e.entry === "npc_owner") &&
+    hasOpaqueEvidenceValue(e.item) &&
+    integerEvidenceValue(e.money_before) !== null &&
+    integerEvidenceValue(e.money_after) !== null &&
+    (integerEvidenceValue(e.money_after) ?? 0) < (integerEvidenceValue(e.money_before) ?? 0) &&
+    integerEvidenceValue(e.owned_before) !== null &&
+    integerEvidenceValue(e.owned_after) !== null &&
+    integerEvidenceValue(e.gained) !== null &&
+    e.menu_closed === "true" &&
+    hasTileEvidenceValue(e.owner_tile) &&
+    hasShopPurchaseDistanceEvidence(e)
+  );
+}
+
+/**
+ * `shop_purchase`'s THIRD terminal: a recipe bought at a counter is learned by the engine rather than added to pack.
+ */
+function hasShopRecipeCompletionEvidence(detail: string): boolean {
+  return declaredCompletionEvidence(
+    detail,
+    [...SHOP_BASE_EVIDENCE_KEYS, "recipe_learned", "recipe_kind", "recipe_before", "recipe_after"],
+    (e) =>
+      (e.shop?.length ?? 0) > 0 &&
+      hasShopBaseTradeEvidence(e) &&
+      integerEvidenceValue(e.requested) !== null &&
+      integerEvidenceValue(e.purchased) !== null &&
+      integerEvidenceValue(e.unit_price) !== null &&
+      (integerEvidenceValue(e.owned_after) ?? 1) - (integerEvidenceValue(e.owned_before) ?? 0) ===
+        (integerEvidenceValue(e.gained) ?? 1) &&
+      (integerEvidenceValue(e.gained) ?? 1) === 0 &&
+      hasBoundedNonemptyEvidenceValue(e.recipe_learned) &&
+      (e.recipe_kind === "cooking" || e.recipe_kind === "crafting") &&
+      e.recipe_before === "false" &&
+      e.recipe_after === "true",
+    ["distance_required", "distance", "why"],
+  );
+}
+
+/** `shop_purchase`'s SECOND terminal: tool upgrade entered at the blacksmith (`Tool.cs:875-895`) without pack gain. */
 function hasShopToolUpgradeCompletionEvidence(detail: string): boolean {
   return declaredCompletionEvidence(
     detail,
     [
-      "shop",
-      "location",
-      "owner",
-      "entry",
-      "item",
-      "requested",
-      "purchased",
-      "unit_price",
-      "money_before",
-      "money_after",
-      "owned_before",
-      "owned_after",
-      "gained",
-      "stock_before",
-      "stock_after",
-      "owner_tile",
-      "menu_closed",
-      "clicks",
-      "drops",
+      ...SHOP_BASE_EVIDENCE_KEYS,
       "tool_upgraded",
       "days_left",
       "required_tool",
@@ -2648,31 +2695,17 @@ function hasShopToolUpgradeCompletionEvidence(detail: string): boolean {
     ],
     (e) =>
       e.shop === TOOL_UPGRADE_SHOP_ID &&
-      hasBoundedNonemptyEvidenceValue(e.location) &&
-      (e.entry === "tile_action" || e.entry === "npc_owner") &&
+      hasShopBaseTradeEvidence(e) &&
       hasOpaqueEvidenceValue(e.owner) &&
       hasOpaqueEvidenceValue(e.item) &&
-      // The engine recorded THIS entry, not some other tool already at the blacksmith's (`Tool.cs:875`).
       e.tool_upgraded === e.item &&
       (integerEvidenceValue(e.days_left) ?? 0) >= 1 &&
       hasOpaqueEvidenceValue(e.required_tool) &&
       e.required_tool !== e.item &&
-      // The half a discarded entry hides: the tool the upgrade consumes LEFT the pack.
       (integerEvidenceValue(e.required_before) ?? 0) - (integerEvidenceValue(e.required_after) ?? 0) === 1 &&
-      integerEvidenceValue(e.money_after) !== null &&
-      integerEvidenceValue(e.money_before) !== null &&
-      (integerEvidenceValue(e.money_after) ?? 0) < (integerEvidenceValue(e.money_before) ?? 0) &&
-      // Three spellings of one count: the pack did not gain the entry, and the rule states that agreement rather than
-      // pinning `gained = 0` as a fourth number.
-      integerEvidenceValue(e.owned_before) !== null &&
-      integerEvidenceValue(e.owned_after) !== null &&
-      integerEvidenceValue(e.gained) !== null &&
       (integerEvidenceValue(e.owned_after) ?? 0) - (integerEvidenceValue(e.owned_before) ?? 0) ===
         (integerEvidenceValue(e.gained) ?? 1) &&
-      e.menu_closed === "true" &&
-      (e.purchase_dialogue === "closed" || e.purchase_dialogue === "none") &&
-      hasTileEvidenceValue(e.owner_tile) &&
-      hasShopPurchaseDistanceEvidence(e),
+      (e.purchase_dialogue === "closed" || e.purchase_dialogue === "none"),
     ["distance_required", "distance", "why"],
   );
 }
@@ -5210,94 +5243,23 @@ export const STARDEW_COMPLETION_CONTRACTS = Object.freeze({
     // The action's SECOND terminal. A tool upgrade is bought through this same route and never enters the pack, so it
     // is judged by the engine's own upgrade fields and refused for any shop that is not the upgrade counter.
     if (claim.reasonCode === "tool_upgrade_purchased") return hasShopToolUpgradeCompletionEvidence(claim.detail);
+    if (claim.reasonCode === "recipe_purchased") return hasShopRecipeCompletionEvidence(claim.detail);
 
-    // Evidence literal: farmhandexecutioncontroller.shoppurchasereceipt.cs - the terminal is minted only when the trade
-    // moved BOTH sides (`moneyAfter < moneyBefore && gained > 0`), and the receipt carries:
-    // shop;location;owner;entry;distance_required;item;requested;purchased;unit_price;money_before;money_after;
-    // owned_before;owned_after;gained;stock_before;stock_after;owner_tile;menu_closed;clicks;drops, plus `distance=` for
-    // a counter that is a tile and `why=` for one an NPC runs.
-    //
-    // `location` IS THE MAP THE PURCHASE HAPPENED ON, and `owner_tile` without it is a coordinate with no map - the
-    // shape `till_soil`'s settlement paid for (`62,18` exists on the Farm and on the Mountain), which is why this row
-    // requires both. Measured `round92`: day 3's market day was `unjudged` (`task_purpose_needs_an_unpublished_fact`)
-    // over two purchases that had succeeded, because nothing in the receipt said WHERE the trade happened - `shop=SeedShop`
-    // names the shop and `owner_tile=4,17` a coordinate on a map the receipt never named. The producer now publishes the
-    // map it stood on, and this clause reads it.
-    //
-    // The rule restates the Mod's OWN success condition from the evidence instead of trusting the code: money
-    // went down, goods went up, and the menu really closed. `owner` is `none` when the shop is entered through
-    // its counter TILE (no NPC owns it), and the two diagnostics are lists whose entries separate their parts
-    // with `|`.
-    //
-    // Both of those shapes are recent: the tile-opened case used to write an EMPTY `owner=`, and the diagnostics
-    // used to embed `;` inside their values - either one splits into fields this module cannot read, which is why
-    // the action previously had no rule at all (a rule that cannot match the producer's real detail would look
-    // like completion coverage while never accepting a success).
-    //
-    // `clicks` AND `drops` ARE THE CLICK LOOP'S OWN TRACE, and NO CLAUSE BELOW READS THEM. The Mod prints one entry per
-    // unit bought (`clicks=5[click0:row=0|cursor=0|at=1380,531|addressed=True|safety_before=0|held_null=True|
-    // currency=500->480|stock=2147483647->2147483647|held_after=(O)472||click1:...]`, shopactions.cs:1526-1530), and
-    // `drops` the same shape for the cursor-to-inventory placement that follows each one. They are what tells a reader
-    // WHY a click charged nothing - `native_click_refused` with an empty cursor, `held_item_occupied` with one - and
-    // the Host's world-fact projection does not even show them to the Agent (`model-field-budget.ts` drops both by
-    // name). The count they carry is already stated by `purchased`/`gained`, which the rule does read, so this is a
-    // per-item trace where a count belongs: its length grows with the quantity bought, and at ~146 characters an entry
-    // a purchase of thirty units prints ~4,400 characters of it.
-    //
-    // THE PRODUCER'S HALF IS STILL OWED, and it is another unit's file: either fold the trace the way the settlement
-    // envelope already folds a walk (`folded` + `steps_omitted`, `STARDEW_SETTLEMENT_ENVELOPE_FIELDS`) or publish the
-    // count. What is fixed HERE is the reader: a value's length is not a fact about the field, so it is no longer
-    // weighed, and the receipt bound is stated once for the whole detail (`MAX_ACTION_RECEIPT_EVIDENCE_LENGTH`).
+    // Evidence literal: farmhandexecutioncontroller.shoppurchasereceipt.cs - both money and pack moved (`moneyAfter <
+    // moneyBefore && gained > 0`), with `location` + `owner_tile` identifying the map and `distance_required`/`why`.
     return (
       claim.reasonCode === "item_purchased" &&
       declaredCompletionEvidence(
         claim.detail,
-        [
-          "shop",
-          "location",
-          "owner",
-          "entry",
-          "item",
-          "requested",
-          "purchased",
-          "unit_price",
-          "money_before",
-          "money_after",
-          "owned_before",
-          "owned_after",
-          "gained",
-          "stock_before",
-          "stock_after",
-          "owner_tile",
-          "menu_closed",
-          "clicks",
-          "drops",
-        ],
+        [...SHOP_BASE_EVIDENCE_KEYS],
         (e) =>
           (e.shop?.length ?? 0) > 0 &&
-          hasBoundedNonemptyEvidenceValue(e.location) &&
-          (e.owner?.length ?? 0) > 0 &&
-          (e.entry === "tile_action" || e.entry === "npc_owner") &&
-          hasOpaqueEvidenceValue(e.item) &&
+          hasShopBaseTradeEvidence(e) &&
           integerEvidenceValue(e.requested) !== null &&
           integerEvidenceValue(e.purchased) !== null &&
           integerEvidenceValue(e.unit_price) !== null &&
-          // NOT `decremented`/`incremented`: those are the exact +/-1 helpers for a single-unit transfer, and a
-          // purchase of several units moves money and goods by the price and the quantity. The Mod's own success
-          // condition is the inequality (`moneyAfter < moneyBefore && gained > 0`), so the rule states it.
-          integerEvidenceValue(e.money_before) !== null &&
-          integerEvidenceValue(e.money_after) !== null &&
-          (integerEvidenceValue(e.money_after) ?? 0) < (integerEvidenceValue(e.money_before) ?? 0) &&
-          integerEvidenceValue(e.owned_before) !== null &&
-          integerEvidenceValue(e.owned_after) !== null &&
           (integerEvidenceValue(e.owned_after) ?? 0) > (integerEvidenceValue(e.owned_before) ?? 0) &&
-          (integerEvidenceValue(e.gained) ?? 0) > 0 &&
-          e.menu_closed === "true" &&
-          hasTileEvidenceValue(e.owner_tile) &&
-          // WHICH DISTANCE GATE THE COUNTER FORM HAS. `round92`'s receipt named an NPC-run counter and could not say
-          // whether reaching it was required, so a watcher read a legal purchase as one that skipped a walk. The
-          // producer states it, and this clause refuses a receipt that states a gate the form does not have.
-          hasShopPurchaseDistanceEvidence(e),
+          (integerEvidenceValue(e.gained) ?? 0) > 0,
         ["distance_required", "distance", "why"],
       )
     );

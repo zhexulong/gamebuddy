@@ -95,7 +95,9 @@ public sealed class CraftItemActionTests
         path.Should().NotBeNull($"the craft_item body must exist at {ImplementationRelativePath}");
         string text = File.ReadAllText(path!);
 
-        text.Should().Contain("seam_decision=backpack recipe transaction");
+        text.Should().Contain("seam_decision=backpack_or_workbench recipe transaction");
+        text.Should().Contain("adjacent Workbench");
+        text.Should().Contain("None/BigChest");
         text.Should().Contain("heldItem route excluded");
         text.Should().Contain("addItemToInventoryBool is BANNED here");
         text.Should().Contain("dropped_on_ground");

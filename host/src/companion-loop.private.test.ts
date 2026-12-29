@@ -3079,3 +3079,124 @@ test("provider idle watchdog aborts hung HTTP streams as error while pausing dur
   assert.equal(slowOutcome, "completed");
   assert.equal(toolAborts, 0);
 });
+
+test("a steered world-facts tail still delivers the plain-text epoch bubble and records its delivery", async () => {
+  const listeners = new Set<(event: unknown) => void>();
+  const emit = (event: unknown): void => {
+    for (const listener of [...listeners]) listener(event);
+  };
+  const listed = "行，我明天上午想去森林南边转转。";
+  const presented: Array<{ sourceEventId: string; text: string }> = [];
+  const loop = new CompanionLoop(
+    {
+      async sendUserMessage(batch: string) {
+        emit({ type: "message_start", message: { role: "user", content: [{ type: "text", text: batch }] } });
+        const first = { id: "assistant_plain", role: "assistant", content: [], stopReason: "pending" };
+        emit({ type: "message_start", message: first });
+        emit({
+          type: "message_update",
+          message: first,
+          assistantMessageEvent: { type: "text_start", contentIndex: 0, partial: first },
+        });
+        emit({
+          type: "message_update",
+          message: first,
+          assistantMessageEvent: { type: "text_delta", contentIndex: 0, delta: listed, partial: first },
+        });
+        emit({
+          type: "message_end",
+          message: {
+            id: "assistant_plain",
+            role: "assistant",
+            content: [{ type: "text", text: listed }],
+            stopReason: "stop",
+          },
+        });
+        emit({
+          type: "message_start",
+          message: {
+            role: "user",
+            content: [{ type: "text", text: "<world-facts>\n- cut_weeds failed\n</world-facts>" }],
+          },
+        });
+        const toolStep = { id: "assistant_tool", role: "assistant", content: [], stopReason: "pending" };
+        emit({ type: "message_start", message: toolStep });
+        emit({
+          type: "message_end",
+          message: {
+            id: "assistant_tool",
+            role: "assistant",
+            content: [{ type: "toolCall", id: "call_weeds", name: "stardew_plan_work", arguments: {} }],
+            stopReason: "toolUse",
+          },
+        });
+        emit({ type: "tool_execution_start", toolCallId: "call_weeds", toolName: "stardew_plan_work", args: {} });
+        emit({
+          type: "tool_execution_end",
+          toolCallId: "call_weeds",
+          toolName: "stardew_plan_work",
+          result: { content: [] },
+          isError: true,
+        });
+        const silentClose = { id: "assistant_close", role: "assistant", content: [], stopReason: "pending" };
+        emit({ type: "message_start", message: silentClose });
+        emit({
+          type: "message_end",
+          message: { id: "assistant_close", role: "assistant", content: [], stopReason: "stop" },
+        });
+        emit({ type: "agent_settled", aborted: false });
+      },
+      async abort() {},
+      clearQueue() {},
+      async waitForIdle() {},
+      subscribe(next: (event: unknown) => void) {
+        listeners.add(next);
+        return () => listeners.delete(next);
+      },
+    } as never,
+    {
+      beginPlayerBatch() {},
+      endBatch() {},
+      async presentNativeAssistantContent(content) {
+        presented.push(content as { sourceEventId: string; text: string });
+      },
+    },
+  );
+  const stderrWrite = process.stderr.write;
+  let printed = "";
+  process.stderr.write = ((chunk: string | Uint8Array) => {
+    printed += String(chunk);
+    return true;
+  }) as typeof process.stderr.write;
+  try {
+    loop.pump.enqueuePlayerInput({
+      source: "player_text",
+      inputId: "steer_plain_text_turn",
+      eventId: "steer_plain_text_turn",
+      text: "那你明天上午做什么？",
+      locale: "zh-CN",
+      timestampMs: 1,
+    });
+    await loop.flush();
+  } finally {
+    process.stderr.write = stderrWrite;
+  }
+
+  assertOnePresentedBubble(presented, "zh-CN", listed);
+  assert.equal(loop.lastTurnDelivery?.delivered, 1, "the flushed epoch bubble is the turn's delivered bubble");
+  assert.equal(loop.lastTurnDelivery?.bubble.chars, listed.length);
+  assert.equal(loop.pump.turnProduction, TURN_PRODUCTION.worked, "a turn that spoke and worked did not work silently");
+  const line = printed.split("\n").find((entry) => entry.startsWith("NATIVE_COMPANION_TURN_DELIVERY "));
+  assert.notEqual(line, undefined, `no delivery account was printed; stderr was: ${printed}`);
+  const record = JSON.parse(line!.slice("NATIVE_COMPANION_TURN_DELIVERY ".length)) as {
+    textParts: number;
+    presented: number;
+    bubbles: number;
+    withheld?: string;
+  };
+  assert.equal(record.textParts, 1);
+  assert.equal(record.presented, 1);
+  assert.equal(record.bubbles, 1);
+  assert.equal(record.withheld, undefined);
+  assert.doesNotMatch(printed, /delivery_mismatch:/u);
+});

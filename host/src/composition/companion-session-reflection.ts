@@ -158,15 +158,21 @@ async function resolveReflectionSaveScope(
 async function withScopedSaveEnv<T>(scope: ReflectionSaveScope, work: () => Promise<T>): Promise<T> {
   const previousSaveId = process.env.GAMEBUDDY_SAVE_ID;
   const previousTotalDays = process.env.GAMEBUDDY_TOTAL_DAYS;
-  if (scope.saveId) process.env.GAMEBUDDY_SAVE_ID = scope.saveId;
-  if (scope.totalDays !== null) process.env.GAMEBUDDY_TOTAL_DAYS = String(scope.totalDays);
+  const installedSaveId = scope.saveId ?? undefined;
+  const installedTotalDays = scope.totalDays !== null ? String(scope.totalDays) : undefined;
+  if (installedSaveId !== undefined) process.env.GAMEBUDDY_SAVE_ID = installedSaveId;
+  if (installedTotalDays !== undefined) process.env.GAMEBUDDY_TOTAL_DAYS = installedTotalDays;
   try {
     return await work();
   } finally {
-    if (previousSaveId === undefined) delete process.env.GAMEBUDDY_SAVE_ID;
-    else process.env.GAMEBUDDY_SAVE_ID = previousSaveId;
-    if (previousTotalDays === undefined) delete process.env.GAMEBUDDY_TOTAL_DAYS;
-    else process.env.GAMEBUDDY_TOTAL_DAYS = previousTotalDays;
+    if (installedSaveId !== undefined && process.env.GAMEBUDDY_SAVE_ID === installedSaveId) {
+      if (previousSaveId === undefined) delete process.env.GAMEBUDDY_SAVE_ID;
+      else process.env.GAMEBUDDY_SAVE_ID = previousSaveId;
+    }
+    if (installedTotalDays !== undefined && process.env.GAMEBUDDY_TOTAL_DAYS === installedTotalDays) {
+      if (previousTotalDays === undefined) delete process.env.GAMEBUDDY_TOTAL_DAYS;
+      else process.env.GAMEBUDDY_TOTAL_DAYS = previousTotalDays;
+    }
   }
 }
 

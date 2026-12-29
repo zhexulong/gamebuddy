@@ -508,7 +508,7 @@ test("craft partial chain selects the recipe by its WIRE IDENTITY, not its local
   );
   assert.match(
     discovery,
-    /new BridgeRecipeTarget\(wireIdentity, recipe\.DisplayName, recipe\.doesFarmerHaveIngredientsInInventory\(\), ExecutionManager\.MissingRecipeIngredients\(player, recipe\)\)/,
+    /new BridgeRecipeTarget\(wireIdentity, recipe\.DisplayName, recipe\.doesFarmerHaveIngredientsInInventory\(materials\.ExtraItems\), ExecutionManager\.MissingRecipeIngredients\(player, recipe, materials\.ContainerSources\), ContentDataQuery\.PublishedDescription\(recipe\.description\)\)/,
   );
   // The wire identity is what the action itself resolves back to the live key.
   assert.match(discovery, /TryBuildWireRecipeIdentity\(table\.Keys, recipeKey\)/);

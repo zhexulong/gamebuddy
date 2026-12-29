@@ -207,84 +207,7 @@ internal sealed partial class StardewBodyController
     /// Keeping one resolution means the step an Agent is told about and the step the Mod walks cannot drift -
     /// which they would if the evidence and the walk each built their own plan.
     /// </summary>
-    private sealed record ClearingToReach(
-        ClearingPlan Plan,
-        FirstClearStep Step,
-        IReadOnlyDictionary<Point, string> Kinds)
-    {
-        public string? KindAt((int X, int Y) tile) =>
-            this.Kinds.TryGetValue(new Point(tile.X, tile.Y), out string? kind) ? kind : null;
-    }
-
-    /// <summary>
-    /// The clearing plan and its first step for <paramref name="target"/>, or null when nothing can be said
-    /// (no location, or no tile the cost table prices - a wall is not a bill).
-    /// </summary>
-    private static ClearingToReach? ResolveClearingToReach(Farmer localPlayer, Vector2 target)
-    {
-        StardewValley.GameLocation? location = localPlayer.currentLocation;
-        if (location is null)
-            return null;
-        var layer = location.map.Layers[0];
-        Point actor = new((int)localPlayer.Tile.X, (int)localPlayer.Tile.Y);
-        Point targetTile = new((int)target.X, (int)target.Y);
-
-        // The walkable set is the planner's own predicate, so the search agrees with the engine about what a
-        // step is. It is bounded by the same budget the reachability probe uses.
-        var walkable = new HashSet<Point>();
-        for (int x = 0; x < layer.LayerWidth; x += 1)
-            for (int y = 0; y < layer.LayerHeight; y += 1)
-            {
-                if (IsWalkableTile(location, localPlayer, new Vector2(x, y)))
-                    walkable.Add(new Point(x, y));
-            }
-
-        var clearable = new Dictionary<Point, int>();
-        var kinds = new Dictionary<Point, string>();
-        CollectClearableTiles(location, localPlayer, clearable, kinds);
-        if (clearable.Count == 0)
-            return null;
-
-        HashSet<(int X, int Y)> walkableTiles = walkable.Select(tile => (tile.X, tile.Y)).ToHashSet();
-        ClearingPlan plan = ClearingPlanner.Plan(
-            (actor.X, actor.Y),
-            (targetTile.X, targetTile.Y),
-            walkableTiles,
-            clearable.ToDictionary(entry => (entry.Key.X, entry.Key.Y), entry => entry.Value));
-        FirstClearStep step = ClearStepPlanner.Resolve((actor.X, actor.Y), plan, walkableTiles);
-        return new ClearingToReach(plan, step, kinds);
-    }
-
-    /// <summary>
-    /// The first clear that opens a route to <paramref name="targetTile"/>, as the step AND the receipt wording
-    /// that names it - or null when no single step resolves.
-    ///
-    /// It answers for the `already_in_reach` case too, because the caller that ACTS on it must be able to tell
-    /// "the blocker is still there" from "it is gone"; refusing to answer would read as the latter.
-    /// </summary>
-    internal ClearStepOffer? ResolveClearStep(Farmer localPlayer, Vector2 targetTile)
-    {
-        try
-        {
-            if (ResolveClearingToReach(localPlayer, targetTile) is not { } resolution)
-                return null;
-            FirstClearStep step = resolution.Step;
-            if (!step.Reachable || step.BlockerTile is null || step.ApproachTile is null)
-                return null;
-            if (ClearingEvidence.DescribeFirstStep(step, resolution.KindAt) is not { } evidence)
-                return null;
-            return new ClearStepOffer(step, evidence, ClearingEvidence.DescribeClearChain(resolution.Plan, resolution.KindAt));
-        }
-        catch
-        {
-            // A derived plan must never break the refusal it decorates, and it must never start a walk on a
-            // half-read world: the native verdict stays authoritative.
-            return null;
-        }
-    }
-
-    /// <summary>What opens a route the engine cannot walk: the first clear, as the receipt names it.</summary>
-    internal sealed record ClearStepOffer(FirstClearStep Step, string Evidence, string? Chain = null);
+    /// <summary>Clearing plan types and resolvers live in StardewBodyController.CharacterDetour.cs.</summary>
 
     /// <summary>The chain a walk authorised to clear its own route would cut, each tile with the catalogue's ruling on it.</summary>
     /// <param name="Chain">The clearing search's own tiles, in its own order, each with what stands there and the decision.</param>
@@ -369,7 +292,17 @@ internal sealed partial class StardewBodyController
     /// property of the request the caller made, and the request must not have to carry the Mod's clearing
     /// vocabulary to be served.
     /// </summary>
-    internal sealed record ClearApproach(LocalMoveSpec Requested, (int X, int Y) BlockerTile);
+    internal sealed record ClearApproach(
+        LocalMoveSpec Requested,
+        (int X, int Y) BlockerTile,
+        (int X, int Y) GoalTile,
+        IReadOnlyList<(int X, int Y)>? ApproachTiles = null)
+    {
+        internal ClearApproach(LocalMoveSpec requested, (int X, int Y) blockerTile)
+            : this(requested, blockerTile, ((int)requested.TargetTile.X, (int)requested.TargetTile.Y))
+        {
+        }
+    }
 
     private ClearApproach? clearApproach;
 
@@ -381,15 +314,19 @@ internal sealed partial class StardewBodyController
     /// Separate from arming it (<see cref="TryStartClearApproach"/>) so the decision is testable against a real
     /// world without a native path controller, and so no test has to stand in for the engine.
     /// </summary>
-    internal ClearApproachWalk? PlanClearApproachWalk(LocalMoveSpec requested, Farmer localPlayer, out string? refusal)
+    internal ClearApproachWalk? PlanClearApproachWalk(
+        LocalMoveSpec requested,
+        Farmer localPlayer,
+        out string? refusal,
+        IReadOnlyList<(int X, int Y)>? approachTiles = null)
     {
         refusal = null;
-        if (this.ResolveClearStep(localPlayer, requested.TargetTile) is not { } offer)
+        if (this.ResolveClearStep(localPlayer, requested.TargetTile, approachTiles) is not { } offer)
         {
             refusal = "clear_step_walk=no_step";
             return null;
         }
-        if (offer.Step.ApproachTile is not { } approach || offer.Step.BlockerTile is not { } blocker)
+        if (offer.Step.ApproachTile is not { } approach || offer.Step.BlockerTile is not { } blocker || offer.GoalTile is not { } goal)
         {
             refusal = $"{offer.Evidence};clear_step_walk=no_step";
             return null;
@@ -416,22 +353,39 @@ internal sealed partial class StardewBodyController
         return new ClearApproachWalk(
             candidate,
             blocker,
-            $"{offer.Evidence};clear_step_walk={approach.X},{approach.Y};requested={FormatTile(requested.TargetTile)}");
+            $"{offer.Evidence};clear_step_walk={approach.X},{approach.Y};requested={FormatTile(requested.TargetTile)}",
+            goal,
+            approachTiles);
     }
 
     /// <summary>The walk a blocked route earns: the spec, the blocker it is for, and the evidence naming the step.</summary>
-    internal sealed record ClearApproachWalk(LocalMoveSpec Walk, (int X, int Y) BlockerTile, string Evidence);
+    internal sealed record ClearApproachWalk(
+        LocalMoveSpec Walk,
+        (int X, int Y) BlockerTile,
+        string Evidence,
+        (int X, int Y) GoalTile,
+        IReadOnlyList<(int X, int Y)>? ApproachTiles = null);
 
     /// <summary>
     /// Arms the walk <see cref="PlanClearApproachWalk"/> decided on. False means no walk was armed, with
     /// <paramref name="evidence"/> saying why (no step, or the native finder has no path to the approach tile).
     /// </summary>
-    internal bool TryStartClearApproach(LocalMoveSpec requested, Farmer localPlayer, int tick, out string? evidence)
+    internal bool TryStartClearApproach(LocalMoveSpec requested, Farmer localPlayer, int tick, out string? evidence) =>
+        this.TryStartClearApproach(requested, localPlayer, tick, null, out evidence, out _);
+
+    internal bool TryStartClearApproach(
+        LocalMoveSpec requested,
+        Farmer localPlayer,
+        int tick,
+        IReadOnlyList<(int X, int Y)>? approachTiles,
+        out string? evidence,
+        out (int X, int Y)? goalTile)
     {
         evidence = null;
+        goalTile = null;
         if (this.active is not null)
             return false;
-        if (this.PlanClearApproachWalk(requested, localPlayer, out evidence) is not { } planned)
+        if (this.PlanClearApproachWalk(requested, localPlayer, out evidence, approachTiles) is not { } planned)
             return false;
 
         PathFindController path = this.BuildNativePath(planned.Walk, localPlayer);
@@ -442,8 +396,9 @@ internal sealed partial class StardewBodyController
         }
 
         this.InstallStagedStep(planned.Walk, path, localPlayer, tick);
-        this.clearApproach = new ClearApproach(requested, planned.BlockerTile);
+        this.clearApproach = new ClearApproach(requested, planned.BlockerTile, planned.GoalTile, planned.ApproachTiles);
         evidence = planned.Evidence;
+        goalTile = planned.GoalTile;
         return true;
     }
 
@@ -897,7 +852,7 @@ internal sealed partial class StardewBodyController
     internal void CompleteClearApproachArrival(ClearApproach arrived, Vector2 currentTile, Farmer localPlayer, int tick)
     {
         this.clearApproach = null;
-        ClearStepOffer? fresh = this.ResolveClearStep(localPlayer, arrived.Requested.TargetTile);
+        ClearStepOffer? fresh = this.ResolveClearStep(localPlayer, arrived.Requested.TargetTile, arrived.ApproachTiles);
         if (AssessClearApproachArrival(arrived.BlockerTile, fresh?.Step) == ClearApproachArrival.BlockerStillPresent)
         {
             // The blocker is still there, so this walk achieved nothing but a better position. Naming the step
@@ -921,7 +876,15 @@ internal sealed partial class StardewBodyController
             return;
         }
 
-        PathFindController resumed = this.BuildNativePath(arrived.Requested, localPlayer);
+        LocalMoveSpec goalWalk = arrived.Requested with
+        {
+            TargetTile = new Vector2(arrived.GoalTile.X, arrived.GoalTile.Y),
+            AllowAdjacentArrival = false,
+            RequestedTile = null,
+            StagedApproach = false,
+            StagedSteps = 0,
+        };
+        PathFindController resumed = this.BuildNativePath(goalWalk, localPlayer);
         if (resumed.pathToEndPoint is not { Count: > 0 })
         {
             // The blocker this walk was started for is gone, yet the engine still has no route. That is a fact
@@ -950,7 +913,7 @@ internal sealed partial class StardewBodyController
             return;
         }
 
-        this.InstallStagedStep(arrived.Requested, resumed, localPlayer, tick);
+        this.InstallStagedStep(goalWalk, resumed, localPlayer, tick);
     }
 
     /// <summary>

@@ -8,31 +8,22 @@ namespace GameBuddy.Stardew;
 
 // Lane C: cook_recipe.
 //
-// Step 1 seam decision record. Anchors are the locked target-version decompiled
-// source under
-// ref/external/StardewValleyDecompiled/Stardew Valley/StardewValley{, .Menus,
-// .Objects}; this record lives in the lane-owned partial because no Lane C
-// decision-document path exists (same placement as the Lane D record).
+// Seam decision record. Anchors are the locked target-version decompiled source
+// under ref/external/StardewValleyDecompiled/Stardew Valley/StardewValley{
+// .Menus, .Objects}; this record lives in the lane-owned partial because no
+// Lane C decision-document path exists (same placement as the Lane D record).
 //
-// seam_decision=(a): backpack-only cooking.
-//   (a) [ticked] only who.Items: the companion cooks from its own backpack, with
-//       cookingRecipes validation and W-rule adjacency to a live cooking
-//       station. The fridge / mini-fridge linkage is explicitly excluded.
-//   (b) [rejected] fridge/mini-fridge: GameLocation.ActivateKitchen
-//       (GameLocation.cs:7984) reaches the material containers only inside a
-//       MultipleMutexRequest callback (:8001-8017) whose success path mounts
-//       CraftingPage (:8013) and whose only release path is that menu's
-//       exitFunction (request.ReleaseLocks). There is no menu-free request/
-//       release of the fridge NetMutex, so a headless request would either leak
-//       the lock or race the host player's fridge access (item duplication /
-//       desync). Excluded per the plan's networked-container rule, not by
-//       assumption.
-//   (c) [rejected] seam-blocked: the backpack-only transaction is fully
-//       expressible through public native data methods, so the action is not
-//       blocked.
-// step1_fridge=excluded (no safe MultipleMutexRequest acquisition/release
-//   exists without the menu; NetworkMutex semantics belong to the formal
-//   multiplayer topology gate, not this native-local slice).
+// seam_decision=(a): native material containers with the kitchen station.
+//   (a) [ticked] kitchen tile: GameLocation.ActivateKitchen
+//       (GameLocation.cs:8185-8218) includes unlocked GetFridge() plus placed
+//       mini-fridges (Chest with fridge.Value) as material containers, and Qi
+//       Seasoning checks/consumes against the same containers. All acquired
+//       NetMutex locks are held atomically through the shared multi-container
+//       helper and released in finally/cancel/abort paths.
+//   (b) cookout_kit (BC)278 stays backpack-only: Torch.cs:86-90 mounts a
+//       CraftingPage with no material containers.
+//   (c) The menu-only ActivateKitchen entry is never invoked; the transaction
+//       runs through public data-layer methods.
 //
 // 1. Native seam (public data-layer transaction, no UI):
 //    - CraftingRecipe.doesFarmerHaveIngredientsInInventory (CraftingRecipe.cs:159)
@@ -101,8 +92,9 @@ namespace GameBuddy.Stardew;
 //    Quality 2 and consumes one Qi Seasoning "917" when the extra ingredient is
 //    available (DoesFarmerHaveAdditionalIngredientsInInventory
 //    CraftingRecipe.cs:278 / ConsumeAdditionalIngredients :323 - both public
-//    statics that scan player inventory first). With the fridge excluded the
-//    seasoning source is narrowed to the backpack exactly like the ingredients.
+//    statics that scan player inventory first then the same material containers
+//    the kitchen station supplied). The cookout kit has no material containers,
+//    so its seasoning source stays the backpack.
 //
 // 5. Conservation (plan Global Constraint, source-corrected):
 //    addItemToInventoryBool=false. Its success is
@@ -142,22 +134,31 @@ namespace GameBuddy.Stardew;
 internal sealed partial class ExecutionManager
 {
     /// <summary>
-    /// Cook one learned cooking recipe from the companion's own backpack while it
-    /// stands next to a live cooking station.
+    /// Cook one learned cooking recipe while it stands next to a live cooking
+    /// station. At a kitchen tile the unlocked kitchen fridge and placed
+    /// mini-fridges join the backpack as material containers; the cookout kit
+    /// stays backpack-only.
     ///
     /// The request carries only the opaque recipe identity, so the Mod derives
     /// and revalidates the station from the live world on the game thread, then
-    /// runs the vanilla data transaction in the vanilla order:
-    /// createItem -> space pre-check -> consumeIngredients (+ seasoning)
-    /// -> quest/achievement/cooked-count bookkeeping -> addItemToInventory with a
-    /// floor drop for any remainder. No menu path is invoked and the fridge is
-    /// never touched.
+    /// runs the vanilla data transaction in the vanilla order while every
+    /// material container's native NetMutex is held. A lock that arrives across
+    /// ticks leaves the execution in phase=pending_native_mutex through the
+    /// shared multi-container lock helper.
     /// </summary>
     public LocalExecutionReceipt RequestLocalCookRecipe(string requestId, string expectedRecipeId, long requestedDeadlineMs)
     {
         if (this.AdmitLocalExecution(requestId, requestedDeadlineMs, AdmissionActionabilityProfile.General, out string executionId, out long nowMs) is LocalExecutionReceipt admissionRejection)
             return admissionRejection;
+        return this.ExecuteLocalCookRecipe(requestId, executionId, expectedRecipeId, requestedDeadlineMs);
+    }
 
+    private LocalExecutionReceipt ExecuteLocalCookRecipe(
+        string requestId,
+        string executionId,
+        string expectedRecipeId,
+        long requestedDeadlineMs)
+    {
         Farmer player = Game1.player;
         GameLocation location = player.currentLocation;
 
@@ -166,7 +167,7 @@ internal sealed partial class ExecutionManager
         if (!player.cookingRecipes.ContainsKey(recipeId))
             return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, "recipe_not_learned", $"recipe={recipeId}");
 
-        if (!TryFindAdjacentCookingStation(location, player, out int stationX, out int stationY, out string stationKind))
+        if (!RecipeContainerAccess.TryFindAdjacentCookingStation(location, player, out int stationX, out int stationY, out string stationKind))
             return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, "cooking_station_not_adjacent", $"recipe={recipeId};tile={(int)player.Tile.X},{(int)player.Tile.Y}");
         // Vanilla entry parity: the cookout kit is reached through
         // GameLocation.checkAction's `who.ActiveObject == null &&
@@ -177,75 +178,105 @@ internal sealed partial class ExecutionManager
         if (string.Equals(stationKind, "cookout_kit", StringComparison.Ordinal) && player.ActiveObject is not null)
             return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, "player_not_actionable", "active_object_held;station=cookout_kit");
 
-        CraftingRecipe recipe = new(recipeId, isCookingRecipe: true);
-        if (!recipe.doesFarmerHaveIngredientsInInventory(null))
-            return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, "recipe_ingredients_unavailable", $"recipe={recipeId};station={stationKind}@{stationX},{stationY}");
-
-        Item crafted = recipe.createItem();
-        bool spacePrechecked = player.couldInventoryAcceptThisItem(crafted);
-
-        // Vanilla seasoning gate (CraftingPage.cs:431-448): a quality-0 cooked dish
-        // becomes quality 2 and consumes one Qi Seasoning, backpack-only here.
-        List<KeyValuePair<string, int>>? seasoning = null;
-        if (crafted.Quality == 0)
+        IReadOnlyList<RecipeMaterialContainer> containers = string.Equals(stationKind, "kitchen", StringComparison.Ordinal)
+            ? RecipeContainerAccess.ResolveKitchenMaterialContainers(location)
+            : Array.Empty<RecipeMaterialContainer>();
+        ContainerLockLease? lease = null;
+        try
         {
-            List<KeyValuePair<string, int>> candidate = new() { new KeyValuePair<string, int>("917", 1) };
-            if (CraftingRecipe.DoesFarmerHaveAdditionalIngredientsInInventory(candidate, null))
+            if (containers.Count > 0
+                && ContainerLockOperations.AcquireAllOrWait(
+                    this.slots.ContainerLock,
+                    "cook_recipe",
+                    requestId,
+                    executionId,
+                    this.tick,
+                    requestedDeadlineMs,
+                    live => RecipeContainerAccess.ResolveCookingLockTargets(live, Game1.player, stationX, stationY, recipeId),
+                    recipeId,
+                    $"{stationX},{stationY}",
+                    (execId, reqId) => this.ExecuteLocalCookRecipe(reqId, execId, expectedRecipeId, requestedDeadlineMs),
+                    (reqId, execId, state, rc, ev) => this.RememberTerminal(reqId, execId, state, rc, ev),
+                    out lease) is { } lockOutcome)
+                return lockOutcome;
+
+            CraftingRecipe recipe = new(recipeId, isCookingRecipe: true);
+            List<Item>? extraItems = RecipeContainerAccess.FlattenContainerItems(containers);
+            List<StardewValley.Inventories.IInventory>? additionalInventories = RecipeContainerAccess.ContainerInventories(containers);
+            if (!recipe.doesFarmerHaveIngredientsInInventory(extraItems))
+                return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, "recipe_ingredients_unavailable", $"recipe={recipeId};station={stationKind}@{stationX},{stationY}");
+
+            Item crafted = recipe.createItem();
+            bool spacePrechecked = player.couldInventoryAcceptThisItem(crafted);
+
+            // Vanilla seasoning gate (CraftingPage.cs:431-448): a quality-0 cooked dish
+            // becomes quality 2 and consumes one Qi Seasoning from the backpack or the
+            // same material containers the kitchen station supplied.
+            List<KeyValuePair<string, int>>? seasoning = null;
+            if (crafted.Quality == 0)
             {
-                crafted.Quality = 2;
-                seasoning = candidate;
+                List<KeyValuePair<string, int>> candidate = new() { new KeyValuePair<string, int>("917", 1) };
+                if (CraftingRecipe.DoesFarmerHaveAdditionalIngredientsInInventory(candidate, extraItems))
+                {
+                    crafted.Quality = 2;
+                    seasoning = candidate;
+                }
             }
-        }
 
-        int craftedStack = crafted.Stack;
-        int inventoryBefore = CountQualifiedItem(player, crafted.QualifiedItemId);
-        int cookedBefore = player.recipesCooked.TryGetValue(crafted.ItemId, out int recipeCookedCount) ? recipeCookedCount : 0;
-        bool menuBefore = Game1.activeClickableMenu is not null;
-        player.FacingDirection = GetCardinalFacingDirectionToTile(player, stationX, stationY);
+            int craftedStack = crafted.Stack;
+            int inventoryBefore = CountQualifiedItem(player, crafted.QualifiedItemId);
+            int cookedBefore = player.recipesCooked.TryGetValue(crafted.ItemId, out int recipeCookedCount) ? recipeCookedCount : 0;
+            bool menuBefore = Game1.activeClickableMenu is not null;
+            player.FacingDirection = GetCardinalFacingDirectionToTile(player, stationX, stationY);
 
-        recipe.consumeIngredients(null);
-        if (seasoning is not null)
-            CraftingRecipe.ConsumeAdditionalIngredients(seasoning, null);
-        player.NotifyQuests(quest => quest.OnRecipeCrafted(recipe, crafted));
-        player.cookedRecipe(crafted.ItemId);
-        Game1.stats.checkForCookingAchievements();
-        Item? remainder = player.addItemToInventory(crafted);
-        if (remainder is not null && remainder.Stack > 0)
-            Game1.createItemDebris(remainder, player.getStandingPosition(), player.FacingDirection);
-        bool menuAfter = Game1.activeClickableMenu is not null;
+            recipe.consumeIngredients(additionalInventories);
+            if (seasoning is not null)
+                CraftingRecipe.ConsumeAdditionalIngredients(seasoning, additionalInventories);
+            player.NotifyQuests(quest => quest.OnRecipeCrafted(recipe, crafted));
+            player.cookedRecipe(crafted.ItemId);
+            Game1.stats.checkForCookingAchievements();
+            Item? remainder = player.addItemToInventory(crafted);
+            if (remainder is not null && remainder.Stack > 0)
+                Game1.createItemDebris(remainder, player.getStandingPosition(), player.FacingDirection);
+            bool menuAfter = Game1.activeClickableMenu is not null;
 
-        int inventoryAfter = CountQualifiedItem(player, crafted.QualifiedItemId);
-        int cookedAfter = player.recipesCooked.TryGetValue(crafted.ItemId, out int cookedCountAfter) ? cookedCountAfter : 0;
-        int dropped = remainder?.Stack ?? 0;
-        int delivered = craftedStack - dropped;
-        bool countIncremented = cookedAfter == cookedBefore + 1;
-        bool deliveryObserved = inventoryAfter == inventoryBefore + delivered;
-        string disposition = dropped == 0 ? "inventory" : delivered == 0 ? "dropped_on_ground" : "partially_dropped";
-        ExecutionState state;
-        string reasonCode;
-        if (!countIncremented || !deliveryObserved || menuAfter)
-        {
-            state = ExecutionState.Uncertain;
-            reasonCode = "cook_recipe_postcondition_unavailable";
-        }
-        else if (dropped == 0)
-        {
-            state = ExecutionState.Succeeded;
-            reasonCode = "dish_cooked";
-        }
-        else if (delivered == 0)
-        {
-            state = ExecutionState.Succeeded;
-            reasonCode = "dish_cooked_dropped_on_ground";
-        }
-        else
-        {
-            state = ExecutionState.PartiallySucceeded;
-            reasonCode = "dish_cooked_output_dropped";
-        }
+            int inventoryAfter = CountQualifiedItem(player, crafted.QualifiedItemId);
+            int cookedAfter = player.recipesCooked.TryGetValue(crafted.ItemId, out int cookedCountAfter) ? cookedCountAfter : 0;
+            int dropped = remainder?.Stack ?? 0;
+            int delivered = craftedStack - dropped;
+            bool countIncremented = cookedAfter == cookedBefore + 1;
+            bool deliveryObserved = inventoryAfter == inventoryBefore + delivered;
+            string disposition = dropped == 0 ? "inventory" : delivered == 0 ? "dropped_on_ground" : "partially_dropped";
+            ExecutionState state;
+            string reasonCode;
+            if (!countIncremented || !deliveryObserved || menuAfter)
+            {
+                state = ExecutionState.Uncertain;
+                reasonCode = "cook_recipe_postcondition_unavailable";
+            }
+            else if (dropped == 0)
+            {
+                state = ExecutionState.Succeeded;
+                reasonCode = "dish_cooked";
+            }
+            else if (delivered == 0)
+            {
+                state = ExecutionState.Succeeded;
+                reasonCode = "dish_cooked_dropped_on_ground";
+            }
+            else
+            {
+                state = ExecutionState.PartiallySucceeded;
+                reasonCode = "dish_cooked_output_dropped";
+            }
 
-        string evidence = $"location={location.NameOrUniqueName};recipe={recipeId};station={stationKind}@{stationX},{stationY};crafted={crafted.QualifiedItemId};crafted_stack={craftedStack};quality={crafted.Quality};seasoning_used={seasoning is not null};space_prechecked={spacePrechecked.ToString().ToLowerInvariant()};inventory_before={inventoryBefore};inventory_after={inventoryAfter};delivered={delivered};dropped={dropped};disposition={disposition};recipes_cooked_before={cookedBefore};recipes_cooked_after={cookedAfter};count_incremented={countIncremented.ToString().ToLowerInvariant()};native_menu_opened={(menuAfter && !menuBefore).ToString().ToLowerInvariant()};native_entry=CraftingRecipe.consumeIngredients,CraftingRecipe.ConsumeAdditionalIngredients,Farmer.NotifyQuests,Farmer.cookedRecipe,Game1.stats.checkForCookingAchievements,Farmer.addItemToInventory,Game1.createItemDebris";
-        return this.RememberTerminal(requestId, executionId, state, reasonCode, evidence);
+            string evidence = $"location={location.NameOrUniqueName};recipe={recipeId};station={stationKind}@{stationX},{stationY};crafted={crafted.QualifiedItemId};crafted_stack={craftedStack};quality={crafted.Quality};seasoning_used={seasoning is not null};space_prechecked={spacePrechecked.ToString().ToLowerInvariant()};inventory_before={inventoryBefore};inventory_after={inventoryAfter};delivered={delivered};dropped={dropped};disposition={disposition};recipes_cooked_before={cookedBefore};recipes_cooked_after={cookedAfter};count_incremented={countIncremented.ToString().ToLowerInvariant()};native_menu_opened={(menuAfter && !menuBefore).ToString().ToLowerInvariant()};native_entry=CraftingRecipe.consumeIngredients,CraftingRecipe.ConsumeAdditionalIngredients,Farmer.NotifyQuests,Farmer.cookedRecipe,Game1.stats.checkForCookingAchievements,Farmer.addItemToInventory,Game1.createItemDebris";
+            return this.RememberTerminal(requestId, executionId, state, reasonCode, evidence);
+        }
+        finally
+        {
+            lease?.Dispose();
+        }
     }
 
     private static bool TryResolveCookingRecipeId(string expectedRecipeId, out string recipeId, out string reasonCode)
@@ -271,11 +302,13 @@ internal sealed partial class ExecutionManager
     /// step to take between two identical refusals.
     /// </para>
     /// </summary>
-    internal static string DescribeMissingIngredients(CraftingRecipe recipe)
+    internal static string DescribeMissingIngredients(
+        CraftingRecipe recipe,
+        IReadOnlyList<RecipeMaterialContainer>? containers = null)
     {
         Dictionary<string, int> held = new(StringComparer.Ordinal);
         foreach (KeyValuePair<string, int> line in recipe.recipeList)
-            held[line.Key] = CountCraftingIngredient(Game1.player, line.Key);
+            held[line.Key] = RecipeContainerAccess.CountCraftingIngredient(Game1.player, line.Key, containers);
         return DescribeMissing(recipe.recipeList, held);
     }
 
@@ -363,50 +396,4 @@ internal sealed partial class ExecutionManager
             : null;
     }
 
-    private static bool TryFindAdjacentCookingStation(GameLocation location, Farmer player, out int stationX, out int stationY, out string stationKind)
-    {
-        stationX = -1;
-        stationY = -1;
-        stationKind = string.Empty;
-        int playerX = (int)player.Tile.X;
-        int playerY = (int)player.Tile.Y;
-        int cookoutKitX = -1;
-        int cookoutKitY = -1;
-        for (int deltaY = -1; deltaY <= 1; deltaY++)
-        {
-            for (int deltaX = -1; deltaX <= 1; deltaX++)
-            {
-                if (deltaX == 0 && deltaY == 0)
-                    continue;
-                int x = playerX + deltaX;
-                int y = playerY + deltaY;
-                string? action = location.doesTileHaveProperty(x, y, "Action", "Buildings");
-                string actionToken = action is null ? string.Empty : action.Split(' ')[0];
-                if (string.Equals(actionToken, "kitchen", StringComparison.Ordinal) || string.Equals(actionToken, "Kitchen", StringComparison.Ordinal))
-                {
-                    stationX = x;
-                    stationY = y;
-                    stationKind = "kitchen";
-                    return true;
-                }
-                if (cookoutKitX < 0
-                    && location.objects.TryGetValue(new Vector2(x, y), out StardewValley.Object? placed)
-                    && IsCookoutKit(placed))
-                {
-                    cookoutKitX = x;
-                    cookoutKitY = y;
-                }
-            }
-        }
-
-        if (cookoutKitX >= 0)
-        {
-            stationX = cookoutKitX;
-            stationY = cookoutKitY;
-            stationKind = "cookout_kit";
-            return true;
-        }
-
-        return false;
-    }
 }

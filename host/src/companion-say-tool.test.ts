@@ -502,7 +502,7 @@ test("a new steered user message after an in-turn stardew_say bubble opens a fre
   assert.ok(fx.bubbles[1]!.text.includes("早啊，这就去地里看看。"));
 });
 
-test("stardew_say + work settled with an empty final message needs no trailing stardew_yield_turn, and tool text stops prescribing yield_turn", async () => {
+test("stardew_say + work settled supports both empty close and trailing stardew_yield_turn without losing the bubble", async () => {
   let sayToolText = "";
   const fx = scriptedLoopSetup(async ({ emit, sayTool }) => {
     const round1 = assistant(
@@ -546,17 +546,65 @@ test("stardew_say + work settled with an empty final message needs no trailing s
   assert.ok(fx.bubbles[0]!.text.includes("这就去池塘甩两杆。"));
   assert.equal(fx.loop.pump.turnProduction, "worked");
   assert.equal(fx.loop.lastTurnDelivery?.delivered, 1);
-  assert.doesNotMatch(
-    sayToolText,
-    /call\s+`?stardew_yield_turn`?/iu,
-    "stardew_say result must not tell the model to spend an extra turn calling stardew_yield_turn",
-  );
+  assert.match(sayToolText, /stardew_yield_turn/u, "stardew_say result names stardew_yield_turn as a clean close");
+
+  let yieldOutcome: { details?: { closed?: boolean }; terminate?: boolean } | undefined;
+  const fxYield = scriptedLoopSetup(async ({ emit, sayTool, yieldTool }) => {
+    const round1 = assistant(
+      [
+        toolCallPart("c1", STARDEW_SAY_TOOL_NAME, { text: "好，我过去看一圈。" }),
+        toolCallPart("c2", "stardew_plan_work", {}),
+      ],
+      "toolUse",
+    );
+    emit({ type: "message_start", message: round1 });
+    emit({ type: "message_end", message: round1 });
+    emit({ type: "tool_execution_start", toolCallId: "c1", toolName: STARDEW_SAY_TOOL_NAME, args: {} });
+    const sayRes = await runTool(sayTool, "c1", { text: "好，我过去看一圈。" });
+    emit({
+      type: "tool_execution_end",
+      toolCallId: "c1",
+      toolName: STARDEW_SAY_TOOL_NAME,
+      result: sayRes,
+      isError: false,
+    });
+    emit({ type: "tool_execution_start", toolCallId: "c2", toolName: "stardew_plan_work", args: {} });
+    emit({
+      type: "tool_execution_end",
+      toolCallId: "c2",
+      toolName: "stardew_plan_work",
+      result: { content: [] },
+      isError: false,
+    });
+
+    const round2 = assistant([toolCallPart("c3", "stardew_yield_turn", {})], "toolUse");
+    emit({ type: "message_start", message: round2 });
+    emit({ type: "message_end", message: round2 });
+    emit({ type: "tool_execution_start", toolCallId: "c3", toolName: "stardew_yield_turn", args: {} });
+    yieldOutcome = (await yieldTool.execute("c3", {})) as typeof yieldOutcome;
+    emit({
+      type: "tool_execution_end",
+      toolCallId: "c3",
+      toolName: "stardew_yield_turn",
+      result: yieldOutcome,
+      isError: false,
+    });
+  });
+
+  enqueuePlayerLine(fxYield.loop, "p6_yield", "那去看看？");
+  await fxYield.loop.flush();
+  assert.equal(yieldOutcome?.terminate, true);
+  assert.equal(yieldOutcome?.details?.closed, true);
+  assert.equal(fxYield.bubbles.length, 1);
+  assert.ok(fxYield.bubbles[0]!.text.includes("好，我过去看一圈。"));
+  assert.equal(fxYield.loop.lastTurnDelivery?.delivered, 1);
+
   const bridge = createCompanionTurnSpeechBridge();
   const tool = createStardewSayTool(bridge.speak);
-  assert.doesNotMatch(
+  assert.match(
     tool.description,
-    /when your tools finish simply call `?stardew_yield_turn`?/iu,
-    "stardew_say description must not instruct trailing stardew_yield_turn calls",
+    /call `?stardew_yield_turn`?/iu,
+    "stardew_say description allows structured stardew_yield_turn termination instead of forcing empty replies",
   );
   assert.match(
     tool.description,

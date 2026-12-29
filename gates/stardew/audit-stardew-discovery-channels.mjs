@@ -992,7 +992,8 @@ export function declaredToolPresentation(source) {
   if (table === null) return described;
   // THE INDENT IS NOT A FACT. This read `^ {2}` - exactly two spaces - while the table's rows are indented four, so the
   // table was found and every row was skipped, which is the same silent zero the close-brace bug produced one layer down.
-  for (const row of table.matchAll(/^\s+([a-z0-9_]+):\s*"((?:[^"\\]|\\.)*)",?$/gmu)) described.set(row[1], row[2]);
+  for (const row of table.matchAll(/^\s+([a-z0-9_]+):\s*(?:"((?:[^"\\]|\\.)*)"|`((?:[^`\\]|\\.)*)`),?$/gmu))
+    described.set(row[1], row[2] ?? row[3]);
   return described;
 }
 

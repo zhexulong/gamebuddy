@@ -147,7 +147,11 @@ export async function runMemoryDesktopRealE2E() {
     // 1. Open Memory tab and verify seeded shared premises from real Host.
     const memoryTab = page.getByRole("button", { name: /^(Memory|记忆)$/u });
     await memoryTab.click();
-    const premiseInput = page.getByLabel(/^(Shared promise|共同约定)：?save_e2e$|save_e2e/u);
+    const premiseTextbox = () =>
+      page
+        .locator('[data-memory-shared-premise="save_e2e"]')
+        .getByRole("textbox", { name: /^(Shared promise text|共同约定正文)$/u });
+    const premiseInput = premiseTextbox();
     await premiseInput.waitFor({ state: "visible", timeout: 15_000 });
     const initialPremise = await premiseInput.inputValue();
     if (initialPremise !== "靠窗那张木椅傍晚留给两个人歇脚。") {
@@ -200,7 +204,7 @@ export async function runMemoryDesktopRealE2E() {
     await persistedCard.waitFor({ state: "visible", timeout: 10_000 });
     const reloadedHandle = await persistedCard.getAttribute("data-memory-handle");
     if (!reloadedHandle) throw new Error("reloaded_memory_handle_missing");
-    const reloadedPremise = await page.getByLabel(/^(Shared promise|共同约定)：?save_e2e$|save_e2e/u).inputValue();
+    const reloadedPremise = await premiseTextbox().inputValue();
     if (reloadedPremise !== "木椅留给傍晚歇脚，矿镐别堆上面。") {
       throw new Error(`premise_did_not_persist_across_reload:${reloadedPremise}`);
     }
@@ -208,7 +212,7 @@ export async function runMemoryDesktopRealE2E() {
     // 6. Archive (withdraw) the created memory via armed confirmation, verify it moves to Archived filter.
     const reloadedCard = page.locator(`[data-memory-handle="${reloadedHandle}"]`);
     await reloadedCard.getByRole("button", { name: /^(Archive memory|归档记忆)$/u }).click();
-    await reloadedCard.locator("button.danger").click();
+    await reloadedCard.getByRole("button", { name: /^(Confirm archive|确认归档)$/u }).click();
     await reloadedCard.waitFor({ state: "detached", timeout: 10_000 });
     await page.locator('[data-memory-filter="archived"]').click();
     await page.locator("[data-memory-handle]", { hasText: "雨天先泡黑糖姜茶再下矿" }).first().waitFor({

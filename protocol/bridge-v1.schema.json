@@ -3004,6 +3004,7 @@
         },
         "discoveryRadius": { "type": "integer", "minimum": 0, "maximum": 1000 },
         "stamina": { "type": "number" },
+        "maxStamina": { "type": ["number", "null"], "exclusiveMinimum": 0 },
         "money": { "type": "integer", "minimum": 0 },
         "exhausted": { "type": "boolean" },
         "actorDispositionKind": {
@@ -3013,6 +3014,7 @@
         "actorDispositionDetail": { "type": ["string", "null"] },
         "actorDispositionActionOwned": { "type": "boolean" },
         "health": { "type": "number" },
+        "maxHealth": { "type": ["number", "null"], "exclusiveMinimum": 0 },
         "currentTool": { "type": ["string", "null"] },
         "currentToolSlot": { "type": ["integer", "null"], "minimum": 0 },
         "currentToolSlotItem": { "type": ["string", "null"] },
@@ -3132,6 +3134,13 @@
         "stamina": {
           "type": "number"
         },
+        "maxStamina": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "exclusiveMinimum": 0
+        },
         "money": {
           "description": "The actor's wallet (Farmer.Money), the denomination every published price is stated in. Absent means NOT MEASURED (no world was ready), never zero and never 'she can afford it'.",
           "type": "integer",
@@ -3161,6 +3170,13 @@
         },
         "health": {
           "type": "number"
+        },
+        "maxHealth": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "exclusiveMinimum": 0
         },
         "currentTool": {
           "type": [
@@ -10191,7 +10207,7 @@
       }
     },
     "shopStockPrice": {
-      "description": "One (item id, unit price) pair of a counter's stock: `price` is ItemStockInformation.Price verbatim, the number ShopMenu multiplies by the quantity, so `price * quantity` is the arithmetic the game performs.",
+      "description": "One (item id, unit price, isRecipe) pair of a counter's stock: `price` is ItemStockInformation.Price verbatim, the number ShopMenu multiplies by the quantity, so `price * quantity` is the arithmetic the game performs. `isRecipe` is the engine's own ISalable.IsRecipe and is absent when false, so a recipe that borrows an edible item's name and id like (O)210 at the Saloon is never read as edible food.",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -10206,6 +10222,10 @@
         "price": {
           "type": "integer",
           "minimum": 0
+        },
+        "isRecipe": {
+          "type": "boolean",
+          "description": "Present as true only when the stock entry is a recipe (ISalable.IsRecipe); omitted otherwise."
         }
       }
     },

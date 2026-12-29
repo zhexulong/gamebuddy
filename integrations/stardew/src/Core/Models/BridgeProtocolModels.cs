@@ -1498,7 +1498,9 @@ public sealed record BridgeSnapshot(
     // the family was not measured, an empty array's count being the measured zero.
     int? OtherFarmersOmitted = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? FishingAdmitsHere = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? LocationDisplayName = null, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? LocationId = null, IReadOnlyList<BridgeLevelUpRecipe>? PendingLevelUpRecipes = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? LocationDisplayName = null, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? LocationId = null, IReadOnlyList<BridgeLevelUpRecipe>? PendingLevelUpRecipes = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? MaxStamina = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? MaxHealth = null);
 
 public sealed record BridgeActiveExecution(
     string ExecutionId,
@@ -1894,17 +1896,11 @@ public sealed record BridgeShopTarget(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? HoursUnknown = null);
 
 /// <summary>
-/// One <c>(item id, price)</c> pair of a counter's stock: the id exactly as <c>StockItemIds</c> publishes it and the
-/// number the menu charges for ONE unit of it.
-///
-/// <para>
-/// The pair is a row rather than two parallel lists because the id is the identity and the price is its fact: a reader
-/// must never be able to pair them by position. <c>Price</c> is <c>ItemStockInformation.Price</c> verbatim - the number
-/// <c>ShopMenu</c> multiplies by the quantity (<c>ShopMenu.cs:1337</c>) - so <c>Price * Quantity</c> is the arithmetic the
-/// game itself performs, and a consumer that compares it with the wallet is comparing what the game would charge.
-/// </para>
+/// One <c>(item id, price, isRecipe)</c> row of a counter's stock. <c>IsRecipe</c> is emitted as <c>true</c> only
+/// when <c>ISalable.IsRecipe</c> is true (e.g. Saloon `(O)210` Hashbrowns recipe), preventing callers from hydrating
+/// learnable recipes as edible inventory items.
 /// </summary>
-public sealed record BridgeShopStockPrice(string QualifiedItemId, int Price);
+public sealed record BridgeShopStockPrice(string QualifiedItemId, int Price, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? IsRecipe = null);
 
 /// <summary>
 /// One (seed the actor holds) x (shop whose stock sells it) pair: the SUPPLY half of "can this day's patch be sown",

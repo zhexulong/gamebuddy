@@ -751,3 +751,15 @@ test("a mount whose sentence table cannot be read is one instrument gap, not one
     "and it must not become one prose gap per action",
   );
 });
+
+test("template literal rows in the descriptor sentence table are read for target fields", () => {
+  const audit = auditDiscoveryChannels({
+    surface: surface(),
+    models: MODEL,
+    protocol: PROTOCOL,
+    schema: schemaWith({ [FIELD]: {} }),
+    gameTools: PROJECTION_TOOLS(TOOL_DESC_OK).replace(`"${TOOL_DESC_OK}"`, "`${STANDALONE} " + TOOL_DESC_OK + "`"),
+    actionRegistry: DERIVED_REGISTRY,
+  });
+  assert.deepEqual(audit.gaps, []);
+});

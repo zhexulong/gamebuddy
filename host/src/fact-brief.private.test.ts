@@ -540,7 +540,7 @@ test("own_health_in_the_world_block: her hit points are in the text she reads, b
   const hurt = block({ ...world, health: 45 } as Snapshot);
   assert.match(hurt, /血量: 45/u, `her own health is in the block she reads: ${hurt}`);
 
-  // BARE, because the wire publishes no maximum: a `45/100` would be a number this file invented, the same rule
+  // BARE when the wire publishes no maximum: a `45/100` would be a number this file invented, the same rule
   // `formatGameStamina` follows for stamina.
   assert.equal(/血量: 45\//u.test(hurt), false, `no invented maximum beside the reading: ${hurt}`);
 
@@ -551,6 +551,21 @@ test("own_health_in_the_world_block: her hit points are in the text she reads, b
       false,
       `an unreadable health reading (${String(unreadable)}) is silence, not a full bar`,
     );
+});
+
+test("own_health_in_the_world_block: a published maximum shows health/maxHealth without inventing one", () => {
+  const block = (snapshot: Snapshot): string =>
+    composeWorldState({ snapshot, revision: 1, ageTurns: 0, ageMs: 0, contentAgeMs: 0 });
+
+  const hurt = block({ ...world, health: 45, maxHealth: 120 } as Snapshot);
+  assert.match(hurt, /血量: 45\/120/u, `published health maximum is rendered: ${hurt}`);
+  assert.equal(/maxHealth/u.test(hurt), false, `the wire identifier never reaches the text: ${hurt}`);
+
+  for (const invalid of [0, -1, Number.NaN, Number.POSITIVE_INFINITY, null, undefined]) {
+    const bare = block({ ...world, health: 45, maxHealth: invalid } as Snapshot);
+    assert.match(bare, /血量: 45(?:；|$)/u, `invalid maximum ${String(invalid)} keeps the bare reading: ${bare}`);
+    assert.equal(/血量: 45\//u.test(bare), false, `invalid maximum ${String(invalid)} never invents /100: ${bare}`);
+  }
 });
 
 test("can_water_beside_the_held_tool: the can's own water reaches the prose, and an absent reading says nothing", () => {

@@ -13,11 +13,14 @@
  * THE INVARIANT, stated over the receipt fields the Mod already emits (farmhandexecutioncontroller.shopactions.cs
  * `ShopPurchaseReceipt`, :1350-1351, and `ShopToolUpgradeEvidence`, :814):
  *
- *     money_after < money_before  =>  gained > 0  or  tool_upgraded is present
+ *     money_after < money_before  =>  gained > 0  or  tool_upgraded is present  or  recipe learned now
  *
  * A tool upgrade is the one purchase whose goods never reach the pack: the engine sets `Farmer.toolBeingUpgraded` and
- * takes the tool it upgrades (Tool.cs:875-895), and the receipt states that in `tool_upgraded`. Every other receipt that
- * moved the purse has to have moved goods into it.
+ * takes the tool it upgrades (Tool.cs:875-895), and the receipt states that in `tool_upgraded`. A recipe purchase is the
+ * other: `ShopMenu.tryToPurchaseItem` charges the purse and `Object.actionWhenPurchased` consumes the entry, while
+ * `Item.LearnRecipe` adds the recipe to the farmer's cooking/crafting table (ShopMenu.cs:1369-1378, Item.cs:598-604), so
+ * the receipt states `recipe_learned=<key>;recipe_before=false;recipe_after=true`. Every other receipt that moved the
+ * purse has to have moved goods into it.
  *
  * THE POPULATION is not a list: it is every purchase receipt the Stardew Integration suite produces, written to
  * `tools/fixtures/stardew-shop-purchase-receipts.json` by
@@ -61,11 +64,14 @@ export const GATE = "stardew_shop_purchase_pays_for_goods/v1";
 /** The corpus the Integration suite writes: one `{ scenario, detail }` per purchase receipt it produced. */
 export const CORPUS_RELATIVE_PATH = "tools/fixtures/stardew-shop-purchase-receipts.json";
 
-/** The two money fields, and the two ways a purchase can honestly have spent it. */
+/** The two money fields, and the three ways a purchase can honestly have spent it. */
 const MONEY_BEFORE = "money_before";
 const MONEY_AFTER = "money_after";
 const GAINED = "gained";
 const TOOL_UPGRADED = "tool_upgraded";
+const RECIPE_LEARNED = "recipe_learned";
+const RECIPE_BEFORE = "recipe_before";
+const RECIPE_AFTER = "recipe_after";
 
 /** A field that states a fact, as opposed to one the Mod spells `none` when the fact is absent. */
 function stated(fields, key) {
@@ -92,12 +98,14 @@ export function judgeReceipt(fields) {
   const gained = Number.parseInt(fields[GAINED] ?? "0", 10);
   const gainedGoods = Number.isSafeInteger(gained) && gained > 0;
   const upgraded = stated(fields, TOOL_UPGRADED);
+  const learnedRecipe =
+    stated(fields, RECIPE_LEARNED) && fields[RECIPE_BEFORE] === "false" && fields[RECIPE_AFTER] === "true";
   return {
     judgeable: true,
     before,
     after,
     gained: Number.isSafeInteger(gained) ? gained : null,
-    violation: gainedGoods || upgraded ? null : "spent_without_goods",
+    violation: gainedGoods || upgraded || learnedRecipe ? null : "spent_without_goods",
   };
 }
 
@@ -195,7 +203,7 @@ export function run(root = REPOSITORY_ROOT, { log = (line) => process.stdout.wri
   return {
     status: "passed",
     exit: 0,
-    message: `${GATE}: every purchase that spent its purse moved goods or a tool`,
+    message: `${GATE}: every purchase that spent its purse moved goods, a tool or a learned recipe`,
     reading,
   };
 }

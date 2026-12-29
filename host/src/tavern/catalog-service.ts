@@ -22,7 +22,12 @@ import type {
 } from "./chat-thread-store.js";
 import { type TavernPaths, tavernRevisionPath } from "./tavern-paths.js";
 import { type DialogueExamples, type Scenario, type UserPersona, validateTavernArtifact } from "./types.js";
-import type { WorldBookBinding, WorldBookPosition } from "../worldbook.js";
+import {
+  isWorldBookSurfaceVisible,
+  type WorldBookBinding,
+  type WorldBookPosition,
+  type WorldBookSurface,
+} from "../worldbook.js";
 
 export type TavernStableContextBinding = Readonly<{
   continuityId: string;
@@ -76,13 +81,20 @@ export type TavernAuthoredContextCatalog = Readonly<{
 export type TavernCompanionWorldBookSource = Readonly<{
   binding: TavernStableWorldBookBinding;
   alwaysOnPremise: string;
+  premiseSurface?: WorldBookSurface;
   /** Reviewed always-on entries (card `constant: true`); ride the stable source. */
-  constantEntries?: readonly Readonly<{ entryId: string; title: string; content: string }>[];
+  constantEntries?: readonly Readonly<{
+    entryId: string;
+    title: string;
+    content: string;
+    surface?: WorldBookSurface;
+  }>[];
   /** Keyword-gated entries; stay out of the stable prefix, become volatile candidates. */
   keywordEntries?: readonly Readonly<{
     entryId: string;
     title: string;
     content: string;
+    surface?: WorldBookSurface;
     keys?: readonly string[];
     /** The card's secondary gate; only meaningful beside `keys` and applied through `selectiveLogic`. */
     secondaryKeys?: readonly string[];
@@ -211,27 +223,37 @@ export async function materializeTavernAuthoredContextCatalog(
       ),
     );
   }
+  const companionWorldBook =
+    layers.companionWorldBook === undefined ? undefined : chatSurfaceCompanionBook(layers.companionWorldBook);
   const companionConstant =
-    layers.companionWorldBook === undefined
+    companionWorldBook === undefined
       ? undefined
-      : stableWorldInfoSource(layers.companionWorldBook, String(sources.length + 1).padStart(4, "0"));
+      : publishableStableWorldInfoSource(companionWorldBook, String(sources.length + 1).padStart(4, "0"));
   if (companionConstant !== undefined) sources.push(companionConstant);
   const managedConstant =
     layers.managedWorldInfo === undefined
       ? undefined
-      : stableWorldInfoSource(layers.managedWorldInfo, String(sources.length + 1).padStart(4, "0"));
+      : publishableStableWorldInfoSource(layers.managedWorldInfo, String(sources.length + 1).padStart(4, "0"));
   if (managedConstant !== undefined) sources.push(managedConstant);
   // Per-turn candidates of BOTH layers ride one selection list, so their total order
   // keys must stay one strictly increasing sequence: layer 1 is numbered first and
   // layer 2 continues after it. Each keeps its own trigger keys.
   const companionVolatile =
-    layers.companionWorldBook === undefined
+    companionWorldBook === undefined
       ? []
-      : deriveVolatileWorldInfoSources(layers.companionWorldBook, companionConstant!.sourceId, 0);
+      : deriveVolatileWorldInfoSources(
+          companionWorldBook,
+          companionConstant?.sourceId ?? companionWorldBook.binding.worldBookId,
+          0,
+        );
   const managedVolatile =
     layers.managedWorldInfo === undefined
       ? []
-      : deriveVolatileWorldInfoSources(layers.managedWorldInfo, managedConstant!.sourceId, companionVolatile.length);
+      : deriveVolatileWorldInfoSources(
+          layers.managedWorldInfo,
+          managedConstant?.sourceId ?? layerSourceId(layers.managedWorldInfo),
+          companionVolatile.length,
+        );
   const volatileSources = Object.freeze([...companionVolatile, ...managedVolatile]);
   // Her card's closing direction is a fact about how she ends a reply, so it is read here,
   // where the rest of her authored context is read, and it is emitted beside the hashed
@@ -316,10 +338,13 @@ function assertWorldInfoLayer(
   if (layer === undefined) return;
   if (
     !sameWorldInfoBinding(threadBinding!, layer.binding) ||
-    !validSourceContent(deriveStableWorldInfoContent(layer)) ||
     ("source" in layer.binding && hash(worldInfoContent(layer)) !== layer.binding.canonicalHash)
   )
     throw new Error("tavern_stable_context_worldbook_binding_mismatch");
+  const hasStableContent = validSourceContent(deriveStableWorldInfoContent(layer));
+  const hasVolatileOnly =
+    !("content" in layer) && layer.keywordEntries !== undefined && layer.keywordEntries.length > 0;
+  if (!hasStableContent && !hasVolatileOnly) throw new Error("tavern_stable_context_worldbook_binding_mismatch");
 }
 /** One layer's always-on content as its own `lorebook_constant` stable source. */
 function stableWorldInfoSource(
@@ -345,6 +370,27 @@ function stableWorldInfoSource(
     totalOrderKey,
     `worldbook/${layer.binding.worldBookId}/revision/${layer.binding.revision}/canonical/${layer.binding.canonicalHash}/provenance/${layer.binding.provenance}`,
   );
+}
+function chatSurfaceCompanionBook(source: TavernCompanionWorldBookSource): TavernCompanionWorldBookSource {
+  const constantEntries = source.constantEntries?.filter((entry) => isWorldBookSurfaceVisible(entry.surface, "chat"));
+  const keywordEntries = source.keywordEntries?.filter((entry) => isWorldBookSurfaceVisible(entry.surface, "chat"));
+  return Object.freeze({
+    binding: source.binding,
+    alwaysOnPremise: isWorldBookSurfaceVisible(source.premiseSurface, "chat") ? source.alwaysOnPremise : "",
+    ...(constantEntries === undefined ? {} : { constantEntries }),
+    ...(keywordEntries === undefined ? {} : { keywordEntries }),
+  });
+}
+function publishableStableWorldInfoSource(
+  layer: TavernWorldInfoSource,
+  totalOrderKey: string,
+): TavernAuthoredContextCatalog["stableSources"][number] | undefined {
+  return validSourceContent(deriveStableWorldInfoContent(layer))
+    ? stableWorldInfoSource(layer, totalOrderKey)
+    : undefined;
+}
+function layerSourceId(layer: TavernWorldInfoSource): string {
+  return "content" in layer ? managedWorldInfoSourceId(layer.binding) : layer.binding.worldBookId;
 }
 function source(
   kind: "persona" | "scenario" | "dialogue_examples" | "lorebook_constant",
@@ -714,8 +760,9 @@ export function buildGameSurfaceAuthoredCatalog(
     // rule covers both halves: the always-on entries and the keyword-gated ones.
     const renderedEntries = worldBook.book.entries.flatMap((entry) => {
       // A disabled entry is background the player switched off: it stays in her book and reaches
-      // neither the always-on block nor the per-turn candidates.
-      if (entry.enabled === false) return [];
+      // neither the always-on block nor the per-turn candidates. A Chat-only entry likewise stays
+      // out of the Game catalog.
+      if (entry.enabled === false || !isWorldBookSurfaceVisible(entry.surface, "game")) return [];
       const title = renderWorldBookText(entry.title, macros);
       const content = renderWorldBookText(entry.content, macros);
       return hasUnrenderedMacro(title) || hasUnrenderedMacro(content) ? [] : [Object.freeze({ entry, title, content })];
@@ -738,7 +785,9 @@ export function buildGameSurfaceAuthoredCatalog(
         ...(entry.position === undefined ? {} : { position: entry.position }),
         ...(entry.depth === undefined ? {} : { depth: entry.depth }),
       }));
-    const alwaysOnPremise = renderWorldBookText(worldBook.book.alwaysOnPremise, macros);
+    const alwaysOnPremise = isWorldBookSurfaceVisible(worldBook.book.premiseSurface, "game")
+      ? renderWorldBookText(worldBook.book.alwaysOnPremise, macros)
+      : "";
     sources.push(
       source(
         "lorebook_constant",

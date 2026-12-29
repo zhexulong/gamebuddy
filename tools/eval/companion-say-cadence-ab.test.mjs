@@ -39,9 +39,17 @@ test("fixture has four concise real-format say-cadence windows with required bea
       ["fishing_follow_to_lake", "partner_follow"],
     ],
   );
-  const expectedWindowSteps = 3;
+  const expectedStepsByKind = Object.freeze({
+    trip_end: ["routine", "routine", "trip_end_share"],
+    solo_routine: ["routine", "routine", "routine"],
+    partner_follow: ["routine", "follow_ack", "follow_ack"],
+  });
   for (const window of fixture.windows) {
-    assert.equal(window.steps.length, expectedWindowSteps, `step count: ${window.id}`);
+    assert.deepEqual(
+      window.steps.map((step) => step.cadenceClass),
+      expectedStepsByKind[window.kind],
+      `step cadence classes: ${window.id}`,
+    );
   }
 
   const mine = fixture.windows[0];
@@ -97,9 +105,9 @@ test("loadCadenceCheckpoint resumes matching SHA records and rejects mismatched 
     const ckpt = join(dir, "ckpt.json");
     const meta = { fixtureSha256: "f1", armASha256: "a1", armBSha256: "b1", order: "alternate" };
     assert.deepEqual(loadCadenceCheckpoint(ckpt, meta), []);
-    const written = [{ sample: 1, arm: "A", windowId: "mine_return_to_partner", steps: [] }];
-    writeFileSync(ckpt, JSON.stringify({ ...meta, records: written }), "utf8");
-    assert.equal(loadCadenceCheckpoint(ckpt, meta).length, written.length);
+    const expectedRecords = [{ sample: 1, arm: "A", windowId: "mine_return_to_partner", steps: [] }];
+    writeFileSync(ckpt, JSON.stringify({ ...meta, records: expectedRecords }), "utf8");
+    assert.deepEqual(loadCadenceCheckpoint(ckpt, meta), expectedRecords);
     assert.throws(() => loadCadenceCheckpoint(ckpt, { ...meta, armBSha256: "b2" }), /checkpoint_mismatch:armBSha256/u);
   } finally {
     rmSync(dir, { recursive: true, force: true });

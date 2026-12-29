@@ -604,7 +604,7 @@ test("after and depth segments preserve assistant role and clamp depth after the
   );
 });
 
-test("presetRequestMarkers fills char/persona/scenario/examples so prompt_order controls placement", async () => {
+test("presetRequestMarkers omits fields owned by identity/m[0] while prompt_order still orders explicit marker slots", async () => {
   const orderedPreset = {
     name: "Marker Order Fixture",
     prompts: [
@@ -639,12 +639,20 @@ test("presetRequestMarkers fills char/persona/scenario/examples so prompt_order 
         examples: Object.freeze([{ user: "Hi {{char}}", companion: "Hey {{user}}" }]),
       });
       const sources = { profile: profileWithExamples, persona: PLAYER_PERSONA, scenario: BOUND_SCENARIO };
+      assert.deepEqual(presetRequestMarkers(sources), {});
+      const explicitMarkers = Object.freeze({
+        scenario: "SCENARIO-SENTINEL-9c0d",
+        personaDescription: "PERSONA-SENTINEL-7a8b",
+        charDescription: "DESCRIPTION-SENTINEL-1a2b",
+        charPersonality: "PERSONALITY-SENTINEL-3c4d",
+        dialogueExamples: "<START>\nYou: Hi Mira\nMira: Hey USER-SENTINEL-5e6f",
+      });
       const assembly = await publishPresetRequestSegments({
         projectDir: bound.projectDir,
         presets: bound.presets,
         binding: bound.binding,
         macros: async () => presetRequestMacros(sources),
-        markers: presetRequestMarkers(sources),
+        markers: explicitMarkers,
       });
       assert.ok(assembly !== null);
       assert.deepEqual(assembly.pass.unfilled, []);

@@ -955,7 +955,7 @@ function shutdownBuildServers() {
 /**
  * `null` when the volume holding `path` has room, otherwise the code this run refuses with.
  *
- * @param path A path on the volume the run writes (the repository root, where the log and the staging tree go).
+ * @param path A path on the volume the run writes (the explicit run root when supplied, else the repository root).
  */
 export function freeSpaceVerdict(path, minimumBytes = LOOP_MIN_FREE_BYTES, measure = diskSpace) {
   const reading = measure(path, minimumBytes);
@@ -972,7 +972,7 @@ export async function main(argv) {
   // trees this harness writes have no drain, so the disk is the only bound - this refuses by name BEFORE the game starts
   // instead of dying mid-write. An unmeasurable volume is refused too, because "I could not read the free space" is not
   // "there is room".
-  const diskVerdict = freeSpaceVerdict(REPOSITORY_ROOT);
+  const diskVerdict = freeSpaceVerdict(request.runRoot ?? REPOSITORY_ROOT);
   if (diskVerdict !== null) throw new Error(diskVerdict);
   // AND THE OTHER RESOURCE WINDOWS REFUSES A PROCESS FOR. MEASURED 2026-12-08: the launch-parity fixture could not be started while
   // 66.07 GB of a 74.36 GB commit limit was in use - `CreateProcess` answered `ERROR_NOT_ENOUGH_MEMORY (0x800700e8)` - and the same

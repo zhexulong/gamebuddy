@@ -1,13 +1,17 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { GAME_DELIVERY_PACING } from "./companion-delivery-pacing.js";
 import {
   attachNativeCompanionContent,
   CHAT_TRANSCRIPT_DELIVERY_UNIT,
+  NATIVE_BUBBLE_DELIVERY_UNIT,
   NATIVE_BUBBLE_SCAFFOLDING,
+  NATIVE_BUBBLE_STAGE_DIRECTION,
   type NativeCompanionContentEvent,
   type NativeCompanionContentOptions,
   type NativeCompanionContentSinks,
+  TURN_WITHHELD,
 } from "./native-companion-content.js";
 
 type Listener = (event: NativeCompanionContentEvent) => void;
@@ -823,4 +827,88 @@ test("hands every final text the stop reason Pi recorded, and only `length` can 
     await observer.close();
     assert.deepEqual(finals, [expected]);
   }
+});
+
+function attachTurnBubble(fx: ReturnType<typeof fakeSession>, finals: string[]) {
+  const observer = attachNativeCompanionContent(
+    fx.session,
+    {
+      onPreviewDelta: async () => undefined,
+      onFinalText: async (value) => {
+        finals.push(value);
+      },
+      onRejected: async () => assert.fail("unexpected rejection"),
+    },
+    {
+      stageDirection: NATIVE_BUBBLE_STAGE_DIRECTION,
+      scaffolding: NATIVE_BUBBLE_SCAFFOLDING,
+      deliveryUnit: NATIVE_BUBBLE_DELIVERY_UNIT,
+      pacing: GAME_DELIVERY_PACING,
+    },
+  );
+  observer.open();
+  observer.openPreviews();
+  return observer;
+}
+
+function emitTurnMessage(
+  fx: ReturnType<typeof fakeSession>,
+  content: readonly unknown[],
+  stopReason: "stop" | "toolUse",
+): void {
+  fx.emit({ type: "message_start", message: assistant([], stopReason) });
+  fx.emit({ type: "message_end", message: assistant(content, stopReason) });
+}
+
+test("steering a pending plain-text epoch delivers its bubble before rearming the next epoch", async () => {
+  const fx = fakeSession();
+  const finals: string[] = [];
+  const observer = attachTurnBubble(fx, finals);
+  const firstEpoch = "行，我明天上午想去森林南边转转。";
+  emitTurnMessage(fx, [text(firstEpoch)], "stop");
+  assert.deepEqual(finals, [], "the plain-text reply is still pending before deliverTurn");
+
+  const flushed = observer.rearmTurnDeliveryForSteer();
+  await flush();
+  assert.equal(flushed?.delivered, 1, "the pending epoch bubble is flushed by rearm instead of being wiped");
+  assert.deepEqual(finals, [firstEpoch], "the steered world-facts turn still delivers the epoch it replaced");
+
+  emitTurnMessage(fx, [toolCall], "toolUse");
+  assert.deepEqual(observer.deliverTurn(), {
+    delivered: 0,
+    reason: TURN_WITHHELD.nothingToSay,
+  });
+  await flush();
+  assert.deepEqual(finals, [firstEpoch], "the silent tool tail neither drops nor re-delivers the opened bubble");
+
+  const secondEpoch = "早啊，这就去地里看看。";
+  emitTurnMessage(fx, [text(secondEpoch)], "stop");
+  const second = observer.deliverTurn();
+  await observer.close();
+  assert.equal(second.delivered, 1, "a later epoch that speaks still owns its own bubble");
+  assert.deepEqual(finals, [firstEpoch, secondEpoch]);
+});
+
+test("rearming after a stardew_say epoch neither double-delivers it nor blocks the next epoch", async () => {
+  const fx = fakeSession();
+  const finals: string[] = [];
+  const observer = attachTurnBubble(fx, finals);
+  const spoken = observer.deliverToolSpeech("先用说的。");
+  await flush();
+  assert.equal(spoken.delivered, 1);
+  assert.deepEqual(finals, ["先用说的。"]);
+
+  assert.equal(observer.rearmTurnDeliveryForSteer(), undefined);
+  await flush();
+  assert.deepEqual(
+    finals,
+    ["先用说的。"],
+    "rearm never turns an already-delivered tool speech bubble into a second one",
+  );
+
+  emitTurnMessage(fx, [text("再说一句。")], "stop");
+  const second = observer.deliverTurn();
+  await observer.close();
+  assert.equal(second.delivered, 1);
+  assert.deepEqual(finals, ["先用说的。", "再说一句。"]);
 });

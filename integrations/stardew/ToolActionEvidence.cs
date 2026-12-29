@@ -90,6 +90,13 @@ internal static partial class ToolActionEvidence
         "tool_selected", "tool_before", "slot_before", "tool_restored",
     });
 
+    internal static readonly IReadOnlyList<string> FishingJunk = Array.AsReadOnly(new[]
+    {
+        "location", "target", "tile", "junk_qualified_item_id", "display_name", "cast_to_credit_ms",
+        "bait_before", "bait_left", "bait_consumed", "stamina_before", "stamina_after", "stamina_delta",
+        "inventory_before", "inventory_after", "phase",
+    });
+
     internal static Dictionary<string, string> SelectionFacts(DeclaredToolSelection selection) => new()
     {
         ["tool_selected"] = selection.Category,

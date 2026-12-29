@@ -30,6 +30,11 @@ import {
 import { planNearestOrder, planPathLength, planShortestOrder } from "./body-program-path-order.js";
 import { planSecondSowRefusal } from "./body-program-planting.js";
 import {
+  planWaterActionPopulation,
+  planWaterProviderNode,
+  WATERING_CAN_CLAIM_CATEGORY,
+} from "./body-program-water-dependency.js";
+import {
   MAX_REPORTED_PLAN_CALLS,
   type PlanAcceptedStep,
   type PlanCallAccount,
@@ -692,19 +697,6 @@ const SLOT_ARGUMENT_NAME = "slot";
 
 /** The published action whose one job is putting the body on (or beside) a tile; a transition's approach step uses it. */
 const MOVE_TO_TILE_ACTION_ID = "move_to_tile";
-
-/**
- * The surface's own claim word for the watering can - the ONE declaration that says an action swings that can.
- *
- * The population `planWaterBudget` counts is derived from it rather than listed here: every action whose `tool:` claim
- * names the can spends its water, so `water_crop`, `water_pet_bowl` and `water_slime_hutch_trough` are all bounded by the
- * same reading and a fourth one joins in the change that declares it. `refill_watering_can` names the same can and is the
- * one exception - it is the action that FILLS it.
- */
-const WATERING_CAN_CLAIM_CATEGORY = "watering_can";
-
-/** The published action whose one job is filling the can: it spends no water and tops the can up to its maximum. */
-const REFILL_WATERING_CAN_ACTION_ID = "refill_watering_can";
 
 /**
  * The id prefixes a plan node carries, so a reader can tell the compiler's own nodes from the author's.
@@ -1940,14 +1932,10 @@ function planWaterBudget(
   snapshot: Snapshot,
   actions: readonly PublishedPlanAction[],
 ): Readonly<{ refusal: string | null; unmeasured: readonly string[] }> {
-  const watering = actions.filter(
-    (action) =>
-      action.actionId !== REFILL_WATERING_CAN_ACTION_ID &&
-      action.toolRequirement.declared &&
-      action.toolRequirement.category === WATERING_CAN_CLAIM_CATEGORY,
-  );
-  const spends = (node: PlanNode): boolean => watering.some((action) => action.actionId === node.actionId);
-  const written = nodes.filter((node) => spends(node) || node.actionId === REFILL_WATERING_CAN_ACTION_ID);
+  const population = planWaterActionPopulation(actions);
+  const watering = actions.filter((action) => population.consumers.has(action.actionId));
+  const spends = (node: PlanNode): boolean => population.consumers.has(node.actionId);
+  const written = nodes.filter((node) => spends(node) || population.producers.has(node.actionId));
   const spenders = [...new Set(written.filter(spends).map((node) => node.actionId))];
   if (spenders.length === 0) return Object.freeze({ refusal: null, unmeasured: Object.freeze([]) });
   const slots = new Set<number>();
@@ -2575,6 +2563,7 @@ function newPlanScriptState(
   observation: StardewTileObservation,
   source: string,
 ): PlanScriptState {
+  const waterActions = planWaterActionPopulation(actions);
   return {
     nodes: [],
     refusal: null,
@@ -2603,6 +2592,8 @@ function newPlanScriptState(
     worldTileByNode: new Map(),
     callOfNode: new Map(),
     movesActorActionIds: planMovedActorActionIds(actions),
+    waterConsumerActionIds: waterActions.consumers,
+    waterProducerActionIds: waterActions.producers,
     clearedTiles: new Map(),
     snapshotReadsAfterClear: [],
     observedTargetIdTiles: new Set(),
@@ -2898,6 +2889,8 @@ type PlanScriptState = {
    * there - which is the whole reason the effect classes exist.
    */
   movesActorActionIds: ReadonlySet<string>;
+  waterConsumerActionIds: ReadonlySet<string>;
+  waterProducerActionIds: ReadonlySet<string>;
   /**
    * The tiles this script's own steps clear an occupant from: the tile key, and the clearing action that took it.
    *
@@ -4677,8 +4670,9 @@ function emitPlanStep(
   // tile but the map the dropped transition led to. See `planPlaceReach` for the rule, its declarations and its limit.
   const tile = planWorldTileOf(action, canonical);
   const producer = tile === null ? undefined : planProducerNodeOnTile(state, tile)?.nodeId;
+  const waterProvider = planWaterProviderNode(action, state);
   const consumed = Object.freeze([
-    ...new Set([producer, placeProvider].filter((nodeId): nodeId is string => nodeId !== undefined)),
+    ...new Set([producer, placeProvider, waterProvider].filter((nodeId): nodeId is string => nodeId !== undefined)),
   ]);
   const previous = state.nodes[state.nodes.length - 1]?.nodeId;
   if (tile !== null) state.worldTileByNode.set(authorNodeId, tile);
@@ -5145,6 +5139,7 @@ type PackedAuthoredRun = Readonly<{
   length: number;
   action: PublishedPlanAction;
   steps: PackingResult["steps"];
+  consumed: readonly string[];
 }>;
 
 /** Every run of authored steps this program can be packed into, in written order. */
@@ -5171,8 +5166,8 @@ function authoredRuns(
  * The run that starts at `start`, or `null` when that step cannot begin one.
  *
  * A run is ONE action, ONE charge and a filled rectangle, and every step of it must be one the author wrote as a single
- * tile with no consumer of its own: the packing replaces whole steps, so a step that carries an edge is not a tile in a
- * rectangle, it is a step on top of something.
+ * tile with the same external dependencies: packing replaces whole steps, so a run whose members consume different
+ * predecessors is not a rectangle of interchangeable tiles.
  */
 function authoredRunAt(
   state: PlanScriptState,
@@ -5194,7 +5189,12 @@ function authoredRunAt(
     const node = state.nodes[index]!;
     if (!node.nodeId.startsWith(PLAN_AUTHOR_NODE_PREFIX)) break;
     if (node.actionId !== action.actionId) break;
-    if (node.dependsOn.length > 0 || planIntegerOf(node.arguments.charge) !== charge) break;
+    if (
+      node.dependsOn.length !== first.dependsOn.length ||
+      node.dependsOn.some((id, position) => id !== first.dependsOn[position]) ||
+      planIntegerOf(node.arguments.charge) !== charge
+    )
+      break;
     const key = tileKeyOf(node.arguments);
     if (key === null || seen.has(key)) break;
     const x = planIntegerOf(node.arguments.x);
@@ -5216,7 +5216,7 @@ function authoredRunAt(
   if (ceiling === undefined || charge > ceiling) return null;
   const packing = packAreaSteps({ area, kind: "charged_rectangle", maximumCharge: ceiling });
   if (packing.status !== "packed" || packing.steps.length >= length) return null;
-  return Object.freeze({ first: start, length, action, steps: packing.steps });
+  return Object.freeze({ first: start, length, action, steps: packing.steps, consumed: first.dependsOn });
 }
 
 /** The bounding box of a set of tiles: the rectangle a run of them can be packed as. */
@@ -5295,7 +5295,7 @@ function packAuthoredRuns(state: PlanScriptState, snapshot: Snapshot, actions: r
           y: Object.freeze({ type: "integer" as const, canonicalValue: String(step.y) }),
           charge: Object.freeze({ type: "integer" as const, canonicalValue: String(step.charge) }),
         }),
-        consumed: Object.freeze([]),
+        consumed: run.consumed,
         call,
       });
       for (const tile of footprintTiles({ x: step.x, y: step.y }, TOOL_FOOTPRINT_TILES_BY_CHARGE[step.charge]!, "y"))

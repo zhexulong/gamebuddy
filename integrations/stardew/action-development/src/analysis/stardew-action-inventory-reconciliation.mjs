@@ -52,6 +52,7 @@
 
 import { B2_METHOD_VERDICTS } from "./stardew-b2-method-verdicts.mjs";
 import { REJECTED_LAYER_VERDICTS } from "./stardew-rejected-layer-verdicts.mjs";
+import { collectSchemaRowPaths } from "./stardew-schema-row-paths.mjs";
 import { readFileSync, readdirSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -2926,12 +2927,7 @@ function locationBoundBindings(text) {
   return bindings;
 }
 
-/**
- * Every published family's row type and its wire fields, resolved through the schema's own `$ref`.
- *
- * The family name is the schema's own camelCase key, so nothing here singularises a name by hand: `cropTargets`
- * names `$defs/cropTarget`, and that definition's `properties` ARE the fields the wire publishes.
- */
+/** Every published family's row type and its wire fields, resolved through `$defs/$ref`. */
 export function publishedRowFields(schema) {
   const definitions = schema?.$defs;
   const properties = definitions?.snapshot?.properties;
@@ -2943,7 +2939,9 @@ export function publishedRowFields(schema) {
     const definition = reference.slice(reference.lastIndexOf("/") + 1);
     const declared = definitions[definition];
     if (declared?.properties === undefined) continue;
-    rows.set(family, { definition, fields: Object.keys(declared.properties) });
+    const paths = new Map();
+    collectSchemaRowPaths(definitions, definition, "", paths);
+    rows.set(family, { definition, fields: Object.keys(declared.properties), paths });
   }
   return rows;
 }

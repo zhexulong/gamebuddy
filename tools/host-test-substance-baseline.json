@@ -1,6 +1,6 @@
 {
   "schema": "gamebuddy-test-quality-ledger/v1",
-  "dated": "2026-12-28",
+  "dated": "2026-12-29",
   "note": "Host test cases whose claim is weaker than their title, measured at this commit. A record of debt, not an acceptance of it: delete an entry by strengthening the case, never by recording more.",
   "reasons": {
     "host_test_bare_catch": "the catch either needs a named reason it is swallowed or needs the assertion its `try` was written for",

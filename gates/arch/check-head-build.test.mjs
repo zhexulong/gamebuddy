@@ -38,7 +38,16 @@
  */
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync, writeSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+  writeSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
@@ -50,8 +59,10 @@ import {
   linkNativeHelperPairs,
   measureHeadTests,
   missingRestoreAssets,
+  reapStaleHeadBuildWorktrees,
   renderReport,
   runHeadBuild,
+  runLayer,
   runTestFile,
   stageNativeHelperInDistTest,
   worktreeBlockedReason,
@@ -870,4 +881,102 @@ test("buildWorkspacePackages compiles committed workspace tsconfig before Host r
   assert.equal(failed?.name, "host");
   assert.equal(failed?.exitCode, 2);
   assert.equal(failed?.diagnostics.length, 1);
+});
+
+test("reapStaleHeadBuildWorktrees removes dead-PID trees without touching live-PID dirs or junction targets", () => {
+  const root = makeRepository({ "vendor/sub/index.js": "export {};\n" });
+  const container = scratch("hb-reap-container");
+  const targetModules = scratch("hb-live-node-modules");
+  const markerFile = join(targetModules, "keep-me.txt");
+  writeFileSync(markerFile, "intact", "utf8");
+
+  const deadTree = join(container, "gb-head-build-999001");
+  const runner = gitRunnerFor(root);
+  const added = runner(["worktree", "add", "--detach", deadTree, "HEAD"], root);
+  assert.equal(added.status, 0);
+  symlinkSync(targetModules, join(deadTree, "node_modules"), "junction");
+
+  const liveTree = join(container, "gb-head-build-999002");
+  mkdirSync(liveTree, { recursive: true });
+  const foreignDir = join(container, "unrelated-dir");
+  mkdirSync(foreignDir, { recursive: true });
+
+  const result = reapStaleHeadBuildWorktrees({
+    container,
+    root,
+    git: runner,
+    currentPid: 999003,
+    isPidAlive: (pid) => pid === 999002,
+  });
+
+  assert.equal(result.examined, 2);
+  assert.deepEqual(result.removed, [{ path: deadTree, pid: 999001 }]);
+  assert.deepEqual(result.active, [{ path: liveTree, pid: 999002 }]);
+  assert.equal(existsSync(deadTree), false);
+  assert.equal(existsSync(liveTree), true);
+  assert.equal(existsSync(foreignDir), true);
+  assert.equal(readFileSync(markerFile, "utf8"), "intact");
+  const worktreeList = runner(["worktree", "list", "--porcelain"], root).stdout;
+  assert.equal(worktreeList.includes("gb-head-build-999001"), false);
+});
+
+test("runHeadBuild reaps dead-PID leftovers inside container automatically before creating its own worktree", () => {
+  const root = makeRepository();
+  const container = scratch("hb-autorun-container");
+  const deadTree = join(container, "gb-head-build-888001");
+  mkdirSync(deadTree, { recursive: true });
+  writeFileSync(join(deadTree, "leftover.txt"), "stale", "utf8");
+
+  const report = runHeadBuild({
+    root,
+    container,
+    layers: [GREEN("host"), GREEN("mod")],
+    git: gitRunnerFor(root),
+    isPidAlive: () => false,
+  });
+
+  assert.equal(report.status, "passed");
+  assert.equal(existsSync(deadTree), false);
+});
+
+test("runLayer builds workspace preProjects before host typecheck and reports preProject errors", () => {
+  const root = scratch("hb-preproject-root");
+  const preProj = "packages/voice-protocol/tsconfig.json";
+  mkdirSync(dirname(join(root, preProj)), { recursive: true });
+  writeFileSync(join(root, preProj), "{}\n", "utf8");
+
+  const calls = [];
+  const layer = {
+    name: "host",
+    command: process.execPath,
+    args: ["host/node_modules/typescript/lib/tsc.js", "--project", "host/tsconfig.json", "--noEmit"],
+    preProjects: [preProj],
+    diagnostic: /error TS\d+/u,
+  };
+  const passed = runLayer({
+    layer,
+    root,
+    run: (_cmd, args) => {
+      calls.push(args);
+      return { status: 0, error: null, pid: 1 };
+    },
+  });
+  assert.equal(passed.outcome, "passed");
+  assert.equal(calls.length, 2);
+  assert.deepEqual(calls[0], ["host/node_modules/typescript/lib/tsc.js", "--project", preProj]);
+
+  const red = runLayer({
+    layer,
+    root,
+    run: (_cmd, args, opts) => {
+      if (args.includes(preProj)) {
+        writeSync(opts.stdio[1], "packages/voice-protocol/src/index.ts(1,1): error TS2304: nope\n");
+        return { status: 2, error: null, pid: 1 };
+      }
+      throw new Error("main host compile must not run when preProject failed");
+    },
+  });
+  assert.equal(red.outcome, "failed");
+  assert.equal(red.exitCode, 2);
+  assert.deepEqual(red.diagnostics, ["packages/voice-protocol/src/index.ts(1,1): error TS2304: nope"]);
 });

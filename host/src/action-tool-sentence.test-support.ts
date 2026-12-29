@@ -20,11 +20,20 @@ export function presentationSentence(source: string, actionId: string): string {
   assert.notEqual(table, -1, "game-tools.ts declares no sentence table, so no tool can mount with words");
   const escaped = actionId.replaceAll(/[.*+?^${}()|[\]\\]/gu, "\\$&");
   const row = new RegExp(
-    `(?:^|[^A-Za-z0-9_$])${escaped}\\s*:\\s*(["'])((?:\\\\[\\s\\S]|(?!\\1)[^\\\\])*)\\1`,
+    `(?:^|[^A-Za-z0-9_$])${escaped}\\s*:\\s*(["'\`])((?:\\\\[\\s\\S]|(?!\\1)[^\\\\])*)\\1`,
     "u",
   ).exec(shape.slice(table));
   assert.ok(row !== null, `game-tools.ts declares no presentation for ${actionId}, so its tool mounts with no words`);
-  const sentence = row[2];
+  const quote = row[1];
+  let sentence = row[2];
   assert.ok(sentence !== undefined, `the ${actionId} row carries words`);
+  if (quote === "`") {
+    sentence = sentence.replaceAll(/\$\{([A-Za-z_$][\w$]*)\}/gu, (_, name: string) => {
+      const declaration = new RegExp(`const ${name} = (["'])((?:\\\\[\\s\\S]|(?!\\1)[^\\\\])*)\\1`, "u").exec(shape);
+      assert.ok(declaration?.[2] !== undefined, `game-tools.ts does not declare the template constant ${name}`);
+      return declaration[2];
+    });
+    sentence = sentence.replaceAll(/\\`/gu, "`").replaceAll(/\\"/gu, '"');
+  }
   return sentence;
 }

@@ -158,11 +158,13 @@ public sealed class FalseNormalObservationAndShopTests
             SeedShopData(),
             out int stockCount,
             out List<string> stockItemIds,
-            out Dictionary<string, int> priceByQualifiedItemId);
+            out Dictionary<string, int> priceByQualifiedItemId,
+            out Dictionary<string, bool> recipeByQualifiedItemId);
 
         readable.Should().BeFalse("the caller must be able to tell an unreadable stock from an empty shop");
         stockCount.Should().Be(0);
         stockItemIds.Should().BeEmpty();
         priceByQualifiedItemId.Should().BeEmpty();
+        recipeByQualifiedItemId.Should().BeEmpty();
     }
 }

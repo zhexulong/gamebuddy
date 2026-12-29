@@ -346,20 +346,34 @@ function npcs(snapshot: Snapshot, query: string): LookupAnswer | LookupUnknown {
   };
 }
 
+function stockPricesById(
+  row: Readonly<Record<string, unknown>>,
+): ReadonlyMap<string, Readonly<{ price: number; isRecipe: boolean }>> {
+  const stock = new Map<string, Readonly<{ price: number; isRecipe: boolean }>>();
+  if (Array.isArray(row.stockPrices)) {
+    for (const entry of row.stockPrices) {
+      if (typeof entry !== "object" || entry === null) continue;
+      const { qualifiedItemId, price, isRecipe } = entry as Record<string, unknown>;
+      if (typeof qualifiedItemId === "string" && typeof price === "number" && !stock.has(qualifiedItemId))
+        stock.set(qualifiedItemId, { price, isRecipe: isRecipe === true });
+    }
+  }
+  return stock;
+}
+
 function allSellsOf(row: Readonly<Record<string, unknown>>): readonly AffordanceCounterSell[] {
   const ids = Array.isArray(row.stockItemIds)
     ? row.stockItemIds.filter((id): id is string => typeof id === "string" && id.length > 0)
     : [];
-  const prices = new Map<string, number>();
-  if (Array.isArray(row.stockPrices)) {
-    for (const entry of row.stockPrices) {
-      if (typeof entry !== "object" || entry === null) continue;
-      const { qualifiedItemId, price } = entry as Record<string, unknown>;
-      if (typeof qualifiedItemId === "string" && typeof price === "number" && !prices.has(qualifiedItemId))
-        prices.set(qualifiedItemId, price);
-    }
-  }
-  return ids.map((qualifiedItemId) => ({ qualifiedItemId, price: prices.get(qualifiedItemId) ?? null }));
+  const stock = stockPricesById(row);
+  return ids.map((qualifiedItemId) => {
+    const priced = stock.get(qualifiedItemId);
+    return {
+      qualifiedItemId,
+      price: priced?.price ?? null,
+      ...(priced?.isRecipe === true ? { isRecipe: true } : {}),
+    };
+  });
 }
 
 function shops(snapshot: Snapshot, query: string): LookupAnswer | LookupUnknown {
@@ -580,8 +594,9 @@ export const MAX_AFFORDANCE_COUNTERS = 3;
  */
 export const MAX_COUNTER_SELLS = 4;
 
-/** One thing a counter sells, and the number the menu charges for one unit of it (`null` when it published no price). */
-type AffordanceCounterSell = Readonly<{ qualifiedItemId: string; price: number | null }>;
+/** One thing a counter sells, the number the menu charges for one unit of it (`null` when it published no price), and
+ * whether that row is a recipe rather than the edible item it borrows its name from. */
+type AffordanceCounterSell = Readonly<{ qualifiedItemId: string; price: number | null; isRecipe?: true }>;
 
 /**
  * One shop counter in the shape `shop_purchase` takes it: the id to pass, the tile to walk to, whether the body can trade
@@ -619,18 +634,15 @@ function sellsOf(row: Readonly<Record<string, unknown>>): readonly AffordanceCou
   const ids = Array.isArray(row.stockItemIds)
     ? row.stockItemIds.filter((id): id is string => typeof id === "string" && id.length > 0)
     : [];
-  const prices = new Map<string, number>();
-  if (Array.isArray(row.stockPrices)) {
-    for (const entry of row.stockPrices) {
-      if (typeof entry !== "object" || entry === null) continue;
-      const { qualifiedItemId, price } = entry as Record<string, unknown>;
-      if (typeof qualifiedItemId === "string" && typeof price === "number" && !prices.has(qualifiedItemId))
-        prices.set(qualifiedItemId, price);
-    }
-  }
-  return ids
-    .slice(0, MAX_COUNTER_SELLS)
-    .map((qualifiedItemId) => ({ qualifiedItemId, price: prices.get(qualifiedItemId) ?? null }));
+  const stock = stockPricesById(row);
+  return ids.slice(0, MAX_COUNTER_SELLS).map((qualifiedItemId) => {
+    const priced = stock.get(qualifiedItemId);
+    return {
+      qualifiedItemId,
+      price: priced?.price ?? null,
+      ...(priced?.isRecipe === true ? { isRecipe: true } : {}),
+    };
+  });
 }
 
 function counterOf(row: Readonly<Record<string, unknown>>, at: AffordanceNearest): AffordanceCounter {

@@ -244,6 +244,7 @@ ShopPurchasabilityTests.cs	game	StardewValley, ShopOwnerData
 ShopPurchaseCurrencySourceShapeTests.cs	reference-tree	StardewValleyDecompiled (ShopMenu.cs :304/:371/:885-888, Utility.cs :4217); /ref/ is gitignored, so a hosted checkout has no reference tree
 ShopPurchasePriceComparisonTests.cs	game	StardewValley
 ShopSaleReachTests.cs	game	Xna, Netcode, StardewValley, Item, Farmer, IClickableMenu, ISoundsHelper, Game1, ShopMenu, ClickableTextureComponent, SpriteBatch, Vector2, StackDrawType, Color, SoundsHelper, GameLocation, SoundContext, ICue
+ShopRecipePurchaseTests.cs	mod-assembly	ExecutionManager
 ShopToolUpgradePurchaseTests.cs	mod-assembly	ExecutionManager
 SleepAndAdvanceDayLifecycleTests.cs	mod-assembly	SleepAndAdvanceDayLifecycleConfig
 SlimeHutchTroughActionTests.cs	mod-assembly	Handlers
@@ -434,3 +435,4 @@ VerbRulingAdmissionTests.cs	mod-assembly	ExecutionManager, BombBlastPolicy, Star
 ContentDataQueryGeometryTests.cs	mod-assembly	ContentDataQuery, StardewValley, Microsoft.Xna
 PairedCompanionAdvancedFarmSetupTests.cs	mod-assembly	PairedCompanionAdvancedFarmSetup, StardewValley, HeadlessGameWorld
 PlaceOwnedObjectSprinklerAndSlotResolutionTests.cs	mod-assembly	ExecutionManager, StardewValley, Microsoft.Xna, ActionRunnerHarness, HeadlessGameWorld
+UnwalkableToolApproachClearGateTests.cs	mod-assembly	ExecutionManager, TargetFamilyWorld@TargetFamilyCompletenessTests.cs, ToolApproachClearStepTests, ToolSwingProcessScope, TileStopWindow, StardewValley, Game1, Microsoft.Xna, HeadlessGameWorld

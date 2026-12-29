@@ -43,7 +43,9 @@ public sealed record BridgeSnapshotDelta(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Money = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? LocationDisplayName = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? LocationId = null,
-    IReadOnlyList<BridgeLevelUpRecipe>? PendingLevelUpRecipes = null)
+    IReadOnlyList<BridgeLevelUpRecipe>? PendingLevelUpRecipes = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? MaxStamina = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? MaxHealth = null)
 {
     /// <summary>Project a full snapshot to its body/clock/meta delta bound to <paramref name="spatialRevision"/>.</summary>
     public static BridgeSnapshotDelta FromSnapshot(BridgeSnapshot snapshot, long spatialRevision) =>
@@ -85,5 +87,7 @@ public sealed record BridgeSnapshotDelta(
             LocationId: snapshot.LocationId,
             PendingLevelUpRecipes: snapshot.PendingLevelUpRecipes,
             FishingAdmitsHere: snapshot.FishingAdmitsHere,
-            Money: snapshot.Money);
+            Money: snapshot.Money,
+            MaxStamina: snapshot.MaxStamina,
+            MaxHealth: snapshot.MaxHealth);
 }

@@ -221,9 +221,16 @@ function readContextEvidence(dbPath, scope = {}) {
   try {
     const projectPath = typeof scope.projectPath === "string" ? scope.projectPath : null;
     const memories = db.prepare("SELECT id, category, status, content, source_type FROM memories ORDER BY id").all();
+    const noteColumns = new Set(
+      db
+        .prepare("PRAGMA table_info(notes)")
+        .all()
+        .map((column) => column.name),
+    );
+    const triggerSelect = noteColumns.has("trigger_kind") ? ", trigger_kind" : "";
     const notes = db
       .prepare(
-        "SELECT id, status, ongoing_kind, save_id, voiced_session_id, written_at_total_days, content FROM notes ORDER BY id",
+        `SELECT id, status, ongoing_kind, save_id, voiced_session_id, written_at_total_days${triggerSelect}, content FROM notes ORDER BY id`,
       )
       .all();
     const projectScoped = { projectPath, memories: memories.length, notes: notes.length };
@@ -484,8 +491,17 @@ export function renderEvidenceMarkdown(evidence) {
     lines.push("");
     lines.push(`## ${basename(run.runRoot)}`);
     lines.push(
-      `- state: \`${run.state}\` · reason: \`${run.reasonCode}\` · daysRun: \`${run.daysRun}\` · duration: \`${run.durationSeconds}s\``,
+      `- state: \`${run.state}\` · reason: \`${run.reasonCode}\` · allSlicesPassed: \`${run.allSlicesPassed}\` · daysRun: \`${run.daysRun}\` · duration: \`${run.durationSeconds}s\``,
     );
+    if (Array.isArray(run.days) && run.days.length > 0) {
+      const daysSummary = run.days
+        .map(
+          (day) =>
+            `day ${String(day.dayOf)}(${String(day.taskId)}): accepted=${String(day.accepted)} (${String(day.purposeState ?? "-")})`,
+        )
+        .join("; ");
+      lines.push(`- days summary: ${daysSummary}`);
+    }
     lines.push(
       `- runtime host build: \`${run.provenance?.runtime?.hostBuildDetail ?? "not_measured"}\` · tscExit=\`${run.provenance?.runtime?.hostBuildTscExit ?? "not_measured"}\``,
     );
@@ -536,6 +552,15 @@ export function renderEvidenceMarkdown(evidence) {
     lines.push(
       `- memory digest: \`${run.memory?.digest ?? "not_measured"}\` · memories=${run.memory?.memories.length ?? 0} notes=${run.memory?.notes.length ?? 0}`,
     );
+    if (Array.isArray(run.memory?.notes) && run.memory.notes.length > 0) {
+      lines.push(`- note scope (${run.memory.notes.length}):`);
+      for (const note of run.memory.notes) {
+        const trigger = note.trigger_kind === undefined ? "" : ` trigger_kind=${String(note.trigger_kind ?? "none")}`;
+        lines.push(
+          `  - note #${String(note.id)}: status=${String(note.status ?? "none")} ongoing_kind=${String(note.ongoing_kind ?? "none")}${trigger} save_id=${String(note.save_id ?? "none")} written_at_total_days=${String(note.written_at_total_days ?? "none")} voiced_session_id=${String(note.voiced_session_id ?? "none")}`,
+        );
+      }
+    }
     if (run.memory?.recallDecisions)
       lines.push(`- recall decisions: \`${JSON.stringify(run.memory.recallDecisions)}\``);
     lines.push(`- trace digest: \`${run.traceDigest}\``);

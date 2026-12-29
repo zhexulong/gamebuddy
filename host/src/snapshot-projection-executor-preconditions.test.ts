@@ -122,8 +122,10 @@ const NO_PRECONDITION_STATED: Readonly<Record<string, string>> = Object.freeze({
     "The clock and calendar, read straight from the game's own values. The hour decides nothing about an action - `sleep` ends the day on request at any hour - so no condition is being stated here.",
   "Location:":
     "The map's own `NameOrUniqueName` and tile. The map is where the actor IS; it states no requirement on where an action may run, and the line that does (`Sleep:`) names its own verdict field.",
+  "Body:":
+    "Stamina, exhaustion and health. Physiology read from the snapshot; the line states no admissibility condition.",
   "Farming:":
-    "Stamina, health, soil count and the `canTill`/`canWater` flags. Those two are the surface's own ADVERTISEMENT (`capabilities`, published by `FarmhandCapabilityPublication`), not a per-tile admission: whether a particular tile may be tilled is `till_soil`'s own refusal (`not_tillable`), and this line claims nothing about a tile.",
+    "Soil count and the `canTill`/`canWater` flags. Those two are the surface's own ADVERTISEMENT (`capabilities`, published by `FarmhandCapabilityPublication`), not a per-tile admission: whether a particular tile may be tilled is `till_soil`'s own refusal (`not_tillable`), and this line claims nothing about a tile.",
   "Tools:":
     "The tool slots and the equipped tool. Identity, count and the slot the tool-family actions address; no condition is stated about the world.",
   "Carrying:":

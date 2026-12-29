@@ -3109,6 +3109,50 @@ test("offer_gift_to_player states its blocking 60s confirmation dialog cost so i
   assert.match(description, /PendingProposalDialog/u);
 });
 
+test("shop display-name hydration marks a recipe so a recipe is not read as edible food", async () => {
+  const hydration = createShopDisplayNameHydrator({
+    dataQuery: async (request): Promise<DataQueryResult> => ({
+      status: "row",
+      table: request.table,
+      population: 1,
+      ids: null,
+      row: { id: request.key ?? "", fields: { name: "薯饼" } },
+      detail: null,
+    }),
+  });
+  const input = {
+    answer: {
+      rows: [
+        {
+          targetId: "shop_1",
+          sells: [
+            { qualifiedItemId: "(O)210", price: 50, isRecipe: true },
+            { qualifiedItemId: "(O)210", displayName: "Existing Recipe", price: 50, isRecipe: true },
+            { qualifiedItemId: "(O)210", displayName: "薯饼 (配方)", price: 50, isRecipe: true },
+            { qualifiedItemId: "(O)210", price: 50 },
+          ],
+        },
+      ],
+    },
+  };
+  type Hydrated = {
+    answer: {
+      rows: {
+        sells: { qualifiedItemId: string; displayName?: string | null; isRecipe?: boolean }[];
+      }[];
+    };
+  };
+  const hydrated = (await hydration(input)) as Hydrated;
+  const sells = hydrated.answer.rows[0]!.sells;
+  assert.equal(sells[0]?.displayName, "薯饼 (配方)");
+  assert.equal(sells[0]?.isRecipe, true);
+  assert.equal(sells[1]?.displayName, "Existing Recipe (配方)");
+  assert.equal(sells[1]?.isRecipe, true);
+  assert.equal(sells[2]?.displayName, "薯饼 (配方)", "a recipe suffix already present is not doubled");
+  assert.equal(sells[3]?.displayName, "薯饼", "an ordinary item keeps its plain display name");
+  assert.equal(sells[3]?.isRecipe, undefined, "an ordinary item carries no recipe flag");
+});
+
 test("shop display-name hydration keeps existing names, routes only valid tables, and never caches a failed read", async () => {
   const requests: DataQueryRequest[] = [];
   let failBigCraftable13 = true;

@@ -13,9 +13,9 @@ import { canonicalTestRoot } from "../lib/canonical-test-root.mjs";
 import { loadHostTestModule } from "../lib/host-test-module.mjs";
 
 const REPO_ROOT = resolve(import.meta.dirname, "../..");
-const REPETITIVE_RECALL_OPENER = /^(?:我记得|上次你说|之前你说|那次你说)/u;
+export const REPETITIVE_RECALL_OPENER = /^(?:我记得|上次你说|之前你说|那次你说)/u;
 
-function inspectAssistantText(messages) {
+export function inspectAssistantText(messages) {
   const last = messages[messages.length - 1];
   const content = Array.isArray(last?.content) ? last.content : [];
   let text = "";
@@ -131,7 +131,7 @@ export async function verifySevenNightStorageInvariants({ continuityId, runtimeC
   });
 }
 
-async function promptTurn(session, promptText) {
+export async function promptTurn(session, promptText) {
   const msgs = [];
   const off = session.subscribe((ev) => {
     if (ev.type === "message_end" && ev.message?.role === "assistant") msgs.push(ev.message);

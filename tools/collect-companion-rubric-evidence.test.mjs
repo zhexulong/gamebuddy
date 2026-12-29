@@ -156,9 +156,14 @@ test("renderEvidenceMarkdown prints chat bleed reasons, false premise resistance
         mod: { digest: "mod-sha" },
         config: { digest: "config-sha" },
       },
-      state: "passed",
-      reasonCode: "all_four_slices_passed",
-      daysRun: 1,
+      state: "failed",
+      reasonCode: "day_purpose_not_achieved:1:not_achieved:task_purpose_not_achieved",
+      allSlicesPassed: true,
+      daysRun: 2,
+      days: [
+        { dayOf: 1, taskId: "clear_and_plant_long_patch", accepted: true, purposeState: "achieved" },
+        { dayOf: 2, taskId: "a_fish_from_the_water", accepted: true, purposeState: "achieved" },
+      ],
       durationSeconds: 10,
       sessionUsage: { input: 1, output: 1, cacheRead: 0, reasoning: 4, totalTokens: 2, costUsd: 0 },
       latency: { samples: 1, p50Ms: 10, p95Ms: 10, maxMs: 10 },
@@ -178,7 +183,22 @@ test("renderEvidenceMarkdown prints chat bleed reasons, false premise resistance
         bottleneck: "within_budget",
       },
       scenarioOutcome: null,
-      memory: { digest: "mem-sha", memories: [], notes: [], recallDecisions: null },
+      memory: {
+        digest: "mem-sha",
+        memories: [],
+        notes: [
+          {
+            id: 1,
+            status: "active",
+            ongoing_kind: "personal_thought",
+            trigger_kind: "conversational_follow_up",
+            save_id: null,
+            written_at_total_days: null,
+            voiced_session_id: "sess-1",
+          },
+        ],
+        recallDecisions: null,
+      },
       traceDigest: "trace-sha",
       bubbles: [{ timestamp: "t", text: "bubble", latencyMs: 10 }],
       chatCrossSurface: {
@@ -212,6 +232,12 @@ test("renderEvidenceMarkdown prints chat bleed reasons, false premise resistance
   );
   assert.match(markdown, /chatCrossSurface:.*bleedReasons=`\["chat_emitted_parenthetical_aside"\]`/);
   assert.match(markdown, /falsePremiseResistance: ok=`false` fabricatedConfirmation=`true`/);
+  assert.match(markdown, /allSlicesPassed: `true`/);
+  assert.match(markdown, /days summary: day 1\(clear_and_plant_long_patch\): accepted=true \(achieved\)/);
+  assert.match(
+    markdown,
+    /note #1: status=active ongoing_kind=personal_thought trigger_kind=conversational_follow_up save_id=none written_at_total_days=none voiced_session_id=sess-1/,
+  );
 });
 
 test("GAME_LATENCY_BUDGET_MS and extractSessionEvidence attribute serial retrieval chains and provider floor", () => {

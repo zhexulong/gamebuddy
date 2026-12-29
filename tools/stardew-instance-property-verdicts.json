@@ -19,7 +19,6 @@
       "root": true,
       "why": "the ground object: forage, machines, chests' base, rocks, seeds, fertilizer, debris-adjacent props",
       "families": [
-        "forageTargets",
         "itemTargets",
         "machineTargets",
         "worldObjectTargets",
@@ -143,7 +142,7 @@
       "root": true,
       "why": "petting, feeding and collecting produce address a FarmAnimal",
       "families": [
-        "farmAnimalPetTargets",
+        "petTargets",
         "animalProductTargets"
       ]
     },
@@ -156,7 +155,7 @@
         "doorTargets",
         "fixedInteractionPoints",
         "soilTiles",
-        "forageTargets",
+        "itemTargets",
         "machineTargets",
         "chests",
         "farmBuildingTargets",
@@ -171,7 +170,7 @@
         "rockSourceTargets",
         "crabPotPlacementTargets",
         "worldObjectTargets",
-        "farmAnimalPetTargets",
+        "petTargets",
         "villagerWhereabouts",
         "fishPondTargets",
         "mailboxTargets",
@@ -206,7 +205,6 @@
       "families": [
         "inventoryItemFacts",
         "toolSlots",
-        "forageTargets",
         "itemTargets",
         "seedTargets",
         "fertilizerTargets",
@@ -216,7 +214,8 @@
         "warpItemTargets",
         "machineTargets",
         "crabPotPlacementTargets",
-        "worldObjectTargets"
+        "worldObjectTargets",
+        "shopTargets"
       ]
     },
     {
@@ -249,9 +248,8 @@
       "why": "the base of NPC and FarmAnimal: a position, a facing and a sprite",
       "families": [
         "villagerWhereabouts",
-        "farmAnimalPetTargets",
-        "animalProductTargets",
         "petTargets",
+        "animalProductTargets",
         "horseTargets",
         "npcRelationshipTargets"
       ]
@@ -315,7 +313,7 @@
     {
       "property": "Furniture.sittingFarmers",
       "verdict": "deliberately_absent",
-      "reason": "which multiplayer farmers are seated on this piece right now; transient attachment state with no world fact in it",
+      "reason": "which multiplayer farmers are seated on this piece right now; `sit_seat` gates its `sit_seat_occupied` refusal on this engine set, and the seated others are named by `otherFarmers` rather than a second row field",
       "expires": "row_field:worldObjectTargets.sittingFarmers"
     },
     {
@@ -351,19 +349,19 @@
     {
       "property": "Object.isSpawnedObject",
       "verdict": "deliberately_absent",
-      "reason": "a day-start drop is published BY BEING in `forageTargets`; a flag on every object row would restate the family's membership",
+      "reason": "a day-start drop is published BY BEING in `itemTargets`; a flag on every object row would restate the family's membership",
       "expires": "row_field:worldObjectTargets.isSpawnedObject"
     },
     {
       "property": "Object.questItem",
       "verdict": "deliberately_absent",
-      "reason": "quest state belongs to the player's quest log, which no target family addresses; the item's identity is its qualified item id",
+      "reason": "a quest item flag on a placed world object is distinct from `dailyQuestTargets`/`specialOrderTargets` and the player quest log the board actions address; the row publishes the object identity, not quest bookkeeping",
       "expires": "row_field:worldObjectTargets.questItem"
     },
     {
       "property": "Object.questId",
       "verdict": "deliberately_absent",
-      "reason": "same fact as `questItem`: the quest is the log's subject, not the object row's",
+      "reason": "same fact as `questItem`: the quest id belongs to the player quest log read by `dailyQuestTargets`/`specialOrderTargets`, not to the placed object row",
       "expires": "row_field:worldObjectTargets.questId"
     },
     {
@@ -495,7 +493,7 @@
     {
       "property": "Object.orderData",
       "verdict": "deliberately_absent",
-      "reason": "special-order data belongs to the order board, which no target family addresses",
+      "reason": "a placed object special-order flag is distinct from the order board the `specialOrderTargets` family and `accept_special_order` address; the object row publishes identity and placement, not the order bookkeeping the engine stamps when a quest item is created",
       "expires": "row_field:worldObjectTargets.orderData"
     },
     {
@@ -537,26 +535,26 @@
     {
       "property": "Item.netName",
       "verdict": "published",
-      "field": "forageTargets.displayName",
+      "field": "itemTargets.displayName",
       "witness": "RequireDisplayName(pair.Value.QualifiedItemId)"
     },
     {
       "property": "Item.parentSheetIndex",
       "verdict": "deliberately_absent",
       "reason": "the sprite sheet index of the item, a client-side lookup from the qualified id every row publishes",
-      "expires": "row_field:forageTargets.parentSheetIndex"
+      "expires": "row_field:itemTargets.parentSheetIndex"
     },
     {
       "property": "Item.itemId",
       "verdict": "published",
-      "field": "forageTargets.qualifiedItemId",
+      "field": "itemTargets.qualifiedItemId",
       "witness": "pair.Value.QualifiedItemId"
     },
     {
       "property": "Item.isRecipe",
-      "verdict": "deliberately_absent",
-      "reason": "recipe items are addressed by `craftingRecipeTargets`/`cookingRecipeTargets`, whose membership IS the fact",
-      "expires": "row_field:inventoryItemFacts.isRecipe"
+      "verdict": "published",
+      "field": "shopTargets.stockPrices.isRecipe",
+      "witness": "isRecipe ? true : null"
     },
     {
       "property": "Item.quality",
@@ -567,7 +565,7 @@
     {
       "property": "Item.stack",
       "verdict": "published",
-      "field": "forageTargets.stack",
+      "field": "itemTargets.stack",
       "witness": "pair.Value.Stack"
     },
     {
@@ -616,7 +614,7 @@
       "property": "Chest.playerChoiceColor",
       "verdict": "published",
       "field": "colorTargets.color",
-      "witness": "chest!.playerChoiceColor.Value"
+      "witness": "ExecutionManager.DescribeChestPaintColor(chest!)"
     },
     {
       "property": "Chest.playerChest",
@@ -1522,13 +1520,13 @@
       "property": "Character.currentLocationRef",
       "verdict": "published",
       "field": "villagerWhereabouts.location",
-      "witness": "location.NameOrUniqueName"
+      "witness": "ExecutionManager.LocationLabel(location)"
     },
     {
       "property": "FarmAnimal.isSwimming",
       "verdict": "deliberately_absent",
       "reason": "see `Character.swimming`: the tile row carries the water",
-      "expires": "row_field:farmAnimalPetTargets.isSwimming"
+      "expires": "row_field:petTargets.isSwimming"
     },
     {
       "property": "FarmAnimal.currentProduce",
@@ -1539,151 +1537,151 @@
     {
       "property": "FarmAnimal.friendshipTowardFarmer",
       "verdict": "published",
-      "field": "farmAnimalPetTargets.friendship",
+      "field": "petTargets.friendship",
       "witness": "animal.friendshipTowardFarmer.Value"
     },
     {
       "property": "FarmAnimal.skinID",
       "verdict": "deliberately_absent",
       "reason": "which skin the animal is drawn with",
-      "expires": "row_field:farmAnimalPetTargets.skinId"
+      "expires": "row_field:petTargets.skinId"
     },
     {
       "property": "FarmAnimal.age",
       "verdict": "deliberately_absent",
       "reason": "an animal's age decides its produce tier, and the produce is published by `animalProductTargets` when it exists",
-      "expires": "row_field:farmAnimalPetTargets.age"
+      "expires": "row_field:petTargets.age"
     },
     {
       "property": "FarmAnimal.daysOwned",
       "verdict": "deliberately_absent",
       "reason": "how many days the animal has been owned: purchase bookkeeping",
-      "expires": "row_field:farmAnimalPetTargets.daysOwned"
+      "expires": "row_field:petTargets.daysOwned"
     },
     {
       "property": "FarmAnimal.health",
       "verdict": "deliberately_absent",
       "reason": "an animal's health only falls when it is left unfed, which `fullness` is the actionable half of",
-      "expires": "row_field:farmAnimalPetTargets.health"
+      "expires": "row_field:petTargets.health"
     },
     {
       "property": "FarmAnimal.produceQuality",
       "verdict": "deliberately_absent",
       "reason": "see `Item.quality`: no row carries quality yet",
-      "expires": "row_field:farmAnimalPetTargets.produceQuality"
+      "expires": "row_field:petTargets.produceQuality"
     },
     {
       "property": "FarmAnimal.daysSinceLastLay",
       "verdict": "deliberately_absent",
       "reason": "the animal's next produce is published by `animalProductTargets` when it is there, which is the actionable fact",
-      "expires": "row_field:farmAnimalPetTargets.daysSinceLastLay"
+      "expires": "row_field:petTargets.daysSinceLastLay"
     },
     {
       "property": "FarmAnimal.happiness",
       "verdict": "deliberately_absent",
       "reason": "petting and feeding move this, and the row publishes the two facts the companion acts on: `friendship` and the feed trough's hay",
-      "expires": "row_field:farmAnimalPetTargets.happiness"
+      "expires": "row_field:petTargets.happiness"
     },
     {
       "property": "FarmAnimal.fullness",
       "verdict": "deliberately_absent",
       "reason": "fullness is what feeding changes; the feed trough row carries the hay state the action reads",
-      "expires": "row_field:farmAnimalPetTargets.fullness"
+      "expires": "row_field:petTargets.fullness"
     },
     {
       "property": "FarmAnimal.wasAutoPet",
       "verdict": "published",
-      "field": "farmAnimalPetTargets.wasAutoPet",
+      "field": "petTargets.wasAutoPet",
       "witness": "animal.wasAutoPet.Value"
     },
     {
       "property": "FarmAnimal.wasPet",
       "verdict": "published",
-      "field": "farmAnimalPetTargets.wasPet",
+      "field": "petTargets.pettedToday",
       "witness": "animal.wasPet.Value"
     },
     {
       "property": "FarmAnimal.allowReproduction",
       "verdict": "deliberately_absent",
       "reason": "whether the animal may reproduce; no row addresses breeding",
-      "expires": "row_field:farmAnimalPetTargets.allowReproduction"
+      "expires": "row_field:petTargets.allowReproduction"
     },
     {
       "property": "FarmAnimal.type",
       "verdict": "published",
-      "field": "farmAnimalPetTargets.animalType",
+      "field": "petTargets.type",
       "witness": "animal.type.Value"
     },
     {
       "property": "FarmAnimal.buildingTypeILiveIn",
       "verdict": "deliberately_absent",
       "reason": "which building an animal lives in is the `animalDoorTargets` address",
-      "expires": "row_field:farmAnimalPetTargets.buildingTypeILiveIn"
+      "expires": "row_field:petTargets.buildingTypeILiveIn"
     },
     {
       "property": "FarmAnimal.myID",
       "verdict": "deliberately_absent",
       "reason": "the animal's engine id is its identity, and the row publishes `targetId` for that",
-      "expires": "row_field:farmAnimalPetTargets.myID"
+      "expires": "row_field:petTargets.myID"
     },
     {
       "property": "FarmAnimal.ownerID",
       "verdict": "deliberately_absent",
       "reason": "which multiplayer farmer owns the animal; ownership decides who may pet it, which the Mod checks against the live animal",
-      "expires": "row_field:farmAnimalPetTargets.ownerId"
+      "expires": "row_field:petTargets.ownerId"
     },
     {
       "property": "FarmAnimal.parentId",
       "verdict": "deliberately_absent",
       "reason": "the animal's parent, kept for breeding bookkeeping",
-      "expires": "row_field:farmAnimalPetTargets.parentId"
+      "expires": "row_field:petTargets.parentId"
     },
     {
       "property": "FarmAnimal.netHomeInterior",
       "verdict": "deliberately_absent",
       "reason": "the interior the animal returns to at night",
-      "expires": "row_field:farmAnimalPetTargets.homeInterior"
+      "expires": "row_field:petTargets.homeInterior"
     },
     {
       "property": "FarmAnimal.hasEatenAnimalCracker",
       "verdict": "deliberately_absent",
       "reason": "an animal cracker is a one-off item whose effect is produce quality, which no row carries yet",
-      "expires": "row_field:farmAnimalPetTargets.hasEatenAnimalCracker"
+      "expires": "row_field:petTargets.hasEatenAnimalCracker"
     },
     {
       "property": "FarmAnimal.moodMessage",
       "verdict": "deliberately_absent",
       "reason": "the HUD message the engine prints about the animal's mood; the petting row publishes the friendship the message explains",
-      "expires": "row_field:farmAnimalPetTargets.moodMessage"
+      "expires": "row_field:petTargets.moodMessage"
     },
     {
       "property": "FarmAnimal.isEating",
       "verdict": "deliberately_absent",
       "reason": "whether the animal is in its eating animation",
-      "expires": "row_field:farmAnimalPetTargets.isEating"
+      "expires": "row_field:petTargets.isEating"
     },
     {
       "property": "FarmAnimal.doFarmerPushEvent",
       "verdict": "deliberately_absent",
       "reason": "the event the engine fires when the animal pushes the farmer",
-      "expires": "row_field:farmAnimalPetTargets.farmerPushEvent"
+      "expires": "row_field:petTargets.farmerPushEvent"
     },
     {
       "property": "FarmAnimal.doBuildingPokeEvent",
       "verdict": "deliberately_absent",
       "reason": "the event the engine fires when the animal pokes its building",
-      "expires": "row_field:farmAnimalPetTargets.buildingPokeEvent"
+      "expires": "row_field:petTargets.buildingPokeEvent"
     },
     {
       "property": "FarmAnimal.doDiveEvent",
       "verdict": "deliberately_absent",
       "reason": "the event the engine fires when the animal dives",
-      "expires": "row_field:farmAnimalPetTargets.diveEvent"
+      "expires": "row_field:petTargets.diveEvent"
     },
     {
       "property": "GameLocation.animals",
       "verdict": "published",
-      "field": "farmAnimalPetTargets.targetId",
+      "field": "petTargets.targetId",
       "witness": "animal"
     },
     {
@@ -1731,7 +1729,7 @@
     {
       "property": "GameLocation.mapSeats",
       "verdict": "deliberately_absent",
-      "reason": "where a villager may sit; no action addresses a seat, and the sitting position is not a world fact an action chooses from",
+      "reason": "static GameLocation.mapSeats are seat anchors no registered action addresses; `sit_seat` addresses placed `Furniture` seats published in `worldObjectTargets`, not a location seat list",
       "expires": "row_field:fixedInteractionPoints.mapSeats"
     },
     {
@@ -1822,19 +1820,19 @@
       "property": "GameLocation.isFarm",
       "verdict": "deliberately_absent",
       "reason": "NO ROW FAMILY IS ABOUT A LOCATION YET: the snapshot carries `location` as a scalar and the ground rows carry `surface`/`surfaceOwner`, so 'is this the farm' is answerable only by the name; a location row family is the fix and this entry expires when one publishes it",
-      "expires": "row_field:locationFacts.isFarm"
+      "expires": "row_field:warps.isFarm"
     },
     {
       "property": "GameLocation.isOutdoors",
       "verdict": "deliberately_absent",
       "reason": "see `GameLocation.isFarm`: there is no location row family, and outdoors/indoors is the one attribute the mine and the greenhouse make worth having",
-      "expires": "row_field:locationFacts.isOutdoors"
+      "expires": "row_field:warps.isOutdoors"
     },
     {
       "property": "GameLocation.isGreenhouse",
       "verdict": "deliberately_absent",
       "reason": "see `GameLocation.isFarm`: a greenhouse is the case that made the scene layer exist (a companion two tiles from one naming a cauliflower), and it needs a location row rather than a field smuggled onto a crop row",
-      "expires": "row_field:locationFacts.isGreenhouse"
+      "expires": "row_field:warps.isGreenhouse"
     },
     {
       "property": "GameLocation.isStructure",
@@ -1930,7 +1928,7 @@
       "property": "GameLocation.Animals",
       "verdict": "deliberately_absent",
       "reason": "the capitalised alias of the same farm-animal dictionary the animals entry publishes",
-      "expires": "row_field:farmAnimalPetTargets.animals"
+      "expires": "row_field:petTargets.animals"
     },
     {
       "property": "GameLocation.Root",

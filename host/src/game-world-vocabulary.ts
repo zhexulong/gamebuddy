@@ -274,15 +274,28 @@ export function weatherRecallCues(weather: unknown, zh: boolean): readonly strin
  * the bar.
  * </p>
  */
-export function formatGameStamina(stamina: number | undefined, exhausted: boolean | undefined, zh: boolean): string {
+export function formatGameStamina(
+  stamina: number | undefined,
+  exhausted: boolean | undefined,
+  zh: boolean,
+  maxStamina?: number | null,
+): string {
   if (stamina === undefined || !Number.isFinite(stamina)) return "";
-  // Rounding in TENTHS rather than dividing by 0.1: `x / 0.1 * 0.1` reintroduces the noise it was meant to remove
-  // (`254.20001` -> `254.20000000000002`), while an integer count of tenths prints its shortest exact spelling.
-  const tenths = Math.round(stamina * STAMINA_TENTHS_PER_UNIT);
-  const shown = String(tenths / STAMINA_TENTHS_PER_UNIT);
-  const value = zh ? `体力: ${shown}` : `stamina: ${shown}`;
+  const shown = formatWorldTenths(stamina);
+  const hasMax = typeof maxStamina === "number" && Number.isFinite(maxStamina) && maxStamina > 0;
+  const reading = hasMax ? `${shown}/${formatWorldTenths(maxStamina)}` : shown;
+  const value = zh ? `体力: ${reading}` : `stamina: ${reading}`;
   if (exhausted !== true) return value;
   return zh ? `${value}（已疲惫）` : `${value} (exhausted)`;
+}
+
+/**
+ * Rounding in TENTHS rather than dividing by 0.1: `x / 0.1 * 0.1` reintroduces the noise it was meant to remove
+ * (`254.20001` -> `254.20000000000002`), while an integer count of tenths prints its shortest exact spelling.
+ */
+export function formatWorldTenths(value: number): string {
+  const tenths = Math.round(value * STAMINA_TENTHS_PER_UNIT);
+  return String(tenths / STAMINA_TENTHS_PER_UNIT);
 }
 
 /** The tenths one unit of the stamina reading is shown at: the game's own spending precision, and the noise's floor. */
@@ -327,7 +340,7 @@ export type GameEnvironmentFactsSource = Pick<
   | "mineLevel"
   | "deepestMineLevel"
 > &
-  Readonly<{ stamina?: number; exhausted?: boolean }>;
+  Readonly<{ stamina?: number; exhausted?: boolean; maxStamina?: number | null }>;
 
 /** One row of the wire's `toolSlots` family: the slot that holds a tool, its native label, its tier, and its word. */
 type ToolSlotRow = NonNullable<Snapshot["toolSlots"]>[number];
@@ -1268,7 +1281,7 @@ export function composeGameEnvironmentFacts(
     worldFact(formatNearbyVillagers(source, zh)),
     worldFact(formatUnwateredCrops(source, zh)),
     worldFact(formatChestsSummary(source, zh)),
-    bodyFact(formatGameStamina(source.stamina, source.exhausted, zh)),
+    bodyFact(formatGameStamina(source.stamina, source.exhausted, zh, source.maxStamina)),
   ].filter((fact) => fact.text !== "");
 }
 

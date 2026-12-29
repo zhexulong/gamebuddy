@@ -423,7 +423,8 @@ export function projectGameSnapshotContext(
       // why an earlier version of this line claimed the day ends anywhere. The Mod publishes the answer
       // (`sleepAdmitsHere`, from the same `HomeOf` declaration the refusal comes from) and `sleepDayEndText` states it.
       ...(clock.timeOfDay >= SLEEP_HINT_FROM_TIME_OF_DAY ? [sleepDayEndText(snapshot.sleepAdmitsHere)] : []),
-      `- Farming: Stamina=${snapshot.stamina}, Exhausted=${snapshot.exhausted === true}, Health=${snapshot.health}, SoilTiles=${farming.soilTilesCount}, CanTill=${farming.canTill}, CanWater=${farming.canWater}`,
+      `- Body: Stamina=${snapshot.stamina}, Exhausted=${snapshot.exhausted === true}, Health=${snapshot.health}`,
+      `- Farming: SoilTiles=${farming.soilTilesCount}, CanTill=${farming.canTill}, CanWater=${farming.canWater}`,
       `- Tools: Slots=${inventory.inventorySlots}, Equipped=${currentTool}, Labels=${toolLabels.join(", ")}`,
       `- Carrying: ${carryingText(inventory.carrying)}`,
       `- Animals: ${pets.length > 0 ? pets.map((pet) => `${pet.type}(${pet.stationary ? "stationary" : "moving"})`).join(", ") : "none within range"}]`,

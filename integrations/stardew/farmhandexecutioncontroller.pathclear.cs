@@ -190,9 +190,12 @@ internal sealed partial class ExecutionManager
         }
 
         PathClearStep step = plan.Clears[0];
+        Vector2 protectedTarget = leg.Kind == PathClearLegKind.Approach
+            ? leg.Walk.RequestedTile ?? leg.Walk.TargetTile
+            : leg.Walk.TargetTile;
         if (leg.Kind == PathClearLegKind.Approach
-            && step.X == (int)leg.Walk.TargetTile.X
-            && step.Y == (int)leg.Walk.TargetTile.Y)
+            && step.X == (int)protectedTarget.X
+            && step.Y == (int)protectedTarget.Y)
         {
             // THE TILE THE ACTION WORKS ON IS THE ACTION'S OWN. An approach leg whose chain head is the very tile the
             // action was asked to work on would have the path clear DO the action: the swing would take the target out and

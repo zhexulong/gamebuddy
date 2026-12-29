@@ -2067,20 +2067,14 @@ internal sealed partial class ExecutionManager
                             ? string.Empty : DescribeApproachRange(footprint[0].X, footprint[0].Y)));
             }
 
-            // THE STEP A WALLED RING CAN STILL TAKE: `move_to_tile` already walks to the blocker's `stand_at` tile in
-            // this world, and refusing in place left her standing still (`multiplayer-loop-dd3a784b`: 17 consecutive
-            // `no_reachable_approach` at `cut_weeds`, ended only by abandoning the action). The goal is the target with
-            // the adjacent arrival every tool swing uses, so a route that opens resumes into native range.
+            IReadOnlyList<(int X, int Y)> approachTiles = ApproachTileSelector.StandableCandidates(footprint, isStandable, stance);
             LocalMoveSpec towardsTarget = new(executionId, requestId, new Vector2(anchor.X, anchor.Y), true, this.revision, this.tick + deadlineTicks, requestedDeadlineMs);
-            if (this.controller.TryStartClearApproach(towardsTarget, Game1.player, this.tick, out string? clearStep))
+            if (approachTiles.Count > 0 && this.controller.TryStartClearApproach(towardsTarget, Game1.player, this.tick, approachTiles, out string? clearStep, out (int X, int Y)? approachGoal) && approachGoal is { } clearGoal)
             {
                 this.slots.ToolApproach.Assign(new LocalApproachSpec(executionId, requestId, actionId, location.NameOrUniqueName, anchor.X, anchor.Y, expectedTargetId, onArrival, this.revision, requestedDeadlineMs, resolveLiveTargetTile, reaimCount));
                 this.slots.Active.Assign(towardsTarget);
-                // THE APPROACH IS THE ARRIVAL THE CHAIN BELONGS TO. This leg ends at the blocker exactly as a `move_to_tile`
-                // walk does, and measured `multiplayer-loop-b7aa8017` recorded four `clear_step_blocked` here while every
-                // walk in the same run cut its way through - because the chain was armed by the walk's own caller and not
-                // by this one. It is armed by the one function for both, so the arrival has one policy to answer to.
-                string chained = this.ArmPathClearance(towardsTarget, PathClearLegKind.Approach, PathClearancePolicy.MaximumClears, out string? armed)
+                LocalMoveSpec clearingLeg = towardsTarget with { TargetTile = new Vector2(clearGoal.X, clearGoal.Y), AllowAdjacentArrival = false, RequestedTile = new Vector2(anchor.X, anchor.Y) };
+                string chained = this.ArmPathClearance(clearingLeg, PathClearLegKind.Approach, PathClearancePolicy.MaximumClears, out string? armed)
                     ? armed!
                     : $"path_clear=unarmed;path_clear_leg={PathClearLegWord(PathClearLegKind.Approach)}";
                 if (reaimContinuation)
