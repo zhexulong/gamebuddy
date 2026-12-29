@@ -233,7 +233,7 @@ if (import.meta.main) {
   const session = await connectNativeLocalClient(config, { loadModule: loadDistTestClient });
   try {
     const { bindLocalStardewBridgeBodyNodeAdmission } = await loadDistTestClient(
-      "games/stardew/local-stardew-bridge.js",
+      "extensions/stardew/local-stardew-bridge.js",
     );
     const responder = createLocalAdmissionResponder(session.client);
     bindLocalStardewBridgeBodyNodeAdmission(session.client, responder);

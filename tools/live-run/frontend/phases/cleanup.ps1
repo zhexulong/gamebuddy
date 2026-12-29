@@ -133,9 +133,9 @@ if (-not $done) {
 Log "=== 3. orphan sweep: this run's own guardian/host processes ==="
 # The population is THIS run's stage root inside the executable path - not a path FORM and not an image name.
 # Both of those named processes this run never started: measured 2026-11-20 on `frontend--r12`, the predicate
-# `ExecutablePath -like '*\\?\*GameBuddy*'` killed pid 20304, another lane's GameBuddy.Desktop.Tests Host
-# (`\\?\C:\Users\long\AppData\Local\Temp\GameBuddy.Desktop.Tests\b5bf2f14…\Programs\GameBuddy\…\runtime\node.exe`,
-# started 04:06:35), and `Name -like '*Guardian*'` would equally claim an operator's installed GameBuddy.
+# `ExecutablePath -like '*\\?\*GameBuddy*'` killed pid 20304, another lane's older desktop-test Host
+# (an elevated TEMP-root path, started 04:06:35), and `Name -like '*Guardian*'` would equally claim an
+# operator's installed GameBuddy.
 # A process this run launched runs out of this run's stage root; that is the fact, so that is the query.
 function Test-RunOwnedPath([string]$exePath) {
   if ([string]::IsNullOrWhiteSpace($exePath)) { return $false }

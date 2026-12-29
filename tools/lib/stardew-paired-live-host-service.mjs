@@ -38,7 +38,7 @@ function hasMaterialTuple(material) {
 export async function issuePairedFarmhandManifest(material, isActive = () => true, deps = {}) {
   if (!hasMaterialTuple(material)) return false;
   const loadModule = deps.loadModule ?? loadHostTestModule;
-  const attachment = await loadModule("games/stardew/stardew-attachment.js");
+  const attachment = await loadModule("extensions/stardew/stardew-attachment.js");
   const flow = new attachment.StardewAttachmentFlow({
     sessionDirectory: material.sessionDirectory,
     sessionToken: material.sessionToken,

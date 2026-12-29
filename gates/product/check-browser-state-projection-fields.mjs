@@ -94,24 +94,24 @@ export const UNPUBLISHED_PROJECTION_FIELDS = Object.freeze({
   role: {
     reason:
       "The embodied role an attestation would name. Nothing this projection may read publishes one: " +
-      "`host/src/games/stardew/stardew-role-lifecycle-view.ts` declares no role attestation member, and the production " +
-      "player-launched reader (`host/src/composition/stardew/player-launched-game-presentation.ts`) reports only the " +
+      "`host/src/extensions/stardew/stardew-role-lifecycle-view.ts` declares no role attestation member, and the production " +
+      "player-launched reader (`host/src/extensions/stardew/player-launched-game-presentation.ts`) reports only the " +
       "player-external slot; the board renders `role !== \"companion\"` as the truthful 'no companion yet' until an " +
       "attestation surface exists.",
-    owedBy: "host/src/games/stardew/stardew-role-lifecycle-view.ts",
+    owedBy: "host/src/extensions/stardew/stardew-role-lifecycle-view.ts",
   },
   companionName: {
     reason:
       "The companion's own name, which travels with the role attestation above: no reader in this projection carries " +
       "it, and a name invented here would be the surface naming a companion the Host has not attested.",
-    owedBy: "host/src/games/stardew/stardew-role-lifecycle-view.ts",
+    owedBy: "host/src/extensions/stardew/stardew-role-lifecycle-view.ts",
   },
   selectedSave: {
     reason:
       "The save id inside the selected world. The world-binding reader publishes the opaque `worldRef` that " +
       "`selectedWorld` carries and no save identity beside it, so this field waits on a save-selection surface rather " +
       "than on a renderer.",
-    owedBy: "host/src/composition/stardew/player-launched-game-presentation.ts",
+    owedBy: "host/src/extensions/stardew/player-launched-game-presentation.ts",
   },
 });
 

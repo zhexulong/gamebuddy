@@ -610,7 +610,7 @@ const DECLARED = Object.freeze([
   // not skip the other.
   Object.freeze({
     kind: "silent-catch",
-    path: "host/src/composition/stardew/continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.ts",
+    path: "host/src/extensions/stardew/continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.ts",
     symbol: "closeRejectedReceiptBackedLaunch",
     reason: "cleanup of an already-rejected launch; the validation failure being raised is the fact the caller needs",
     witness: "/* preserve validation failure */",
@@ -702,24 +702,6 @@ const DECLARED = Object.freeze([
   }),
   Object.freeze({
     kind: "silent-catch",
-    path: "tools/conformance/desktop/world.mjs",
-    symbol: "dispose",
-    reason:
-      "test-suite teardown of the registration key and install tree: an already-absent key is the requested outcome, and a tree still held open is reported by the next run's registration guard",
-    witness: "// A registration already gone is the state this teardown wanted.",
-    sites: 2,
-  }),
-  Object.freeze({
-    kind: "silent-catch",
-    path: "tools/conformance/desktop/world.mjs",
-    symbol: "teardownRecords",
-    reason:
-      "a corrupt teardown record is returned as record:null under its file name, so the reading names it and does not count it as a teardown record",
-    witness: "return { name, record: null };",
-    sites: 1,
-  }),
-  Object.freeze({
-    kind: "silent-catch",
     path: "tools/lib/companion-narrative-telemetry.mjs",
     symbol: "classifyThinkingLanguages",
     reason:
@@ -788,6 +770,42 @@ const DECLARED = Object.freeze([
     reason:
       "the catch returns { unreadable: <trace name and parse error> }, which gradeObserveDurations turns into verdict unreadable rather than not_measured or passed",
     witness: "unreadable: `${trace.name}:",
+    sites: 1,
+  }),
+  Object.freeze({
+    kind: "silent-catch",
+    path: "gates/meta/check-gate-defensibility.mjs",
+    symbol: "probeCandidatePaths",
+    reason:
+      "the probe walk skips a directory it cannot read so an unreadable candidate directory cannot be mistaken for a sidecar probe ruling; the gate's own verdicts are asserted on the readable probes it found",
+    witness: "return;",
+    sites: 1,
+  }),
+  Object.freeze({
+    kind: "silent-catch",
+    path: "packages/voice/scripts/run-deepseek-live-run.mjs",
+    symbol: "probeMimoTts",
+    reason:
+      "the TTS probe returns undefined after stopping its best-effort mixer; a failed stop cannot turn a failed probe into a ready verdict",
+    witness: "try { mixer.stop(); } catch {}",
+    sites: 2,
+  }),
+  Object.freeze({
+    kind: "silent-catch",
+    path: "packages/voice/scripts/run-streaming-3turn.mjs",
+    symbol: "probeMimoTts",
+    reason:
+      "the TTS probe returns undefined after stopping its best-effort mixer; a failed stop cannot turn a failed probe into a ready verdict",
+    witness: "try { mixer.stop(); } catch {}",
+    sites: 2,
+  }),
+  Object.freeze({
+    kind: "silent-catch",
+    path: "tools/eval/companion-long-context-recall-eval.mjs",
+    symbol: "disposeRuntimeSession",
+    reason:
+      "the caller's cleanup result already reports disposal failure; this best-effort session disposal helper does not rethrow so one cleanup step cannot mask another",
+    witness: "// Disposal failures are represented by the cleanup result, not hidden.",
     sites: 1,
   }),
 ]);

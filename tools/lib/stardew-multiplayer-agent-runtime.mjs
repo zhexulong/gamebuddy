@@ -49,7 +49,7 @@ import {
  * THE EMITTED MODULES, THROUGH THE ONE SEAM.
  *
  * This block used to build `file://` URLs off `host/dist-test` and import them by name, which pinned it to the flat layout:
- * the moment the game's modules moved under `host/src/games/stardew/`, the first import threw `ERR_MODULE_NOT_FOUND` inside
+ * the moment the game's modules moved under `host/src/extensions/stardew/`, the first import threw `ERR_MODULE_NOT_FOUND` inside
  * the AI client's child process and the whole paired run died with `action_failed` and no report at all. `loadHostTestModule`
  * resolves a name from the tree that exists, refuses a missing or ambiguous one, and refuses a stale artifact.
  */
@@ -70,24 +70,24 @@ async function loadHostBuild() {
     { cancelSafeHookActionIdsFromAdapters, effectiveBehaviourHooks, validateBehaviourHooks },
     { SaveVisitStore, saveVisitStorePath },
   ] = await Promise.all([
-    loadHostTestModule("games/stardew/local-stardew-bridge.js"),
-    loadHostTestModule("games/stardew/stardew-game-integration-adapter.js"),
-    loadHostTestModule("composition/stardew/stardew-integration-launcher.js"),
+    loadHostTestModule("extensions/stardew/local-stardew-bridge.js"),
+    loadHostTestModule("extensions/stardew/stardew-game-integration-adapter.js"),
+    loadHostTestModule("extensions/stardew/stardew-integration-launcher.js"),
     loadHostTestModule(
-      "composition/stardew/continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.js",
+      "extensions/stardew/continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.js",
     ),
     loadHostTestModule(
-      "composition/stardew/continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.internal.js",
+      "extensions/stardew/continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.internal.js",
     ),
     loadHostTestModule(
-      "composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.js",
+      "extensions/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.js",
     ),
     loadHostTestModule("deployment-manifest.js"),
     loadHostTestModule("runtime-identity.js"),
     loadHostTestModule("path-lock.js"),
     loadHostTestModule("windows-stale-lock-reclaimer/index.js"),
     loadHostTestModule("identity-profile.js"),
-    loadHostTestModule("games/stardew/tools/action-registry.js"),
+    loadHostTestModule("extensions/stardew/tools/action-registry.js"),
     loadHostTestModule("behaviour-hooks.js"),
     loadHostTestModule("save-visit-store.js"),
   ]);

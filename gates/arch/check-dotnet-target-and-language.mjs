@@ -61,11 +61,10 @@
  * here is the table's job, and the table is dated, so the gate goes red on its own the month a framework leaves
  * support rather than when someone remembers to look.
  *
- * WHAT A DESKTOP UPGRADE COSTS THE PLAYER: nothing. `GameBuddy.Desktop.csproj` and `GameBuddy.Setup.csproj` are
- * `SelfContained` with a `RuntimeIdentifier` and `PublishSingleFile`, so the runtime travels inside the one file a
- * player downloads. Moving those projects from `net8.0-windows` changes WHICH runtime is bundled, not what the player
- * must have installed. The message says so, because "this framework is out of support" reads like a user-facing
- * warning and is not one.
+ * WHAT A FRAMEWORK UPGRADE COSTS THE PLAYER: nothing. The retired .NET desktop shell and installer were
+ * `SelfContained` with a `RuntimeIdentifier` and `PublishSingleFile`, so moving them changed WHICH runtime was
+ * bundled, not what the player must have installed. The message says so, because "this framework is out of support"
+ * reads like a user-facing warning and is not one.
  *
  * POPULATION. Every csproj TRACKED by git in the tree, derived per run by `git ls-files` - not a directory walk.
  * Measured 2026-11-16: a walk over this worktree finds 13 more csproj under an untracked `scratch/` (including a
@@ -136,14 +135,14 @@ const MOD_BUILD_PACKAGES = Object.freeze(["Pathoschild.Stardew.ModBuildConfig"])
 
 /**
  * The trees whose projects the pinned live-run build compiles (`tools/live-run/frontend/phases/build.ps1` builds the
- * Mod, `host/scripts/build-windows-*.mjs` publish the native helpers), which is where P3 is judged.
+ * Mod), which is where P3 is judged.
  *
- * Named rather than derived because the authority for "what the pinned build compiles" is a PowerShell phase and five
- * builder modules, and a gate that scraped their text would break on a refactor that changed nothing. `desktop/` and
- * `tools/stardew-*` also promote warnings and are deliberately OUT of scope: their builds are not on the live-run path,
- * so demoting a code there is a different decision that has not been taken.
+ * Named rather than derived because the authority for "what the pinned build compiles" is a PowerShell phase, and a
+ * gate that scraped their text would break on a refactor that changed nothing. `desktop/` (now the Rust setup crate)
+ * and `tools/stardew-*` also promote warnings and are deliberately OUT of scope: their builds are not on the live-run
+ * path, so demoting a code there is a different decision that has not been taken.
  */
-export const WARNING_PROMOTING_TREES = Object.freeze(["integrations/stardew/", "host/native/"]);
+export const WARNING_PROMOTING_TREES = Object.freeze(["integrations/stardew/"]);
 
 /** The one NuGet code a warning-promoting project may carve out: the audit could not run, not a finding. */
 export const DEMOTED_NUGET_CODES = Object.freeze(["NU1900"]);

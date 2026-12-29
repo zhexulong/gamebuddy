@@ -194,7 +194,7 @@ async function loadHostRuntimeModule() {
  * release its durable path locks on Windows.
  *
  * `<p>`
- * `host/scripts/compiled-test-bootstrap.mjs` binds the verified `GameBuddy.WindowsStaleLockReclaimer`
+ * `host/scripts/compiled-test-bootstrap.mjs` binds the verified `gamebuddy-win-helper`
  * pair for the whole process, and `path-lock.ts` fails closed without it
  * (`windows_reclaimer_unavailable`). That is the same bootstrap `pnpm --dir host test` imports, so
  * this is the suite's own invocation rather than a new capability.

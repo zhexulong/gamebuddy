@@ -208,7 +208,7 @@ test("a missing lock helper is reported, not thrown", async () => {
   assert.equal(result.missing, "windows_stale_lock_reclaimer_pair");
   // The reason the owning module raised comes first; the gate adds what it needed it for and what repairs it.
   assert.match(result.detail, /^windows_stale_lock_reclaimer_unavailable/u);
-  assert.match(result.detail, /node host\/scripts\/build-windows-stale-lock-reclaimer\.mjs/u);
+  assert.match(result.detail, /node host\/scripts\/build-windows-native-helper-rs\.mjs/u);
 });
 
 /**

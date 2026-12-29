@@ -348,7 +348,7 @@ function observedOccupants(observations) {
  * THREE ANSWERS, NOT TWO. A `succeeded` receipt is admitted, unfinished or refused, and the difference between the last
  * two is the difference between "the action did what one dispatch does and the postcondition is further on" and "this
  * receipt proves nothing at all". The Host is the one that decides which, and it says so in its own words
- * (`before_its_postcondition:<reasonCode>`, `host/src/games/stardew/stardew-completion-contracts.ts`); this module does not re-decide
+ * (`before_its_postcondition:<reasonCode>`, `host/src/extensions/stardew/stardew-completion-contracts.ts`); this module does not re-decide
  * it.
  *
  * WHY THE THIRD LIST EXISTS. Measured 2026-11-22 (`round90`, day 1 `mine_delve`): four `break_rock` receipts came back
@@ -362,7 +362,7 @@ function observedOccupants(observations) {
  * validated instead of re-deciding admission: one authority per fact, even when the fact is "this receipt proves a
  * tile".
  *
- * A receipt set is only readable against the Host's OWN contract (`host/dist-test/games/stardew/stardew-completion-contracts.js`). When
+ * A receipt set is only readable against the Host's OWN contract (`host/dist-test/extensions/stardew/stardew-completion-contracts.js`). When
  * that artifact was never built, this call refuses by name - `host_dist_test_artifact_absent: run pnpm --dir host
  * build:test` - naming the action whose verdict it wanted, rather than admitting nothing and reporting an empty day.
  */

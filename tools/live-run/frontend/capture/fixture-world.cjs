@@ -1,7 +1,7 @@
 // The world a frontend run starts in: the one it creates.
 //
 // WHY A RUN NEEDS ITS OWN WORLD. The Player Host asks the Mod for one world name
-// (`host/src/games/stardew/lifecycle/stardew-private-bootstrap-composer.core.internal.ts`
+// (`host/src/extensions/stardew/lifecycle/stardew-private-bootstrap-composer.core.internal.ts`
 // `WORLD_CREATION_FARM_NAME`), and Stardew keeps that world in the machine's single save folder. Every run
 // therefore entered whatever the previous run had left there - and every run also left a permanent mark in
 // it: each run root mints its own companion id, so her Cabin stays bound to that id for good. By

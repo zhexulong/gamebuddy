@@ -133,7 +133,7 @@ test("the parameterized reference is dev-derived and names no held-out fixture v
 });
 
 test("every scenario fixture row passes the wire's own snapshot family rules", async () => {
-  const protocol = await loadHostTestModule("games/stardew/bridge/protocol.js");
+  const protocol = await loadHostTestModule("extensions/stardew/bridge/protocol.js");
   const ruleByField = new Map(protocol.SNAPSHOT_FAMILY_RULES.map((rule) => [rule.field, rule]));
   let examinedRows = 0;
   let examinedFamilies = 0;

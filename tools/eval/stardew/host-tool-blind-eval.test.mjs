@@ -556,7 +556,7 @@ test("the ground-work family is a table of distinct shapes, and every variant ac
  * (a row with the right coordinates and the wrong keys) is a name here, not an hours-long surprise in a live run.
  */
 test("every ground variant's published rows pass the wire's own snapshot family rules", async () => {
-  const protocol = await loadHostTestModule("games/stardew/bridge/protocol.js");
+  const protocol = await loadHostTestModule("extensions/stardew/bridge/protocol.js");
   const ruleByField = new Map(protocol.SNAPSHOT_FAMILY_RULES.map((rule) => [rule.field, rule]));
   let examinedRows = 0;
   let examinedFamilies = 0;
@@ -843,7 +843,7 @@ test("every shared (targetFamily, effect, argKeys) group derived from action-sur
 });
 
 test("every action-discrimination scenario fixture passes the wire's own snapshot family rules", async () => {
-  const protocol = await loadHostTestModule("games/stardew/bridge/protocol.js");
+  const protocol = await loadHostTestModule("extensions/stardew/bridge/protocol.js");
   const ruleByField = new Map(protocol.SNAPSHOT_FAMILY_RULES.map((rule) => [rule.field, rule]));
   let examinedRows = 0;
   for (const scenario of ACTION_DISCRIMINATION_SCENARIOS) {

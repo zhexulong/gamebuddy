@@ -3,9 +3,9 @@
  * GATE: WINDOWS SPAWN ENV & DOTNET_CLI_HOME PATH HYGIENE.
  *
  * WHY: Two real failures silently broke child `pi.cmd` / `cmd.exe` spawning on Windows:
- *   1. `host/scripts/windows-native-dotnet.mjs` and `build-windows-af-unix-reparse-fixture.mjs`
- *      pointed `DOTNET_CLI_HOME` at `.tmp/windows-<helper>/dotnet-home` without setting
- *      `DOTNET_ADD_GLOBAL_TOOLS_TO_PATH: "0"`, leaking 130+ entries (13.5 KB) into `HKCU\Environment\Path`.
+ *   1. The retired .NET helper build wrappers pointed `DOTNET_CLI_HOME` at `.tmp/windows-<helper>/dotnet-home`
+ *      without setting `DOTNET_ADD_GLOBAL_TOOLS_TO_PATH: "0"`, leaking 130+ entries (13.5 KB) into
+ *      `HKCU\Environment\Path`.
  *   2. Once `PATH` exceeded `cmd.exe`'s 8,191-char env limit, `cmd.exe` dropped `%PATH%` and failed
  *      every `.cmd` spawn with `'node' is not recognized`, while Reflect silently reported `completed`.
  *

@@ -6,7 +6,7 @@
 // junctioned that empty directory into the stage worktree, and the first symptom was
 //   code: 'ERR_MODULE_NOT_FOUND',
 //   url: 'file:///D:/gb-runs/round32-out.stage/worktree/vendor/magic-context/packages/pi-plugin/dist/index.js'
-// at generation-build step 4 - after the host typecheck, the Mod build and the reclaimer had all been
+// at generation-build step 4 - after the host typecheck, the Mod build and the native helper had all been
 // paid for. Two live rounds were spent on it. The pin's §2/§2b now supply the submodule and compile the
 // workspace voice packages from the pinned source, and these tests drive the real `pin.ps1` to prove it:
 // an empty submodule is NAMED before any build, the supply at the recorded commit then succeeds end to
@@ -25,13 +25,14 @@ const NON_WINDOWS = process.platform !== "win32" ? "pin.ps1 and its junctions ar
 const REPO_ROOT = fileURLToPath(new URL("../../../../", import.meta.url));
 const HOST_TYPESCRIPT = join(REPO_ROOT, "host", "node_modules", "typescript");
 const HOST_NODE_TYPES = join(REPO_ROOT, "host", "node_modules", "@types", "node");
-const DOTNET_SDK_LOCK = join(REPO_ROOT, "host", "scripts", "dotnet-sdk-lock.mjs");
-const WINDOWS_NATIVE_DOTNET = join(REPO_ROOT, "host", "scripts", "windows-native-dotnet.mjs");
 
-/** The two native helpers §4c copies, each with the builder the pin hands to `verified-helper-pair.mjs`. */
+/** The unified Rust helper §4c copies, with the builder the pin hands to `verified-helper-pair.mjs`. */
 const HELPERS = [
-  { name: "windows-stale-lock-reclaimer", module: "build-windows-stale-lock-reclaimer.mjs" },
-  { name: "windows-stardew-folder-picker", module: "build-windows-stardew-folder-picker.mjs" },
+  {
+    name: "native-rs/gamebuddy-win-helper",
+    pathSegments: ["native-rs", "gamebuddy-win-helper"],
+    module: "build-windows-native-helper-rs.mjs",
+  },
 ];
 
 function seedFile(path, body = "") {
@@ -121,21 +122,27 @@ async function seedPinnedRepo(root) {
       .join("\n")}\n`,
   );
 
-  // §4c: both helpers, each beside the pair ITS OWN builder accepts (`canonicalManifest`), so the
-  // acceptance rule is never re-spelled here.
-  seedFile(join(repo, "host", "scripts", "dotnet-sdk-lock.mjs"), readFileSync(DOTNET_SDK_LOCK, "utf8"));
-  seedFile(join(repo, "host", "scripts", "windows-native-dotnet.mjs"), readFileSync(WINDOWS_NATIVE_DOTNET, "utf8"));
+  // §4c: the unified Rust helper beside the pair its own builder accepts (canonical manifest), so
+  // the acceptance rule is never re-spelled here.
   for (const helper of HELPERS) {
     const builderPath = join(repo, "host", "scripts", helper.module);
     seedFile(builderPath, readFileSync(join(REPO_ROOT, "host", "scripts", helper.module), "utf8"));
     const builder = await import(pathToFileURL(builderPath).href);
     const binary = `the ${helper.name} this fixture published\n`;
-    const pairRoot = join(repo, "host", "native", helper.name, ".dist", "win-x64");
-    seedFile(join(pairRoot, builder.helperFileName), binary);
-    seedFile(
-      join(pairRoot, builder.manifestFileName),
-      builder.canonicalManifest(createHash("sha256").update(binary).digest("hex")),
-    );
+    const pairRoot = join(repo, "host", ...helper.pathSegments, ".dist", "win-x64");
+    seedFile(join(pairRoot, builder.HELPER_FILE_NAME), binary);
+    const manifest = {
+      schemaVersion: builder.WINDOWS_NATIVE_HELPER_RS_MANIFEST_SCHEMA,
+      schema: "gamebuddy-win-helper/v1",
+      helperFileName: builder.HELPER_FILE_NAME,
+      version: "0.1.0",
+      target: "x86_64-pc-windows-msvc",
+      crtStatic: true,
+      sizeBytes: binary.length,
+      sha256: createHash("sha256").update(binary).digest("hex"),
+      commands: ["version"],
+    };
+    seedFile(join(pairRoot, builder.MANIFEST_FILE_NAME), `${JSON.stringify(manifest)}\n`);
   }
 
   git(repo, ["config", "protocol.file.allow", "always"]);

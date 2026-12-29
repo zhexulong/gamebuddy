@@ -21,11 +21,11 @@ const FIXTURE_FILES = [
   "tools/config-field-classifications.generated.mjs",
   "integrations/stardew/ModConfig.cs",
   "integrations/stardew/ModEntry.cs",
-  "host/src/games/stardew/stardew-player-settings.ts",
+  "host/src/extensions/stardew/stardew-player-settings.ts",
   "host/src/settings/player-preference-store.ts",
-  "host/src/composition/stardew/browser/settings.ts",
-  "host/src/games/stardew/stardew-mod-action-policy-projection.ts",
-  "host/src/composition/stardew/player-launched-companion-target.ts",
+  "host/src/extensions/stardew/browser/settings.ts",
+  "host/src/extensions/stardew/stardew-mod-action-policy-projection.ts",
+  "host/src/extensions/stardew/player-launched-companion-target.ts",
   "tools/start-farmhand-launcher.ps1",
   "tools/provision-stardew-multiplayer-profiles.mjs",
   "tools/lib/stardew-paired-live-player-launch.mjs",
@@ -112,7 +112,7 @@ test("red proof: a runtime binding offered to a browser payload fails by name", 
   const { detail } = await findingsAfter("binding", (root) =>
     editFile(
       root,
-      "host/src/composition/stardew/browser/settings.ts",
+      "host/src/extensions/stardew/browser/settings.ts",
       "  expectedRevision: NonNegativeGeneration,\n  deniedActionFamilies: Type.Array(SAFE_ID, { maxItems: 64 }),",
       "  expectedRevision: NonNegativeGeneration,\n  pipeName: Type.String(),\n  deniedActionFamilies: Type.Array(SAFE_ID, { maxItems: 64 }),",
     ),
@@ -140,7 +140,7 @@ test("red proof: a fixture probe that defaults to ON fails by name", async () =>
 
 test("red proof: a production bootstrap that names a fixture probe fails by name", async () => {
   const { detail } = await findingsAfter("probe-leak", (root) => {
-    const stub = join(root, "host/src/composition/stardew/player-launched-fixture-leak.ts");
+    const stub = join(root, "host/src/extensions/stardew/player-launched-fixture-leak.ts");
     mkdirSync(dirname(stub), { recursive: true });
     writeFileSync(stub, "export const leaked = (config: { SleepModalProbe: unknown }) => config.SleepModalProbe;\n");
   });
@@ -155,7 +155,7 @@ test("red proof: a deployment field no bootstrap injects fails by name", async (
   // the gate reading a field it still injects.
   const { detail } = await findingsAfter("uninjected", (root) => {
     for (const file of [
-      "host/src/composition/stardew/player-launched-companion-target.ts",
+      "host/src/extensions/stardew/player-launched-companion-target.ts",
       "tools/provision-stardew-multiplayer-profiles.mjs",
       "tools/lib/stardew-paired-live-player-launch.mjs",
     ])
@@ -188,7 +188,7 @@ test("red proof: a claimed live effect the frame does not carry fails by name", 
   const { detail } = await findingsAfter("live-claim", (root) =>
     editFile(
       root,
-      "host/src/composition/stardew/browser/settings.ts",
+      "host/src/extensions/stardew/browser/settings.ts",
       '    deniedActions: Type.Literal("within_seconds"),',
       '    deniedActions: Type.Literal("within_seconds"),\n    windowMode: Type.Literal("within_seconds"),',
     ),

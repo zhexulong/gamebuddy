@@ -73,9 +73,9 @@ const PATHS = Object.freeze({
   hostPlayerModes: "host/src/stardew-player-window-modes.generated.ts",
   webPlayerModes: "dialogue-web/src/stardew-player-window-modes.generated.ts",
   gameContract: PLAYER_SETTINGS_SCHEMA_PATH,
-  playerSettingsStore: "host/src/games/stardew/stardew-player-settings.ts",
-  actionPolicyProjection: "host/src/games/stardew/stardew-mod-action-policy-projection.ts",
-  playerLaunchedTarget: "host/src/composition/stardew/player-launched-companion-target.ts",
+  playerSettingsStore: "host/src/extensions/stardew/stardew-player-settings.ts",
+  actionPolicyProjection: "host/src/extensions/stardew/stardew-mod-action-policy-projection.ts",
+  playerLaunchedTarget: "host/src/extensions/stardew/player-launched-companion-target.ts",
   browserApi: "dialogue-web/src/composed-reference-game-browser-api.ts",
   browserSettingsPanel: PLAYER_SETTINGS_PANEL_PATH,
   browserCopy: "dialogue-web/src/i18n.ts",
@@ -195,7 +195,9 @@ export function evaluateSettingsAndWindowMode(root = REPO_ROOT) {
       "window_mode_duplicate_declaration:dialogue-web/src/components/GamePlayerSettings.tsx:WINDOW_MODE_KEYS",
     );
   if (extractStringArray(files.playerSettingsStore, "WINDOW_MODES") !== null)
-    findings.push("window_mode_duplicate_declaration:host/src/games/stardew/stardew-player-settings.ts:WINDOW_MODES");
+    findings.push(
+      "window_mode_duplicate_declaration:host/src/extensions/stardew/stardew-player-settings.ts:WINDOW_MODES",
+    );
 
   // One named read per mode: the catalogue gate can only follow a name, and a `labels[map[mode]]` lookup reads as unread.
   const panelLabelBlock = extractBraceBlock(

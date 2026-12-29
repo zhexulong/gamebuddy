@@ -7,15 +7,10 @@ import { dirname, join, relative, resolve } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import {
-  helperFileName as REPARSE_HELPER,
-  manifestFileName as REPARSE_MANIFEST,
-  canonicalManifest as reparseCanonicalManifest,
-} from "../../host/scripts/build-windows-reparse-inspector.mjs";
-import {
-  helperFileName as RECLAIMER_HELPER,
-  manifestFileName as RECLAIMER_MANIFEST,
-  canonicalManifest as reclaimerCanonicalManifest,
-} from "../../host/scripts/build-windows-stale-lock-reclaimer.mjs";
+  HELPER_FILE_NAME,
+  MANIFEST_FILE_NAME,
+  WINDOWS_NATIVE_HELPER_RS_MANIFEST_SCHEMA,
+} from "../../host/scripts/build-windows-native-helper-rs.mjs";
 import {
   DOCTOR_CHECK_STATUSES,
   DOCTOR_SCHEMA,
@@ -47,11 +42,22 @@ function snapshotTree(root) {
   return entries.sort();
 }
 
-function writeHelperPair(repositoryRoot, folder, helperName, manifestName, canonicalManifest, bytes) {
-  const directory = join(repositoryRoot, "host", "native", folder, ".dist", "win-x64");
+function writeHelperPair(repositoryRoot, bytes) {
+  const directory = join(repositoryRoot, "host", "native-rs", "gamebuddy-win-helper", ".dist", "win-x64");
   mkdirSync(directory, { recursive: true });
-  writeFileSync(join(directory, helperName), bytes);
-  writeFileSync(join(directory, manifestName), canonicalManifest(sha256(bytes)));
+  writeFileSync(join(directory, HELPER_FILE_NAME), bytes);
+  const manifest = {
+    schemaVersion: WINDOWS_NATIVE_HELPER_RS_MANIFEST_SCHEMA,
+    schema: "gamebuddy-win-helper/v1",
+    helperFileName: HELPER_FILE_NAME,
+    version: "0.1.0",
+    target: "x86_64-pc-windows-msvc",
+    crtStatic: true,
+    sizeBytes: Buffer.byteLength(bytes),
+    sha256: sha256(bytes),
+    commands: ["version"],
+  };
+  writeFileSync(join(directory, MANIFEST_FILE_NAME), `${JSON.stringify(manifest)}\n`);
 }
 
 function createFixture() {
@@ -117,22 +123,7 @@ function createFixture() {
   );
   writeFileSync(join(modFolder, "config.json"), JSON.stringify({ PipeName: "gamebuddy-doctor-pipe" }));
 
-  writeHelperPair(
-    repositoryRoot,
-    "windows-reparse-inspector",
-    REPARSE_HELPER,
-    REPARSE_MANIFEST,
-    reparseCanonicalManifest,
-    "reparse-helper-bytes",
-  );
-  writeHelperPair(
-    repositoryRoot,
-    "windows-stale-lock-reclaimer",
-    RECLAIMER_HELPER,
-    RECLAIMER_MANIFEST,
-    reclaimerCanonicalManifest,
-    "reclaimer-helper-bytes",
-  );
+  writeHelperPair(repositoryRoot, "native-helper-bytes");
 
   return {
     root,
@@ -345,28 +336,24 @@ test("bridge pipe config blocks an invalid PipeName and reports a missing config
   });
 });
 
-test("helper pairs distinguish absent, incomplete, and mismatched states", async () => {
+test("native helper pair distinguishes absent, incomplete, and mismatched states", async () => {
   await withFixture(async (fixture) => {
-    const reparseDir = join(fixture.repositoryRoot, "host", "native", "windows-reparse-inspector", ".dist", "win-x64");
-    rmSync(join(reparseDir, REPARSE_MANIFEST));
+    const helperDir = join(fixture.repositoryRoot, "host", "native-rs", "gamebuddy-win-helper", ".dist", "win-x64");
+    rmSync(join(helperDir, MANIFEST_FILE_NAME));
     const incomplete = await runDoctor(baseOptions(fixture));
-    assert.equal(checkById(incomplete, "helper_reparse_inspector").status, "blocked");
+    assert.equal(checkById(incomplete, "helper_native").status, "blocked");
 
-    rmSync(join(reparseDir, REPARSE_HELPER));
+    rmSync(join(helperDir, HELPER_FILE_NAME));
     const absent = await runDoctor(baseOptions(fixture));
-    assert.equal(checkById(absent, "helper_reparse_inspector").status, "attention");
+    assert.equal(checkById(absent, "helper_native").status, "attention");
 
-    const reclaimerDir = join(
-      fixture.repositoryRoot,
-      "host",
-      "native",
-      "windows-stale-lock-reclaimer",
-      ".dist",
-      "win-x64",
-    );
-    writeFileSync(join(reclaimerDir, RECLAIMER_MANIFEST), reclaimerCanonicalManifest("0".repeat(64)));
+    writeHelperPair(fixture.repositoryRoot, "native-helper-bytes");
+    const manifestPath = join(helperDir, MANIFEST_FILE_NAME);
+    const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+    manifest.sha256 = "0".repeat(64);
+    writeFileSync(manifestPath, `${JSON.stringify(manifest)}\n`);
     const mismatched = await runDoctor(baseOptions(fixture));
-    assert.equal(checkById(mismatched, "helper_stale_lock_reclaimer").status, "blocked");
+    assert.equal(checkById(mismatched, "helper_native").status, "blocked");
   });
 });
 
@@ -374,8 +361,7 @@ test("non-Windows platforms mark Windows-only checks as not measured", async () 
   await withFixture(async (fixture) => {
     const report = await runDoctor(baseOptions(fixture, { platform: "linux", runningGameProcesses: undefined }));
     assert.equal(checkById(report, "desktop_installation").status, "not_measured");
-    assert.equal(checkById(report, "helper_reparse_inspector").status, "not_measured");
-    assert.equal(checkById(report, "helper_stale_lock_reclaimer").status, "not_measured");
+    assert.equal(checkById(report, "helper_native").status, "not_measured");
     assert.equal(checkById(report, "game_process").status, "not_measured");
     assert.notEqual(report.overall, "ok");
   });

@@ -9,9 +9,8 @@
  * reads duplicated source tokens. None reads whether one job executes the same leaf twice.
  *
  * Two live instances existed in this tree:
- *   - the `host` job built `host/scripts/build-windows-stale-lock-reclaimer.mjs` and
- *     `host/scripts/build-windows-reparse-inspector.mjs` twice, once for the frontend gates and
- *     again before `pnpm test` (both pairs are idempotent and nothing removed the first build);
+ *   - the `host` job built the native helper pair twice, once for the frontend gates and
+ *     again before `pnpm test` (the pair is idempotent and nothing removed the first build);
  *   - `test:tool-corpus-derivation` and `test:tool-corpus-suite` were two package scripts naming the
  *     same suite file, so the derived corpus executed `tools/run-tool-test-corpus.test.mjs` twice.
  *

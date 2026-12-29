@@ -196,11 +196,11 @@ function buildReadme({ paths, run, launch, rootLayout, pinLog, buildLog, cleanup
     L.push(`  current.json ABSENT at ${paths.artifact} — the generation build did not complete`);
   }
   const modHash = lineMatching(buildLog ?? "", /Mod dll sha256=(\w+)/u);
-  const reclaimerHash = lineMatching(buildLog ?? "", /reclaimer sha256=(\w+)/u);
+  const nativeHelperHash = lineMatching(buildLog ?? "", /native helper sha256=(\w+)/u);
   const genElapsed = lineMatching(buildLog ?? "", /generation build exit=(\S+) elapsed=(\d+)s/);
   if (modHash !== null) L.push(`  worktree Mod dll sha256  ${/Mod dll sha256=(\w+)/u.exec(modHash)?.[1]}`);
-  if (reclaimerHash !== null)
-    L.push(`  windows-stale-lock-reclaimer sha256 ${/reclaimer sha256=(\w+)/u.exec(reclaimerHash)?.[1]}`);
+  if (nativeHelperHash !== null)
+    L.push(`  gamebuddy-win-helper sha256 ${/native helper sha256=(\w+)/u.exec(nativeHelperHash)?.[1]}`);
   if (genElapsed !== null) L.push(`  generation build         ${genElapsed}`);
   // Whether the NuGet audit could run is a fact this build MEASURED, and it belongs in the record: a
   // build that proceeded unaudited without saying so reads exactly like one that was checked.

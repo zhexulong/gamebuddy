@@ -127,12 +127,12 @@ const DEFAULT_GAME_INSTALL = "D:/Steam/steamapps/common/Stardew Valley";
 const DEFAULT_RELEASE_DIR = "integrations/stardew/bin/Release/net6.0";
 /** The Host modules this slice reads: the compiler, its readers, the one admission decision and the wire validators. */
 const HOST_MODULES = Object.freeze({
-  script: "games/stardew/tools/body-program-script.js",
+  script: "extensions/stardew/tools/body-program-script.js",
   status: "program-status-wait.js",
-  preflight: "games/stardew/tools/body-program-preflight.js",
-  protocol: "games/stardew/bridge/protocol.js",
-  bridge: "games/stardew/local-stardew-bridge.js",
-  adapter: "games/stardew/stardew-game-integration-adapter.js",
+  preflight: "extensions/stardew/tools/body-program-preflight.js",
+  protocol: "extensions/stardew/bridge/protocol.js",
+  bridge: "extensions/stardew/local-stardew-bridge.js",
+  adapter: "extensions/stardew/stardew-game-integration-adapter.js",
 });
 /** How the Host bounds ONE program-status window (`program-status-wait.ts` MAX_PROGRAM_STATUS_WAIT_MS). */
 const HOST_STATUS_WINDOW_MS = 30_000;

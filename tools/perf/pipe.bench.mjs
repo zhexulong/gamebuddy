@@ -20,7 +20,7 @@ import { loadHostModule, measure, measureRatio, report, reportScaling, scalingRe
 const CASE = "pipe.frame";
 
 const { NamedPipeTransport } = await loadHostModule("named-pipe.js");
-const { serializeBounded } = await loadHostModule("games/stardew/bridge/protocol.js");
+const { serializeBounded } = await loadHostModule("extensions/stardew/bridge/protocol.js");
 
 /** `MAX_MESSAGE_BYTES` is 128 KiB; the large frame is a snapshot-sized quarter of it. */
 const SIZES = Object.freeze([

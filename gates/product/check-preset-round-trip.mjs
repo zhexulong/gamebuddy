@@ -21,8 +21,8 @@
  * prerequisite is reported: the gate prints `blocked: <what was missing>` beside a `checks[]` entry naming the absent
  * thing, and exits 1 without a verdict, because a measurement that could not run is not a measurement that passed.
  *
- * red-proof: 2026-11-11, a partial `dotnet publish` left `host/native/windows-stale-lock-reclaimer/.dist/win-x64`
- *            holding an 11.9 MB helper and no manifest; the un-awaited mint below became an unhandled rejection and the
+ * red-proof: 2026-11-11, a partial native-helper publish left the helper pair root holding an 11.9 MB helper
+ *            and no manifest; the un-awaited mint below became an unhandled rejection and the
  *            process died with a stack trace, so conformance read `falsifier_signature_missing` instead of a report
  *            (tools/check-preset-round-trip.test.mjs, "a missing lock helper is reported, not thrown")
  *
@@ -304,7 +304,7 @@ async function loadArtifact({ mintReclaimer = (reclaimer) => reclaimer.createBui
       detail:
         `${error instanceof Error ? error.message : String(error)} - the built Host's Windows stale-lock helper pair ` +
         "could not be minted, so the preset store's lock could not be released; rebuild it with " +
-        "`node host/scripts/build-windows-stale-lock-reclaimer.mjs`",
+        "`node host/scripts/build-windows-native-helper-rs.mjs`",
     };
   }
   return { store, document };

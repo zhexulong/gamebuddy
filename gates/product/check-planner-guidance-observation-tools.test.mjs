@@ -40,9 +40,9 @@ import {
 } from "./check-planner-guidance-observation-tools.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
-const GUIDANCE_PATH = "host/src/games/stardew/tools/body-program-script.ts";
-const PRODUCER_PATH = "host/src/games/stardew/tools/game-tools.ts";
-const ADAPTER_PATH = "host/src/games/stardew/stardew-game-integration-adapter.ts";
+const GUIDANCE_PATH = "host/src/extensions/stardew/tools/body-program-script.ts";
+const PRODUCER_PATH = "host/src/extensions/stardew/tools/game-tools.ts";
+const ADAPTER_PATH = "host/src/extensions/stardew/stardew-game-integration-adapter.ts";
 
 const read = (relative) => readFileSync(path.join(ROOT, relative), "utf8");
 const GUIDANCE = read(GUIDANCE_PATH);
@@ -310,7 +310,7 @@ test("every reason in the table uses a declared class and says the concrete thin
  * ------------------------------------------------------------------------------------------------------------------ */
 
 const PLAN_TOOLS_PATH =
-  "host/src/composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts";
+  "host/src/extensions/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts";
 const PLAN_TOOLS = read(PLAN_TOOLS_PATH);
 
 /** The sentence as the tree writes it, matched rather than quoted, so an edit above it fails here instead of drifting. */

@@ -7,7 +7,7 @@
 //
 // MEASURED 2026-12-08, and the reason this gate declares its relations instead of inferring them: `sleep` was suspected of
 // inverting against `DEFAULT_DISPATCH_DEADLINE_MS = 30_000` because its Mod stage budget is `TimeoutSeconds = 120`. It does not:
-// the Mod publishes `LifecycleWatchdogMs = 600_000` and `host/src/games/stardew/tools/game-tools.ts` prefers that over the 30 s fallback. The
+// the Mod publishes `LifecycleWatchdogMs = 600_000` and `host/src/extensions/stardew/tools/game-tools.ts` prefers that over the 30 s fallback. The
 // suspicion came from comparing two numbers whose relation had never been traced, which is exactly what this gate replaces with
 // a declared relation over the real producers.
 //
@@ -37,7 +37,7 @@ export const CHAINS = Object.freeze([
     // every action to a wait the Mod was never told about, and the Mod would report a stage as running while the Host had
     // already given up.
     id: "dispatch_ceiling_covers_watchdog",
-    parent: { file: "host/src/games/stardew/tools/game-tools.ts", name: "MAX_DISPATCH_DEADLINE_MS" },
+    parent: { file: "host/src/extensions/stardew/tools/game-tools.ts", name: "MAX_DISPATCH_DEADLINE_MS" },
     children: [
       { file: "integrations/stardew/src/Core/Policy/FarmhandActionDefinitions.cs", name: "LifecycleWatchdogMs" },
     ],
@@ -46,7 +46,7 @@ export const CHAINS = Object.freeze([
     // `CompanionStatus.cs` REFUSES a ttl above its own `MaximumTtlMs`, so a shorter Host copy would reject traffic the Mod
     // accepts - the same inversion one layer out.
     id: "companion_status_ttl_parity",
-    parent: { file: "host/src/games/stardew/bridge/protocol.ts", name: "COMPANION_STATUS_MAX_TTL_MS" },
+    parent: { file: "host/src/extensions/stardew/bridge/protocol.ts", name: "COMPANION_STATUS_MAX_TTL_MS" },
     children: [{ file: "integrations/stardew/CompanionStatus.cs", name: "MaximumTtlMs" }],
   },
 ]);

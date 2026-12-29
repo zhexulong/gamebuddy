@@ -27,7 +27,7 @@
  * gitignored (`.gitignore:43,118`), so it is in no commit. A `.test.mjs` that reaches a module loading `host/dist*` then
  * runs against a tree that has none. MEASURED `27e5889dd`: the only changed files were `.mjs`, the population was derived
  * without a compile, `tools/run-stardew-native-local-player-paired-companion-live-run.test.mjs` reached
- * `tools/lib/task-purpose.mjs` - which loads `host/dist-test/games/stardew/stardew-completion-contracts.js` on purpose,
+ * `tools/lib/task-purpose.mjs` - which loads `host/dist-test/extensions/stardew/stardew-completion-contracts.js` on purpose,
  * lazily, from a path it holds in a constant - and the first day-loop case failed at 2 337 ms and then held the file
  * budget to 300 s. The reading that would have said so was never taken: a name for the suite says nothing about what the
  * suite loads.

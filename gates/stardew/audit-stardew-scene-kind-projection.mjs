@@ -18,7 +18,7 @@
 //   7. BridgeProtocol     - src/Core/Protocol/BridgeProtocol.cs outbound +
 //                           inbound allowlists (a kind missing here fails
 //                           serialization at runtime, not at build time)
-//   8. Host protocol      - host/src/games/stardew/bridge/protocol.ts `SceneAffordance.kind` union
+//   8. Host protocol      - host/src/extensions/stardew/bridge/protocol.ts `SceneAffordance.kind` union
 //                           and `OBSERVE_SCENE_KINDS` Set
 //   9. Envelope schema    - protocol/bridge-v1.schema.json `observe_scene`
 //                           affordance enum
@@ -52,7 +52,7 @@ const CONTRACTS = "integrations/stardew/navigation/scenecontracts.cs";
 // live here, not in scenecontracts.cs, so the ground chain needs both files.
 const PROJECTION = "integrations/stardew/navigation/sceneobservationprojection.cs";
 const BRIDGE_PROTOCOL = "integrations/stardew/src/Core/Protocol/BridgeProtocol.cs";
-const HOST_PROTOCOL = "host/src/games/stardew/bridge/protocol.ts";
+const HOST_PROTOCOL = "host/src/extensions/stardew/bridge/protocol.ts";
 const SCHEMA = "protocol/bridge-v1.schema.json";
 
 const DEFAULT_ROOT = ROOT;

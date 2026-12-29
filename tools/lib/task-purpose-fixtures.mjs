@@ -12,7 +12,7 @@
  * asks.
  * </p>
  * <p>
- * WHAT IS DERIVED AND WHAT IS QUOTED. The KEY SET is read from `host/src/games/stardew/stardew-completion-contracts.ts`
+ * WHAT IS DERIVED AND WHAT IS QUOTED. The KEY SET is read from `host/src/extensions/stardew/stardew-completion-contracts.ts`
  * through `readHostCompletionContracts`, the parser `tools/check-stardew-postcondition-delta.mjs` owns, so a key the
  * contract grows fails here NAMING that key instead of quietly leaving the receipt refused. The VALUES are what the
  * handler measured (`Farm`, `HoeDirt`, the stamina one swing cost) and cannot be derived from anything - they are
@@ -30,7 +30,7 @@ export const receipt = (actionId, { reasonCode = "some_terminal", evidence = { d
 
 /** The Host's own completion contract: the file every key list in these fixtures is read out of. */
 export const HOST_COMPLETION_CONTRACT = new URL(
-  "../../host/src/games/stardew/stardew-completion-contracts.ts",
+  "../../host/src/extensions/stardew/stardew-completion-contracts.ts",
   import.meta.url,
 );
 

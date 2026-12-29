@@ -74,9 +74,9 @@
  *   node gates/product/check-evaluation-spec-isolation.mjs --json     # the report the falsifier reads
  *
  * red-proof: history  `d281707ab` put `mine_delve` into `host/src/stardew-completion-contracts.ts` - two comments, the
- *   file reads `Measured `round90` (2026-11-22, `mine_delve`)` today at `host/src/games/stardew/stardew-completion-contracts.ts:136`
+ *   file reads `Measured `round90` (2026-11-22, `mine_delve`)` today at `host/src/extensions/stardew/stardew-completion-contracts.ts:136`
  *   and `:1532` - and this gate answers both by name before they are reworded
- *   `task_id_in_the_product_layer: host/src/games/stardew/stardew-completion-contracts.ts:<line>:mine_delve`, failed, exit 1
+ *   `task_id_in_the_product_layer: host/src/extensions/stardew/stardew-completion-contracts.ts:<line>:mine_delve`, failed, exit 1
  * red-proof: history  the same commit's runner half shipped `连片最大的一块现在是 ${w}x${h} 格` in `morningStallNudgeLines`,
  *   read off the criterion field `largestRectangle`; the sentence injected into a copy of a scanned file is refused as
  *   `criterion_field_in_the_product_layer` AND `declared_dimension_in_the_product_layer` for the `3x20` it also states

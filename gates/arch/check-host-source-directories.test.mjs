@@ -184,9 +184,9 @@ test("the gate's own falsifier passes and the command exits on the tree it belon
 });
 
 test("a game module left flat is named, and the same module in the game tree is silent", () => {
-  const game = "host/src/games/demo/README.md";
+  const game = "host/src/extensions/demo/README.md";
   const flat = "host/src/demo-hero-lifecycle-widget.internal.ts";
-  const moved = "host/src/games/demo/lifecycle/demo-hero-lifecycle-widget.internal.ts";
+  const moved = "host/src/extensions/demo/lifecycle/demo-hero-lifecycle-widget.internal.ts";
   const flatVerdict = checkGameModulePlacement({ trackedFiles: [game, flat], read: () => null });
   assert.deepEqual(
     flatVerdict.findings.map((finding) => [finding.kind, finding.module]),
@@ -197,7 +197,7 @@ test("a game module left flat is named, and the same module in the game tree is 
   const movedVerdict = checkGameModulePlacement({ trackedFiles: [game, moved], read: () => null });
   assert.deepEqual(movedVerdict.findings, []);
   assert.equal(movedVerdict.inTree, 1);
-  // The identity comes from `host/src/games/`, so a module named for a game the tree does not ship is not a member:
+  // The identity comes from `host/src/extensions/`, so a module named for a game the tree does not ship is not a member:
   // a name alone is not an identity, and a hand list here would silently stop covering the second game.
   assert.deepEqual(gameModules({ trackedFiles: [game, "host/src/elsewhere-hero-lifecycle.internal.ts"] }), []);
 });
@@ -207,12 +207,12 @@ test("a game module left flat is named, and the same module in the game tree is 
  *
  * The production table is EMPTY and that is the healthy state: its one row named the Stardew production lifecycle
  * coordinator, a composition root the physical seam forbids under `games/`, and the gate told us to delete the row when the
- * file moved to `composition/stardew/`. A suite that borrowed a production row would stop testing this rule the day that row
+ * file moved to `extensions/stardew/`. A suite that borrowed a production row would stop testing this rule the day that row
  * went away, so the row is declared here and handed to the function.
  *
  * THE ROW'S MODULE IS FLAT, because that is the only placement a row decides: the gate already places `games/<game>/` and
  * `composition/<game>/` on the game's side of the seam, so a fixture filed under either counts `inTree` and the row is never
- * consulted. This path is the flat one the production row named before its module moved to `composition/stardew/`.
+ * consulted. This path is the flat one the production row named before its module moved to `extensions/stardew/`.
  */
 const STATED_ROW_PATH = "host/src/stardew-production-lifecycle-coordinator.internal.ts";
 const STATED_ROW = Object.freeze({
@@ -225,7 +225,7 @@ const STATED_ROW = Object.freeze({
 const STATED_ROWS = new Map([[STATED_ROW_PATH, STATED_ROW]]);
 
 test("the stated row is a claim about the file's imports, and it expires when they go", () => {
-  const identities = ["host/src/games/stardew/README.md"];
+  const identities = ["host/src/extensions/stardew/README.md"];
   const intact = STATED_ROW.blockedBy.map((specifier) => `import "${specifier}";`).join("\n");
   const stated = checkGameModulePlacement({
     trackedFiles: [...identities, STATED_ROW_PATH],
@@ -245,7 +245,7 @@ test("the stated row is a claim about the file's imports, and it expires when th
   );
   // An exemption about a module that has moved must be deleted rather than left as a permission nobody re-reads.
   const movedAway = checkGameModulePlacement({
-    trackedFiles: [...identities, STATED_ROW_PATH.replace("host/src/", "host/src/games/stardew/lifecycle/")],
+    trackedFiles: [...identities, STATED_ROW_PATH.replace("host/src/", "host/src/extensions/stardew/lifecycle/")],
     read: () => null,
     statedPlacements: STATED_ROWS,
   });

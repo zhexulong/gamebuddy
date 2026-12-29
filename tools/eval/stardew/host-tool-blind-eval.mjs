@@ -1777,13 +1777,13 @@ export async function buildBlindEvalToolSurface({ scenario, ablatePreFix = false
     materializer,
     lobbyLineAnchor,
   ] = await Promise.all([
-    loadHostTestModule("games/stardew/tools/game-tools.js"),
-    loadHostTestModule("games/stardew/tools/body-program-script.js"),
-    loadHostTestModule("games/stardew/tools/body-program-script-reads.js"),
+    loadHostTestModule("extensions/stardew/tools/game-tools.js"),
+    loadHostTestModule("extensions/stardew/tools/body-program-script.js"),
+    loadHostTestModule("extensions/stardew/tools/body-program-script-reads.js"),
     loadHostTestModule("game-connection.js"),
     loadHostTestModule("program-status-wait.js"),
     loadHostTestModule(
-      "composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.js",
+      "extensions/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.js",
     ),
     loadHostTestModule("lobby-line-anchor.js"),
   ]);

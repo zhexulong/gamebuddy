@@ -124,7 +124,7 @@ import {
 } from "./run-stardew-native-local-player-paired-companion-live-run.mjs";
 
 // needsHostArtifact: this file drives `runPairedLiveRun`, which reaches `judgeTaskPurpose`, and that module loads
-// `host/dist-test/games/stardew/stardew-completion-contracts.js` on purpose, lazily. `gates/arch/check-head-build.mjs` runs a
+// `host/dist-test/extensions/stardew/stardew-completion-contracts.js` on purpose, lazily. `gates/arch/check-head-build.mjs` runs a
 // worktree with no `host/dist-test` (gitignored), so the compile must run for this file even when every changed file is
 // `.mjs` - measured `27e5889dd`: without it this suite's first day-loop case failed at 2 337 ms and then hung to the 300 s budget.
 export const needsHostArtifact = true;
@@ -3791,7 +3791,7 @@ test("a report over two session segments takes its observations, its speech and 
 /**
  * THE ARTIFACT IS ASKED FOR BEFORE THE SESSION IS OPENED, and this spawns the real entry to see where the answer lands.
  *
- * `judgeTaskPurpose` loads `host/dist-test/games/stardew/stardew-completion-contracts.js` the moment it meets the day's first
+ * `judgeTaskPurpose` loads `host/dist-test/extensions/stardew/stardew-completion-contracts.js` the moment it meets the day's first
  * `succeeded` receipt, so a tree whose artifact was never built discovered that fact inside the day's report - after the
  * process had launched, opened its session and spent the day (measured: an unchanged runner in `.tmp/lane-g-mirror`, whose
  * only artifact-less symptom at the entry was `invalid_native_client_config` from the line after this one).

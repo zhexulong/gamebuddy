@@ -3,7 +3,7 @@
  * GATE: every file git calls text must hold, in the WORKTREE, the line ending `.gitattributes` declares for it.
  *
  * WHY (measured 2026-12-19). `.gitattributes` declares `* text=auto eol=lf`, and
- * `host/src/games/stardew/bridge/protocol.ts` nevertheless sat in the worktree with 4117 CRLF pairs. Because the `eol=lf`
+ * `host/src/extensions/stardew/bridge/protocol.ts` nevertheless sat in the worktree with 4117 CRLF pairs. Because the `eol=lf`
  * filter normalises a file on its way INTO the index, `git status` called that file clean: the drift is invisible to
  * version control and visible only to anything that reads the file's BYTES. Three gates read those bytes and went red as
  * one cause - `action-source-projection-drift.test.mjs` (producer exit 1,
@@ -57,8 +57,8 @@
  * red-proof: inject  one small file of the real population (`gates/directories.mjs`) restored to CRLF in this worktree ->
  *            `✖ worktree_crlf:gates/directories.mjs:36:declared_by:* text=auto eol=lf`, `examined 4941 file(s) · findings
  *            1`, exit 1; the same file back at LF -> `findings 0`, exit 0. Replayed on the file the defect cost three reds
- *            on: `host/src/games/stardew/bridge/protocol.ts` back at CRLF is
- *            `✖ worktree_crlf:host/src/games/stardew/bridge/protocol.ts:4117:declared_by:* text=auto eol=lf`, exit 1, and
+ *            on: `host/src/extensions/stardew/bridge/protocol.ts` back at CRLF is
+ *            `✖ worktree_crlf:host/src/extensions/stardew/bridge/protocol.ts:4117:declared_by:* text=auto eol=lf`, exit 1, and
  *            restoring its bytes is `findings 0`, exit 0. The same two readings are driven by
  *            gates/arch/check-worktree-line-endings.test.mjs in a `git init` fixture, where the CRLF bytes and the LF-only
  *            `.cmd` exemption are written by the test.

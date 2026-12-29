@@ -14,7 +14,7 @@
  *
  *   1. ACTION POSTCONDITION - did this one action do what it promised? Decided by the Mod's receipt and, on the
  *      Host side, by `judgeStardewCompletionEvidence`: the per-action evidence parser in
- *      `host/src/games/stardew/stardew-completion-contracts.ts`, gated one rule per action by
+ *      `host/src/extensions/stardew/stardew-completion-contracts.ts`, gated one rule per action by
  *      `host/src/stardew-completion-evidence-coverage.test.ts`. A receipt whose state is `succeeded` but whose
  *      detail does not parse as THAT action's own postcondition is evidence of nothing, and this module refuses it.
  *
@@ -91,7 +91,7 @@ const requireFromHere = createRequire(import.meta.url);
 /** The one answer this tree gives for an artifact `pnpm --dir host build:test` was never run for. */
 const HOST_ARTIFACT_ABSENT = "host_dist_test_artifact_absent: run pnpm --dir host build:test";
 
-export const COMPLETION_CONTRACT_ARTIFACT = "../../host/dist-test/games/stardew/stardew-completion-contracts.js";
+export const COMPLETION_CONTRACT_ARTIFACT = "../../host/dist-test/extensions/stardew/stardew-completion-contracts.js";
 const GAME_WORLD_VOCABULARY_ARTIFACT = "../../host/dist-test/game-world-vocabulary.js";
 
 /** Every compiled Host module this process has already loaded, so one artifact is read once however many facts cite it. */
@@ -450,7 +450,7 @@ const ACTION_HANDLER_GROUPS = new URL(
  * Declared rather than dropped quietly, for the reason every exemption in this tree is declared: an exclusion nobody
  * enumerates is a debt. `face_direction`'s `actor_facing_matches` evidence is `direction` and `moving`, and
  * `mount_transport`'s `horse_mounted` is `target`, `horse_id`, `mounted` and `mounting`
- * (`host/src/games/stardew/stardew-completion-contracts.ts`) - each proves an act of movement and no arrival, so neither can answer
+ * (`host/src/extensions/stardew/stardew-completion-contracts.ts`) - each proves an act of movement and no arrival, so neither can answer
  * "she went to the water".
  *
  * WHAT THE GATE CAN AND CANNOT READ: whether a receipt says where she ended is a sentence about one action's evidence,
@@ -895,7 +895,7 @@ export const TASK_PURPOSE_CRITERIA = Object.freeze({
         fact: unpublishedFact("a fact naming the group of work rather than one action and one target"),
         claims: [
           proseReason(
-            "a published fact that names a GROUP of actions rather than one action and one target would refute this: every receipt names one action and one target (`host/src/games/stardew/stardew-completion-contracts.ts`), and the grouping is this repository's own declaration (`SWEEP_GROUPS` in `tools/lib/multiday-daily-tasks.mjs`)",
+            "a published fact that names a GROUP of actions rather than one action and one target would refute this: every receipt names one action and one target (`host/src/extensions/stardew/stardew-completion-contracts.ts`), and the grouping is this repository's own declaration (`SWEEP_GROUPS` in `tools/lib/multiday-daily-tasks.mjs`)",
           ),
         ],
       }),

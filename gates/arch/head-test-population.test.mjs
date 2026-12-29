@@ -17,7 +17,7 @@
  * red-proof: inject  read the walk's `node_modules` -> the case "the walk skips dependencies and build output" fails on a
  *                    test file under `host/node_modules/`
  * red-proof: history  `27e5889dd` changed only `.mjs` files, and the suite that reached `tools/lib/task-purpose.mjs` loaded
- *                    `host/dist-test/games/stardew/stardew-completion-contracts.js` from a worktree that had none: the case
+ *                    `host/dist-test/extensions/stardew/stardew-completion-contracts.js` from a worktree that had none: the case
  *                    "a node test that reaches a module naming the artifact needs the compile" fails on `reached` being
  *                    empty, and the gate then derives no compile for a commit whose only files are `.mjs`
  * red-proof: inject  read the artifact scan over prose lines -> the case "prose naming the artifact is not a load" fails on
@@ -115,14 +115,14 @@ test("a deleted test file is not selected as one of the commit's runnable tests"
 
 test("a changed module runs the suites that import it, and only those", () => {
   const files = {
-    "host/src/games/stardew/bridge/protocol.ts": "export const frame = 1;\n",
-    "host/src/protocol.test.ts": "import { frame } from './games/stardew/bridge/protocol.js';\n",
-    "host/src/hello-ack-refusal-naming.test.ts": "import { frame } from './games/stardew/bridge/protocol.js';\n",
-    "host/src/nested/deep.test.ts": "import { frame } from '../games/stardew/bridge/protocol.js';\n",
+    "host/src/extensions/stardew/bridge/protocol.ts": "export const frame = 1;\n",
+    "host/src/protocol.test.ts": "import { frame } from './extensions/stardew/bridge/protocol.js';\n",
+    "host/src/hello-ack-refusal-naming.test.ts": "import { frame } from './extensions/stardew/bridge/protocol.js';\n",
+    "host/src/nested/deep.test.ts": "import { frame } from '../extensions/stardew/bridge/protocol.js';\n",
     "host/src/unrelated.test.ts": "import { other } from './other.js';\n",
     "host/src/other.ts": "export const other = 2;\n",
   };
-  const derived = derive({ changedPaths: ["host/src/games/stardew/bridge/protocol.ts"], files });
+  const derived = derive({ changedPaths: ["host/src/extensions/stardew/bridge/protocol.ts"], files });
   assert.deepEqual(
     derived.tests.map((entry) => entry.path),
     ["host/src/hello-ack-refusal-naming.test.ts", "host/src/nested/deep.test.ts", "host/src/protocol.test.ts"],
@@ -219,7 +219,7 @@ test("the file list is git's own answer, and a refusal is blocked rather than em
  */
 const artifactFiles = {
   "tools/lib/task-purpose.mjs":
-    'const COMPLETION_CONTRACT_ARTIFACT = "../../host/dist-test/games/stardew/stardew-completion-contracts.js";\n',
+    'const COMPLETION_CONTRACT_ARTIFACT = "../../host/dist-test/extensions/stardew/stardew-completion-contracts.js";\n',
   "tools/lib/live-action-completion-contract.mjs": 'import { judge } from "./task-purpose.mjs";\n',
   "tools/lib/run.mjs": 'import { contract } from "./live-action-completion-contract.mjs";\n',
   "tools/eval/host-tool-blind-eval.test.mjs": 'import { run } from "../lib/run.mjs";\n',

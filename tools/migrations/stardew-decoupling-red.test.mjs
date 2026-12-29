@@ -305,8 +305,8 @@ test("Case 4 [RED - Wave 2]: tools, action-development, and packages enforce dep
 /** The four production roots the physical seam is judged from: the Host, both Stardew entries and the composition root. */
 const HOST_PRODUCTION_ROOTS = Object.freeze([
   "host/src/main.ts",
-  "host/src/games/stardew/stardew-attachment.ts",
-  "host/src/composition/stardew/farmhand-companion-preview.ts",
+  "host/src/extensions/stardew/stardew-attachment.ts",
+  "host/src/extensions/stardew/farmhand-companion-preview.ts",
   "host/src/composition/desktop-host-composition.ts",
 ]);
 
@@ -428,8 +428,8 @@ test("Case 5 [RED - Wave 3]: host generic kernel is isolated from Stardew module
 
   const outsideGamesTree = trackedHostSrc.filter((p) => {
     if (
-      p.startsWith("host/src/games/stardew/") ||
-      p.startsWith("host/src/composition/stardew/") ||
+      p.startsWith("host/src/extensions/stardew/") ||
+      p.startsWith("host/src/extensions/stardew/") ||
       p.startsWith("host/src/game-adapter-contract/") ||
       p.startsWith("host/src/windows-bootstrap-guardian/") ||
       p === "host/src/bootstrap/roots/stardew-private-mod-profile-staging.ts"

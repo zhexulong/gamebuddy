@@ -18,7 +18,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 
 const CONTRACT = "host/src/game-browser-contract/index.ts";
-const SETTINGS_CONTRACT = "host/src/composition/stardew/browser/settings.ts";
+const SETTINGS_CONTRACT = "host/src/extensions/stardew/browser/settings.ts";
 const MIRROR = "dialogue-web/src/composed-reference-game-browser-api.ts";
 
 /** The members of one `strictObject({...})` schema block, split by whether the contract marks them optional. */

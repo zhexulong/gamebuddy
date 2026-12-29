@@ -39,8 +39,9 @@ test("fixture has four concise real-format say-cadence windows with required bea
       ["fishing_follow_to_lake", "partner_follow"],
     ],
   );
+  const expectedWindowSteps = 3;
   for (const window of fixture.windows) {
-    assert.equal(window.steps.length, 3, `step count: ${window.id}`);
+    assert.equal(window.steps.length, expectedWindowSteps, `step count: ${window.id}`);
   }
 
   const mine = fixture.windows[0];
@@ -96,12 +97,9 @@ test("loadCadenceCheckpoint resumes matching SHA records and rejects mismatched 
     const ckpt = join(dir, "ckpt.json");
     const meta = { fixtureSha256: "f1", armASha256: "a1", armBSha256: "b1", order: "alternate" };
     assert.deepEqual(loadCadenceCheckpoint(ckpt, meta), []);
-    writeFileSync(
-      ckpt,
-      JSON.stringify({ ...meta, records: [{ sample: 1, arm: "A", windowId: "mine_return_to_partner", steps: [] }] }),
-      "utf8",
-    );
-    assert.equal(loadCadenceCheckpoint(ckpt, meta).length, 1);
+    const written = [{ sample: 1, arm: "A", windowId: "mine_return_to_partner", steps: [] }];
+    writeFileSync(ckpt, JSON.stringify({ ...meta, records: written }), "utf8");
+    assert.equal(loadCadenceCheckpoint(ckpt, meta).length, written.length);
     assert.throws(() => loadCadenceCheckpoint(ckpt, { ...meta, armBSha256: "b2" }), /checkpoint_mismatch:armBSha256/u);
   } finally {
     rmSync(dir, { recursive: true, force: true });

@@ -1,5 +1,5 @@
 /**
- * `pnpm mutate:host-protocol` - the mutation experiment over `host/src/games/stardew/bridge/protocol-frame-diagnostics.ts`.
+ * `pnpm mutate:host-protocol` - the mutation experiment over `host/src/extensions/stardew/bridge/protocol-frame-diagnostics.ts`.
  *
  * WHAT IT MUTATES, AND WHY THE COMPILED FILE. The Host's tests run against `host/dist-test/*.js` (the emitted graph), so
  * that is what the experiment mutates: a mutant in `dist-test` is a mutant the suite actually executes. `pnpm --filter
@@ -46,7 +46,7 @@ if (stryker === undefined) {
   process.exit(2);
 }
 
-if (!existsSync(join(REPO, "host", "dist-test", "games", "stardew", "bridge", "protocol-frame-diagnostics.js"))) {
+if (!existsSync(join(REPO, "host", "dist-test", "extensions", "stardew", "bridge", "protocol-frame-diagnostics.js"))) {
   process.stderr.write(
     "mutate:host-protocol: not measured - host/dist-test is absent. Build it first:\n" +
       "  pnpm --filter @gamebuddy/companion-host build:test\n",

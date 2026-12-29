@@ -2138,7 +2138,7 @@ test("prelive rung 3 names why a snapshot was not actionable, from the Mod's own
 
 // A rung code must name the cause that actually happened.
 //
-// Measured on the first real prelive run (2026-11-05): `host/src/games/stardew/tools/game-tools.ts` had been edited after
+// Measured on the first real prelive run (2026-11-05): `host/src/extensions/stardew/tools/game-tools.ts` had been edited after
 // `host/dist-test` was built, the loader refused the stale artifact before any connection existed, and the
 // launcher reported `prelive_snapshot_not_actionable` - claiming a blocker it never observed. That is the
 // defect class this ladder exists to prevent, so a stale artifact now has its own code, its own message
@@ -2147,7 +2147,7 @@ test("prelive rung 3 reports a stale host artifact as itself, never as a blocker
   const stale = {
     stale: true,
     reason: "artifact_older_than_inputs",
-    inputs: { path: "host/src/games/stardew/tools/game-tools.ts", mtimeMs: Date.parse("2026-11-04T17:02:53Z") },
+    inputs: { path: "host/src/extensions/stardew/tools/game-tools.ts", mtimeMs: Date.parse("2026-11-04T17:02:53Z") },
     outputs: {
       path: "../host/dist-test/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.js",
       mtimeMs: Date.parse("2026-11-04T11:11:11Z"),
@@ -2183,7 +2183,7 @@ test("prelive rung 3 reports a stale host artifact as itself, never as a blocker
   // A current artifact is not a rung failure at all.
   const current = evaluatePreliveHarnessRung({
     stale: false,
-    inputs: { path: "host/src/games/stardew/tools/game-tools.ts", mtimeMs: 1 },
+    inputs: { path: "host/src/extensions/stardew/tools/game-tools.ts", mtimeMs: 1 },
     outputs: { path: "host/dist-test/a.js", mtimeMs: 2 },
   });
   assert.equal(current.passed, true);

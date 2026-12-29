@@ -1,8 +1,7 @@
 // A harness that is HARD-KILLED runs no exit handler, so nothing in `lib/run-owner.mjs` ever happens: no
 // teardown, no ledger, no assertion - and the game it opened stays on screen. That is not a leak of the
-// ordinary kind. The product keeps a player's world alive when the guardian's control channel dies
-// (`host/native/windows-bootstrap-guardian/Program.cs` creates the player Job with `killOnJobClose: false`,
-// product rule #3023), which is right for a player and is exactly why a force-killed HARNESS is left
+// ordinary kind. The product keeps a player's world alive when the supervisor's control channel dies
+// (product rule #3023), which is right for a player and is exactly why a force-killed HARNESS is left
 // holding a game: the guardian's EOF drains AI authority and deliberately not the world.
 //
 // The next run of that stage is the only thing that can take it back, and it must take back nothing else.

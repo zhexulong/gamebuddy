@@ -500,7 +500,7 @@ test("the A/B lane's host-tool bill is the gate's own reading of this run's own 
 test("the A/B lane reaches the game kernel through the one live entry that installs the action-policy catalogue", () => {
   // source-invariant: the runner's own import and call-site declarations - the route by which this lane reaches the Host
   //   kernel. `createHostGameRuntimeMaterializer` is a composition root and installs the Stardew action-policy catalogue
-  //   as its first statement (host/src/composition/stardew/continuity-semantic-game-runtime-materializer/
+  //   as its first statement (host/src/extensions/stardew/continuity-semantic-game-runtime-materializer/
   //   continuity-semantic-game-runtime-materializer.ts, asserted there by `live-entry-installs-action-policy.test.ts`);
   //   a lane reaching the kernel by any other route asks its questions with the slot empty and dies at
   //   `action_policy_catalogue_not_installed`, one whole assistant turn at a time.

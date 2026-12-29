@@ -5,7 +5,7 @@
  * The defect this closes, measured on 2026-11-17: `host/src/containment/windows/` contained exactly one file, a
  * README declaring that it owned "game-neutral private Windows containment primitives, identity probing, and process
  * handle adapters". The code it described was somewhere else - `windows-reparse-inspector/`, `windows-named-mutex-
- * broker.ts`, `games/stardew/lifecycle/stardew-process-implementations.ts` - and the README that remained was the
+ * broker.ts`, `extensions/stardew/lifecycle/stardew-process-implementations.ts` - and the README that remained was the
  * first thing a reader of `host/src/containment/` met. Every gate that walks `host/src` counted that directory as a
  * layer and inspected nothing in it, so the claim was the only evidence it existed at all. A README is a claim about
  * code; when it is the only file, the claim is all there is.
@@ -32,7 +32,7 @@
  *
  *      WHY A STATED REASON RATHER THAN AN EXEMPTION LIST (measured 2026-11-19, this tree). The rule names two members
  *      today, and one of them cannot move: `stardew-production-lifecycle-coordinator.internal.ts` imports
- *      `composition/stardew/stardew-guardian-platform`, `composition/stardew/stardew-guardian-object-presence`,
+ *      `extensions/stardew/stardew-guardian-platform`, `extensions/stardew/stardew-guardian-object-presence`,
  *      `stardew-game-install/desktop-entry-mod-deployment`, `windows-reparse-inspector`,
  *      `windows-stardew-folder-picker` and `windows-stardew-installation-discovery` - and
  *      `tools/check-host-game-physical-seam.mjs` blocks every one of those edges for a `games/**` importer. Moving it
@@ -43,7 +43,7 @@
  *      the gate says so - `stated_placement_reason_expired`.
  *
  *      The rule is only worth having if it can still fail, so it is proven on `stardew-game-lifecycle-state.internal.ts`
- *      and `stardew-role-lifecycle-projection.internal.ts`, which moved into `host/src/games/stardew/lifecycle/` under
+ *      and `stardew-role-lifecycle-projection.internal.ts`, which moved into `host/src/extensions/stardew/lifecycle/` under
  *      it. Both are pure game logic with no such edge; the `selfCheck` below drives the same predicate over a scratch
  *      tree in both directions on every verdict.
  *
@@ -86,7 +86,7 @@ const DOCUMENT_EXTENSION = ".md";
 // URL or an absolute path belongs to another authority - none of them promise a module here.
 const QUOTED_MODULE = /`([A-Za-z0-9_./-]+\.(?:ts|tsx|mts|cts|js|jsx|mjs|cjs))`/gu;
 
-const GAMES_ROOT = `${SOURCE_ROOT}/games`;
+const EXTENSIONS_ROOT = `${SOURCE_ROOT}/extensions`;
 const PRIVATE_MODULE_SUFFIX = ".internal.ts";
 // A module's name says which part of the game it owns. `internal` already means "private to its layer"; the words
 // below are the parts of a game that belong beside the game rather than beside the Host that runs it.
@@ -97,8 +97,8 @@ const GAME_OWNED_NAME = /(?:^|[-.])(?:lifecycle|coordinator)(?:[-.]|$)/u;
  * those imports on every run, so a row cannot drift into "known exception" while the code underneath it changes.
  *
  * EMPTY, and that is the healthy state: the one row this gate ever held named
- * `host/src/composition/stardew/stardew-production-lifecycle-coordinator.internal.ts`, a composition root the physical seam forbade under
- * `host/src/games/`. It now lives at `host/src/composition/stardew/`, where the seam allows it and no row is needed - the
+ * `host/src/extensions/stardew/stardew-production-lifecycle-coordinator.internal.ts`, a composition root the physical seam forbade under
+ * `host/src/games/`. It now lives at `host/src/extensions/stardew/`, where the seam allows it and no row is needed - the
  * gate said so itself (`stated_placement_reason_expired: ... so the row must be deleted`), and this is that deletion.
  */
 export const STATED_GAME_MODULE_PLACEMENT = new Map([]);
@@ -109,11 +109,11 @@ const isDocument = (path) => path.endsWith(DOCUMENT_EXTENSION);
 const basenameOf = (path) => path.split("/").at(-1) ?? "";
 const directoryOf = (path) => path.split("/").slice(0, -1).join("/");
 
-/** Every game identity the tree ships, read from `host/src/games/` rather than from a list here. */
+/** Every game identity the tree ships, read from `host/src/extensions/` rather than from a list here. */
 export function gameIdentities({ trackedFiles }) {
   const found = new Set();
   for (const path of trackedFiles) {
-    if (!path.startsWith(`${GAMES_ROOT}/`)) continue;
+    if (!path.startsWith(`${EXTENSIONS_ROOT}/`)) continue;
     const segments = path.split("/");
     if (segments.length < 5) continue;
     found.add(segments[3]);
@@ -162,12 +162,12 @@ export function checkGameModulePlacement({
     // A GAME'S COMPOSITION ROOTS LIVE ON THE OTHER SIDE OF THE SEAM. `check-host-game-physical-seam` forbids a game tree
     // from importing composition, the desktop guardian or the windows-* native modules, so a coordinator that assembles them
     // belongs under `composition/<game>/` - and this gate must not then call it a flat game module.
-    const compositionRoot = `${SOURCE_ROOT}/composition/${game}`;
+    const extensionRoot = `${EXTENSIONS_ROOT}/${game}`;
     if (
-      directory === `${GAMES_ROOT}/${game}` ||
-      directory.startsWith(`${GAMES_ROOT}/${game}/`) ||
-      directory === compositionRoot ||
-      directory.startsWith(`${compositionRoot}/`)
+      directory === `${EXTENSIONS_ROOT}/${game}` ||
+      directory.startsWith(`${EXTENSIONS_ROOT}/${game}/`) ||
+      directory === extensionRoot ||
+      directory.startsWith(`${extensionRoot}/`)
     ) {
       inTree += 1;
       continue;
@@ -261,7 +261,7 @@ export function hostSourceDirectories({ trackedFiles }) {
 /** Where a module a document quotes actually is: the tracked paths the quote could name, if any.
  *
  * A document quotes a module the way a reader resolves it - relative to the document's own directory (`../x.ts`,
- * `index.ts`) or as a path from the top of the tree (`composition/stardew/x.ts`). Both readings are tried, and the
+ * `index.ts`) or as a path from the top of the tree (`extensions/stardew/x.ts`). Both readings are tried, and the
  * quote is also accepted as a suffix so a document may name a module by its tail.
  */
 export function quotedModuleResolution(name, trackedFiles, fromDirectory = "") {
@@ -365,7 +365,7 @@ function describeFinding(finding) {
   if (finding.kind === "a_game_module_lives_in_the_game_tree") {
     return (
       `${finding.kind}:${finding.module} - this is ${finding.game} lifecycle logic sitting flat beside the Host that ` +
-      `runs it. Move it under ${GAMES_ROOT}/${finding.game}/, or add a stated row to ` +
+      `runs it. Move it under ${EXTENSIONS_ROOT}/${finding.game}/, or add a stated row to ` +
       "STATED_GAME_MODULE_PLACEMENT whose imports the gate can re-read and find."
     );
   }
@@ -498,7 +498,7 @@ function runVerdict(root) {
 
 /**
  * The self-check's own stated row, declared here rather than read from the production table: the table is empty by design (the
- * last row expired when its module moved to `composition/stardew/`), and a self-check that borrowed a production row would
+ * last row expired when its module moved to `extensions/stardew/`), and a self-check that borrowed a production row would
  * stop testing this rule the day that row went away.
  *
  * THE ROW'S MODULE IS A FLAT PATH, and a row is only ever asked about one: the placement rule already places `games/<game>/`
@@ -512,7 +512,7 @@ const SELF_CHECK_STATEMENT = {
   blockedBy: [
     "./stardew-game-install/desktop-entry-mod-deployment.js",
     "./windows-reparse-inspector/index.js",
-    "./composition/stardew/stardew-guardian-object-presence.js",
+    "./extensions/stardew/stardew-guardian-object-presence.js",
   ],
 };
 
@@ -550,8 +550,8 @@ export function selfCheck() {
     // A game's own module, in both directions. The member is a name the predicate derives, not a file this checkout
     // happens to hold, so the rule can be shown red after the two modules it names today are where they belong.
     const flatModule = `${SOURCE_ROOT}/other-game-lifecycle-widget.internal.ts`;
-    const movedModule = `${SOURCE_ROOT}/games/other/lifecycle/other-game-lifecycle-widget.internal.ts`;
-    const gameTree = [`${GAMES_ROOT}/other/README.md`, `${GAMES_ROOT}/stardew/README.md`];
+    const movedModule = `${SOURCE_ROOT}/extensions/other/lifecycle/other-game-lifecycle-widget.internal.ts`;
+    const gameTree = [`${EXTENSIONS_ROOT}/other/README.md`, `${EXTENSIONS_ROOT}/stardew/README.md`];
     const flat = checkGameModulePlacement({ trackedFiles: [...gameTree, flatModule], read: () => 'import "x.js";\n' });
     const flatNamed =
       flat.findings.length === 1 &&

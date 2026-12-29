@@ -98,8 +98,8 @@ export function checkProductionPackLoad({ distRoot = distRootDefault } = {}) {
   //    mirror of the artifact file-set semantics).
   const declaredEntries = [
     "main.js",
-    "games/stardew/stardew-attachment.js",
-    "composition/stardew/farmhand-companion-preview.js",
+    "extensions/stardew/stardew-attachment.js",
+    "extensions/stardew/farmhand-companion-preview.js",
   ];
   for (const entry of declaredEntries) {
     const entryPath = join(generationRoot, entry);

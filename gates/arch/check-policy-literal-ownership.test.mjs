@@ -251,7 +251,7 @@ test("a test fixture and a test-support module are not policy", async () => {
 test("a dot-spelled .test-support.ts module is scaffolding and not policy", async () => {
   const findings = await findingsFor({
     "host/src/game-adapter-contract/conformance-host.test-support.ts": "export const REQUEST_TIMEOUT_MS = 5000;\n",
-    "host/src/composition/stardew/player-launched-companion-target-operational-fixture-worker.test-support.ts":
+    "host/src/extensions/stardew/player-launched-companion-target-operational-fixture-worker.test-support.ts":
       "export const maxRetries = 10;\n",
   });
   assert.deepEqual(findings, [], "the repository spells test support .test-support.ts; it is not policy");

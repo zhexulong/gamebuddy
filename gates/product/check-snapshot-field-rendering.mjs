@@ -10,7 +10,7 @@
  * `snapshot-projection-coverage.private.test.ts` lists it as observed-by-demand, `TARGET_FAMILY_LABELS` has a word for it. The
  * absent check is the class: NOTHING asked whether the field reaches the text the player's companion reads.
  *
- * THE POPULATION IS THE WIRE'S OWN KEY LIST - `SNAPSHOT_KEYS` in `host/src/games/stardew/bridge/protocol.ts`, read by name from the source
+ * THE POPULATION IS THE WIRE'S OWN KEY LIST - `SNAPSHOT_KEYS` in `host/src/extensions/stardew/bridge/protocol.ts`, read by name from the source
  * so a field added to the Mod joins this gate without an edit here. A hand-written list of fields to render is a test:
  * it can only catch what its author remembered, and it fails open the first time the Mod grows one.
  *
@@ -158,17 +158,17 @@ export const RENDERING_EXEMPTIONS = Object.freeze({
   warps: {
     reason:
       "the map's own warp table, addresses rather than places to walk to. `doorTargets` is the family `<world-state>` prints; a warp with a button tile is addressed by `move_to_tile` and read from the observation.",
-    owedBy: "host/src/games/stardew/bridge/snapshot-projection.ts",
+    owedBy: "host/src/extensions/stardew/bridge/snapshot-projection.ts",
   },
   discoveryExclusions: {
     reason:
       "what discovery withheld and why, one row per (family, reason). A row means something only beside the list it emptied, and the prose prints no family rows: it prints six tiles per family and a count.",
-    owedBy: "host/src/games/stardew/bridge/snapshot-projection.ts",
+    owedBy: "host/src/extensions/stardew/bridge/snapshot-projection.ts",
   },
   worldObjectTargetsOmitted: {
     reason:
       "the number of world-object rows the lane's caps left out. `worldObjectTargets` is itself withheld from the per-turn fact block - it is read through `stardew_observe` - and this count travels beside those rows in the same answer, so a bounded family says so where it is read rather than in a block that prints neither.",
-    owedBy: "host/src/games/stardew/bridge/snapshot-projection.ts",
+    owedBy: "host/src/extensions/stardew/bridge/snapshot-projection.ts",
   },
   capabilities: {
     reason:
@@ -198,12 +198,12 @@ export const RENDERING_EXEMPTIONS = Object.freeze({
   pendingLevelUpChoices: {
     reason:
       "the two cards a milestone offers, addressed by `branch_a`/`branch_b` in `respond_level_up` - a choice is made against the question, not in a world report.",
-    owedBy: "host/src/games/stardew/tools/body-program-script.ts",
+    owedBy: "host/src/extensions/stardew/tools/body-program-script.ts",
   },
   professions: {
     reason:
       "the profession ids a milestone branch wrote; read back to confirm the write landed, which is the action's own postcondition rather than a per-turn fact.",
-    owedBy: "host/src/games/stardew/tools/body-program-script.ts",
+    owedBy: "host/src/extensions/stardew/tools/body-program-script.ts",
   },
   activeSpecialOrderKeys: {
     reason:
@@ -231,7 +231,7 @@ export const RENDERING_EXEMPTIONS = Object.freeze({
   discoveryExclusionsOmitted: {
     reason:
       "the number of distinct (family, reason) rows the excluded register's cap left out, paired with `discoveryExclusions`. Without it a bounded register reads as complete - the same defect the truncation counts exist for, one layer out.",
-    owedBy: "host/src/games/stardew/bridge/snapshot-projection.ts",
+    owedBy: "host/src/extensions/stardew/bridge/snapshot-projection.ts",
   },
   sleepAdmitsHere: {
     reason:

@@ -59,7 +59,7 @@ const declarationOf = () => readFileSync(new URL(`../../${DECLARATION}`, import.
 
 test("the declaration reaches every path, by git's own two pattern shapes and its last-match-wins order", () => {
   const rules = parseAttributeRules(declarationOf());
-  const bridged = resolveDeclaration(rules, "host/src/games/stardew/bridge/protocol.ts");
+  const bridged = resolveDeclaration(rules, "host/src/extensions/stardew/bridge/protocol.ts");
   assert.equal(populationOf(bridged), "lf");
   assert.equal(bridged.eolDeclaredBy, `${"*"} text=auto eol=lf`);
   const batch = resolveDeclaration(rules, "tools/sandbox/sandbox-verify.cmd");

@@ -6,23 +6,10 @@
  * timestamp, so two runs over the same tree produce the same JSON.
  */
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import {
-  helperFileName as REPARSE_HELPER_FILE,
-  hostRoot as REPARSE_HOST_ROOT,
-  manifestFileName as REPARSE_MANIFEST_FILE,
-  outputRoot as REPARSE_OUTPUT_ROOT,
-  repositoryRoot as REPARSE_REPOSITORY_ROOT,
-} from "../../host/scripts/build-windows-reparse-inspector.mjs";
-import {
-  helperFileName as RECLAIMER_HELPER_FILE,
-  hostRoot as RECLAIMER_HOST_ROOT,
-  manifestFileName as RECLAIMER_MANIFEST_FILE,
-  outputRoot as RECLAIMER_OUTPUT_ROOT,
-  repositoryRoot as RECLAIMER_REPOSITORY_ROOT,
-} from "../../host/scripts/build-windows-stale-lock-reclaimer.mjs";
+import { HELPER_FILE_NAME, MANIFEST_FILE_NAME } from "../../host/scripts/build-windows-native-helper-rs.mjs";
 import { resolveStardewFixtureRoots } from "../../packages/stardew-tooling/src/stardew-fixture-roots.mjs";
 import {
   STARDEW_MOD_FOLDER,
@@ -186,7 +173,7 @@ function desktopInstallationCheck({ env, platform }) {
     return attention(
       "desktop_installation",
       "Desktop application directory is not present under LOCALAPPDATA/Programs/GameBuddy",
-      "build and install the player distribution with pnpm build:player-distribution",
+      "build and install the player release with pnpm --dir host build:player-release",
     );
   return pass("desktop_installation", "Desktop application directory is present under LOCALAPPDATA/Programs/GameBuddy");
 }
@@ -536,25 +523,14 @@ function bridgePipeCheck({ modsPath }) {
 }
 
 const HELPER_LAYOUTS = Object.freeze({
-  reparse: Object.freeze({
-    id: "helper_reparse_inspector",
-    label: "Windows reparse inspector",
-    hostRelative: relative(REPARSE_HOST_ROOT, REPARSE_OUTPUT_ROOT).split(sep).join("/"),
-    repoRelative: relative(REPARSE_REPOSITORY_ROOT, REPARSE_OUTPUT_ROOT).split(sep).join("/"),
-    helperFileName: REPARSE_HELPER_FILE,
-    manifestFileName: REPARSE_MANIFEST_FILE,
-    scriptName: "host/scripts/build-windows-reparse-inspector.mjs",
-    verifyExport: "verifyWindowsReparseInspectorPair",
-  }),
-  reclaimer: Object.freeze({
-    id: "helper_stale_lock_reclaimer",
-    label: "Windows stale-lock reclaimer",
-    hostRelative: relative(RECLAIMER_HOST_ROOT, RECLAIMER_OUTPUT_ROOT).split(sep).join("/"),
-    repoRelative: relative(RECLAIMER_REPOSITORY_ROOT, RECLAIMER_OUTPUT_ROOT).split(sep).join("/"),
-    helperFileName: RECLAIMER_HELPER_FILE,
-    manifestFileName: RECLAIMER_MANIFEST_FILE,
-    scriptName: "host/scripts/build-windows-stale-lock-reclaimer.mjs",
-    verifyExport: "verifyWindowsStaleLockReclaimerPair",
+  native: Object.freeze({
+    id: "helper_native",
+    label: "Windows native helper",
+    repoRelative: "host/native-rs/gamebuddy-win-helper/.dist/win-x64",
+    helperFileName: HELPER_FILE_NAME,
+    manifestFileName: MANIFEST_FILE_NAME,
+    scriptName: "host/scripts/build-windows-native-helper-rs.mjs",
+    verifyExport: "verifyWindowsNativeHelperPair",
   }),
 });
 
@@ -581,9 +557,9 @@ async function helperCheck(layout, { repositoryRoot, platform }) {
     const verify = artifact[layout.verifyExport];
     if (typeof verify !== "function") throw new Error("doctor_helper_verifier_missing");
     await verify({
-      root: join(repositoryRoot, "host"),
+      root: dirname(pairRoot),
       descriptor: {
-        destination: layout.hostRelative,
+        destination: basename(pairRoot),
         helper: layout.helperFileName,
         manifest: layout.manifestFileName,
       },
@@ -643,8 +619,7 @@ export async function runDoctor(options = {}) {
     modFolder: modDeployment.modFolder,
     repositoryRoot: root,
   });
-  const reparseHelper = await helperCheck(HELPER_LAYOUTS.reparse, { repositoryRoot: root, platform });
-  const reclaimerHelper = await helperCheck(HELPER_LAYOUTS.reclaimer, { repositoryRoot: root, platform });
+  const nativeHelper = await helperCheck(HELPER_LAYOUTS.native, { repositoryRoot: root, platform });
   const checks = Object.freeze([
     runtimeNodeCheck({ repositoryRoot: root, nodeVersion, platform }),
     desktopInstallationCheck({ env, platform }),
@@ -654,8 +629,7 @@ export async function runDoctor(options = {}) {
     modDeployment.check,
     freshness,
     bridgePipeCheck({ modsPath: resolvedModsPath }),
-    reparseHelper,
-    reclaimerHelper,
+    nativeHelper,
     gameProcessCheck({ runningGameProcesses, platform }),
   ]);
   return Object.freeze({

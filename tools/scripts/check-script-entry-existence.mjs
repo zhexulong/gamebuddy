@@ -3,7 +3,7 @@
 // 只检查明确以仓库相对路径（tools/、scripts/、tests/、src/、integrations/、fixtures/ 开头）出现的引用；
 // 命令名（pnpm/node/dotnet/tsc 等）、glob、shell 语法片段不检查。
 //
-// A script may also name a BUILD OUTPUT as an argument (`build:player-distribution`
+// A script may also name a BUILD OUTPUT as an argument (`build:player-release`
 // hands `host/dist` to the packaging script). Those paths are git-ignored by
 // construction and exist only after a build, so requiring them on a clean
 // checkout would make the gate demand the artifact it is meant to produce. A

@@ -6,10 +6,9 @@
 //   1. .dist-production-closure-*（仅清理 PID 已死的闭包，避免打断在运行构建）
 //   2. dist-browser-probe
 //   3. .tmp-runtime-fixture（含原生 node 二进制）
-//   4. GameBuddy.WindowsStaleLockReclaimer.exe
-//   5. 临时 tsconfig.*.json（白名单之外的；白名单=tsconfig.json/production/test.json 与 scripts 引用的 tsconfig.focus-persona-compile.json）
-//   6. 孤儿空探测目录 tools/stardew-portfolio-*-content-probe
-//   7. 重定向调试日志（_*.log、*.txt，仅 host/ 根）
+//   4. 临时 tsconfig.*.json（白名单之外的；白名单=tsconfig.json/production/test.json 与 scripts 引用的 tsconfig.focus-persona-compile.json）
+//   5. 孤儿空探测目录 tools/stardew-portfolio-*-content-probe
+//   6. 重定向调试日志（_*.log、*.txt，仅 host/ 根）
 //
 // 明确不处理：host/dist-* 散落目录（并行 lane 可能在使用）、host/native/*/bin|obj、
 // host/dist（generations 产品产物）、host/dist-test（测试基础设施）。
@@ -81,24 +80,23 @@ for (const name of readdirSync(host)) {
   remove(join(host, name), name);
 }
 
-// 2-4. 单项
+// 2-3. 单项
 remove(join(host, "dist-browser-probe"), "dist-browser-probe");
 remove(join(host, ".tmp-runtime-fixture"), ".tmp-runtime-fixture");
-remove(join(host, "GameBuddy.WindowsStaleLockReclaimer.exe"), "GameBuddy.WindowsStaleLockReclaimer.exe");
 
-// 5. 临时 tsconfig
+// 4. 临时 tsconfig
 for (const name of readdirSync(host)) {
   if (!/^tsconfig\.\w.*\.json$/.test(name)) continue;
   if (KEEP_TSCONFIGS.has(name)) continue;
   if (!/\.tmp\.json$/.test(name) && existsSync(join(host, name))) remove(join(host, name), name);
 }
 
-// 6. 孤儿探测目录
+// 5. 孤儿探测目录
 for (const name of ["stardew-portfolio-enter-mine-content-probe", "stardew-portfolio-m8-mine-route-content-probe"]) {
   remove(join(root, "tools", name), `tools/${name}`);
 }
 
-// 7. 重定向日志（host/ 根）
+// 6. 重定向日志（host/ 根）
 for (const name of readdirSync(host)) {
   if (/^(_.*\.log|.*\.txt)$/.test(name)) remove(join(host, name), name);
 }

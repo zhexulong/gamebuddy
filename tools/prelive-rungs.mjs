@@ -99,7 +99,7 @@ export const L0_GATES = Object.freeze([
   "gates/meta/check-windows-spawn-env-sane.mjs",
   // The other half of "this checkout is a checkout": a file's BYTES must hold the line ending `.gitattributes` declares,
   // because the `eol=lf` filter normalises on the way into the index and `git status` therefore calls a drifted file clean.
-  // Measured 2026-12-19: `host/src/games/stardew/bridge/protocol.ts` sat in the worktree with 4117 CRLF pairs, and three
+  // Measured 2026-12-19: `host/src/extensions/stardew/bridge/protocol.ts` sat in the worktree with 4117 CRLF pairs, and three
   // gates that read those bytes went red as one cause - the projection drift suite's producer exited 1 with
   // `stardew_action_source_projection_execution_request_envelope_unreadable`, the artifact reproducibility gate reported
   // `generated_artifact_producer_unavailable`, and the action promotion gate failed - `prelive` stopped at L0. Nothing in
@@ -347,7 +347,7 @@ export const L0_GATES = Object.freeze([
   // PROBING its own predicate, answered `0..1000`, and refused `-1` - the only tile an edge exit names
   // (`FarmhandWarpCoordinateRange.MinimumSourceCoordinate`, `Town`'s own `-1 53 BusStop`). Measured here 2026-11-24:
   // `arguments examined 197 · declared-only 56 · hand-written-only 0 · disagreeing 0 · agreed 141 · unreadable 0`, 0.2 s
-  // (one TypeScript parse of `host/src/games/stardew/tools/game-tools.ts`), and red on both injected shapes - the walk-target constant on a
+  // (one TypeScript parse of `host/src/extensions/stardew/tools/game-tools.ts`), and red on both injected shapes - the walk-target constant on a
   // warp source, and a bound the declaration does not state.
   "gates/stardew/check-action-argument-bound-parity.mjs",
   // The artifact is not the wire, and nothing ran the reader the package already owns: measured 2026-11-25, the Mod

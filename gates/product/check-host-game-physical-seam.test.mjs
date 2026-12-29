@@ -7,7 +7,7 @@
 // red-proof: inject  `tsPreCompilationDeps: true` written into .dependency-cruiser.host-production.cjs ->
 //   `✖ the module graph declares the type-only edges it cannot see` names the option and the
 //   circular violations turning it on costs (gates/product/check-host-game-physical-seam.test.mjs)
-// red-proof: inject  an `import type` from `../games/stardew/...` into a temp host/src/game-browser source ->
+// red-proof: inject  an `import type` from `../extensions/stardew/...` into a temp host/src/game-browser source ->
 //   `game_browser_imports_game` naming the exact importer and target (gates/product/check-host-game-physical-seam.test.mjs)
 // red-proof: inject  a host/src/game-browser tree missing an exempted StardewGameSurface* reader name ->
 //   `game_browser_debt_exemption_stale` naming the stale entry (gates/product/check-host-game-physical-seam.test.mjs)
@@ -36,12 +36,12 @@ async function withFixture(files, run) {
 }
 
 const roots = {
-  "host/src/bootstrap/entry.ts": "export { value } from '../games/stardew/value.js';\n",
-  "host/src/containment/reverse.ts": "import '../games/stardew/value.js';\n",
+  "host/src/bootstrap/entry.ts": "export { value } from '../extensions/stardew/value.js';\n",
+  "host/src/containment/reverse.ts": "import '../extensions/stardew/value.js';\n",
   // composition is the composition root: ADR-0007 allows it to import one
   // selected game adapter, so this edge is legal and must not be reported.
-  "host/src/composition/selected-adapter.ts": "export * from '../games/stardew/value.js';\n",
-  "host/src/games/stardew/value.ts": "export const value = 1;\n",
+  "host/src/composition/selected-adapter.ts": "export * from '../extensions/stardew/value.js';\n",
+  "host/src/extensions/stardew/value.ts": "export const value = 1;\n",
 };
 
 test("passes the relocated production graph with no game-to-generic exemption", () => {
@@ -50,8 +50,7 @@ test("passes the relocated production graph with no game-to-generic exemption", 
   assert.equal(report.violations.length, 0);
   assert.ok(report.gameBrowser.examined > 0, `examined ${report.gameBrowser.examined} game-browser source(s)`);
   assert.equal(report.gameBrowser.gameImports, 0);
-  assert.equal(report.gameBrowser.exemptions.stale, 0);
-  assert.equal(report.gameBrowser.exemptions.matched, report.gameBrowser.exemptions.total);
+  assert.deepEqual(report.gameBrowser.namedIdentifiers, []);
 });
 
 test("a host/src holding no production module is blocked, never passed over zero files", async () => {
@@ -67,7 +66,7 @@ test("a host/src holding no production module is blocked, never passed over zero
 test("blocks a game-layer import of the containment auth transport", async () => {
   await withFixture(
     {
-      "host/src/games/stardew/lifecycle/stardew-private-bootstrap-composer.internal.ts": [
+      "host/src/extensions/stardew/lifecycle/stardew-private-bootstrap-composer.internal.ts": [
         "import type { DesktopGuardianSession } from '../../../containment/auth/desktop-guardian-session.internal.js';",
         "export const owner = {} as unknown as DesktopGuardianSession;\n",
       ].join("\n"),
@@ -86,9 +85,9 @@ test("blocks a game-layer import of the containment auth transport", async () =>
 test("allows Stardew installation registration mutation only from its player-launched owner", async () => {
   await withFixture(
     {
-      "host/src/composition/stardew/player-launched-installation-owner.ts":
-        "import { withStardewLifecycleInstallationRegistrationOwner } from '../../games/stardew/stardew-installation-registration.internal.js';\nexport const owner = withStardewLifecycleInstallationRegistrationOwner;\n",
-      "host/src/games/stardew/stardew-installation-registration.internal.ts":
+      "host/src/extensions/stardew/player-launched-installation-owner.ts":
+        "import { withStardewLifecycleInstallationRegistrationOwner } from '../../extensions/stardew/stardew-installation-registration.internal.js';\nexport const owner = withStardewLifecycleInstallationRegistrationOwner;\n",
+      "host/src/extensions/stardew/stardew-installation-registration.internal.ts":
         "export function withStardewLifecycleInstallationRegistrationOwner() {}\n",
     },
     (root) => {
@@ -100,9 +99,9 @@ test("allows Stardew installation registration mutation only from its player-lau
 test("allows read-only Stardew installation registration from the player-launched composition", async () => {
   await withFixture(
     {
-      "host/src/composition/stardew/player-launched-game-presentation.ts":
-        "import { readStardewInstallationRegistration } from '../../games/stardew/stardew-installation-registration.internal.js';\nexport const owner = readStardewInstallationRegistration;\n",
-      "host/src/games/stardew/stardew-installation-registration.internal.ts":
+      "host/src/extensions/stardew/player-launched-game-presentation.ts":
+        "import { readStardewInstallationRegistration } from '../../extensions/stardew/stardew-installation-registration.internal.js';\nexport const owner = readStardewInstallationRegistration;\n",
+      "host/src/extensions/stardew/stardew-installation-registration.internal.ts":
         "export function readStardewInstallationRegistration() {}\nexport function withStardewLifecycleInstallationRegistrationOwner() {}\n",
     },
     (root) => assert.equal(checkHostGamePhysicalSeam({ root }).verdict, "passed"),
@@ -112,9 +111,9 @@ test("allows read-only Stardew installation registration from the player-launche
 test("rejects Stardew installation registration mutation outside its player-launched owner", async () => {
   await withFixture(
     {
-      "host/src/games/stardew/lifecycle/other.ts":
+      "host/src/extensions/stardew/lifecycle/other.ts":
         "import { withStardewLifecycleInstallationRegistrationOwner } from '../stardew-installation-registration.internal.js';\n",
-      "host/src/games/stardew/stardew-installation-registration.internal.ts":
+      "host/src/extensions/stardew/stardew-installation-registration.internal.ts":
         "export function withStardewLifecycleInstallationRegistrationOwner() {}\n",
     },
     (root) => {
@@ -128,11 +127,11 @@ test("rejects Stardew installation registration mutation outside its player-laun
 test("rejects detectable aliases and re-exports of the Stardew registration mutation facade", async () => {
   await withFixture(
     {
-      "host/src/games/stardew/lifecycle/alias.ts":
+      "host/src/extensions/stardew/lifecycle/alias.ts":
         "import { withStardewLifecycleInstallationRegistrationOwner as mutation } from '../stardew-installation-registration.internal.js';\n",
-      "host/src/games/stardew/lifecycle/reexport.ts":
+      "host/src/extensions/stardew/lifecycle/reexport.ts":
         "export { withStardewLifecycleInstallationRegistrationOwner as mutation } from '../stardew-installation-registration.internal.js';\n",
-      "host/src/games/stardew/stardew-installation-registration.internal.ts":
+      "host/src/extensions/stardew/stardew-installation-registration.internal.ts":
         "export function withStardewLifecycleInstallationRegistrationOwner() {}\n",
     },
     (root) => {
@@ -143,10 +142,10 @@ test("rejects detectable aliases and re-exports of the Stardew registration muta
   );
 });
 
-test("rejects raw builtins and staging provenance from non-owner Stardew lifecycle siblings", async () => {
+test("allows platform builtins while rejecting bootstrap staging provenance from non-owner Stardew lifecycle siblings", async () => {
   await withFixture(
     {
-      "host/src/games/stardew/lifecycle/other.ts":
+      "host/src/extensions/stardew/lifecycle/other.ts":
         "import 'node:child_process';\nimport { createProductionStagingDependencies } from '../../../bootstrap/roots/stardew-private-mod-profile-staging.js';\n",
       "host/src/bootstrap/roots/stardew-private-mod-profile-staging.ts":
         "export function createProductionStagingDependencies() {}\n",
@@ -154,7 +153,7 @@ test("rejects raw builtins and staging provenance from non-owner Stardew lifecyc
     (root) => {
       const report = checkHostGamePhysicalSeam({ root });
       assert.equal(report.verdict, "blocked");
-      assert.equal(report.violations.filter(({ kind }) => kind === "game_imports_desktop_raw_module").length, 1);
+      assert.equal(report.violations.filter(({ kind }) => kind === "game_imports_desktop_raw_module").length, 0);
       assert.equal(report.violations.filter(({ kind }) => kind === "game_imports_generic_layer").length, 1);
     },
   );
@@ -163,7 +162,7 @@ test("rejects raw builtins and staging provenance from non-owner Stardew lifecyc
 test("rejects the approved provenance exception outside the Stardew lifecycle", async () => {
   await withFixture(
     {
-      "host/src/games/game2/owner.ts":
+      "host/src/extensions/game2/owner.ts":
         "import { createProductionStagingDependencies } from '../../bootstrap/roots/stardew-private-mod-profile-staging.js';\n",
       "host/src/bootstrap/roots/stardew-private-mod-profile-staging.ts":
         "export function createProductionStagingDependencies() {}\n",
@@ -176,11 +175,11 @@ test("rejects the approved provenance exception outside the Stardew lifecycle", 
   );
 });
 
-test("reports exact generic-to-game and Stardew raw-module violations", async () => {
+test("reports exact generic-to-game violations while the extension owns its platform adapters", async () => {
   await withFixture(
     {
       ...roots,
-      "host/src/games/stardew/raw.ts": [
+      "host/src/extensions/stardew/raw.ts": [
         "import '../../windows-bootstrap-guardian/index.js';",
         "import 'node:child_process';",
       ].join("\n"),
@@ -199,32 +198,18 @@ test("reports exact generic-to-game and Stardew raw-module violations", async ()
         })),
         [
           {
-            kind: "game_imports_desktop_raw_module",
-            importer: "host/src/games/stardew/raw.ts",
-            specifier: "node:child_process",
-            line: 2,
-            detail: "stardew_must_not_import_desktop_guardian_process_or_native_modules",
-          },
-          {
             kind: "generic_layer_imports_game",
             importer: "host/src/bootstrap/entry.ts",
-            specifier: "../games/stardew/value.js",
+            specifier: "../extensions/stardew/value.js",
             line: 1,
             detail: "bootstrap_containment_and_composition_must_not_import_games",
           },
           {
             kind: "generic_layer_imports_game",
             importer: "host/src/containment/reverse.ts",
-            specifier: "../games/stardew/value.js",
+            specifier: "../extensions/stardew/value.js",
             line: 1,
             detail: "bootstrap_containment_and_composition_must_not_import_games",
-          },
-          {
-            kind: "game_imports_desktop_raw_module",
-            importer: "host/src/games/stardew/raw.ts",
-            specifier: "../../windows-bootstrap-guardian/index.js",
-            line: 1,
-            detail: "stardew_must_not_import_desktop_guardian_process_or_native_modules",
           },
         ],
       );
@@ -232,40 +217,37 @@ test("reports exact generic-to-game and Stardew raw-module violations", async ()
   );
 });
 
-test("protects arbitrary game under games/ (e.g. games/game2) with equal compliance rules", async () => {
+test("protects arbitrary extension under extensions/ (e.g. extensions/game2) with equal compliance rules", async () => {
   await withFixture(
     {
-      "host/src/bootstrap/entry.ts": "export { value } from '../../games/game2/value.js';\n",
-      "host/src/containment/reverse.ts": "import '../games/game2/value.js';\n",
-      "host/src/composition/reverse.ts": "export * from '../../games/game2/value.js';\n",
-      "host/src/games/game2/value.ts": "export const value = 2;\n",
-      "host/src/games/game2/raw.ts": "import 'child_process';\n",
+      "host/src/bootstrap/entry.ts": "export { value } from '../../extensions/game2/value.js';\n",
+      "host/src/containment/reverse.ts": "import '../extensions/game2/value.js';\n",
+      "host/src/composition/reverse.ts": "export * from '../../extensions/game2/value.js';\n",
+      "host/src/extensions/game2/value.ts": "export const value = 2;\n",
+      "host/src/extensions/game2/raw.ts": "import 'child_process';\n",
     },
     (root) => {
       const report = checkHostGamePhysicalSeam({ root });
       assert.equal(report.verdict, "blocked");
       const kinds = report.violations.map((v) => v.kind);
       assert.ok(kinds.includes("generic_layer_imports_game"));
-      assert.ok(kinds.includes("game_imports_desktop_raw_module"));
+      assert.equal(kinds.includes("game_imports_desktop_raw_module"), false);
       assert.equal(report.inspectedFiles.length, 5);
     },
   );
 });
 
-test("rejects explicit desktop, guardian, windows, and native raw path variants", async () => {
+test("allows explicit platform adapter directories under an extension", async () => {
   const variants = ["desktop", "guardian", "windows", "native"];
   await withFixture(
     Object.fromEntries([
-      ...variants.map((name) => [`host/src/games/stardew/${name}.ts`, `import '../../${name}/entry.js';`]),
+      ...variants.map((name) => [`host/src/extensions/stardew/${name}.ts`, `import '../../${name}/entry.js';`]),
       ...variants.map((name) => [`host/src/${name}/entry.ts`, "export const raw = true;\n"]),
     ]),
     (root) => {
       const report = checkHostGamePhysicalSeam({ root });
-      assert.equal(report.verdict, "blocked");
-      assert.equal(
-        report.violations.filter(({ kind }) => kind === "game_imports_desktop_raw_module").length,
-        variants.length,
-      );
+      assert.equal(report.verdict, "passed");
+      assert.equal(report.violations.length, 0);
     },
   );
 });
@@ -273,17 +255,17 @@ test("rejects explicit desktop, guardian, windows, and native raw path variants"
 test("excludes test-support and fixture directories from production traversal", async () => {
   await withFixture(
     {
-      "host/src/games/stardew/real.ts": "export const value = 1;\n",
-      "host/src/games/stardew/test-support/ignored.ts": "import '../../bootstrap/entry.js';\n",
-      "host/src/games/stardew/test-fixtures/ignored.ts": "import '../../bootstrap/entry.js';\n",
-      "host/src/games/stardew/__fixtures__/ignored.ts": "import '../../bootstrap/entry.js';\n",
-      "host/src/games/stardew/fixture/ignored.ts": "import '../../bootstrap/entry.js';\n",
-      "host/src/games/stardew/fixtures/ignored.ts": "import '../../bootstrap/entry.js';\n",
+      "host/src/extensions/stardew/real.ts": "export const value = 1;\n",
+      "host/src/extensions/stardew/test-support/ignored.ts": "import '../../bootstrap/entry.js';\n",
+      "host/src/extensions/stardew/test-fixtures/ignored.ts": "import '../../bootstrap/entry.js';\n",
+      "host/src/extensions/stardew/__fixtures__/ignored.ts": "import '../../bootstrap/entry.js';\n",
+      "host/src/extensions/stardew/fixture/ignored.ts": "import '../../bootstrap/entry.js';\n",
+      "host/src/extensions/stardew/fixtures/ignored.ts": "import '../../bootstrap/entry.js';\n",
     },
     (root) => {
       const report = checkHostGamePhysicalSeam({ root });
       assert.equal(report.verdict, "passed");
-      assert.deepEqual(report.inspectedFiles, ["host/src/games/stardew/real.ts"]);
+      assert.deepEqual(report.inspectedFiles, ["host/src/extensions/stardew/real.ts"]);
     },
   );
 });
@@ -291,15 +273,15 @@ test("excludes test-support and fixture directories from production traversal", 
 test("excludes test and test-support sources from production traversal", async () => {
   await withFixture(
     {
-      "host/src/games/stardew/real.ts": "export const value = 1;\n",
-      "host/src/games/stardew/ignored.test.ts": "import '../../bootstrap/entry.js';\n",
-      "host/src/games/stardew/ignored.test-support.ts": "import '../../bootstrap/entry.js';\n",
-      "host/src/games/stardew/ignored.test-support-internal.ts": "import '../../bootstrap/entry.js';\n",
+      "host/src/extensions/stardew/real.ts": "export const value = 1;\n",
+      "host/src/extensions/stardew/ignored.test.ts": "import '../../bootstrap/entry.js';\n",
+      "host/src/extensions/stardew/ignored.test-support.ts": "import '../../bootstrap/entry.js';\n",
+      "host/src/extensions/stardew/ignored.test-support-internal.ts": "import '../../bootstrap/entry.js';\n",
     },
     (root) => {
       const report = checkHostGamePhysicalSeam({ root });
       assert.equal(report.verdict, "passed");
-      assert.deepEqual(report.inspectedFiles, ["host/src/games/stardew/real.ts"]);
+      assert.deepEqual(report.inspectedFiles, ["host/src/extensions/stardew/real.ts"]);
     },
   );
 });
@@ -307,16 +289,16 @@ test("excludes test and test-support sources from production traversal", async (
 test("resolves supported source extensions, index modules, require and import-equals edges", async () => {
   await withFixture(
     {
-      "host/src/games/stardew/entry.ts": [
+      "host/src/extensions/stardew/entry.ts": [
         "import value from './folder/index.mjs';",
         "import alias = require('./alias.cjs');",
         "export { value as other } from './other.jsx';",
         "const loaded = require('./loaded.mts');",
       ].join("\n"),
-      "host/src/games/stardew/folder/index.mjs": "export default 1;\n",
-      "host/src/games/stardew/alias.cjs": "module.exports = 1;\n",
-      "host/src/games/stardew/other.jsx": "export const value = 1;\n",
-      "host/src/games/stardew/loaded.mts": "export const value = 1;\n",
+      "host/src/extensions/stardew/folder/index.mjs": "export default 1;\n",
+      "host/src/extensions/stardew/alias.cjs": "module.exports = 1;\n",
+      "host/src/extensions/stardew/other.jsx": "export const value = 1;\n",
+      "host/src/extensions/stardew/loaded.mts": "export const value = 1;\n",
     },
     (root) => assert.equal(checkHostGamePhysicalSeam({ root }).verdict, "passed"),
   );
@@ -325,14 +307,14 @@ test("resolves supported source extensions, index modules, require and import-eq
 test("fails closed for unresolved, ambiguous, escaped, and non-relative internal edges", async () => {
   await withFixture(
     {
-      "host/src/games/stardew/entry.ts": [
+      "host/src/extensions/stardew/entry.ts": [
         "import './missing.js';",
         "import './ambiguous.js';",
         "import '../../../outside.js';",
         "import 'host/internal.js';",
       ].join("\n"),
-      "host/src/games/stardew/ambiguous.ts": "export const a = 1;\n",
-      "host/src/games/stardew/ambiguous.js": "export const a = 1;\n",
+      "host/src/extensions/stardew/ambiguous.ts": "export const a = 1;\n",
+      "host/src/extensions/stardew/ambiguous.js": "export const a = 1;\n",
     },
     (root) => {
       const report = checkHostGamePhysicalSeam({ root });
@@ -353,7 +335,7 @@ test("fails closed for unresolved, ambiguous, escaped, and non-relative internal
 test("fails closed on dynamic imports and require calls in the inspected production seam", async () => {
   await withFixture(
     {
-      "host/src/games/stardew/dynamic.ts": [
+      "host/src/extensions/stardew/dynamic.ts": [
         "export async function load(name: string) { return import(name); }",
         "export function requireLoaded(name: string) { return require(name); }",
         "export function computed(name: string) { return import('./' + name); }",
@@ -380,7 +362,7 @@ test("fails closed on dynamic imports and require calls in the inspected product
 test("blocks a game-layer type-only import() of a generic layer", async () => {
   await withFixture(
     {
-      "host/src/games/stardew/lifecycle/probe.ts": [
+      "host/src/extensions/stardew/lifecycle/probe.ts": [
         "export type X = import('../../../containment/runtime/core/contained-game-runtime.js').ContainedGameRuntime;",
         "export type Y = import('../../../containment/auth/desktop-guardian-session.internal.js').DesktopGuardianSession;",
       ].join("\n"),
@@ -410,8 +392,8 @@ test("inspects flat host/src producers and rejects a non-owner registration impo
   await withFixture(
     {
       "host/src/run-manifest.ts":
-        "import { withStardewLifecycleInstallationRegistrationOwner } from './games/stardew/stardew-installation-registration.internal.js';\nexport const owner = withStardewLifecycleInstallationRegistrationOwner;\n",
-      "host/src/games/stardew/stardew-installation-registration.internal.ts":
+        "import { withStardewLifecycleInstallationRegistrationOwner } from './extensions/stardew/stardew-installation-registration.internal.js';\nexport const owner = withStardewLifecycleInstallationRegistrationOwner;\n",
+      "host/src/extensions/stardew/stardew-installation-registration.internal.ts":
         "export function withStardewLifecycleInstallationRegistrationOwner() {}\n",
     },
     (root) => {
@@ -437,7 +419,7 @@ test("inspects flat host/src producers and rejects a non-owner registration impo
 test("names the generic runtime source that uses the game's own vocabulary", async () => {
   await withFixture(
     {
-      "host/src/games/stardew/value.ts": "export const value = 1;\n",
+      "host/src/extensions/stardew/value.ts": "export const value = 1;\n",
       "host/src/containment/runtime/contract/game-runtime.ts": [
         "export class FarmhandBridgeConnectionNotAvailableError extends Error {}",
         'export const code = "stardew_farmhand_bridge_connection_not_available";',
@@ -478,7 +460,7 @@ test("names the generic runtime source that uses the game's own vocabulary", asy
 test("derives the game identity from games/, so a second game needs no new word in this gate", async () => {
   await withFixture(
     {
-      "host/src/games/game2/value.ts": "export const value = 2;\n",
+      "host/src/extensions/game2/value.ts": "export const value = 2;\n",
       "host/src/containment/runtime/core/run-state.ts": 'export const phase = "game2_transition";\n',
     },
     (root) => {
@@ -496,7 +478,7 @@ test("derives the game identity from games/, so a second game needs no new word 
 test("a generic runtime holding no production source is blocked, never passed over zero files", async () => {
   await withFixture(
     {
-      "host/src/games/stardew/value.ts": "export const value = 1;\n",
+      "host/src/extensions/stardew/value.ts": "export const value = 1;\n",
       // Containment exists, its runtime layer does not: that is the rule having no
       // population under a tree that carries the layer, not a fixture modelling none.
       "host/src/containment/auth/guardian.ts": "export const guardian = 1;\n",
@@ -520,7 +502,7 @@ test("a generic runtime holding no production source is blocked, never passed ov
 test("a comment that names the game to say the layer does not own the fact is not the defect", async () => {
   await withFixture(
     {
-      "host/src/games/stardew/value.ts": "export const value = 1;\n",
+      "host/src/extensions/stardew/value.ts": "export const value = 1;\n",
       "host/src/containment/runtime/core/run-state.ts": [
         "/** A stardew fact: the cabin owner owns the empty Job, and this layer does not. */",
         "export const phase = 1;",
@@ -550,8 +532,8 @@ const moduleGraphConfig = requireFromRepository("../../.dependency-cruiser.host-
 const moduleGraphBoundaryRule = moduleGraphConfig.forbidden.find(
   (rule) => rule.name === "games-must-not-import-unapproved-generic-layers",
 );
-const GENERIC_TARGET = /^host\/src\/(?:bootstrap|containment|composition)\//u;
-const GAME_MODULE = /^host\/src\/games\//u;
+const GENERIC_TARGET = /^host\/src\/(?:bootstrap|containment)\//u;
+const GAME_MODULE = /^host\/src\/extensions\//u;
 
 /** What `check:host-module-graph`'s rule says about a `games/** -> <module>` edge, read from its own rule. */
 function moduleGraphForbidsGameImport(module) {
@@ -609,7 +591,7 @@ test("both boundary gates agree on every generic module a game may and may not r
 
   // One fixture holding the whole generic population, reached by a game module that owns no
   // exemption, so the checker's verdict per target is its general one.
-  const probeImporter = "host/src/games/stardew/probe.ts";
+  const probeImporter = "host/src/extensions/stardew/probe.ts";
   const probeFiles = { [GENERIC_RUNTIME_SOURCE]: GENERIC_RUNTIME_STUB };
   for (const target of genericTargets) probeFiles[target] = "export const value = 1;\n";
   probeFiles[probeImporter] = genericTargets
@@ -663,7 +645,7 @@ async function seamAllowsSomeGameModule(target, gameModules) {
 // importer, the target and the line -- and the module graph's rule has to want to forbid the
 // same target, so the two disagree about extraction and never about policy.
 test("names the type-only game import the module graph cannot see, which its own rule would forbid", async () => {
-  const importer = "host/src/games/stardew/lifecycle/stardew-private-bootstrap-composer.internal.ts";
+  const importer = "host/src/extensions/stardew/lifecycle/stardew-private-bootstrap-composer.internal.ts";
   const target = "host/src/containment/auth/desktop-guardian-session.internal.ts";
   await withFixture(
     {
@@ -710,7 +692,7 @@ test("blocks a wire that names the game, the installation or the Mod in an impor
         "  return 'companion-mod-current';",
         "}",
       ].join("\n"),
-      "host/src/games/stardew/value.ts": "export const value = 1;\n",
+      "host/src/extensions/stardew/value.ts": "export const value = 1;\n",
     },
     (root) => {
       const report = checkHostGamePhysicalSeam({ root });
@@ -742,7 +724,7 @@ test("blocks a renamed wire call whose declared type is still the game's, so a r
         "  return 'companion-mod-current';",
         "}",
       ].join("\n"),
-      "host/src/games/stardew/value.ts": "export const value = 1;\n",
+      "host/src/extensions/stardew/value.ts": "export const value = 1;\n",
     },
     (root) => {
       const report = checkHostGamePhysicalSeam({ root });
@@ -773,7 +755,7 @@ test("allows a wire that publishes a preparation the composition root named", as
         "  return { stage: 'companion-mod', outcome: 'companion-mod-current' };",
         "}",
       ].join("\n"),
-      "host/src/games/stardew/value.ts": "export const value = 1;\n",
+      "host/src/extensions/stardew/value.ts": "export const value = 1;\n",
     },
     (root) => {
       const report = checkHostGamePhysicalSeam({ root });
@@ -784,14 +766,14 @@ test("allows a wire that publishes a preparation the composition root named", as
   );
 });
 
-const GAME_BROWSER_DEBT_GAME_TARGET = "host/src/games/stardew/value.ts";
+const GAME_BROWSER_DEBT_GAME_TARGET = "host/src/extensions/stardew/value.ts";
 
 test("blocks a new import type from game-browser into a game module naming importer and target", async () => {
   await withFixture(
     {
       [GAME_BROWSER_DEBT_GAME_TARGET]: "export type ReaderValue = string;\n",
       "host/src/game-browser/probe.ts":
-        "import type { ReaderValue } from '../games/stardew/value.js';\nexport type Probe = ReaderValue;\n",
+        "import type { ReaderValue } from '../extensions/stardew/value.js';\nexport type Probe = ReaderValue;\n",
     },
     (root) => {
       const report = checkHostGamePhysicalSeam({ root });
@@ -802,7 +784,7 @@ test("blocks a new import type from game-browser into a game module naming impor
           kind === "game_browser_imports_game" &&
           importer === "host/src/game-browser/probe.ts" &&
           target === GAME_BROWSER_DEBT_GAME_TARGET &&
-          specifier === "../games/stardew/value.js" &&
+          specifier === "../extensions/stardew/value.js" &&
           line === 1,
       );
       assert.ok(gameImport, `expected the exact importer and target, got ${JSON.stringify(report.violations)}`);
@@ -814,7 +796,7 @@ test("blocks an inline import() type reference from game-browser into a game mod
   await withFixture(
     {
       [GAME_BROWSER_DEBT_GAME_TARGET]: "export type ReaderValue = string;\n",
-      "host/src/game-browser/inline.ts": "export type Probe = import('../games/stardew/value.js').ReaderValue;\n",
+      "host/src/game-browser/inline.ts": "export type Probe = import('../extensions/stardew/value.js').ReaderValue;\n",
     },
     (root) => {
       const report = checkHostGamePhysicalSeam({ root });
@@ -857,30 +839,6 @@ test("blocks a new derived game identity identifier in game-browser", async () =
   );
 });
 
-test("blocks a stale game-browser debt exemption naming the stale entry", async () => {
-  await withFixture(
-    {
-      [GAME_BROWSER_DEBT_GAME_TARGET]: "export const value = 1;\n",
-      "host/src/game-browser/neutral.ts": "export const value = 1;\n",
-    },
-    (root) => {
-      const report = checkHostGamePhysicalSeam({ root });
-      assert.equal(report.verdict, "blocked");
-      assert.ok(report.gameBrowser.exemptions.stale > 0, JSON.stringify(report.gameBrowser));
-      const stale = report.violations.find(
-        ({ kind, importer, identifier, expiry, detail }) =>
-          kind === "game_browser_debt_exemption_stale" &&
-          importer === "host/src/game-browser/game-surface-reader-types.ts" &&
-          identifier === "StardewGameSurfaceAttachmentView" &&
-          expiry === "wave3-game-browser-readers" &&
-          detail.includes("StardewGameSurfaceAttachmentView") &&
-          detail.includes("wave3-game-browser-readers"),
-      );
-      assert.ok(stale, `expected the stale entry to be named, got ${JSON.stringify(report.violations)}`);
-    },
-  );
-});
-
 test("a host/src/game-browser holding no production source is blocked, never passed over zero files", async () => {
   await withFixture(
     {
@@ -898,30 +856,6 @@ test("a host/src/game-browser holding no production source is blocked, never pas
           ),
         ),
         JSON.stringify(report.blocked),
-      );
-    },
-  );
-});
-
-test("the expiring Stardew reader exemption does not excuse a game-browser import of a game module", async () => {
-  await withFixture(
-    {
-      [GAME_BROWSER_DEBT_GAME_TARGET]: "export type StardewGameSurfaceAttachmentView = unknown;\n",
-      "host/src/game-browser/game-browser-state-provider.ts":
-        "import type { StardewGameSurfaceAttachmentView } from '../games/stardew/value.js';\nexport type Probe = StardewGameSurfaceAttachmentView;\n",
-    },
-    (root) => {
-      const report = checkHostGamePhysicalSeam({ root });
-      assert.equal(report.verdict, "blocked");
-      assert.equal(report.violations.filter(({ kind }) => kind === "game_browser_names_game_identity").length, 0);
-      assert.ok(
-        report.violations.some(
-          ({ kind, importer, target }) =>
-            kind === "game_browser_imports_game" &&
-            importer === "host/src/game-browser/game-browser-state-provider.ts" &&
-            target === GAME_BROWSER_DEBT_GAME_TARGET,
-        ),
-        JSON.stringify(report.violations),
       );
     },
   );

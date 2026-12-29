@@ -247,7 +247,7 @@ export const NOT_MEASURED_MARKER = /^[a-z][a-z0-9_]*_skipped:/mu;
 
 const SURFACE = "integrations/stardew/action-development/contracts/generated/action-surface.v1.json";
 const MOD_CONFIG = "integrations/stardew/ModConfig.cs";
-const ACTION_REGISTRY = "host/src/games/stardew/tools/action-registry.ts";
+const ACTION_REGISTRY = "host/src/extensions/stardew/tools/action-registry.ts";
 /** The body of `npm run build:test` in `host/package.json`; run from `host/`, which is that script's cwd. */
 const HOST_TEST_ARTIFACT_BUILD = "scripts/build-test-artifact.mjs";
 const HOST_TYPESCRIPT_ENTRY = "host/node_modules/typescript/lib/tsc.js";

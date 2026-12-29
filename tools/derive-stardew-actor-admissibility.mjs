@@ -768,7 +768,7 @@ const DERIVED_INPUTS = [
     whyForbidden:
       "a derived boolean collapses every hold into one word: `player_not_actionable` came to mean menu, cutscene, faint, eating and tool swing at once, leaving an Agent no countermeasure to choose",
     history:
-      "host/src/games/stardew/stardew-action-remedy.ts:5 - the Host answered a held body with this and nothing else",
+      "host/src/extensions/stardew/stardew-action-remedy.ts:5 - the Host answered a held body with this and nothing else",
   },
   {
     id: "snapshot.actionable_guard",

@@ -76,7 +76,7 @@ const REPOSITORY_ROOT = repositoryRoot(import.meta.url);
 
 /** The settings panel and Host contract the settings/window-mode gates share. */
 export const PLAYER_SETTINGS_PANEL_PATH = "dialogue-web/src/components/GamePlayerSettings.tsx";
-export const PLAYER_SETTINGS_SCHEMA_PATH = "host/src/composition/stardew/browser/settings.ts";
+export const PLAYER_SETTINGS_SCHEMA_PATH = "host/src/extensions/stardew/browser/settings.ts";
 
 const PATHS = Object.freeze({
   contract: "contracts/config-field-classifications.v1.json",
@@ -86,11 +86,11 @@ const PATHS = Object.freeze({
 });
 
 /** The production modules that author a game's config. A fixture probe named by one of these is a production leak. */
-const PRODUCTION_BOOTSTRAP = Object.freeze(["host/src/composition/stardew"]);
+const PRODUCTION_BOOTSTRAP = Object.freeze(["host/src/extensions/stardew"]);
 
 /** The modules that author a config for a role: the player-launched target and the launchers. */
 const INJECTORS = Object.freeze([
-  "host/src/composition/stardew/player-launched-companion-target.ts",
+  "host/src/extensions/stardew/player-launched-companion-target.ts",
   "tools/start-farmhand-launcher.ps1",
   "tools/provision-stardew-multiplayer-profiles.mjs",
   "tools/lib/stardew-paired-live-player-launch.mjs",

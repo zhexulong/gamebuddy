@@ -28,7 +28,7 @@ The `client` variant launches a real Luanti client (`probe_player`), observes jo
 
 `run-host-probe.mjs` drives the production Host path explicitly:
 
-- `GameAdapterProcessHost` launches the Windows stdio helper (`windows-player-launched-ai-client-job.ps1`), which launches `bridge/stdio-file-bridge.ps1`.
+- `GameAdapterProcessHost` launches the Windows stdio helper through `gamebuddy-win-helper.exe` rather than the retired `.ps1` wrapper.
 - The PowerShell 5.1 bridge carries Host NDJSON from stdin into `world/gb_channel/inbox.ndjson` and starts the real Luanti server.
 - `worldmods/gamebuddy_lua_adapter/init.lua` reads the inbox, answers on stdout, records `world/gb_channel/transcript.ndjson`, and writes `world/gb_channel/state/lua-adapter.json`.
 - The probe scans upward from `y=24` in five columns for a registered non-`default:stone` node, because a fresh world's mapgen surface height varies by seed; it places `default:stone` there and verifies the native `set_node` postcondition and revision bump.

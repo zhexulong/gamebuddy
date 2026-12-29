@@ -21,10 +21,10 @@ const FIXTURE_FILES = [
   "contracts/stardew-player-window-modes.v1.json",
   "host/src/stardew-player-window-modes.generated.ts",
   "dialogue-web/src/stardew-player-window-modes.generated.ts",
-  "host/src/composition/stardew/browser/settings.ts",
-  "host/src/games/stardew/stardew-player-settings.ts",
-  "host/src/games/stardew/stardew-mod-action-policy-projection.ts",
-  "host/src/composition/stardew/player-launched-companion-target.ts",
+  "host/src/extensions/stardew/browser/settings.ts",
+  "host/src/extensions/stardew/stardew-player-settings.ts",
+  "host/src/extensions/stardew/stardew-mod-action-policy-projection.ts",
+  "host/src/extensions/stardew/player-launched-companion-target.ts",
   "dialogue-web/src/composed-reference-game-browser-api.ts",
   "dialogue-web/src/components/GamePlayerSettings.tsx",
   "dialogue-web/src/i18n.ts",
@@ -76,7 +76,7 @@ test("settings and window-mode single-authority gate passes on the repository tr
 test("red proof: dropping windowMode persistence in writeMergingForeignKeys fails by name", () => {
   const findings = findingsAfter(
     "store-drop",
-    "host/src/games/stardew/stardew-player-settings.ts",
+    "host/src/extensions/stardew/stardew-player-settings.ts",
     "      windowMode: next.windowMode,\n",
     "",
   );
@@ -89,7 +89,7 @@ test("red proof: dropping windowMode persistence in writeMergingForeignKeys fail
 test("red proof: dropping WindowMode from the player-launched target staged config fails by name", () => {
   const findings = findingsAfter(
     "target-drop",
-    "host/src/composition/stardew/player-launched-companion-target.ts",
+    "host/src/extensions/stardew/player-launched-companion-target.ts",
     "      WindowMode: policy.WindowMode,\n",
     "",
   );
@@ -152,12 +152,12 @@ test("red proof: a player mode the Mod does not implement fails by name", () => 
 test("red proof: hand-copying the vocabulary into the Host contract fails by name", () => {
   const findings = findingsAfter(
     "host-redeclare",
-    "host/src/composition/stardew/browser/settings.ts",
+    "host/src/extensions/stardew/browser/settings.ts",
     "export { STARDEW_PLAYER_WINDOW_MODES, type StardewPlayerWindowMode };",
     'export const STARDEW_PLAYER_WINDOW_MODES = ["background", "visible"] as const;\nexport type StardewPlayerWindowMode = "background" | "visible";',
   );
   assert.ok(
-    findings.includes("window_mode_redeclared:host/src/composition/stardew/browser/settings.ts"),
+    findings.includes("window_mode_redeclared:host/src/extensions/stardew/browser/settings.ts"),
     `expected redeclaration finding, got: ${findings.join(", ")}`,
   );
 });
@@ -233,7 +233,7 @@ test("red proof: resolving the live window command without the instance guard fa
 test("red proof: promising a live change the frame does not carry fails by name", () => {
   const findings = findingsAfter(
     "live-promise",
-    "host/src/composition/stardew/browser/settings.ts",
+    "host/src/extensions/stardew/browser/settings.ts",
     '    windowMode: Type.Literal("next_world_load"),',
     '    windowMode: Type.Literal("within_seconds"),',
   );
@@ -259,7 +259,7 @@ test("red proof: copy that promises a live change beside a next-load field fails
 test("red proof: a default that is not the product's fails by name", () => {
   const findings = findingsAfter(
     "default-drift",
-    "host/src/games/stardew/stardew-player-settings.ts",
+    "host/src/extensions/stardew/stardew-player-settings.ts",
     'export const DEFAULT_STARDEW_PLAYER_WINDOW_MODE: StardewPlayerWindowMode = "background";',
     'export const DEFAULT_STARDEW_PLAYER_WINDOW_MODE: StardewPlayerWindowMode = "visible";',
   );

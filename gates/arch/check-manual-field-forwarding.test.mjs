@@ -33,7 +33,7 @@ test("manual field forwarding gate passes on repository tree", () => {
 test("red proof: dropping windowMode in writeMergingForeignKeys triggers serialization_field_dropped", () => {
   const root = createTempHostTree("store-write-drop");
   try {
-    const file = join(root, "host", "src", "games", "stardew", "stardew-player-settings.ts");
+    const file = join(root, "host", "src", "extensions", "stardew", "stardew-player-settings.ts");
     const original = readFileSync(file, "utf8");
     const mutated = original.replace("      windowMode: next.windowMode,\n", "");
     assert.notEqual(mutated, original);

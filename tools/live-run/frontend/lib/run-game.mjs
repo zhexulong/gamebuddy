@@ -4,8 +4,7 @@
 // still on screen while the run's own reading said `LEFTOVERS: none`. The sweep asks one question - "whose
 // command line names this run's stage root?" - and the game client cannot answer it: `Stardew Valley.exe`
 // is launched with no arguments at all. The product deliberately keeps a player's world alive when the
-// Host or its guardian dies (`host/native/windows-bootstrap-guardian/Program.cs` creates the player Job with
-// `killOnJobClose: false`, product rule #3023). That is right for a player and wrong for a harness, which
+// Host or its supervisor dies (product rule #3023). That is right for a player and wrong for a harness, which
 // must not leave a machine holding a game it opened.
 //
 // So the identity is named, recorded, and asserted:

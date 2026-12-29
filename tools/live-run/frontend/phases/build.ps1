@@ -1,4 +1,4 @@
-# Phase build: typecheck, build the Stardew Mod, build windows-stale-lock-reclaimer, then the
+# Phase build: typecheck, build the Stardew Mod, build the Rust Windows native helper, then the
 # Host generation via the project's own builder. NEVER build-test-artifact-locked.mjs; NEVER run two
 # builds at once. The generation builder ('host\scripts\build-desktop-launcher-test-generation.mjs
 # <out> <dir-that-directly-contains-node.exe> --full-runtime-tree') is the ONLY production-shaped
@@ -67,21 +67,21 @@ Log ("  Mod dll present=" + (Test-Path $modDll))
 if (-not (Test-Path $modDll)) { Log "DONE-BUILD-FAIL"; exit 1 }
 Log ("  Mod dll sha256=" + (Hash $modDll))
 
-Log "=== 3. windows-stale-lock-reclaimer .dist ==="
-$rec = Join-Path $Worktree "host\native\windows-stale-lock-reclaimer\.dist\win-x64\GameBuddy.WindowsStaleLockReclaimer.exe"
+Log "=== 3. gamebuddy-win-helper .dist ==="
+$rec = Join-Path $Worktree "host\native-rs\gamebuddy-win-helper\.dist\win-x64\gamebuddy-win-helper.exe"
 if (Test-Path $rec) {
   Log ("  present, sha256=" + (Hash $rec))
 } else {
   Push-Location $Worktree
   try {
-    $s = node host/scripts/build-windows-stale-lock-reclaimer.mjs 2>&1
-    Log ("  reclaimer build exit=" + $LASTEXITCODE + " present=" + (Test-Path $rec))
+    $s = node host/scripts/build-windows-native-helper-rs.mjs 2>&1
+    Log ("  native helper build exit=" + $LASTEXITCODE + " present=" + (Test-Path $rec))
     $s | Select-Object -Last 6 | ForEach-Object { Log ("  | " + $_) }
   } finally {
     Pop-Location
   }
   if (-not (Test-Path $rec)) { Log "DONE-BUILD-FAIL"; exit 1 }
-  Log ("  reclaimer sha256=" + (Hash $rec))
+  Log ("  native helper sha256=" + (Hash $rec))
 }
 
 Log "=== 4. generation build (project's own builder, --full-runtime-tree) ==="

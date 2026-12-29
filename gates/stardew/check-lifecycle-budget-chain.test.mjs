@@ -10,7 +10,7 @@ import { CHAINS, declaredMs, deriveChainVerdict } from "./check-lifecycle-budget
 
 const sources = (values) => (file) => values[file] ?? "";
 
-const PATH = "host/src/composition/stardew/player-launched-companion-target.ts";
+const PATH = "host/src/extensions/stardew/player-launched-companion-target.ts";
 
 test("a declared relation that holds is checked, not merely read", () => {
   const verdict = deriveChainVerdict({

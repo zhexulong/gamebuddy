@@ -79,7 +79,7 @@ async function main() {
     ["dialogue-web::vite", join(REPO_ROOT, "dialogue-web", "node_modules", "vite", "bin", "vite.js")],
     ["tools::launcher", join(REPO_ROOT, "tools", "desktop-composition-launch.mjs")],
     ["host::generation-builder", join(REPO_ROOT, "host", "scripts", "build-desktop-launcher-test-generation.mjs")],
-    ["host::reclaimer-builder", join(REPO_ROOT, "host", "scripts", "build-windows-stale-lock-reclaimer.mjs")],
+    ["host::native-helper-builder", join(REPO_ROOT, "host", "scripts", "build-windows-native-helper-rs.mjs")],
     ["mod::csproj", join(REPO_ROOT, "integrations", "stardew", "GameBuddy.Stardew.csproj")],
   ];
   for (const [name, path] of pairs) {
@@ -95,7 +95,7 @@ async function main() {
 
   const dotnet = spawnSync("dotnet", ["--version"], { encoding: "utf8", windowsHide: true });
   if (dotnet.status === 0) pass("dotnet", cleanOutputLines(dotnet.stdout.trim())[0]);
-  else fail("dotnet", "no dotnet on PATH (needed for Mod + reclaimer builds)");
+  else fail("dotnet", "no dotnet on PATH (needed for Mod builds)");
 
   const gameDir = process.env.GB_SHOTS_GAME_DIR ?? "D:\\Steam\\steamapps\\common\\Stardew Valley";
   if (await exists(join(gameDir, "Stardew Valley.exe"))) pass("stardew-game-dir", gameDir);
@@ -112,18 +112,13 @@ async function main() {
    *                   deployed by the Host into its own private bootstrap, so its presence here is a
    *                   SOURCE fact and the deployed copy is the driver's own reading (`machinePrerequisites`)
    *   the generation  `host/scripts/build-desktop-launcher-test-generation.mjs`, whose output is what
-   *   and its image   publishes `native/windows-bootstrap-guardian/win-x64/GameBuddy.WindowsBootstrapGuardian.exe`;
-   *                   a generation without that image serves the guardian session `hello_only` and no
-   *                   launch can arm a role, which the driver reports as `not_measured: guardian_image_absent`
+   *                   the driver launches
    */
   const launchChain = {
     game: await exists(join(gameDir, "Stardew Valley.exe")),
     smapi: await exists(join(gameDir, "StardewModdingAPI.exe")),
     modSource: await exists(join(REPO_ROOT, "integrations", "stardew", "GameBuddy.Stardew.csproj")),
     generationBuilder: await exists(join(REPO_ROOT, "host", "scripts", "build-desktop-launcher-test-generation.mjs")),
-    guardianSource: await exists(
-      join(REPO_ROOT, "host", "native", "windows-bootstrap-guardian", "GameBuddy.WindowsBootstrapGuardian.csproj"),
-    ),
   };
   const launchMissing = Object.entries(launchChain)
     .filter(([, present]) => !present)
@@ -131,7 +126,7 @@ async function main() {
   if (launchMissing.length === 0)
     pass(
       "launch:chain",
-      `game=${gameDir} smapi=StardewModdingAPI.exe mod=GameBuddy.Stardew.csproj generation=build-desktop-launcher-test-generation.mjs guardian=windows-bootstrap-guardian`,
+      `game=${gameDir} smapi=StardewModdingAPI.exe mod=GameBuddy.Stardew.csproj generation=build-desktop-launcher-test-generation.mjs`,
     );
   else
     fail(

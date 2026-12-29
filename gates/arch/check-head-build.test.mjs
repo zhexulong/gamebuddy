@@ -494,23 +494,12 @@ test("an unbound reclaimer names the invocation, not the commit", () => {
   assert.equal(bound.exitCode, 1);
 });
 
-test("native helper linking covers both host/native and host/native-rs and gates preloadBound on the Rust reclaimer pair", () => {
+test("native helper linking covers host/native-rs and gates preloadBound on the Rust helper pair", () => {
   const source = scratch("head-build-native-src");
   const worktree = scratch("head-build-native-wt");
-  const legacyExe = join(source, "host", "native", "windows-reparse-inspector", ".dist", "win-x64", "inspector.exe");
-  mkdirSync(dirname(legacyExe), { recursive: true });
-  writeFileSync(legacyExe, "legacy");
-  const legacyOnly = linkNativeHelperPairs({ worktree, root: source });
-  assert.equal(legacyOnly.linked + legacyOnly.copied, 1);
-  assert.equal(
-    legacyOnly.reclaimerBound,
-    false,
-    "linking a legacy host/native pair must not claim the Rust reclaimer preload pair is bound",
-  );
-  assert.equal(
-    existsSync(join(worktree, "host", "native", "windows-reparse-inspector", ".dist", "win-x64", "inspector.exe")),
-    true,
-  );
+  const nothing = linkNativeHelperPairs({ worktree, root: source });
+  assert.equal(nothing.linked + nothing.copied, 0);
+  assert.equal(nothing.reclaimerBound, false);
 
   const rustExe = join(
     source,
@@ -535,7 +524,7 @@ test("native helper linking covers both host/native and host/native-rs and gates
   writeFileSync(rustManifest, "{}");
   const worktreeBoth = scratch("head-build-native-wt-both");
   const both = linkNativeHelperPairs({ worktree: worktreeBoth, root: source });
-  assert.equal(both.linked + both.copied, 3);
+  assert.equal(both.linked + both.copied, 2);
   assert.equal(both.reclaimerBound, true);
   assert.equal(
     existsSync(
@@ -747,7 +736,7 @@ function mjsOnlyCommit({ suite, relative = "tools/paired-companion-live-run.test
     files: {
       "host/src/hello.test.ts": "import test from 'node:test';\n",
       "tools/lib/task-purpose.mjs":
-        'const COMPLETION_CONTRACT_ARTIFACT = "../../host/dist-test/games/stardew/stardew-completion-contracts.js";\n',
+        'const COMPLETION_CONTRACT_ARTIFACT = "../../host/dist-test/extensions/stardew/stardew-completion-contracts.js";\n',
     },
   });
   writeFileSync(join(root, relative), suite, "utf8");

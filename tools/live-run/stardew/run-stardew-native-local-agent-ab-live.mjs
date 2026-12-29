@@ -34,31 +34,31 @@ import { fileURLToPath } from "node:url";
 //
 // `tools/lib/host-test-module.mjs` resolves a module by name from the tree that exists, refuses a missing or ambiguous one,
 // and refuses a stale artifact. A static import of the emitted path bypasses all three - and it is what pinned this
-// runner to the flat layout, so the modules that moved into `host/src/games/stardew/` broke it at import time. The
+// runner to the flat layout, so the modules that moved into `host/src/extensions/stardew/` broke it at import time. The
 // decoupling suite (`tools/migrations/stardew-decoupling-red.test.mjs`, Case 6) refuses the static form for that reason.
 import { loadHostTestModule } from "../../lib/host-test-module.mjs";
 
 const { dehydrateCompanionSpeech } = await loadHostTestModule("companion-speech-dehydration.js");
-const { LocalStardewBridgeClient } = await loadHostTestModule("games/stardew/local-stardew-bridge.js");
+const { LocalStardewBridgeClient } = await loadHostTestModule("extensions/stardew/local-stardew-bridge.js");
 const { identityKey, resolveRuntimePaths } = await loadHostTestModule("runtime-identity.js");
 const { LocalVoiceGatewayClient } = await loadHostTestModule("voice-gateway-client.js");
-const { STARDEW_ACTION_TOOL_NAMES } = await loadHostTestModule("games/stardew/tools/action-registry.js");
+const { STARDEW_ACTION_TOOL_NAMES } = await loadHostTestModule("extensions/stardew/tools/action-registry.js");
 const { reserveGameRuntimeMaterialization, withConsumedBindingExecution } = await loadHostTestModule(
-  "composition/stardew/continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.internal.js",
+  "extensions/stardew/continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.internal.js",
 );
 const { createGameRuntimeBindingFromReceiptBackedLaunch } = await loadHostTestModule(
-  "composition/stardew/continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.js",
+  "extensions/stardew/continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.js",
 );
 const { createHostGameRuntimeMaterializer } = await loadHostTestModule(
-  "composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.js",
+  "extensions/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.js",
 );
 const { loadHostDeploymentManifest } = await loadHostTestModule("deployment-manifest.js");
 const { bindWindowsStaleLockReclaimer } = await loadHostTestModule("path-lock.js");
 const { STARDEW_GAME_INTEGRATION_ADAPTER } = await loadHostTestModule(
-  "games/stardew/stardew-game-integration-adapter.js",
+  "extensions/stardew/stardew-game-integration-adapter.js",
 );
 const { createStardewIntegrationLaunchHandleFromAuthenticatedBridge, STARDEW_INTEGRATION_LAUNCHER } =
-  await loadHostTestModule("composition/stardew/stardew-integration-launcher.js");
+  await loadHostTestModule("extensions/stardew/stardew-integration-launcher.js");
 const { createBuildWindowsStaleLockReclaimer } = await loadHostTestModule("windows-stale-lock-reclaimer/index.js");
 
 import { summarizeActionCadence } from "../../lib/action-cadence.mjs";
@@ -1176,17 +1176,14 @@ function sampleAdvertisedActions() {
 // `windows_stale_lock_reclaimer_unavailable`. Building on demand is the self-heal (the builder is 4s); the
 // published capability still requires the inventory binding, which is asserted separately.
 //
-// The pair's directory and file names are READ FROM THE BUILDER, never spelled a second time here. This block used to
-// name `../../../native/windows-stale-lock-reclaimer/.dist/win-x64/` while the builder publishes to
-// `host/native/windows-stale-lock-reclaimer/.dist/win-x64/`, so the check passed only in a checkout that happened to
-// still carry an old repo-root `native/` directory. Measured 2026-11-13 on `head-ladder`: the builder ran and DID
-// produce the pair under `host/native`, the recheck looked in the absent `native/` path, and the run reported
-// `windows_stale_lock_reclaimer_unavailable:builder_did_not_produce_the_pair` before it ever started. The builder is
-// invoked by its own resolved path for the same reason: a relative path silently depends on the launcher's cwd.
+// The pair's directory and file names are READ FROM THE BUILDER, never spelled a second time here. The builder is
+// `host/scripts/build-windows-native-helper-rs.mjs`, which publishes the unified Rust helper pair under
+// `host/native-rs/gamebuddy-win-helper/.dist/win-x64/`, and it is invoked by its own resolved path because a
+// relative path silently depends on the launcher's cwd.
 {
-  const builderUrl = new URL("../../../host/scripts/build-windows-stale-lock-reclaimer.mjs", import.meta.url);
-  const { helperFileName, manifestFileName, outputRoot } = await import(builderUrl.href);
-  const pairPresent = () => [helperFileName, manifestFileName].every((name) => existsSync(join(outputRoot, name)));
+  const builderUrl = new URL("../../../host/scripts/build-windows-native-helper-rs.mjs", import.meta.url);
+  const { HELPER_FILE_NAME, MANIFEST_FILE_NAME, outputRoot } = await import(builderUrl.href);
+  const pairPresent = () => [HELPER_FILE_NAME, MANIFEST_FILE_NAME].every((name) => existsSync(join(outputRoot, name)));
   if (!pairPresent()) {
     execFileSync(process.execPath, [fileURLToPath(builderUrl)], { stdio: "inherit" });
     if (!pairPresent()) throw new Error("windows_stale_lock_reclaimer_unavailable:builder_did_not_produce_the_pair");

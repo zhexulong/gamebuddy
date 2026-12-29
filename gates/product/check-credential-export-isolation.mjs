@@ -561,7 +561,7 @@ function assemblerReason(source, routeIds) {
  * that is a derivation that silently stopped working, and it must fail rather than pass quietly.
  */
 const CREDENTIAL_STORE_MODULE = "host/src/tavern/connection-store.ts";
-const CREDENTIAL_PAYLOAD_MODULE = "host/src/composition/stardew/player-launched-companion-target.ts";
+const CREDENTIAL_PAYLOAD_MODULE = "host/src/extensions/stardew/player-launched-companion-target.ts";
 
 /** True when `path` exists as a file under `root`. */
 function present(root, path) {

@@ -12,7 +12,7 @@
 // red-proof-expiry: when a case replays one of those trees from the object store and asserts the two asks it names
 // red-proof: history  the same rule applied to the pre-fix trees goes RED twice on real history - `git show 830a18dcf^:host/src/`
 // `stardew-integration-launcher-body-program.internal.ts` reports 2 asks with no look (first at line 237), and
-// `git show 55b97f1c9^:host/src/games/stardew/local-stardew-bridge.ts` reports 2 (first at line 526).
+// `git show 55b97f1c9^:host/src/extensions/stardew/local-stardew-bridge.ts` reports 2 (first at line 526).
 // red-proof: history  `62b045078^` - NOT THIS CLASS: the day-window clock loop NAMED its look (`observeFn()` was handed in
 //   already bound), so the defect there is cadence, not a missing argument; green here on purpose.
 // red-proof: history  `94fdbea01^` - NOT MEASURED HERE: the S1 sampler lives in a file this rule's population does not

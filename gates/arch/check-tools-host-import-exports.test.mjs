@@ -59,12 +59,12 @@ test("MUTATION: moving or deleting a Host export breaks static ESM callers by na
 test("MUTATION: dynamic Promise.all, loader wrapper, and member-access callers detect moved exports", async () => {
   const root = makeFixtureTree({
     "host/src/identity-profile.ts": "export function readIdentityProfile() {}\n",
-    "host/src/games/stardew/tools/action-registry.ts": "export const STARDEW_ACTION_TOOL_NAMES = {};\n",
+    "host/src/extensions/stardew/tools/action-registry.ts": "export const STARDEW_ACTION_TOOL_NAMES = {};\n",
     "tools/wire-capture.mjs": [
       'const HOST_ROOT = join(dir, "host");',
       "export async function load() {",
       "  const [{ STARDEW_ACTION_TOOL_NAMES }, { COMPANION_ACTION_SYNTAX }] = await Promise.all([",
-      '    import(pathToFileURL(join(HOST_ROOT, "dist-test", "games", "stardew", "tools", "action-registry.js")).href),',
+      '    import(pathToFileURL(join(HOST_ROOT, "dist-test", "extensions", "stardew", "tools", "action-registry.js")).href),',
       '    import(pathToFileURL(join(HOST_ROOT, "dist-test", "identity-profile.js")).href),',
       "  ]);",
       "  return { STARDEW_ACTION_TOOL_NAMES, COMPANION_ACTION_SYNTAX };",
@@ -141,10 +141,10 @@ test("an empty population exits blocked rather than passing silently", async () 
 
 test("MUTATION: every probe-loader spelling is read, and a member it names that the Host does not export is rejected", async () => {
   const root = makeFixtureTree({
-    "host/src/games/stardew/bridge/protocol.ts": "export const validateBridgeMessage = () => true;\n",
-    "host/src/games/stardew/stardew-receipt-corpus.ts": "export const RECEIPT_CORPUS_SCHEMA = {};\n",
+    "host/src/extensions/stardew/bridge/protocol.ts": "export const validateBridgeMessage = () => true;\n",
+    "host/src/extensions/stardew/stardew-receipt-corpus.ts": "export const RECEIPT_CORPUS_SCHEMA = {};\n",
     "tools/probe-url.mjs": [
-      'const BRIDGE_PROTOCOL = new URL("../host/dist-test/games/stardew/bridge/protocol.js", import.meta.url);',
+      'const BRIDGE_PROTOCOL = new URL("../host/dist-test/extensions/stardew/bridge/protocol.js", import.meta.url);',
       "function hostArtifact(url, fact) {",
       "  if (!existsSync(url)) throw new Error(fact);",
       "  return import(url.href);",
@@ -152,7 +152,7 @@ test("MUTATION: every probe-loader spelling is read, and a member it names that 
       'const { validateBridgeMessage, validateBridgeEnvelope } = await hostArtifact(BRIDGE_PROTOCOL, "the protocol");',
     ].join("\n"),
     "tools/probe-require.mjs": [
-      'const RECEIPT_CORPUS_ARTIFACT = "../host/dist-test/games/stardew/stardew-receipt-corpus.js";',
+      'const RECEIPT_CORPUS_ARTIFACT = "../host/dist-test/extensions/stardew/stardew-receipt-corpus.js";',
       "const requireFromHere = createRequire(import.meta.url);",
       "const { RECEIPT_CORPUS_SCHEMA, modSourceDigest } = requireFromHere(RECEIPT_CORPUS_ARTIFACT);",
     ].join("\n"),
@@ -174,9 +174,9 @@ test("MUTATION: every probe-loader spelling is read, and a member it names that 
 
 test("MUTATION: a Host load the derivation cannot read is named, instead of shrinking the population quietly", async () => {
   const root = makeFixtureTree({
-    "host/src/games/stardew/bridge/protocol.ts": "export const validateBridgeMessage = () => true;\n",
+    "host/src/extensions/stardew/bridge/protocol.ts": "export const validateBridgeMessage = () => true;\n",
     "tools/unread-destructure.mjs": [
-      'const BRIDGE_PROTOCOL = new URL("../host/dist-test/games/stardew/bridge/protocol.js", import.meta.url);',
+      'const BRIDGE_PROTOCOL = new URL("../host/dist-test/extensions/stardew/bridge/protocol.js", import.meta.url);',
       "const { validateBridgeMessage } = await pickAnArtifact(BRIDGE_PROTOCOL);",
     ].join("\n"),
     "tools/unread-template.mjs": [

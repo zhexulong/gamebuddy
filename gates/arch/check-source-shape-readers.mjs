@@ -41,9 +41,10 @@
  *   - A read is followed by the NAME of the variable it was assigned to, so a file with two reads called `source`
  *     judges every `source` match against the LAST one's path. Six assertions in
  *     `host/src/windows-reparse-inspector/index.private.test.ts` compare against
- *     `host/native/windows-reparse-inspector/Program.cs` - C#, which no formatter in this repository rewraps - and the
- *     gate had been judging them against the `index.ts` read that came after them, and calling them formatted. Naming
- *     each read once fixed the attribution, not the rule: those six are counted as `notCode`, which is what they were.
+ *     `host/native-rs/gamebuddy-win-helper/src/reparse_inspector.rs` - Rust, which no formatter in this repository
+ *     rewraps - and the gate had been judging them against the `index.ts` read that came after them, and calling them
+ *     formatted. Naming each read once fixed the attribution, not the rule: those are counted as `notCode`, which is
+ *     what they were.
  *   - A pattern that needs a LINE BREAK to match cannot be satisfied by a shape at all, and a `.*` or a `^...$` that was
  *     really pinning a line stops meaning what it looks like once everything is one line. Both were rewritten to say
  *     what they meant - `\n\s+` to `\s+`, `/^\s+field,$/m` to the field, `.*` to `\w*`, and a `.raw` read where the

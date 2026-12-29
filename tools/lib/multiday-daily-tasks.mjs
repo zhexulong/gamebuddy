@@ -402,7 +402,7 @@ function readExecutionPopulation() {
  * The sweep tasks, as the Mod's own action FAMILIES gathered into a few groups.
  *
  * The families are read from the Mod's registration catalog (`FarmhandActionDefinitions.cs`, through
- * `readStardewActionFamilies`), which `host/src/games/stardew/stardew-action-families.ts` already names as the
+ * `readStardewActionFamilies`), which `host/src/extensions/stardew/stardew-action-families.ts` already names as the
  * authority for that vocabulary. No taxonomy is invented here: a group is a set of families the Mod declares.
  *
  * WHY GROUPS AND NOT ONE TASK PER ACTION. A prompt is one sentence a partner says, and a sentence that lists

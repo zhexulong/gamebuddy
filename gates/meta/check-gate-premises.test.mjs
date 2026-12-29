@@ -256,13 +256,13 @@ test("the real tree passes, and the population is the repository's own gate list
   const gap = result.derived.find((row) => row.gate === GAP_GATE_TODAY);
   assert.ok(gap.modulesRead.includes(ANALYZER), "the analyzer the gap gate spawns is followed without a registry row");
   assert.ok(
-    gap.inputs.includes("host/src/games/stardew/bridge/snapshot-projection-coverage.ts"),
+    gap.inputs.includes("host/src/extensions/stardew/bridge/snapshot-projection-coverage.ts"),
     "the spawned analyzer's own declared input reaches the gap gate's premise set",
   );
 });
 
 test("a split source module reddens the gate that still names the old path", () => {
-  // The shape this reading exists to catch: `host/src/games/stardew/bridge/protocol.ts` is split into `protocol-action-descriptor.ts`, and a
+  // The shape this reading exists to catch: `host/src/extensions/stardew/bridge/protocol.ts` is split into `protocol-action-descriptor.ts`, and a
   // gate that still declares the old constant keeps compiling and keeps finding nothing. `exists` answers for the tree
   // this suite is about, so the mechanism is the gate's own.
   const gate = "gates/arch/check-planted-split.mjs";
@@ -271,16 +271,16 @@ test("a split source module reddens the gate that still names the old path", () 
     registry: [{ gate }],
     read: () =>
       [
-        'export const DESCRIPTOR_SOURCE = "host/src/games/stardew/bridge/protocol-action-descriptor.ts";',
-        'export const PROTOCOL_SOURCE = "host/src/games/stardew/bridge/protocol.ts";',
+        'export const DESCRIPTOR_SOURCE = "host/src/extensions/stardew/bridge/protocol-action-descriptor.ts";',
+        'export const PROTOCOL_SOURCE = "host/src/extensions/stardew/bridge/protocol.ts";',
         "",
       ].join("\n"),
-    exists: (path) => path !== "host/src/games/stardew/bridge/protocol.ts",
+    exists: (path) => path !== "host/src/extensions/stardew/bridge/protocol.ts",
   });
   assert.equal(result.status, "failed");
   assert.deepEqual(
     result.findings.map((finding) => finding.code),
-    [`gate_premise_missing:${gate}:host/src/games/stardew/bridge/protocol.ts`],
+    [`gate_premise_missing:${gate}:host/src/extensions/stardew/bridge/protocol.ts`],
     "the module that still exists is not reported, and the split one is named by path",
   );
 });
@@ -289,27 +289,27 @@ test("a recorded exemption whose premise comes back is stale rather than silentl
   const gate = "gates/arch/check-planted-recorded.mjs";
   const baseline = new Map([
     [
-      `${gate}::host/src/games/stardew/bridge/protocol.ts`,
-      { gate, path: "host/src/games/stardew/bridge/protocol.ts", reason: "recorded while the module was split" },
+      `${gate}::host/src/extensions/stardew/bridge/protocol.ts`,
+      { gate, path: "host/src/extensions/stardew/bridge/protocol.ts", reason: "recorded while the module was split" },
     ],
   ]);
   const result = checkPremises({
     root: ROOT,
     registry: [{ gate }],
-    read: () => 'export const PROTOCOL_SOURCE = "host/src/games/stardew/bridge/protocol.ts";',
+    read: () => 'export const PROTOCOL_SOURCE = "host/src/extensions/stardew/bridge/protocol.ts";',
     exists: () => true,
     baseline,
   });
   assert.deepEqual(
     result.findings.map((finding) => finding.code),
-    [`gate_premise_baseline_stale:${gate}::host/src/games/stardew/bridge/protocol.ts`],
+    [`gate_premise_baseline_stale:${gate}::host/src/extensions/stardew/bridge/protocol.ts`],
     "an exemption expires on its own: the record must be deleted, not kept for company",
   );
 
   const missing = checkPremises({
     root: ROOT,
     registry: [{ gate }],
-    read: () => 'export const PROTOCOL_SOURCE = "host/src/games/stardew/bridge/protocol.ts";',
+    read: () => 'export const PROTOCOL_SOURCE = "host/src/extensions/stardew/bridge/protocol.ts";',
     exists: () => false,
     baseline,
   });

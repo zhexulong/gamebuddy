@@ -47,8 +47,8 @@ const MODELS_FILE = `${MODELS_DIRECTORY}/BridgeProtocolModels.cs`;
 const PROTOCOL_FILE = `${MOD_PROTOCOL_DIRECTORY}/BridgeProtocol.cs`;
 const PROTOCOL_BEHAVIOUR_HOOKS_FILE = `${MOD_PROTOCOL_DIRECTORY}/BridgeProtocol.BehaviourHooks.cs`;
 const SESSION_FILE = MOD_SESSION_PATH;
-const HOST_BODY_PROGRAM_PATH = "host/src/games/stardew/bridge/protocol-body-program.ts";
-const HOST_OBSERVE_NAV_PATH = "host/src/games/stardew/bridge/protocol-observe-navigation.ts";
+const HOST_BODY_PROGRAM_PATH = "host/src/extensions/stardew/bridge/protocol-body-program.ts";
+const HOST_OBSERVE_NAV_PATH = "host/src/extensions/stardew/bridge/protocol-observe-navigation.ts";
 
 const real = (relativePath) => readFileSync(join(REPOSITORY_ROOT, relativePath), "utf8");
 const realHostProtocol = () => real(HOST_PROTOCOL_PATH);
@@ -463,7 +463,7 @@ test("the CLI exits 0 on this tree and 2 on a tree it cannot read", () => {
     // the payload validators), so the copy is both: a checkout that carried only `Core/Models` would answer a question
     // about a tree nobody builds, and one without the protocol directory cannot even be read. The directory comes from
     // `HOST_PROTOCOL_PATH` rather than from a second spelling of where the protocol lives: these files moved to
-    // `host/src/games/stardew/bridge/` (9429c32d1), and a literal `host/src/protocol*.ts` glob copied nothing at all.
+    // `host/src/extensions/stardew/bridge/` (9429c32d1), and a literal `host/src/protocol*.ts` glob copied nothing at all.
     const hostProtocolDirectory = HOST_PROTOCOL_PATH.split("/").slice(0, -1).join("/");
     for (const relativePath of [MOD_SOURCE_ROOT, MOD_DISPATCH_PATH, SESSION_FILE, hostProtocolDirectory]) {
       cpSync(join(REPOSITORY_ROOT, relativePath), join(root, relativePath), {

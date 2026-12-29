@@ -6,7 +6,7 @@
  *
  *   1. ACTION POSTCONDITION - did this one action do what it promised? Decided by the Mod's receipt and, on the Host
  *      side, by `judgeStardewCompletionEvidence`: the per-action evidence parser in
- *      `host/src/games/stardew/stardew-completion-contracts.ts`. A receipt whose state is `succeeded` but whose
+ *      `host/src/extensions/stardew/stardew-completion-contracts.ts`. A receipt whose state is `succeeded` but whose
  *      detail does not parse as THAT action's own postcondition is evidence of nothing, and this module refuses it.
  *
  *   2. TASK CRITERION - was the PURPOSE achieved? A purpose is a statement about the world, and it is never the same
@@ -710,7 +710,7 @@ function judgeClearedPieces(entry, admitted, refused) {
 /**
  * The map a door transition's `actual` names, or null.
  *
- * The grammar is the Mod's own and the Host's (`parseWarpDestination` in `host/src/games/stardew/stardew-completion-contracts.ts`):
+ * The grammar is the Mod's own and the Host's (`parseWarpDestination` in `host/src/extensions/stardew/stardew-completion-contracts.ts`):
  * `<NameOrUniqueName>:x,y`, the name greedy up to the final colon so a map whose own name carries one still round-trips,
  * and the tile bounded the way every coordinate in this file is.
  */

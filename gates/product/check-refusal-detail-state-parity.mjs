@@ -5,9 +5,9 @@
  * WHY. Measured 2026-11-11: commit `15a3c57c` taught the Mod that a `for_each` pass which worked most of its rows is
  * `PartiallySucceeded` rather than `Failed`, and added that state to `BodyProgramValidation.MayCarryRefusalDetail`
  * (integrations/stardew/src/Core/BodyPrograms/BodyProgramModels.cs). Its message says the Host half "now matches"; the
- * Host half is not in the diff - `BODY_PROGRAM_REFUSAL_DETAIL_NODE_STATES` (host/src/games/stardew/bridge/protocol.ts) still named the
+ * Host half is not in the diff - `BODY_PROGRAM_REFUSAL_DETAIL_NODE_STATES` (host/src/extensions/stardew/bridge/protocol.ts) still named the
  * three pre-`partially_succeeded` states. So the Mod sent a status frame the Host's own validator refused
- * (`invalid_body_program_result`), and `host/src/games/stardew/local-stardew-bridge.ts` closes the whole transport on one refused
+ * (`invalid_body_program_result`), and `host/src/extensions/stardew/local-stardew-bridge.ts` closes the whole transport on one refused
  * body-program frame: a live run lost its 7th turn four minutes in, and the journal that proves it is the Mod's own
  * (`plan_75_38eb686380778241 / n01 state=12 PartiallySucceeded refusalDetailLen=490`).
  *

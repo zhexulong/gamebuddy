@@ -322,7 +322,7 @@ export const SEAMS = Object.freeze([
   {
     fact: "stardew cabin occupancy unknown reasons",
     authority: {
-      file: "host/src/game-browser-contract/stardew-cabin-occupancy-unknown-reasons.generated.ts",
+      file: "host/src/extensions/stardew/stardew-cabin-occupancy-unknown-reasons.generated.ts",
       name: "StardewCabinOccupancyUnknownReasonV1",
     },
     readers: [
@@ -1188,14 +1188,14 @@ function importedDeclaration(root, file, code, name) {
 /**
  * A declaration's members, INCLUDING the ones it derives.
  *
- * `[...STARDEW_PROBLEM_CODES]` writes no members of its own, so a reader that stops at the array reports the eight codes the
+ * `[...SOME_VOCABULARY]` writes no members of its own, so a reader that stops at the array reports the eight codes the
  * browser still declares as eight members only the Host has. The spread is followed to the declaration it names - through a
  * relative import, or through the workspace package the file imports it from.
  */
 /**
  * A declaration's members, INCLUDING the ones it derives.
  *
- * `[...STARDEW_PROBLEM_CODES]` writes no members of its own, so a reader that stops at the array reports the eight codes the
+ * `[...SOME_VOCABULARY]` writes no members of its own, so a reader that stops at the array reports the eight codes the
  * browser still declares as eight members only the Host has. The spread is followed to the declaration it names - through a
  * relative import, or through the workspace package the file imports it from.
  *

@@ -30,13 +30,13 @@ import {
  * `STARDEW_ACTION_TOOL_NAMES` is the ONLY population assertion 2 may check: the registry is a closed
  * projection, so a hand-written list here would pass the day an action is added and never be looked at.
  * Read from the built registry (`host/dist-test`), which is the same artifact the harness family runs
- * against - importing `host/src/games/stardew/tools/action-registry.ts` from a bare `.mjs` test would need a TS loader.
+ * against - importing `host/src/extensions/stardew/tools/action-registry.ts` from a bare `.mjs` test would need a TS loader.
  */
 const HOST_TEST_ROOT = join(fileURLToPath(new URL("../../../host/", import.meta.url)), "dist-test");
 
 async function stardewToolNames() {
   const module = await import(
-    pathToFileURL(join(HOST_TEST_ROOT, "games", "stardew", "tools", "action-registry.js")).href
+    pathToFileURL(join(HOST_TEST_ROOT, "extensions", "stardew", "tools", "action-registry.js")).href
   );
   const names = Object.values(module.STARDEW_ACTION_TOOL_NAMES);
   assert.ok(names.length > 0, "the registry declared no tool names, so the population assertion would be vacuous");

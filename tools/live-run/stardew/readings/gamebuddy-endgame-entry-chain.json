@@ -22,17 +22,17 @@
     },
     {
       "step": "coordinator endgame",
-      "where": "host/src/composition/stardew/stardew-production-lifecycle-coordinator.internal.ts:2164 (endgameGame), :2168 (consumeBrowserAdmission \"game_endgame\")",
+      "where": "host/src/extensions/stardew/stardew-production-lifecycle-coordinator.internal.ts:2164 (endgameGame), :2168 (consumeBrowserAdmission \"game_endgame\")",
       "reading": "guards in order: endgameSettled replay (:2177 -> projected gameended again), idempotency conflict (:2180-2187), isClosing (:2189), expectedAttachmentGeneration (:2190), exactOwner (:2192-2193 -> stardew_game_endgame_unavailable)"
     },
     {
       "step": "containment and settlement",
-      "where": "host/src/composition/stardew/stardew-production-lifecycle-coordinator.internal.ts:2199-2224",
+      "where": "host/src/extensions/stardew/stardew-production-lifecycle-coordinator.internal.ts:2199-2224",
       "reading": "teardownAttachment -> containPlayerHost(owner) (:2209-2211) -> containAiClient(owner) when the AI role launched (:2213-2216) -> containedRuntimeTeardown.settle(owner) (:2221) -> endgameSettled = true (:2222) -> Object.freeze({ apiVersion: 1, status: \"gameended\" }) (:2224)"
     },
     {
       "step": "where the teardown object comes from",
-      "where": "host/src/composition/stardew/stardew-production-lifecycle-coordinator.internal.ts:777 and :3563-3566 (containedRuntimeTeardownFromCollaborator(runtimeLaunchPlayerHost)), host/src/composition/stardew/stardew-guardian-platform.ts:401 (createStardewPlayerHostRuntimeLaunchCollaboratorFactory), :714 (createDesktopGuardianGameRuntimePlatform(session))",
+      "where": "host/src/extensions/stardew/stardew-production-lifecycle-coordinator.internal.ts:777 and :3563-3566 (containedRuntimeTeardownFromCollaborator(runtimeLaunchPlayerHost)), host/src/extensions/stardew/stardew-guardian-platform.ts:401 (createStardewPlayerHostRuntimeLaunchCollaboratorFactory), :714 (createDesktopGuardianGameRuntimePlatform(session))",
       "reading": "the containment and the settle are answered by a ContainedGameRuntimePlatform built over one DesktopGuardianSession; without a collaborator the factory installs a playerHostLaunch that throws stardew_player_host_launch_runtime_unavailable (:3545-3563)"
     },
     {
@@ -68,7 +68,7 @@
       "prerequisite": "the Guardian endpoint that answers arm_attempt / launch_role / contain_role for the private session",
       "needed": true,
       "satisfiableOnThisMachine": "no",
-      "why": "the server side of \\\\.\\pipe\\GameBuddy.HostGuardian.<bootstrapId> exists only in the native Desktop supervisor (desktop/GameBuddy.Desktop, host/native/windows-bootstrap-guardian/GuardianProtocol.cs, GuardianPrivateLaunchIngress.cs), which injects the one token key the Host's arm frame deliberately omits; the repository's own desktop gate launcher serves hello and then destroys the socket on any arm/launch/contain frame (tools/desktop-composition-launch.mjs:507, :542-545), so even a harness that mints a full desktop composition cannot drive the game surface's containment"
+      "why": "the server side of \\\\.\\pipe\\GameBuddy.HostGuardian.<bootstrapId> existed only in the retired native Desktop supervisor, which injected the one token key the Host's arm frame deliberately omits; the repository's own desktop gate launcher serves hello and then destroys the socket on any arm/launch/contain frame (tools/desktop-composition-launch.mjs:507, :542-545), so even a harness that mints a full desktop composition cannot drive the game surface's containment"
     },
     {
       "prerequisite": "a Pi runtime",

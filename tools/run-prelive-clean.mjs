@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 
 const steps = [
   [process.execPath, ["scripts/build-test-artifact.mjs"], "host", "host_test_artifact"],
-  [process.execPath, ["host/scripts/build-windows-stale-lock-reclaimer.mjs"], ".", "stale_lock_reclaimer"],
+  [process.execPath, ["host/scripts/build-windows-native-helper-rs.mjs"], ".", "native_helper"],
   [
     "dotnet",
     [

@@ -541,7 +541,7 @@ export function readSites({ root, files = treeFiles({ root }) }) {
     } catch {
       // `treeFiles` is the INDEX and this read is the WORKTREE, so an uncommitted deletion puts a path here that has no
       // bytes to read. Its read sites went with the file, so it is counted and named rather than thrown over: measured
-      // 2026-11-19, a lane's in-flight deletion of `host/src/games/stardew/prompt/stardew-game-conduct.ts` made the
+      // 2026-11-19, a lane's in-flight deletion of `host/src/extensions/stardew/prompt/stardew-game-conduct.ts` made the
       // default run die in `node:fs` and print no report at all, which is a gate that says nothing instead of one that
       // says what it could not read.
       absent.push(file);

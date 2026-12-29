@@ -45,11 +45,11 @@ async function stageGeneration(name, { bootstrapEntry = "", wireModule = "", run
     await mkdir(join(root, "bootstrap", "entry"), { recursive: true });
     await mkdir(join(root, "bootstrap", "wire"), { recursive: true });
     await writeFile(join(root, "main.js"), "export const x = 1;\n", "utf8");
-    await mkdir(join(root, "games", "stardew"), { recursive: true });
-    await mkdir(join(root, "composition", "stardew"), { recursive: true });
-    await writeFile(join(root, "games", "stardew", "stardew-attachment.js"), "export const y = 2;\n", "utf8");
+    await mkdir(join(root, "extensions", "stardew"), { recursive: true });
+    await mkdir(join(root, "extensions", "stardew"), { recursive: true });
+    await writeFile(join(root, "extensions", "stardew", "stardew-attachment.js"), "export const y = 2;\n", "utf8");
     await writeFile(
-      join(root, "composition", "stardew", "farmhand-companion-preview.js"),
+      join(root, "extensions", "stardew", "farmhand-companion-preview.js"),
       "export const z = 3;\n",
       "utf8",
     );

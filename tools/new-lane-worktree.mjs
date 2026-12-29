@@ -88,7 +88,7 @@ export const LANE_MOUNTS = Object.freeze([
 ]);
 
 /** The publisher the live-run launcher imports by resolved URL; it writes the pair under its own output root. */
-const NATIVE_PAIR_PUBLISHER = "host/scripts/build-windows-stale-lock-reclaimer.mjs";
+const NATIVE_PAIR_PUBLISHER = "host/scripts/build-windows-native-helper-rs.mjs";
 
 function print(line) {
   process.stdout.write(`${line}\n`);
@@ -177,7 +177,7 @@ async function publishNativeHelperPair({ target }) {
   let pair;
   try {
     const publisher = await import(pathToFileURL(join(target, NATIVE_PAIR_PUBLISHER)).href);
-    pair = await publisher.buildWindowsStaleLockReclaimer();
+    pair = await publisher.buildWindowsNativeHelperRs();
   } catch (error) {
     refuse(
       `native: ${NATIVE_PAIR_PUBLISHER} refused (${error?.message ?? error}) - pnpm test and the live-run launcher both read that pair`,

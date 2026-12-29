@@ -111,7 +111,7 @@ async function loadProduct() {
     loadTestModule("tavern/chat-thread-store.js"),
     loadTestModule("identity-profile.js"),
     loadTestModule("chat-surface-block.js"),
-    loadTestModule("games/stardew/tools/action-registry.js"),
+    loadTestModule("extensions/stardew/tools/action-registry.js"),
     loadTestModule("path-lock.js"),
     loadTestModule("windows-stale-lock-reclaimer/index.js"),
     import(pathToFileURL(tavernEntry).href),

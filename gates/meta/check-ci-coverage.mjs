@@ -267,7 +267,7 @@ const REGISTER = Object.freeze([
     script: "check:sandbox-acceptance",
     reason: "arguments",
     detail:
-      "needs `--setup <path>` pointing at an assembled GameBuddy.Setup.exe (447 MB, built by build:player-distribution); a fresh checkout has no such artifact, so it exits 1 with setup_path_required",
+      "needs `--setup <path>` pointing at an assembled GameBuddy.Setup.exe (447 MB, assembled by the protected release lane from desktop-tauri + desktop/setup-rs); a fresh checkout has no such artifact, so it exits 1 with setup_path_required",
   },
 ]);
 

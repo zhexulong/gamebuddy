@@ -96,7 +96,7 @@
  *
  * THE THIRD READING'S COST is the commit's, not a constant: nothing is compiled or run when the commit touched no file a test
  * names (measured at `ebbd09fa`, whose one `knife.json`-shaped change derived `population=0`: 0 s), while a commit that
- * touches `host/src/games/stardew/bridge/protocol.ts` derives that file's 105 importing suites - one 13.8-19.1 s emit of the Host test project
+ * touches `host/src/extensions/stardew/bridge/protocol.ts` derives that file's 105 importing suites - one 13.8-19.1 s emit of the Host test project
  * plus one child per file, 177 s measured for the 105. That is why the reading is FOLDED INTO this rung: the worktree, the
  * cleanliness proof and the host compile are already paid for here, and a second rung would compile the same commit twice.
  * A file that hits its five-minute deadline is `head_tests_file_timeout:` and counts as red, so a slow tree cannot read as
@@ -256,7 +256,7 @@ export const HOST_PROJECT = "host/tsconfig.json";
  */
 export const HOST_TEST_PROJECT = "host/tsconfig.test.json";
 export const HOST_TEST_BOOTSTRAP = "host/scripts/compiled-test-bootstrap.mjs";
-export const NATIVE_HELPER_ROOTS = ["host/native", "host/native-rs"];
+export const NATIVE_HELPER_ROOTS = ["host/native-rs"];
 export const RECLAIMER_HELPER_PAIR = "host/native-rs/gamebuddy-win-helper/.dist/win-x64";
 export const TEST_ARTIFACT_NATIVE_HELPER_DESTINATION = "native/windows-native-helper/win-x64";
 const RECLAIMER_HELPER_FILES = ["gamebuddy-win-helper.exe", "windows-native-helper.manifest.json"];
@@ -529,7 +529,7 @@ export function compiledTestPath({ worktree, testPath }) {
  * The native helper pairs the Host suite's preload VERIFIES, taken from this checkout.
  *
  * A junction cannot serve them: `verifyFixedPair` walks the pair's every ancestor and refuses a reparse point, which is
- * the check that makes the pair trustworthy, so `host/native/<name>/.dist` is HARD-LINKED instead - measured 2026-11-25,
+ * the check that makes the pair trustworthy, so `host/native-rs/<name>/.dist` is HARD-LINKED instead - measured 2026-11-25,
  * ten files and 435 MB in 38 ms, because a link copies no bytes. A link that the volume refuses falls back to a copy, and
  * the reading says which it did: these are build outputs of this machine, not files of the commit.
  */

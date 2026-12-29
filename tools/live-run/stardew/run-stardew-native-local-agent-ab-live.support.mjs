@@ -48,13 +48,13 @@ import { attributeTurnSpeech } from "./turn-speech.mjs";
 /**
  * THE ACTION-TOOL NAMES ARE A HOST ARTIFACT, so they are read where the timing vocabulary is keyed by them.
  *
- * `STARDEW_ACTION_TOOL_NAMES` is compiled from `host/src/games/stardew/tools/action-registry.ts` into `host/dist-test/games/stardew/tools/action-registry.js` by
+ * `STARDEW_ACTION_TOOL_NAMES` is compiled from `host/src/extensions/stardew/tools/action-registry.ts` into `host/dist-test/extensions/stardew/tools/action-registry.js` by
  * `pnpm --dir host build:test`, and this module is imported by three suites. As a static import, an artifact that was
  * never built made every one of them unloadable - `ERR_MODULE_NOT_FOUND`, naming a FILE rather than the fact a timing
  * reading cannot state - and an artifact older than the `host/src` it claims to be was followed in silence.
  */
 const ACTION_REGISTRY_ARTIFACT = new URL(
-  "../../../host/dist-test/games/stardew/tools/action-registry.js",
+  "../../../host/dist-test/extensions/stardew/tools/action-registry.js",
   import.meta.url,
 );
 const HOST_ARTIFACT_ABSENT = "host_dist_test_artifact_absent: run pnpm --dir host build:test";

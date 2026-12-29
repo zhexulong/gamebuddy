@@ -5,7 +5,7 @@
     {
       "gate": "gates/product/check-stardew-player-settings-and-window-mode.mjs",
       "name": "the store stops writing the player's window mode",
-      "target": "host/src/games/stardew/stardew-player-settings.ts",
+      "target": "host/src/extensions/stardew/stardew-player-settings.ts",
       "find": "      windowMode: next.windowMode,\n",
       "replace": "",
       "expect": "settings_field_dropped_in_store_write:windowMode"
@@ -13,7 +13,7 @@
     {
       "gate": "gates/product/check-stardew-player-settings-and-window-mode.mjs",
       "name": "the player-launched target stops forwarding the player's window mode",
-      "target": "host/src/composition/stardew/player-launched-companion-target.ts",
+      "target": "host/src/extensions/stardew/player-launched-companion-target.ts",
       "find": "      WindowMode: policy.WindowMode,\n",
       "replace": "",
       "expect": "settings_field_dropped_in_player_launched_target:WindowMode"
@@ -37,7 +37,7 @@
     {
       "gate": "gates/product/check-stardew-player-settings-and-window-mode.mjs",
       "name": "the record's default drifts away from the product's",
-      "target": "host/src/games/stardew/stardew-player-settings.ts",
+      "target": "host/src/extensions/stardew/stardew-player-settings.ts",
       "find": "export const DEFAULT_STARDEW_PLAYER_WINDOW_MODE: StardewPlayerWindowMode = \"background\";",
       "replace": "export const DEFAULT_STARDEW_PLAYER_WINDOW_MODE: StardewPlayerWindowMode = \"visible\";",
       "expect": "window_mode_default_not_background:visible"

@@ -57,7 +57,7 @@ test("a failed asynchronous rung blocks the next runner", async () => {
 });
 
 test("focused Host and Core plans include actual consumers and real cross-language tests", () => {
-  const owner = "host/src/games/stardew/tools/body-program-script.ts";
+  const owner = "host/src/extensions/stardew/tools/body-program-script.ts";
   const mod = "integrations/stardew/src/Core/BodyPrograms/RouteReenteringBodyProgramExecutor.cs";
   const test = "host/src/event-pump.body-holder.test.ts";
   assert.equal(selectVerification([test]).tier, "Fast");
@@ -117,7 +117,7 @@ test("tracks tools/lib, cross-language Mod integration C#, and Host->Tools loadH
   assert.match(JSON.stringify(modTest), /WarpArrivalPostconditionTests/);
 
   const mixedCrossLayer = selectVerification([
-    "host/src/games/stardew/tools/body-program-script.ts",
+    "host/src/extensions/stardew/tools/body-program-script.ts",
     "tools/eval/stardew/reproducer.mjs",
   ]);
   assert.equal(mixedCrossLayer.tier, "Focused");

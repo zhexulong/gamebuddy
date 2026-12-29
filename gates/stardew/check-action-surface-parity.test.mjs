@@ -7,7 +7,7 @@
  * History first, replayed out of this repository's own commits into a copy under the OS temporary directory - never
  * synthesized, because a synthetic tree proves only that the gate can be turned red on a defect its author already had in
  * mind. Each authority is taken from the path it lived at IN THAT REVISION (the Host's modules moved under
- * `host/src/games/stardew/` long after these commits), resolved by the declaration the gate reads out of it, so the bytes
+ * `host/src/extensions/stardew/` long after these commits), resolved by the declaration the gate reads out of it, so the bytes
  * stay historical while the paths stay the ones the reader asks for. These trees are real, and each was found by a human
  * noticing a live run that had already failed:
  *

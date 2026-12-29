@@ -2,30 +2,28 @@
 /**
  * Every artifact path a tracked document hands a maintainer must be the output of a build script.
  *
- * The defect this closes, measured on 2026-10-31: `tools/sandbox/README.md` told a maintainer to
- * run `pnpm build:player-distribution` and then pass `desktop/dist/setup/GameBuddy.Setup.exe` to
- * the acceptance drivers. No script, workflow or project published to `desktop/dist/setup`; the
- * directory on this machine held an artifact from a manual `dotnet publish` nobody had recorded,
- * so the runbook's two commands could not work from a fresh clone and nothing said so. A document
+ * The defect this closes, measured on 2026-10-31: a tracked runbook told a maintainer to run a
+ * package script and then pass a desktop installer path to the acceptance drivers. No build script
+ * published that path; the directory on a machine held an artifact from a manual publish nobody had
+ * recorded, so the runbook's commands could not work from a fresh clone and nothing said so. A document
  * naming a path is not evidence that the path is buildable.
  *
  * POPULATION, from the authority: every `--setup <path>` argument in a TRACKED file. `git
  * ls-files` is the authority for "tracked", so the gitignored `design/` mount never contributes,
  * and a runbook added tomorrow joins by being tracked rather than by being listed here.
  *
- * PRODUCER, also derived, never listed: the `-o`/`--output` directory every root `package.json`
- * `build*` script publishes into, plus every `(desktop|host)/dist/<file>` token such a script
- * writes. `build:desktop-launcher` declares `desktop/dist/launcher` from its own command line, so
- * the launcher and the installer are held to the same rule and neither is restated here.
+ * PRODUCER, also derived, never listed: the `-o`/`--output`/`--out` directory and every
+ * `(desktop|host)/dist/<file>` token every root or host package.json `build*` script publishes.
+ * The launcher and the installer are held to the same rule and neither is restated here.
  *
  *   node tools/check-build-artifact-producers.mjs          # the verdict; exit 1 on a gap
  *   node tools/check-build-artifact-producers.mjs --list   # the population and the declared outputs
  *
  * It is install-free: git and `package.json`, nothing else.
  *
- * red-proof: self-check  a scratch tree whose runbook names desktop/dist/setup/GameBuddy.Setup.exe with
+ * red-proof: self-check  a scratch tree whose runbook names desktop/dist/release/GameBuddy.Setup.exe with
  *                    no producing build script -> `build_artifact_unproduced:` names that path and the
- *                    file, while the control with the producer added is silent (tools/check-build-artifact-producers.mjs)
+ *                    file, while the control with the producer added is silent
  */
 
 export const gateDeclaration = {
@@ -36,7 +34,7 @@ export const gateDeclaration = {
 };
 
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -91,7 +89,7 @@ export function declaredOutputs({ scripts }) {
   };
   for (const [name, command] of Object.entries(scripts)) {
     if (!name.startsWith("build")) continue;
-    for (const match of command.matchAll(/(?:-o|--output)\s+(\S+)/gu)) record(match[1]);
+    for (const match of command.matchAll(/(?:-o|--output|--out)\s+(\S+)/gu)) record(match[1]);
     for (const match of command.matchAll(/(?:desktop|host)\/dist\/[A-Za-z0-9_.@+/-]+/gu)) record(match[0]);
   }
   return [...outputs.values()];
@@ -121,9 +119,12 @@ function main(
     .split("\0")
     .filter((file) => file !== "");
   const named = setupArguments({ trackedFiles, read: (file) => readFileSync(resolve(root, file), "utf8") });
-  const outputs = declaredOutputs({
-    scripts: JSON.parse(readFileSync(resolve(root, "package.json"), "utf8")).scripts ?? {},
-  });
+  const scriptsOf = (relative) => {
+    const path = resolve(root, relative);
+    if (!existsSync(path)) return {};
+    return JSON.parse(readFileSync(path, "utf8")).scripts ?? {};
+  };
+  const outputs = declaredOutputs({ scripts: { ...scriptsOf("package.json"), ...scriptsOf("host/package.json") } });
 
   const unique = [...new Map(named.map((entry) => [entry.path, entry])).values()].sort((a, b) =>
     a.path < b.path ? -1 : 1,
@@ -171,7 +172,7 @@ function main(
 }
 
 /** The artifact the falsifier's runbook hands out, and the file that names it. */
-const SELF_CHECK_ARTIFACT = "desktop/dist/setup/GameBuddy.Setup.exe";
+const SELF_CHECK_ARTIFACT = "desktop/dist/release/GameBuddy.Setup.exe";
 const SELF_CHECK_RUNBOOK = "docs/runbook.md";
 
 /**
@@ -188,7 +189,7 @@ function selfCheckTree({ produce }) {
       `    node tools/driver.mjs --setup ${SELF_CHECK_ARTIFACT}\n`,
   );
   const scripts = { "build:launcher": "node tools/build-launcher.mjs -o desktop/dist/launcher" };
-  if (produce) scripts["build:installer"] = "dotnet publish desktop/installer -c Release -o desktop/dist/setup";
+  if (produce) scripts["build:installer"] = "node tools/build-installer.mjs --out desktop/dist/release";
   writeFileSync(resolve(root, "package.json"), `${JSON.stringify({ name: "probe", scripts }, null, 2)}\n`);
   const git = (...args) => {
     const result = spawnSync("git", args, { cwd: root, encoding: "utf8", windowsHide: true });

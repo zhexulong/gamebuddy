@@ -12,12 +12,9 @@
 #                                        which is ROBACOPIED (vite must be physically present)
 #   - dialogue-web/node_modules/{rolldown,postcss,esbuild,picomatch,tinyglobby,jiti,lightningcss,yaml}
 #                                        junctioned from the main checkout's pnpm virtual store
-#   - windows-{stale-lock-reclaimer,stardew-folder-picker}/.dist   ROBACOPIED, and the pair the
-#                                        build phase will CONSUME is verified by that helper's own
-#                                        `readVerifiedPair` (probes/verified-helper-pair.mjs). The
-#                                        folder picker's pair is REQUIRED: without it its builder
-#                                        publishes, which is a restore against the package source.
-#   - .tmp/*/nuget-packages              ROBACOPIED (every helper cache on disk; a sixth joins itself)
+#   - native-rs/gamebuddy-win-helper/.dist   ROBACOPIED, and the pair the build phase will
+#                                        CONSUME is verified by that helper's own `readVerifiedPair`
+#                                        (probes/verified-helper-pair.mjs). The Rust helper pair is REQUIRED.
 #   - integrations/stardew/bin/Release/net6.0   built fresh in the build phase (never copied)
 #
 # Checked out IN the worktree, at the commits the pin records (never junctioned from a checkout):
@@ -377,78 +374,39 @@ foreach ($p in @("rolldown","postcss","esbuild","picomatch","tinyglobby","jiti",
   }
 }
 
-Log "=== 4c. native helper pairs copied from the main checkout ==="
-# A pinned worktree starts with none of the helpers' `.dist` roots, and a helper with no pair
-# publishes one with `dotnet publish --self-contained win-x64`. Even with a warm
-# `.tmp/<helper>/nuget-packages` (section 4c2) that publish still asks the package source for
-# vulnerability data, and a machine with no route to api.nuget.org fails it - measured 2026-11-20:
-# frontend live runs r9, r10 and r11 all died in the build phase this way.
-#
-#   windows-stale-lock-reclaimer   not required: build.ps1 builds it when the pair is absent
-#   windows-stardew-folder-picker  REQUIRED: whose absence fails the pin
-#
-# `required` decides ONE thing: whether an ABSENT pair fails the pin. Whether a PRESENT pair is checked is
-# never a per-helper decision - every copy below is handed to `probes/verified-helper-pair.mjs`, which asks
-# the builder that will CONSUME the pair, so the acceptance rule stays in one place. Measured 2026-11-22
-# (`D:\gb-lanes\deathproof-y`, commit 776f169f): the main checkout's reclaimer `.dist\win-x64` held a
-# manifest naming sha256 b10eddbf... beside an exe hashing 5d2cb694... (six files, two publishes into one shared
-# root). `required = $false` skipped the check, build.ps1 step 3 saw an exe and skipped its rebuild, and the
-# generation builder refused the copy `windows_stale_lock_reclaimer_pair_invalid` 137 s into the build phase
-# - after the typecheck and the Mod build, with nothing naming the copy as the cause.
+Log "=== 4c. native helper pair copied from the main checkout ==="
+# A pinned worktree starts without the Rust helper `.dist` root, so the pin copies the pair from the
+# main checkout and asks the builder that will CONSUME it through `probes/verified-helper-pair.mjs`.
+# The acceptance rule stays in one place, and a copy that does not survive it fails here rather than
+# 137 s into the build phase.
 $helperPairs = @(
-  @{ name = 'windows-stale-lock-reclaimer'; required = $false; builder = 'host\scripts\build-windows-stale-lock-reclaimer.mjs' },
-  @{ name = 'windows-stardew-folder-picker'; required = $true; builder = 'host\scripts\build-windows-stardew-folder-picker.mjs' }
+  @{ name = 'native-rs\gamebuddy-win-helper'; required = $true; builder = 'host\scripts\build-windows-native-helper-rs.mjs' }
 )
 foreach ($helper in $helperPairs) {
-  $src = Join-Path $Repo ("host\native\" + $helper.name + "\.dist")
-  $dst = Join-Path $Worktree ("host\native\" + $helper.name + "\.dist")
+  $src = Join-Path $Repo ("host\" + $helper.name + "\.dist")
+  $dst = Join-Path $Worktree ("host\" + $helper.name + "\.dist")
   if (-not (Test-Path $src)) {
     if (-not $helper.required) {
       Log ("  NO main-checkout .dist to copy for " + $helper.name + "; the build phase must build it")
       continue
     }
-    Log ("  windows_stardew_folder_picker_pair_missing: the shared cache has no pair at " + $src)
-    Log "  remedy: once, in the main checkout with the package source reachable, run `node host/scripts/build-windows-stardew-folder-picker.mjs`; the pinned build consumes that pair and never restores it"
+    Log ("  windows_native_helper_pair_missing: the shared cache has no pair at " + $src)
+    Log "  remedy: once, in the main checkout, run `node host/scripts/build-windows-native-helper-rs.mjs`; the pinned build consumes that pair and never restores it"
     Log "DONE-PIN-FAIL (a required helper pair is absent from the shared cache)"
     exit 1
   }
   New-Item -ItemType Directory -Force $dst | Out-Null
   robocopy $src $dst /E /NFL /NDL /NJH /NJS /NP | Out-Null
-  $entries = @(Get-ChildItem (Join-Path $dst 'win-x64') -Name -ErrorAction SilentlyContinue)
+  $entries = @(Get-ChildItem $dst -Name -ErrorAction SilentlyContinue)
   Log ("  " + $helper.name + " .dist copied; win-x64 entries=[" + ($entries -join ',') + "]")
   $builder = Join-Path $Worktree $helper.builder
   $verdict = (node (Join-Path (Join-Path $PSScriptRoot '..') 'probes\verified-helper-pair.mjs') $builder 2>&1)
   $verdict | ForEach-Object { Log ("  | " + $_) }
   if ($LASTEXITCODE -ne 0) {
-    Log ("  " + ($helper.name -replace '-', '_') + "_pair_invalid: the copy at " + $dst + " is not the pair its builder accepts, so the build phase would be handed a helper it refuses or republishes")
+    Log ("  windows_native_helper_pair_invalid: the copy at " + $dst + " is not the pair its builder accepts, so the build phase would be handed a helper it refuses or republishes")
     Log "DONE-PIN-FAIL (a native helper pair did not survive the copy)"
     exit 1
   }
-}
-
-Log "=== 4c2. native helper NuGet caches (copied; the builds restore into them) ==="
-# Five helper builds publish `--self-contained win-x64` with `NUGET_PACKAGES` pointed at
-# `<repo>/.tmp/<helper>/nuget-packages` (host/scripts/build-windows-{bootstrap-guardian,reparse-inspector,
-# stale-lock-reclaimer,stardew-folder-picker,...}.mjs) and bound each `dotnet` call at 5 minutes. Those directories are
-# gitignored, so a pinned worktree starts with empty ones and every run restores the whole runtime pack per helper.
-# Measured 2026-11-08: with a warm cache the same build ran in 10s in the main checkout; in the worktree the first run
-# died as `windows_bootstrap_guardian_process_timeout` (300s) and, once that cache was copied, the very next helper died
-# as `windows_reparse_dotnet_timeout`. That is the shape of a class, so the population is every `.tmp/*/nuget-packages`
-# on disk rather than a hand-written list - a sixth helper joins on its own.
-$copied = 0
-foreach ($cacheDir in @(Get-ChildItem (Join-Path $Repo ".tmp") -Directory -ErrorAction SilentlyContinue)) {
-  $src = Join-Path $cacheDir.FullName "nuget-packages"
-  if (-not (Test-Path $src)) { continue }
-  $dst = Join-Path (Join-Path $Worktree ".tmp") (Join-Path $cacheDir.Name "nuget-packages")
-  New-Item -ItemType Directory -Force $dst | Out-Null
-  robocopy $src $dst /E /NFL /NDL /NJH /NJS /NP | Out-Null
-  Log ("  " + $cacheDir.Name + " -> package dirs=" + @(Get-ChildItem $dst -ErrorAction SilentlyContinue).Count)
-  $copied += 1
-}
-if ($copied -eq 0) {
-  Log "  no warm helper caches in the main checkout; each build restores cold (slow path, may exceed its 5-minute bound)"
-} else {
-  Log ("  copied " + $copied + " helper cache(s)")
 }
 
 Log "=== 4d. launcher authority exports (the tracked seam the kit consumes) ==="

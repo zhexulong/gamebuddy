@@ -26,7 +26,7 @@
  * writes the per-terminal fixture the receipt-parity test reads, so both ends of the wire are read by one reader.
  *
  * THE CORPUS'S SCHEMA AND ITS STALENESS DIGEST BELONG TO THE HOST, AND ARE LOADED WHERE THE CORPUS IS WRITTEN.
- * `RECEIPT_CORPUS_SCHEMA` and `modSourceDigest` are compiled from `host/src/games/stardew/stardew-receipt-corpus.ts` into
+ * `RECEIPT_CORPUS_SCHEMA` and `modSourceDigest` are compiled from `host/src/extensions/stardew/stardew-receipt-corpus.ts` into
  * `host/dist-test`, which `pnpm --dir host build:test` writes and which is disposable. As a static import, an artifact
  * that was never built made this whole tool unloadable - `ERR_MODULE_NOT_FOUND`, naming a FILE, which reads as a missing
  * file rather than a missing fact - and an artifact older than the `host/src` it claims to be was followed in silence.
@@ -40,7 +40,7 @@ import { fileURLToPath } from "node:url";
 import { fromLiveOut, fromTimeline } from "./record-stardew-live-receipts.mjs";
 
 /** The compiled Host module carrying the corpus schema and the digest of the Mod code a harvest describes. */
-const RECEIPT_CORPUS_ARTIFACT = "../host/dist-test/games/stardew/stardew-receipt-corpus.js";
+const RECEIPT_CORPUS_ARTIFACT = "../host/dist-test/extensions/stardew/stardew-receipt-corpus.js";
 const RECEIPT_CORPUS_FACT = "the schema the corpus is filed under and the Mod digest that makes it expire";
 const requireFromHere = createRequire(import.meta.url);
 const HOST_ARTIFACT_ABSENT = "host_dist_test_artifact_absent: run pnpm --dir host build:test";

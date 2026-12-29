@@ -436,7 +436,7 @@ test("population 2 is derived from the real player-launched target, and covers i
   assert.deepEqual(
     writes.map((write) => `${write.file}: ${write.destination}`),
     [
-      "host/src/composition/stardew/player-launched-companion-target.ts: <resolve(material.sessionDirectory)>/ai-client/Mods/GameBuddy/config.json",
+      "host/src/extensions/stardew/player-launched-companion-target.ts: <resolve(material.sessionDirectory)>/ai-client/Mods/GameBuddy/config.json",
     ],
   );
 });
@@ -452,8 +452,8 @@ test("removing the live writer makes the gate red, while another writer elsewher
     write("host/src/runtime-identity.ts", RUNTIME_IDENTITY);
     write("host/src/tavern/connection-store.ts", STORE);
     // The old composer shape still writes two payloads: the sentinel must still name the live target.
-    write("host/src/composition/stardew/payload-writer.ts", COMPOSER);
-    write("host/src/composition/stardew/player-launched-companion-target.ts", "export const moved = 1;\n");
+    write("host/src/extensions/stardew/payload-writer.ts", COMPOSER);
+    write("host/src/extensions/stardew/player-launched-companion-target.ts", "export const moved = 1;\n");
     const result = evaluate({ root });
     assert.deepEqual(
       result.violations.map((violation) => violation.code),
@@ -479,7 +479,7 @@ test("an assembler that names a population-2 destination is the violation, with 
     };
     write("host/src/runtime-identity.ts", RUNTIME_IDENTITY);
     write("host/src/tavern/connection-store.ts", STORE);
-    write("host/src/composition/stardew/payload-writer.ts", COMPOSER);
+    write("host/src/extensions/stardew/payload-writer.ts", COMPOSER);
     write(
       "tools/diagnostic-bundle.mjs",
       `import { copyFile } from "node:fs/promises";\nimport { join } from "node:path";\nconst PROFILE_FILES = Object.freeze(["Mods/GameBuddy/config.json"]);\nexport async function bundle(attempt, out) {\n  for (const relative of PROFILE_FILES) await copyFile(join(attempt, relative), out);\n}\n`,
@@ -504,7 +504,7 @@ test("a bare config.json is NOT a population-2 violation, because four unrelated
     };
     write("host/src/runtime-identity.ts", RUNTIME_IDENTITY);
     write("host/src/tavern/connection-store.ts", STORE);
-    write("host/src/composition/stardew/payload-writer.ts", COMPOSER);
+    write("host/src/extensions/stardew/payload-writer.ts", COMPOSER);
     write(
       "tools/unrelated-copy.mjs",
       `import { copyFile } from "node:fs/promises";\nimport { join } from "node:path";\nexport async function copy(root, out) {\n  await copyFile(join(root, "config.json"), out);\n}\n`,
@@ -525,7 +525,7 @@ test("a root that has the live target but derives no payload write fails instead
     };
     write("host/src/runtime-identity.ts", RUNTIME_IDENTITY);
     write("host/src/tavern/connection-store.ts", STORE);
-    write("host/src/composition/stardew/player-launched-companion-target.ts", "export const moved = 1;\n");
+    write("host/src/extensions/stardew/player-launched-companion-target.ts", "export const moved = 1;\n");
     assert.deepEqual(
       evaluate({ root }).violations.map((violation) => violation.code),
       ["credential_payload_population_empty"],

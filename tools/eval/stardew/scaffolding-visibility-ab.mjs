@@ -334,10 +334,10 @@ export async function buildScaffoldingAbSurface({ scenario, arm, recipeOrder = "
   const [factBriefMod, remedyMod, gameToolsMod, bodyProgramScript, bodyProgramScriptReads, gameConnection] =
     await Promise.all([
       loadHostTestModule("fact-brief.js"),
-      loadHostTestModule("games/stardew/stardew-action-remedy.js"),
-      loadHostTestModule("games/stardew/tools/game-tools.js"),
-      loadHostTestModule("games/stardew/tools/body-program-script.js"),
-      loadHostTestModule("games/stardew/tools/body-program-script-reads.js"),
+      loadHostTestModule("extensions/stardew/stardew-action-remedy.js"),
+      loadHostTestModule("extensions/stardew/tools/game-tools.js"),
+      loadHostTestModule("extensions/stardew/tools/body-program-script.js"),
+      loadHostTestModule("extensions/stardew/tools/body-program-script-reads.js"),
       loadHostTestModule("game-connection.js"),
     ]);
 

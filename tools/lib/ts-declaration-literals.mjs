@@ -124,7 +124,7 @@ export function collectDeclarationLiterals({
         },
         ts,
       );
-      // A DECLARATION THAT DERIVES ITS MEMBERS: `[...STARDEW_PROBLEM_CODES]` writes none of its own, so the spread is
+      // A DECLARATION THAT DERIVES ITS MEMBERS: `[...SOME_VOCABULARY]` writes none of its own, so the spread is
       // followed to the declaration it names - through a relative import, or through the workspace package the file
       // imports it from. Without this a reader sees 21 of 29 codes and calls the other eight missing.
       for (const spread of spreadsIn(scope, ts)) {

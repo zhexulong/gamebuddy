@@ -31,8 +31,8 @@ const EXECUTION_CONTROLLER_PATH = "integrations/stardew/farmhandexecutioncontrol
 const TARGET_DISCOVERY_PARTIAL_PATH = "integrations/stardew/farmhandexecutioncontroller.targetdiscovery.cs";
 const DISCOVERY_PATH = "integrations/stardew/farmhandtargetdiscovery.cs";
 const PROTOCOL_PATH = "host/src/bridge-protocol/observation-snapshot.ts";
-const VALIDATOR_PATH = "host/src/games/stardew/bridge/protocol-target-facts.ts";
-const DEPLOYED_VALIDATOR_PATH = "host/dist-test/games/stardew/bridge/protocol-target-facts.js";
+const VALIDATOR_PATH = "host/src/extensions/stardew/bridge/protocol-target-facts.ts";
+const DEPLOYED_VALIDATOR_PATH = "host/dist-test/extensions/stardew/bridge/protocol-target-facts.js";
 const SCHEMA_PATH = "protocol/bridge-v1.schema.json";
 
 /** The `DiscoverCropTargets` declaration and its body, as one block, out of the file that declares it. */

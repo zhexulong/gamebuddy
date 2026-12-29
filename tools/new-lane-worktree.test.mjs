@@ -115,15 +115,17 @@ test("the native pair is built by the same publisher the live-run launcher impor
     new URL("../tools/live-run/stardew/run-stardew-native-local-agent-ab-live.mjs", import.meta.url),
   );
   const source = await readFile(launcher, "utf8");
-  const declared = /new URL\(\s*"([^"]*windows-stale-lock-reclaimer[^"]*)"\s*,\s*import\.meta\.url\s*\)/u.exec(source);
+  const declared = /new URL\(\s*"([^"]*build-windows-native-helper-rs[^"]*)"\s*,\s*import\.meta\.url\s*\)/u.exec(
+    source,
+  );
   assert.notEqual(declared, null, "the launcher's builder URL must be a URL the scaffold can resolve");
   const checked = relative(resolve("."), fileURLToPath(new URL(declared[1], pathToFileURL(launcher))))
     .split(sep)
     .join("/");
-  assert.equal(checked, "host/scripts/build-windows-stale-lock-reclaimer.mjs");
+  assert.equal(checked, "host/scripts/build-windows-native-helper-rs.mjs");
   const scaffold = await readFile(new URL("./new-lane-worktree.mjs", import.meta.url), "utf8");
-  assert.match(scaffold, /NATIVE_PAIR_PUBLISHER = "host\/scripts\/build-windows-stale-lock-reclaimer\.mjs"/u);
-  assert.doesNotMatch(scaffold, /native\/windows-stale-lock-reclaimer/);
+  assert.match(scaffold, /NATIVE_PAIR_PUBLISHER = "host\/scripts\/build-windows-native-helper-rs\.mjs"/u);
+  assert.doesNotMatch(scaffold, /native\/windows-/);
 });
 
 test("the lane creator installs its own dependencies instead of linking another tree's", async () => {

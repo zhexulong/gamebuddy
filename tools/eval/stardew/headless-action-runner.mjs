@@ -123,7 +123,7 @@ export function assertWorkerIdentity(ready, expected) {
 }
 
 async function expectedProtocolVersion() {
-  const protocol = await loadHostTestModule("games/stardew/bridge/protocol.js");
+  const protocol = await loadHostTestModule("extensions/stardew/bridge/protocol.js");
   const scope = {
     integrationId: "stardew",
     saveId: "headless_runner",
@@ -757,9 +757,9 @@ export async function openHeadlessRunner(options = {}) {
   }
   const readyMs = performance.now() - readyStartedAt;
   const [protocol, strict, bodyProgramScript, completionJudge] = await Promise.all([
-    loadHostTestModule("games/stardew/bridge/protocol.js"),
+    loadHostTestModule("extensions/stardew/bridge/protocol.js"),
     loadHostTestModule("strict-bridge-json.js"),
-    loadHostTestModule("games/stardew/tools/body-program-script.js"),
+    loadHostTestModule("extensions/stardew/tools/body-program-script.js"),
     loadCompletionContractJudge(),
   ]);
   const runner = new HeadlessActionRunner({

@@ -51,7 +51,7 @@ const HOST_SCRIPT_MODULE = join(
   repositoryRoot,
   "host",
   "dist-test",
-  "games",
+  "extensions",
   "stardew",
   "tools",
   "body-program-script.js",

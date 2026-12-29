@@ -29,7 +29,7 @@
  * The first five are read from the two authorities the tree already has: the Mod's generated action surface
  * (`.../contracts/generated/action-surface.v1.json`, re-derived by `tools/check-action-surface-parity.mjs` and
  * `tools/check-generated-artifact-reproducibility.mjs`) for lifecycles and postconditions, and the Host's completion
- * contract (`host/src/games/stardew/stardew-completion-contracts.ts`) for the evidence keys a receipt may carry. The Host's rule is
+ * contract (`host/src/extensions/stardew/stardew-completion-contracts.ts`) for the evidence keys a receipt may carry. The Host's rule is
  * `required ⊆ emitted ⊆ required ∪ optional` (`declaredCompletionEvidence`), so a key absent from that contract is a
  * key the receipt CANNOT carry - which is what makes "the receipt carries no location" a fact rather than a memory.
  *
@@ -90,7 +90,7 @@ const SURFACE = join(
   "action-surface.v1.json",
 );
 
-const HOST_CONTRACT = join(REPO, "host", "src", "games", "stardew", "stardew-completion-contracts.ts");
+const HOST_CONTRACT = join(REPO, "host", "src", "extensions", "stardew", "stardew-completion-contracts.ts");
 
 /** The claim kinds this gate can check, and the one it cannot. */
 export const PROSE_CLAIM_KIND = "prose";
