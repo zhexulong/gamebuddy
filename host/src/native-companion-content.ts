@@ -7,7 +7,11 @@ import {
   type CompanionDeliveryPacing,
   typingDurationMs,
 } from "./companion-delivery-pacing.js";
-import { createScaffoldingStreamProjection, removeModelScaffolding } from "./companion-scaffolding.js";
+import {
+  createScaffoldingStreamProjection,
+  removeModelScaffolding,
+  removeReasoningScaffolding,
+} from "./companion-scaffolding.js";
 import {
   dehydrateCompanionSpeech,
   hasAsteriskStageDirection,
@@ -509,7 +513,7 @@ export function attachNativeCompanionContent(
   const stripStageDirection = options.stageDirection === "strip";
   const dropScaffolding = options.scaffolding === "drop";
   const present = (text: string): string => {
-    if (stripStageDirection) return dehydrateCompanionSpeech(text);
+    if (stripStageDirection) return dehydrateCompanionSpeech(removeReasoningScaffolding(text));
     const normalized = text.normalize("NFC");
     return dropScaffolding ? removeModelScaffolding(normalized) : normalized;
   };
@@ -521,7 +525,7 @@ export function attachNativeCompanionContent(
   // job reads the delta lane too. So a `drop` surface projects its stream through
   // the streaming half of the same rule, which withholds any fragment that could
   // still become a marker. Stateful per assistant message, reset at its start.
-  const previewProjection = dropScaffolding ? createScaffoldingStreamProjection() : undefined;
+  const previewProjection = dropScaffolding || stripStageDirection ? createScaffoldingStreamProjection() : undefined;
   // Completed sentences held until this message's fate is known. A Pi turn's
   // intermediate tool-use messages also carry text (the model's running
   // commentary between actions), and presenting that commentary as companion
@@ -1085,7 +1089,7 @@ function readSafeTextValue(rawText: string, stripStageDirection: boolean, dropSc
   // beat, and the only thing the row drops is model scaffolding, never a beat
   // and never ordinary prose.
   const value = stripStageDirection
-    ? dehydrateCompanionSpeech(joined)
+    ? dehydrateCompanionSpeech(removeReasoningScaffolding(joined))
     : dropScaffolding
       ? removeModelScaffolding(joined)
       : joined;

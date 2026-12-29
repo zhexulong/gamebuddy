@@ -1,37 +1,37 @@
 import {
-  consumeComposedReferenceGameBrowserLifecycleActivationAdmission,
   type ComposedReferenceGameBrowserLifecycleActivationAdmission,
   type ComposedReferenceGameBrowserLifecycleActivationIssuer,
+  consumeComposedReferenceGameBrowserLifecycleActivationAdmission,
 } from "../../composed-reference-game-browser.js";
-import { composeGameProfile, GAME_BROWSER_OPERATION_IDS_V1 } from "../../game-browser-contract/index.js";
-import type { StardewPlayerSettingsCommandV1, StardewPlayerSettingsV1 } from "./browser/settings.js";
+import type { HostDeploymentManifest } from "../../deployment-manifest.js";
 import { createGameBrowserStateProvider } from "../../game-browser/game-browser-state-provider.js";
 import { createGameEventStream } from "../../game-browser/game-event-stream.js";
-import type { GamePresentationProjection } from "../../integration-catalog.js";
+import type {
+  GameSurfaceActionAuthorityReader,
+  GameSurfaceAttachmentReader,
+  GameSurfaceCapabilityReader,
+  GameSurfaceInstallationReader,
+  GameSurfaceLaunchReadinessReader,
+  GameSurfaceWorldBindingReader,
+} from "../../game-browser/game-surface-reader-types.js";
+import { composeGameProfile, GAME_BROWSER_OPERATION_IDS_V1 } from "../../game-browser-contract/index.js";
+import type { FarmhandActionPolicyRequest } from "../../games/stardew/bridge/protocol.js";
 import { STARDEW_ACTION_FAMILIES } from "../../games/stardew/stardew-action-families.js";
 import {
   projectStardewModActionPolicy,
   projectStardewModActionPolicyFrame,
 } from "../../games/stardew/stardew-mod-action-policy-projection.js";
 import {
-  StardewPlayerSettingsStore,
   type StardewPlayerSettings,
+  StardewPlayerSettingsStore,
   type StardewPlayerSettingsUpdate,
 } from "../../games/stardew/stardew-player-settings.js";
-import type { FarmhandActionPolicyRequest } from "../../games/stardew/bridge/protocol.js";
-import type {
-  StardewGameSurfaceActionAuthorityReader,
-  StardewGameSurfaceAttachmentReader,
-  StardewGameSurfaceCapabilityReader,
-  StardewGameSurfaceInstallationReader,
-  StardewGameSurfaceLaunchReadinessReader,
-  StardewGameSurfaceWorldBindingReader,
-} from "../../game-browser/game-surface-reader-types.js";
 import type {
   StardewRoleLifecycleReader,
   StardewRoleLifecycleView,
 } from "../../games/stardew/stardew-role-lifecycle-view.js";
-import type { HostDeploymentManifest } from "../../deployment-manifest.js";
+import type { GamePresentationProjection } from "../../integration-catalog.js";
+import type { StardewPlayerSettingsCommandV1, StardewPlayerSettingsV1 } from "./browser/settings.js";
 import type { PlayerLaunchedRuntimePresentationState } from "./player-launched-companion-target.js";
 import {
   createPlayerLaunchedInstallationOwner,
@@ -86,7 +86,7 @@ export function createPlayerLaunchedGamePresentation(
     },
   });
 
-  const attachmentReader: StardewGameSurfaceAttachmentReader = Object.freeze({
+  const attachmentReader: GameSurfaceAttachmentReader = Object.freeze({
     readAttachmentView() {
       const state = options.readState();
       return Object.freeze({
@@ -95,12 +95,12 @@ export function createPlayerLaunchedGamePresentation(
         connectionStatus: state.connectionStatus,
       });
     },
-    readAttachmentCabinView() {
+    readAttachmentSlotView() {
       return null;
     },
   });
 
-  const launchReadinessReader: StardewGameSurfaceLaunchReadinessReader = Object.freeze({
+  const launchReadinessReader: GameSurfaceLaunchReadinessReader = Object.freeze({
     readLaunchReadinessView() {
       const state = options.readState();
       return Object.freeze({
@@ -111,7 +111,7 @@ export function createPlayerLaunchedGamePresentation(
     },
   });
 
-  const installationReader: StardewGameSurfaceInstallationReader = Object.freeze({
+  const installationReader: GameSurfaceInstallationReader = Object.freeze({
     async readInstallationView(): Promise<"registered" | "absent"> {
       return (await readPlayerLaunchedInstallationLocator(options.manifest.runtimeRoot)) !== null
         ? "registered"
@@ -119,19 +119,19 @@ export function createPlayerLaunchedGamePresentation(
     },
   });
 
-  const actionAuthorityReader: StardewGameSurfaceActionAuthorityReader = Object.freeze({
+  const actionAuthorityReader: GameSurfaceActionAuthorityReader = Object.freeze({
     readActionAuthorityView() {
       return Object.freeze({ status: options.readState().actionAuthority });
     },
   });
 
-  const capabilityReader: StardewGameSurfaceCapabilityReader = Object.freeze({
+  const capabilityReader: GameSurfaceCapabilityReader = Object.freeze({
     readCapabilityView() {
       return options.readState().capability;
     },
   });
 
-  const worldBindingReader: StardewGameSurfaceWorldBindingReader = Object.freeze({
+  const worldBindingReader: GameSurfaceWorldBindingReader = Object.freeze({
     async readWorldBindingView() {
       const worldRef = options.readState().worldRef;
       return worldRef === null ? Object.freeze({ status: "none" }) : Object.freeze({ status: "bound", worldRef });

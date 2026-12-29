@@ -161,9 +161,68 @@ async function copyPackageSource(source, destination) {
   await cp(source, destination);
 }
 
+function parseWorkspacePatterns(yamlText) {
+  const patterns = [];
+  let inPackages = false;
+  for (const rawLine of yamlText.split(/\r?\n/u)) {
+    const trimmed = rawLine.trim();
+    if (trimmed === "" || trimmed.startsWith("#")) continue;
+    if (!inPackages) {
+      if (/^packages\s*:/u.test(trimmed)) inPackages = true;
+      continue;
+    }
+    if (!/^\s/u.test(rawLine) && !trimmed.startsWith("-")) break;
+    const item = /^-\s*(.+)$/u.exec(trimmed);
+    if (item === null) continue;
+    let value = item[1].trim();
+    if ((value.startsWith("'") && value.endsWith("'")) || (value.startsWith('"') && value.endsWith('"'))) {
+      value = value.slice(1, -1);
+    } else {
+      value = value.replace(/\s+#.*$/u, "").trim();
+    }
+    if (value !== "") patterns.push(value.replaceAll("\\", "/").replace(/\/+$/u, ""));
+  }
+  return patterns;
+}
+
+async function discoverWorkspaceMembers(repositoryRoot) {
+  const workspacePath = resolve(repositoryRoot, "pnpm-workspace.yaml");
+  const candidates = new Set();
+  const excluded = [];
+  if (existsSync(workspacePath)) {
+    const patterns = parseWorkspacePatterns(await readFile(workspacePath, "utf8"));
+    for (const pattern of patterns) {
+      if (pattern.startsWith("!")) {
+        excluded.push(pattern.slice(1).replace(/\/\*\*$/u, "").replace(/\/\*$/u, ""));
+        continue;
+      }
+      if (pattern.endsWith("/*")) {
+        const parentRel = pattern.slice(0, -2);
+        const parentDir = resolve(repositoryRoot, parentRel);
+        if (!existsSync(parentDir)) continue;
+        for (const entry of await readdir(parentDir, { withFileTypes: true })) {
+          if (!entry.isDirectory() || NON_PACKAGE_SOURCE_ENTRIES.has(entry.name)) continue;
+          const memberRel = parentRel ? `${parentRel}/${entry.name}` : entry.name;
+          if (existsSync(resolve(repositoryRoot, memberRel, "package.json"))) candidates.add(memberRel);
+        }
+        continue;
+      }
+      if (existsSync(resolve(repositoryRoot, pattern, "package.json"))) candidates.add(pattern);
+    }
+  }
+  const members = new Map();
+  for (const dir of [...candidates].sort()) {
+    if (excluded.some((prefix) => dir === prefix || dir.startsWith(`${prefix}/`))) continue;
+    const manifestPath = resolve(repositoryRoot, dir, "package.json");
+    const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
+    members.set(dir, manifest);
+  }
+  return members;
+}
+
 /**
  * Every file the deployed tree is a function of: the workspace manifests pnpm
- * needs to resolve the graph, and every `file:` target the Host declares. One
+ * needs to resolve the graph, and every `file:` / `workspace:` target the Host declares. One
  * list serves both the cache key and the scratch copy, so the cache can never be
  * keyed on something the deploy does not read, nor miss something it does.
  */
@@ -174,18 +233,45 @@ async function closureInputs({ hostRoot }) {
     const source = resolve(repositoryRoot, name);
     if (existsSync(source)) inputs.push({ target: name, source, directory: false });
   }
-  for (const member of ["host", "dialogue-web", "integrations/stardew/action-development"]) {
-    const source = resolve(repositoryRoot, member, "package.json");
-    if (existsSync(source)) inputs.push({ target: `${member}/package.json`, source, directory: false });
+  const workspaceMembers = await discoverWorkspaceMembers(repositoryRoot);
+  const memberByName = new Map();
+  for (const [dir, manifest] of workspaceMembers) {
+    if (typeof manifest?.name === "string" && manifest.name.length > 0) memberByName.set(manifest.name, { dir, manifest });
   }
+  const directoryTargets = new Set();
   const hostManifest = JSON.parse(await readFile(resolve(hostRoot, "package.json"), "utf8"));
-  for (const specifier of Object.values(hostManifest.dependencies ?? {})) {
-    if (typeof specifier !== "string" || !specifier.startsWith("file:")) continue;
-    // `file:` targets are repository-relative to host/, e.g. `..\vendor\...`.
-    const repositoryRelative = specifier.slice(5).replaceAll("\\", "/").replace(/^\.\.\//, "");
-    const source = resolve(repositoryRoot, repositoryRelative);
-    if (!existsSync(source)) throw new Error(`closure_staging_file_dependency_missing:${repositoryRelative}`);
-    inputs.push({ target: repositoryRelative, source, directory: true });
+  const queue = [{ baseDir: resolve(hostRoot), manifest: hostManifest }];
+  while (queue.length > 0) {
+    const current = queue.shift();
+    for (const [depName, specifier] of Object.entries(current.manifest.dependencies ?? {})) {
+      if (typeof specifier !== "string") continue;
+      let targetRel;
+      let source;
+      if (specifier.startsWith("file:")) {
+        const unresolved = resolve(current.baseDir, specifier.slice(5));
+        targetRel = slash(relative(repositoryRoot, unresolved));
+        if (!existsSync(unresolved)) throw new Error(`closure_staging_file_dependency_missing:${targetRel}`);
+        source = unresolved;
+      } else if (specifier.startsWith("workspace:")) {
+        const member = memberByName.get(depName);
+        if (member === undefined) throw new Error(`closure_staging_workspace_dependency_missing:${depName}`);
+        targetRel = member.dir;
+        source = resolve(repositoryRoot, targetRel);
+      } else {
+        continue;
+      }
+      if (directoryTargets.has(targetRel)) continue;
+      directoryTargets.add(targetRel);
+      inputs.push({ target: targetRel, source, directory: true });
+      const depManifestPath = resolve(source, "package.json");
+      if (existsSync(depManifestPath)) {
+        queue.push({ baseDir: source, manifest: JSON.parse(await readFile(depManifestPath, "utf8")) });
+      }
+    }
+  }
+  for (const dir of [...workspaceMembers.keys()].sort()) {
+    if (directoryTargets.has(dir)) continue;
+    inputs.push({ target: `${dir}/package.json`, source: resolve(repositoryRoot, dir, "package.json"), directory: false });
   }
   return inputs;
 }

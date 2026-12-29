@@ -795,6 +795,45 @@ test("incremental activation never opens a sentence boundary inside a thinking f
   assert.deepEqual(finals, ["早安!"]);
 });
 
+test("strip surfaces withhold reasoning frames from preview deltas and final text", async () => {
+  const fx = fakeSession();
+  const previews: string[] = [];
+  const finals: string[] = [];
+  const observer = attach(fx, {
+    onPreviewDelta: async (delta) => {
+      previews.push(delta);
+    },
+    onFinalText: async (value) => {
+      finals.push(value);
+    },
+    onRejected: async (reason) => assert.fail(`unexpected rejection: ${reason}`),
+  });
+  observer.open();
+  observer.openPreviews();
+  const trackedPartial = assistant([text("")]);
+  fx.emit({ type: "message_start", message: trackedPartial });
+  fx.emit({
+    type: "message_update",
+    message: trackedPartial,
+    assistantMessageEvent: { type: "text_start", contentIndex: 0, partial: trackedPartial },
+  });
+  for (const delta of ["早", "安。", "<thi", "nk>", "推理。", "</think>", "今天", "有雨。"]) {
+    fx.emit({
+      type: "message_update",
+      message: trackedPartial,
+      assistantMessageEvent: { type: "text_delta", contentIndex: 0, delta, partial: trackedPartial },
+    });
+  }
+  fx.emit({
+    type: "message_end",
+    message: assistant([text("早安。<think>推理。</think>今天有雨。")], "stop", "response-1"),
+  });
+  await observer.close();
+
+  assert.deepEqual(previews, ["早", "安。", "今天", "有雨。"]);
+  assert.deepEqual(finals, ["早安。今天有雨。"]);
+});
+
 test("hands every final text the stop reason Pi recorded, and only `length` can say the reply is a prefix", async () => {
   // The one thing that tells a cut-off reply from a finished one: the model's
   // own stop reason. A provider that reports none, and Pi's own `"stop"`, are

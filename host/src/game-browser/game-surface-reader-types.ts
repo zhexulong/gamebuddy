@@ -40,7 +40,7 @@ export type GameSurfaceRoleLifecycleReader = Readonly<{
   readRoleLifecycleView(): Promise<GameSurfaceRoleLifecycleView>;
 }>;
 
-export type StardewGameSurfaceAttachmentView = Readonly<{
+export type GameSurfaceAttachmentView = Readonly<{
   status: "none" | "attached";
   generation: number;
   /**
@@ -64,31 +64,31 @@ export type StardewGameSurfaceAttachmentView = Readonly<{
 }>;
 
 /**
- * The cabin this attachment bound: the Mod's own identity for it, and the word the offer list rendered for that
- * identity at the moment the press named it.
+ * The attachment slot this binding names: the game's own identity for it, and the label the offer list rendered for
+ * that identity at the moment it was named.
  *
- * Both halves travel together on purpose. The identity is content - it names a cabin in the world's own document -
- * while the word is only a rendering of that identity's position in that document, so a word published without the
- * identity could be re-attributed to a different cabin by the next reader.
+ * Both halves travel together on purpose. The identity is content - it names a slot in the world's own document -
+ * while the label is only a rendering of that identity's position in that document, so a label published without the
+ * identity could be re-attributed to a different slot by the next reader.
  */
-export type StardewGameSurfaceAttachmentCabinView = Readonly<{ cabinId: string; label: string }>;
+export type GameSurfaceAttachmentSlotView = Readonly<{ slotId: string; label: string }>;
 
-export type StardewGameSurfaceAttachmentReader = Readonly<{
-  readAttachmentView(): StardewGameSurfaceAttachmentView;
+export type GameSurfaceAttachmentReader = Readonly<{
+  readAttachmentView(): GameSurfaceAttachmentView;
   /**
-   * The cabin the attachment bound, or `null` for an attachment this lifecycle did not establish through a cabin
-   * confirmation (a created world, the headless operational lease) and while nothing is attached.
+   * The attachment slot the binding names, or `null` for an attachment this lifecycle did not establish through a
+   * slot confirmation (a created world, the headless operational lease) and while nothing is attached.
    *
-   * It rides this reader rather than `readAttachmentView` because it is a fact about the cabin, not about the
-   * attachment's standing: those two words are read by every consumer, while the cabin is only ever published beside
-   * them. The guard is the attachment itself - `null` whenever the generation reached this read as 0 - so a word
+   * It rides this reader rather than `readAttachmentView` because it is a fact about the slot, not about the
+   * attachment's standing: those two words are read by every consumer, while the slot is only ever published beside
+   * them. The guard is the attachment itself - `null` whenever the generation reached this read as 0 - so a label
    * cannot outlive the binding it was recorded for, and every path that establishes a different binding replaces or
    * clears it.
    *
-   * Optional because it is the one read a reader can honestly not offer: a reader that has no cabin to publish (a
-   * mock, or a Host from before the fact) answers by omission, and the projection then publishes no word at all.
+   * Optional because it is the one read a reader can honestly not offer: a reader that has no slot to publish (a
+   * mock, or a Host from before the fact) answers by omission, and the projection then publishes no label at all.
    */
-  readAttachmentCabinView?(): StardewGameSurfaceAttachmentCabinView | null;
+  readAttachmentSlotView?(): GameSurfaceAttachmentSlotView | null;
 }>;
 
 /**
@@ -98,7 +98,7 @@ export type StardewGameSurfaceAttachmentReader = Readonly<{
  * `SemanticGameProductionAuthority`; no second store or authority is created.
  */
 
-export type StardewGameSurfaceLaunchReadinessView = Readonly<{
+export type GameSurfaceLaunchReadinessView = Readonly<{
   generation: number;
   /**
    * `ended` is the ending the player performed, and it is a distinct word from `failed`: a
@@ -110,8 +110,8 @@ export type StardewGameSurfaceLaunchReadinessView = Readonly<{
   playerHostExitCode: number | null;
 }>;
 
-export type StardewGameSurfaceLaunchReadinessReader = Readonly<{
-  readLaunchReadinessView(): StardewGameSurfaceLaunchReadinessView;
+export type GameSurfaceLaunchReadinessReader = Readonly<{
+  readLaunchReadinessView(): GameSurfaceLaunchReadinessView;
 }>;
 
 /**
@@ -122,7 +122,7 @@ export type StardewGameSurfaceLaunchReadinessReader = Readonly<{
  * installation still read as "no Stardew Valley installation was found" until a
  * launch happened to be staged.
  */
-export type StardewGameSurfaceInstallationReader = Readonly<{
+export type GameSurfaceInstallationReader = Readonly<{
   readInstallationView(): Promise<"registered" | "absent">;
 }>;
 
@@ -135,12 +135,12 @@ export type StardewGameSurfaceInstallationReader = Readonly<{
  * `unavailable` is projected when there is no attached runtime behind the
  * projection.
  */
-export type StardewGameSurfaceActionAuthorityView = Readonly<{
+export type GameSurfaceActionAuthorityView = Readonly<{
   status: "unavailable" | "active" | "paused";
 }>;
 
-export type StardewGameSurfaceActionAuthorityReader = Readonly<{
-  readActionAuthorityView(): StardewGameSurfaceActionAuthorityView;
+export type GameSurfaceActionAuthorityReader = Readonly<{
+  readActionAuthorityView(): GameSurfaceActionAuthorityView;
 }>;
 
 /**
@@ -150,12 +150,12 @@ export type StardewGameSurfaceActionAuthorityReader = Readonly<{
  * advertised nothing. `not_measured` carries NO count: a projection that could not see the surface does not know the
  * number, and a `0` in its place is the browser telling the player a fact nobody measured.
  */
-export type StardewGameSurfaceCapabilityView = Readonly<
+export type GameSurfaceCapabilityView = Readonly<
   { status: "published"; count: number } | { status: "not_measured"; reason: string }
 >;
 
-export type StardewGameSurfaceCapabilityReader = Readonly<{
-  readCapabilityView(): StardewGameSurfaceCapabilityView;
+export type GameSurfaceCapabilityReader = Readonly<{
+  readCapabilityView(): GameSurfaceCapabilityView;
 }>;
 
 /**
@@ -173,10 +173,10 @@ export type StardewGameSurfaceCapabilityReader = Readonly<{
  * projected as "no world". It never carries a dataRoot, process id, pipe, token or
  * native frame.
  */
-export type StardewGameSurfaceWorldBindingView = Readonly<
+export type GameSurfaceWorldBindingView = Readonly<
   { status: "none" } | { status: "unavailable" } | { status: "bound"; worldRef: string }
 >;
 
-export type StardewGameSurfaceWorldBindingReader = Readonly<{
-  readWorldBindingView(): Promise<StardewGameSurfaceWorldBindingView>;
+export type GameSurfaceWorldBindingReader = Readonly<{
+  readWorldBindingView(): Promise<GameSurfaceWorldBindingView>;
 }>;

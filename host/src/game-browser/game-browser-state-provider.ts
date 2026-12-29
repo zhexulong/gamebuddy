@@ -8,24 +8,25 @@ import {
 } from "../game-browser-contract/index.js";
 import type { GameEventStream } from "./game-event-stream.js";
 import type {
+  GameSurfaceActionAuthorityReader,
+  GameSurfaceActionAuthorityView,
+  GameSurfaceAttachmentReader,
+  GameSurfaceAttachmentSlotView,
+  GameSurfaceAttachmentView,
+  GameSurfaceCapabilityReader,
+  GameSurfaceCapabilityView,
   GameSurfaceCompatibilityStatus,
+  GameSurfaceInstallationReader,
+  GameSurfaceLaunchReadinessReader,
+  GameSurfaceLaunchReadinessView,
   GameSurfaceRoleLifecycleReader,
   GameSurfaceRoleLifecycleView,
-  StardewGameSurfaceActionAuthorityReader,
-  StardewGameSurfaceActionAuthorityView,
-  StardewGameSurfaceAttachmentCabinView,
-  StardewGameSurfaceAttachmentReader,
-  StardewGameSurfaceAttachmentView,
-  StardewGameSurfaceCapabilityReader,
-  StardewGameSurfaceCapabilityView,
-  StardewGameSurfaceInstallationReader,
-  StardewGameSurfaceLaunchReadinessReader,
-  StardewGameSurfaceLaunchReadinessView,
-  StardewGameSurfaceWorldBindingReader,
-  StardewGameSurfaceWorldBindingView,
+  GameSurfaceWorldBindingReader,
+  GameSurfaceWorldBindingView,
 } from "./game-surface-reader-types.js";
 
 const BASE64URL_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+const ATTACHMENT_LABEL_PROPERTY = "cabinLabel";
 
 /** One member of the closed fact union, named by its own `fact` tag. */
 export type GameFactPatchOf<K extends GameFactPatchV1["fact"]> = Extract<GameFactPatchV1, Readonly<{ fact: K }>>;
@@ -64,12 +65,12 @@ export type GameBrowserStateProvider = Readonly<{
 export function createGameBrowserStateProvider(
   profile: ComposedGameProfile,
   lifecycle: GameSurfaceRoleLifecycleReader,
-  attachment: StardewGameSurfaceAttachmentReader,
-  launchReadiness: StardewGameSurfaceLaunchReadinessReader,
-  actionAuthority?: StardewGameSurfaceActionAuthorityReader,
-  installation?: StardewGameSurfaceInstallationReader,
-  worldBinding?: StardewGameSurfaceWorldBindingReader,
-  capability?: StardewGameSurfaceCapabilityReader,
+  attachment: GameSurfaceAttachmentReader,
+  launchReadiness: GameSurfaceLaunchReadinessReader,
+  actionAuthority?: GameSurfaceActionAuthorityReader,
+  installation?: GameSurfaceInstallationReader,
+  worldBinding?: GameSurfaceWorldBindingReader,
+  capability?: GameSurfaceCapabilityReader,
   eventStream?: GameEventStream,
 ): GameBrowserStateProvider {
   if (!isComposedGameProfile(profile)) throw new TypeError("game_browser_profile_not_composed");
@@ -100,7 +101,7 @@ export function createGameBrowserStateProvider(
     return {
       lifecycleView,
       attachmentView,
-      attachmentCabinView: attachment.readAttachmentCabinView?.() ?? null,
+      attachmentSlotView: attachment.readAttachmentSlotView?.() ?? null,
       launchReadinessView,
       actionAuthorityView,
       installationView,
@@ -132,17 +133,18 @@ export function createGameBrowserStateProvider(
 
 type GameBrowserViews = Readonly<{
   lifecycleView: GameSurfaceRoleLifecycleView;
-  attachmentView: StardewGameSurfaceAttachmentView;
+  attachmentView: GameSurfaceAttachmentView;
   /**
-   * The cabin the live attachment bound, or null. It is read through the attachment reader because it is a fact of
-   * that binding, and it is projected onto the attachment's own fact so the surface can name her cabin after a reload.
+   * The attachment slot the live binding names, or null. It is read through the attachment reader because it is a
+   * fact of that binding, and it is projected onto the attachment's own fact so the surface can name the slot after
+   * a reload.
    */
-  attachmentCabinView: StardewGameSurfaceAttachmentCabinView | null;
-  launchReadinessView: StardewGameSurfaceLaunchReadinessView;
-  actionAuthorityView: StardewGameSurfaceActionAuthorityView | undefined;
+  attachmentSlotView: GameSurfaceAttachmentSlotView | null;
+  launchReadinessView: GameSurfaceLaunchReadinessView;
+  actionAuthorityView: GameSurfaceActionAuthorityView | undefined;
   installationView: "registered" | "absent" | undefined;
-  worldBindingView: StardewGameSurfaceWorldBindingView | undefined;
-  capabilityView: StardewGameSurfaceCapabilityView | undefined;
+  worldBindingView: GameSurfaceWorldBindingView | undefined;
+  capabilityView: GameSurfaceCapabilityView | undefined;
 }>;
 
 /**
@@ -212,10 +214,10 @@ function projectGameFacts(views: GameBrowserViews): Readonly<{
         attachment: Object.freeze({
           status: views.attachmentView.status,
           generation: views.attachmentView.generation,
-          // The bound cabin's word, published with the binding it belongs to. Absent and `null` are one answer to the
-          // surface ("say 'her cabin'"); the Host states `null` explicitly so the attachment frame can clear a word a
-          // previous binding published.
-          cabinLabel: views.attachmentCabinView?.label ?? null,
+          // The bound slot's label, published with the binding it belongs to. Absent and `null` are one answer to
+          // the surface; the Host states `null` explicitly so the attachment frame can clear a label a previous
+          // binding published.
+          [ATTACHMENT_LABEL_PROPERTY]: views.attachmentSlotView?.label ?? null,
         }),
         connectionStatus: views.attachmentView.connectionStatus,
         capabilitySummary: projectCapabilitySummary(views.capabilityView),
@@ -278,7 +280,7 @@ function projectGameBrowserState(
  * renders, and a `0` in place of an unmeasured reading is the browser telling the player a fact nobody measured.
  */
 function projectCapabilitySummary(
-  capability: StardewGameSurfaceCapabilityView | undefined,
+  capability: GameSurfaceCapabilityView | undefined,
 ): GameBrowserStateV1["game"]["capabilitySummary"] {
   if (capability === undefined) return Object.freeze({ status: "not_measured", reason: "no_capability_reader" });
   return capability.status === "published"
