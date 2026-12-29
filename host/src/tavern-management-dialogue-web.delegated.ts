@@ -38,6 +38,7 @@ export type TavernManagementDelegatedOptions = Readonly<
     | "listVoiceInputDevices"
     | "voicePlaybackRegistry"
     | "connectionService"
+    | "voiceProviderService"
     | "modelProfileStore"
     | "libraryService"
     | "companionVoiceService"

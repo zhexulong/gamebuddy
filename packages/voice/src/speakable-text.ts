@@ -218,20 +218,25 @@ export function isShortMiMoTag(inner: string): boolean {
   const trimmed = inner.trim();
   return trimmed.length > 0 && trimmed.length <= MAX_TAG_LENGTH && !/[\p{P}\p{S}]/u.test(trimmed);
 }
-export function stripParenthesizedBeats(input: string): string {
+export type SpeakableTextOptions = Readonly<{ stripActionBeats?: boolean }>;
+
+export function stripParenthesizedBeats(input: string, options: SpeakableTextOptions = {}): string {
+  if (options.stripActionBeats === false) return input;
   return input.replace(/\([^)]*\)|（[^）]*）/g, (match) => {
     const inner = match.slice(1, -1);
     return isShortMiMoTag(inner) ? match : " ";
   });
 }
 
-export function extractSpeakableText(input: string): string {
+export function extractSpeakableText(input: string, options: SpeakableTextOptions = {}): string {
   if (typeof input !== "string" || input.length === 0) return "";
   const filter = createReasoningStreamFilter();
   let text = filter.push(input) + filter.flush();
   text = text.replace(/\*\*[^*]+\*\*/g, (match) => match.slice(2, -2));
-  text = text.replace(/\*[^*]+\*/gs, " ");
-  text = stripParenthesizedBeats(text);
+  if (options.stripActionBeats !== false) {
+    text = text.replace(/\*[^*]+\*/gs, " ");
+    text = stripParenthesizedBeats(text);
+  }
   text = text.replace(/\s+/g, " ").trim();
   return text;
 }

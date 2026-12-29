@@ -55,7 +55,7 @@ export type VoiceOutputDeviceInfo = Readonly<{ id: string; name: string }>;
 
 export const MAX_VOICE_INPUT_DEVICES = 32;
 
-export type VoiceInputDeviceInfo = Readonly<{ id: string; name: string; isLoopback?: boolean }>;
+export type VoiceInputDeviceInfo = Readonly<{ id: string; name: string; isLoopback?: boolean; endpointId?: string }>;
 
 export function isOpaqueId(value: unknown): value is string { return typeof value === "string" && /^[A-Za-z0-9_.-]{1,128}$/.test(value); }
 export function isSourceEventId(value: unknown): value is string { return typeof value === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(value); }
@@ -95,13 +95,15 @@ export function isVoiceOutputDeviceInfo(value: unknown): value is VoiceOutputDev
 export function isVoiceInputDeviceInfo(value: unknown): value is VoiceInputDeviceInfo {
   return (
     isRecord(value) &&
-    hasExactKeys(value, ["id", "name"], ["isLoopback"]) &&
+    hasExactKeys(value, ["id", "name"], ["isLoopback", "endpointId"]) &&
     typeof value.id === "string" &&
     /^(?:wavein:[0-9]{1,4}|wasapi:[A-Za-z0-9_.{}:-]{1,128})$/.test(value.id) &&
     typeof value.name === "string" &&
     value.name.length >= 1 &&
     value.name.length <= 128 &&
-    (value.isLoopback === undefined || typeof value.isLoopback === "boolean")
+    (value.isLoopback === undefined || typeof value.isLoopback === "boolean") &&
+    (value.endpointId === undefined ||
+      (typeof value.endpointId === "string" && /^[A-Za-z0-9_.{}:-]{1,128}$/.test(value.endpointId)))
   );
 }
 

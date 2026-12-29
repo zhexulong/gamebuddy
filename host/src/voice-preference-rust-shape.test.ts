@@ -102,8 +102,8 @@ test("every key the Rust voice supervisor consumes is stored by the Host prefere
   const { writerKeys, consumedKeys } = loadRecordShape();
   assert.equal(
     consumedKeys.length,
-    11,
-    `player_preference_consumed_key_count_drift: expected 11 consumed keys, found ${consumedKeys.length}`,
+    24,
+    `player_preference_consumed_key_count_drift: expected 24 consumed keys, found ${consumedKeys.length}`,
   );
   const missing = consumedKeysMissingFromWriter(consumedKeys, writerKeys);
   assert.deepEqual(missing, [], playerPreferenceRecordShapeDrift(missing, writerSourcePath));

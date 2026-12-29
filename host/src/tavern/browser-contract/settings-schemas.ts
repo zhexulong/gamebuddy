@@ -80,6 +80,13 @@ export const TavernVoicePersonaV1Schema = Type.Union([
   Type.String({ pattern: "^[a-z][a-z0-9_]{0,31}$", maxLength: 32 }),
 ]);
 const VOICE_INPUT_DEVICE_ID_PATTERN = "^(?:wavein:[0-9]{1,4}|wasapi:[A-Za-z0-9_.{}:-]{1,128})$";
+const PTT_HOTKEY_PATTERN = "^(?:Ctrl\\+|Alt\\+|Shift\\+|Win\\+){0,4}(?:F(?:1[0-9]|2[0-4]|[1-9])|Space|[A-Z0-9])$";
+const PTT_HOTKEY_MAX_LENGTH = 48;
+const ASR_LOCALE_PATTERN = "^(?:auto|[A-Za-z]{2,8}(?:-[A-Za-z0-9]{2,16}){0,3})$";
+const VOICE_PROVIDER_LOCALE_PATTERN = ASR_LOCALE_PATTERN;
+const VOICE_PROVIDER_ENDPOINT_MAX_LENGTH = 512;
+const VOICE_PROVIDER_MODEL_MAX_LENGTH = 128;
+const VOICE_PROVIDER_VOICE_MAX_LENGTH = 128;
 /** Capture input endpoint, matching `VoiceInputDeviceInfo` in `packages/voice-protocol`. */
 export const TavernVoiceInputDeviceV1Schema = strictObject({
   id: Type.String({ pattern: VOICE_INPUT_DEVICE_ID_PATTERN }),
@@ -103,6 +110,21 @@ export const TavernVoicePreferenceV1Schema = strictObject({
   // (and clamps an unlisted id) so a consented player hears the companion by
   // default. Same bounded lowercase-snake shape the store enforces.
   persona: TavernVoicePersonaV1Schema,
+  pttHotkey: Type.Optional(
+    Type.Union([Type.Null(), Type.String({ pattern: PTT_HOTKEY_PATTERN, maxLength: PTT_HOTKEY_MAX_LENGTH })]),
+  ),
+  transcriptDeliveryMode: Type.Optional(Type.Union([Type.Literal("auto_submit"), Type.Literal("manual_confirm")])),
+  vadMode: Type.Optional(Type.Union([Type.Literal("silero"), Type.Literal("rms")])),
+  vadSensitivity: Type.Optional(Type.Number({ minimum: 0.05, maximum: 0.95 })),
+  vadHangoverMs: Type.Optional(Type.Integer({ minimum: 100, maximum: 2000 })),
+  bargeInEnabled: Type.Optional(Type.Boolean()),
+  bargeInSensitivity: Type.Optional(Type.Number({ minimum: 0, maximum: 1 })),
+  asrLocale: Type.Optional(Type.Union([Type.Null(), Type.String({ pattern: ASR_LOCALE_PATTERN, maxLength: 64 })])),
+  outputVolume: Type.Optional(Type.Number({ minimum: 0, maximum: 1 })),
+  speechSpeed: Type.Optional(Type.Number({ minimum: 0.5, maximum: 2.0 })),
+  speechPitch: Type.Optional(Type.Number({ minimum: 0.5, maximum: 2.0 })),
+  stripActionBeats: Type.Optional(Type.Boolean()),
+  gameSurfaceTtsEnabled: Type.Optional(Type.Boolean()),
 });
 export const TavernVoicePreferenceConsentCommandV1Schema = Type.Union([
   strictObject({
@@ -138,7 +160,104 @@ export const TavernVoicePreferenceConsentCommandV1Schema = Type.Union([
     expectedRevision: Revision,
     action: Type.Literal("revokeMicConsent"),
   }),
+  strictObject({
+    expectedRevision: Revision,
+    action: Type.Literal("setVoiceSettings"),
+    pttHotkey: Type.Optional(
+      Type.Union([Type.Null(), Type.String({ pattern: PTT_HOTKEY_PATTERN, maxLength: PTT_HOTKEY_MAX_LENGTH })]),
+    ),
+    transcriptDeliveryMode: Type.Optional(Type.Union([Type.Literal("auto_submit"), Type.Literal("manual_confirm")])),
+    vadMode: Type.Optional(Type.Union([Type.Literal("silero"), Type.Literal("rms")])),
+    vadSensitivity: Type.Optional(Type.Number({ minimum: 0.05, maximum: 0.95 })),
+    vadHangoverMs: Type.Optional(Type.Integer({ minimum: 100, maximum: 2000 })),
+    bargeInEnabled: Type.Optional(Type.Boolean()),
+    bargeInSensitivity: Type.Optional(Type.Number({ minimum: 0, maximum: 1 })),
+    asrLocale: Type.Optional(Type.Union([Type.Null(), Type.String({ pattern: ASR_LOCALE_PATTERN, maxLength: 64 })])),
+    outputVolume: Type.Optional(Type.Number({ minimum: 0, maximum: 1 })),
+    speechSpeed: Type.Optional(Type.Number({ minimum: 0.5, maximum: 2.0 })),
+    speechPitch: Type.Optional(Type.Number({ minimum: 0.5, maximum: 2.0 })),
+    stripActionBeats: Type.Optional(Type.Boolean()),
+    gameSurfaceTtsEnabled: Type.Optional(Type.Boolean()),
+  }),
 ]);
+
+export const TavernVoiceProviderTtsModeV1Schema = Type.Union([
+  Type.Literal("builtin_mimo"),
+  Type.Literal("openai_compatible"),
+  Type.Literal("local"),
+]);
+export const TavernVoiceProviderSttModeV1Schema = Type.Union([
+  Type.Literal("builtin_groq"),
+  Type.Literal("local_sensevoice"),
+  Type.Literal("openai_compatible"),
+  Type.Literal("local"),
+]);
+export const TavernVoiceProviderTtsV1Schema = strictObject({
+  mode: TavernVoiceProviderTtsModeV1Schema,
+  baseUrl: Type.String({ maxLength: VOICE_PROVIDER_ENDPOINT_MAX_LENGTH }),
+  model: Type.String({ maxLength: VOICE_PROVIDER_MODEL_MAX_LENGTH }),
+  voice: Type.String({ maxLength: VOICE_PROVIDER_VOICE_MAX_LENGTH }),
+  locale: Type.String({ maxLength: 64, pattern: VOICE_PROVIDER_LOCALE_PATTERN }),
+  allowLoopbackHttp: Type.Boolean(),
+  hasApiKey: Type.Boolean(),
+  apiKeyMask: Type.Union([Type.Null(), Type.String({ maxLength: 32 })]),
+});
+export const TavernVoiceProviderSttV1Schema = strictObject({
+  mode: TavernVoiceProviderSttModeV1Schema,
+  baseUrl: Type.String({ maxLength: VOICE_PROVIDER_ENDPOINT_MAX_LENGTH }),
+  model: Type.String({ maxLength: VOICE_PROVIDER_MODEL_MAX_LENGTH }),
+  locale: Type.String({ maxLength: 64, pattern: VOICE_PROVIDER_LOCALE_PATTERN }),
+  allowLoopbackHttp: Type.Boolean(),
+  hasApiKey: Type.Boolean(),
+  apiKeyMask: Type.Union([Type.Null(), Type.String({ maxLength: 32 })]),
+});
+export const TavernVoiceProviderStateV1Schema = strictObject({
+  revision: Revision,
+  tts: TavernVoiceProviderTtsV1Schema,
+  stt: TavernVoiceProviderSttV1Schema,
+});
+export const TavernVoiceProviderTtsUpdateV1Schema = strictObject({
+  mode: Type.Optional(TavernVoiceProviderTtsModeV1Schema),
+  baseUrl: Type.Optional(Type.String({ maxLength: VOICE_PROVIDER_ENDPOINT_MAX_LENGTH })),
+  model: Type.Optional(Type.String({ maxLength: VOICE_PROVIDER_MODEL_MAX_LENGTH })),
+  voice: Type.Optional(Type.String({ maxLength: VOICE_PROVIDER_VOICE_MAX_LENGTH })),
+  locale: Type.Optional(Type.String({ maxLength: 64, pattern: VOICE_PROVIDER_LOCALE_PATTERN })),
+  allowLoopbackHttp: Type.Optional(Type.Boolean()),
+  apiKey: Type.Optional(Type.String({ maxLength: 4096 })),
+  clearApiKey: Type.Optional(Type.Boolean()),
+});
+export const TavernVoiceProviderSttUpdateV1Schema = strictObject({
+  mode: Type.Optional(TavernVoiceProviderSttModeV1Schema),
+  baseUrl: Type.Optional(Type.String({ maxLength: VOICE_PROVIDER_ENDPOINT_MAX_LENGTH })),
+  model: Type.Optional(Type.String({ maxLength: VOICE_PROVIDER_MODEL_MAX_LENGTH })),
+  locale: Type.Optional(Type.String({ maxLength: 64, pattern: VOICE_PROVIDER_LOCALE_PATTERN })),
+  allowLoopbackHttp: Type.Optional(Type.Boolean()),
+  apiKey: Type.Optional(Type.String({ maxLength: 4096 })),
+  clearApiKey: Type.Optional(Type.Boolean()),
+});
+export const TavernVoiceProviderUpdateCommandV1Schema = strictObject({
+  expectedRevision: Revision,
+  tts: Type.Optional(TavernVoiceProviderTtsUpdateV1Schema),
+  stt: Type.Optional(TavernVoiceProviderSttUpdateV1Schema),
+});
+export const TavernVoiceProviderTestCommandV1Schema = strictObject({
+  expectedRevision: Revision,
+  target: Type.Union([Type.Literal("tts"), Type.Literal("stt")]),
+});
+export const TavernVoiceProviderProbeV1Schema = strictObject({
+  outcome: Type.Union([
+    Type.Literal("connected"),
+    Type.Literal("unauthorized"),
+    Type.Literal("not_found"),
+    Type.Literal("rate_limited"),
+    Type.Literal("invalid_endpoint"),
+    Type.Literal("endpoint_error"),
+    Type.Literal("unreachable"),
+    Type.Literal("timeout"),
+    Type.Literal("invalid_response"),
+  ]),
+  target: Type.Union([Type.Literal("tts"), Type.Literal("stt")]),
+});
 
 /**
  * Read-only enumeration of the output endpoints the Voice Gateway can render

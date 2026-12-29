@@ -54,10 +54,10 @@ function rootMeanSquare(frame: Float32Array): number {
 }
 
 export class SpeechOnsetHangoverDetector {
-  readonly #rmsThreshold: number;
-  readonly #scoreThreshold: number;
-  readonly #onsetFrames: number;
-  readonly #hangoverFrames: number;
+  #rmsThreshold: number;
+  #scoreThreshold: number;
+  #onsetFrames: number;
+  #hangoverFrames: number;
   #onsetCount = 0;
   #silenceCount = 0;
   #speaking = false;
@@ -68,6 +68,21 @@ export class SpeechOnsetHangoverDetector {
     this.#scoreThreshold = options.scoreThreshold ?? DEFAULT_SCORE_THRESHOLD;
     this.#onsetFrames = Math.max(1, options.onsetFrames ?? DEFAULT_ONSET_FRAMES);
     this.#hangoverFrames = Math.max(1, options.hangoverFrames ?? DEFAULT_HANGOVER_FRAMES);
+  }
+
+  updateOptions(options: SpeechVadOptions): void {
+    if (options.rmsThreshold !== undefined && Number.isFinite(options.rmsThreshold)) {
+      this.#rmsThreshold = Math.max(0.001, Math.min(1, options.rmsThreshold));
+    }
+    if (options.scoreThreshold !== undefined && Number.isFinite(options.scoreThreshold)) {
+      this.#scoreThreshold = Math.max(0.05, Math.min(0.95, options.scoreThreshold));
+    }
+    if (options.onsetFrames !== undefined && Number.isFinite(options.onsetFrames)) {
+      this.#onsetFrames = Math.max(1, Math.round(options.onsetFrames));
+    }
+    if (options.hangoverFrames !== undefined && Number.isFinite(options.hangoverFrames)) {
+      this.#hangoverFrames = Math.max(1, Math.round(options.hangoverFrames));
+    }
   }
 
   get last(): SpeechVadFrameResult {
@@ -244,6 +259,10 @@ export class OpenMicController {
   setMode(mode: OpenMicMode): void {
     this.#mode = mode;
     if (mode !== "open") this.disable();
+  }
+
+  updateVadOptions(options: SpeechVadOptions): void {
+    this.#detector.updateOptions(options);
   }
 
   async enable(): Promise<void> {

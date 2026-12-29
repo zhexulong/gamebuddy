@@ -14,7 +14,7 @@ pub(crate) const INVALID_PLAYER_PREFERENCE_STORE_CODE: &str = "invalid_player_pr
 pub(crate) const VOICE_PREFERENCE_SCHEMA_VERSION: i64 = 1;
 pub(crate) const VOICE_DISCLOSURE_CONTRACT: &str = "mimo-cloud-tts-v1";
 pub(crate) const VOICE_MIC_DISCLOSURE_CONTRACT: &str = "mic-open-v1";
-pub(crate) const VOICE_PREFERENCE_CONSUMED_KEYS: [&str; 11] = [
+pub(crate) const VOICE_PREFERENCE_CONSUMED_KEYS: [&str; 24] = [
     "schemaVersion",
     "revision",
     "disclosureVersion",
@@ -26,12 +26,38 @@ pub(crate) const VOICE_PREFERENCE_CONSUMED_KEYS: [&str; 11] = [
     "micDisclosureVersion",
     "micConsent",
     "micDecidedAtMs",
+    "pttHotkey",
+    "transcriptDeliveryMode",
+    "vadMode",
+    "vadSensitivity",
+    "vadHangoverMs",
+    "bargeInEnabled",
+    "bargeInSensitivity",
+    "asrLocale",
+    "outputVolume",
+    "speechSpeed",
+    "speechPitch",
+    "stripActionBeats",
+    "gameSurfaceTtsEnabled",
 ];
-const VOICE_PREFERENCE_DEFAULTED_WHEN_ABSENT_KEYS: [&str; 4] = [
+const VOICE_PREFERENCE_DEFAULTED_WHEN_ABSENT_KEYS: [&str; 17] = [
     "inputDevice",
     "micDisclosureVersion",
     "micConsent",
     "micDecidedAtMs",
+    "pttHotkey",
+    "transcriptDeliveryMode",
+    "vadMode",
+    "vadSensitivity",
+    "vadHangoverMs",
+    "bargeInEnabled",
+    "bargeInSensitivity",
+    "asrLocale",
+    "outputVolume",
+    "speechSpeed",
+    "speechPitch",
+    "stripActionBeats",
+    "gameSurfaceTtsEnabled",
 ];
 
 pub(crate) const VOICE_GATEWAY_TOKEN_MIN_LENGTH: usize = 16;
@@ -140,7 +166,7 @@ pub(crate) trait VoiceAdmissionControl: Send + Sync {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub(crate) struct VoicePreference {
     pub(crate) consent: ConsentState,
     pub(crate) disclosure_version: Option<String>,
@@ -150,6 +176,11 @@ pub(crate) struct VoicePreference {
     pub(crate) mic_disclosure_version: Option<String>,
     pub(crate) mic_consent: ConsentState,
     pub(crate) persona: Option<String>,
+    pub(crate) ptt_hotkey: Option<String>,
+    pub(crate) asr_locale: Option<String>,
+    pub(crate) vad_sensitivity: Option<f64>,
+    pub(crate) barge_in_enabled: bool,
+    pub(crate) strip_action_beats: bool,
 }
 
 impl VoicePreference {
@@ -181,6 +212,11 @@ impl VoicePreference {
             mic_disclosure_version: None,
             mic_consent: ConsentState::Undecided,
             persona: None,
+            ptt_hotkey: None,
+            asr_locale: None,
+            vad_sensitivity: None,
+            barge_in_enabled: true,
+            strip_action_beats: true,
         }
     }
 }
@@ -395,6 +431,52 @@ pub(crate) fn project_voice_preference(
         return Err(VoicePreferenceRefusal::new("mic_consent_evidence_mismatch"));
     }
 
+    let ptt_hotkey = match object.get("pttHotkey") {
+        None | Some(Value::Null) => None,
+        Some(Value::String(text)) if !text.trim().is_empty() && text.len() <= 48 => {
+            Some(text.trim().to_owned())
+        }
+        _ => return Err(VoicePreferenceRefusal::new("invalid_ptt_hotkey")),
+    };
+    let asr_locale = match object.get("asrLocale") {
+        None | Some(Value::Null) => None,
+        Some(Value::String(text))
+            if !text.trim().is_empty()
+                && text.len() <= 64
+                && text
+                    .trim()
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_') =>
+        {
+            let trimmed = text.trim();
+            if trimmed.eq_ignore_ascii_case("auto") {
+                None
+            } else {
+                Some(trimmed.to_owned())
+            }
+        }
+        _ => return Err(VoicePreferenceRefusal::new("invalid_asr_locale")),
+    };
+    let vad_sensitivity = match object.get("vadSensitivity") {
+        None => None,
+        Some(value) => Some(
+            value
+                .as_f64()
+                .filter(|v| v.is_finite() && (0.05..=0.95).contains(v))
+                .ok_or_else(|| VoicePreferenceRefusal::new("invalid_vad_sensitivity"))?,
+        ),
+    };
+    let barge_in_enabled = match object.get("bargeInEnabled") {
+        None => true,
+        Some(Value::Bool(enabled)) => *enabled,
+        _ => return Err(VoicePreferenceRefusal::new("invalid_barge_in_enabled")),
+    };
+    let strip_action_beats = match object.get("stripActionBeats") {
+        None => true,
+        Some(Value::Bool(enabled)) => *enabled,
+        _ => return Err(VoicePreferenceRefusal::new("invalid_strip_action_beats")),
+    };
+
     Ok(VoicePreference {
         consent,
         disclosure_version,
@@ -404,6 +486,11 @@ pub(crate) fn project_voice_preference(
         mic_disclosure_version,
         mic_consent,
         persona,
+        ptt_hotkey,
+        asr_locale,
+        vad_sensitivity,
+        barge_in_enabled,
+        strip_action_beats,
     })
 }
 
@@ -505,6 +592,7 @@ pub(crate) struct VoiceGatewayLaunchPlan {
     persona: Option<String>,
     output_device: String,
     input_device: Option<String>,
+    runtime_env: BTreeMap<String, String>,
 }
 
 impl fmt::Debug for VoiceGatewayLaunchPlan {
@@ -584,7 +672,13 @@ impl VoiceGatewayLaunchPlan {
             persona: persona.map(str::to_owned),
             output_device: output_device.to_owned(),
             input_device: input_device.map(str::to_owned),
+            runtime_env: BTreeMap::new(),
         })
+    }
+
+    pub(crate) fn with_runtime_env(mut self, runtime_env: BTreeMap<String, String>) -> Self {
+        self.runtime_env = runtime_env;
+        self
     }
 
     pub(crate) fn node_path(&self) -> &Path {
@@ -667,6 +761,17 @@ impl VoiceGatewayLaunchPlan {
                 "GAMEBUDDY_WINDOWS_INPUT_DEVICE".to_owned(),
                 input_device.clone(),
             );
+        }
+        for (key, value) in &self.runtime_env {
+            let is_tts_only = key.starts_with("GAMEBUDDY_VOICE_TTS_");
+            let is_asr_only = key.starts_with("GAMEBUDDY_VOICE_ASR_");
+            if is_tts_only && !self.cloud_tts_admitted {
+                continue;
+            }
+            if is_asr_only && !self.capture_admitted && key != "GAMEBUDDY_VOICE_ASR_LOCALE" {
+                continue;
+            }
+            values.insert(key.clone(), value.clone());
         }
         for key in VOICE_OPERATOR_CREDENTIAL_KEYS {
             if let Some(value) = lookup(key)
@@ -1007,6 +1112,7 @@ pub(crate) struct VoiceGatewayLaunchRecipe {
     pub(crate) output_device: String,
     pub(crate) input_device: Option<String>,
     pub(crate) base_environment: BTreeMap<String, String>,
+    pub(crate) runtime_env: BTreeMap<String, String>,
 }
 
 impl fmt::Debug for VoiceGatewayLaunchRecipe {
@@ -1042,6 +1148,7 @@ impl VoiceGatewayLaunchRecipe {
                 input_device: self.input_device.as_deref(),
             },
         )?;
+        let plan = plan.with_runtime_env(self.runtime_env.clone());
         let environment = plan.environment_with(|name| self.base_environment.get(name).cloned())?;
         Ok((plan, environment))
     }
@@ -1310,7 +1417,7 @@ pub(crate) fn configure_voice_gateway_launch(
     if !preference.gateway_admitted() {
         return Ok(None);
     }
-    VoiceGatewayLaunchPlan::new(
+    let plan = VoiceGatewayLaunchPlan::new(
         node_path,
         entry_path,
         port,
@@ -1322,8 +1429,140 @@ pub(crate) fn configure_voice_gateway_launch(
             output_device: preference.selected_output_device(),
             input_device: preference.input_device.as_deref(),
         },
-    )
-    .map(Some)
+    )?;
+    let mut runtime_env = BTreeMap::new();
+    if let Some(locale) = preference.asr_locale.as_deref() {
+        runtime_env.insert("GAMEBUDDY_VOICE_ASR_LOCALE".to_owned(), locale.to_owned());
+    }
+    if let Some(sensitivity) = preference.vad_sensitivity {
+        runtime_env.insert(
+            "GAMEBUDDY_VOICE_VAD_SENSITIVITY".to_owned(),
+            format!("{sensitivity:.2}"),
+        );
+    }
+    runtime_env.insert(
+        "GAMEBUDDY_VOICE_BARGE_IN_ENABLED".to_owned(),
+        if preference.barge_in_enabled { "1" } else { "0" }.to_owned(),
+    );
+    runtime_env.insert(
+        "GAMEBUDDY_VOICE_STRIP_ACTION_BEATS".to_owned(),
+        if preference.strip_action_beats { "1" } else { "0" }.to_owned(),
+    );
+    Ok(Some(plan.with_runtime_env(runtime_env)))
+}
+
+pub(crate) fn read_optional_voice_provider_env(
+    data_root: &Path,
+    admissions: VoiceAdmissions,
+) -> BTreeMap<String, String> {
+    let mut env = BTreeMap::new();
+    let providers_path = data_root.join("settings").join("voice-providers.json");
+    let Ok(bytes) = fs::read(&providers_path) else {
+        return env;
+    };
+    let Ok(doc) = serde_json::from_slice::<Value>(&bytes) else {
+        return env;
+    };
+    let keys_path = data_root.join("settings").join("voice-provider-keys.json");
+    let keys_doc = fs::read(&keys_path)
+        .ok()
+        .and_then(|raw| serde_json::from_slice::<Value>(&raw).ok());
+
+    if admissions.cloud_tts_admitted
+        && let Some(tts) = doc.get("tts").and_then(Value::as_object)
+        && let Some(mode) = tts.get("mode").and_then(Value::as_str)
+    {
+        match mode {
+            "openai_compatible" | "local" => {
+                env.insert(
+                    "GAMEBUDDY_VOICE_TTS_PROVIDER".to_owned(),
+                    "openai_compatible".to_owned(),
+                );
+                if let Some(url) = tts.get("baseUrl").and_then(Value::as_str)
+                    && !url.is_empty()
+                {
+                    env.insert("GAMEBUDDY_VOICE_TTS_BASE_URL".to_owned(), url.to_owned());
+                }
+                if let Some(model) = tts.get("model").and_then(Value::as_str)
+                    && !model.is_empty()
+                {
+                    env.insert("GAMEBUDDY_VOICE_TTS_MODEL".to_owned(), model.to_owned());
+                }
+                if let Some(voice) = tts.get("voice").and_then(Value::as_str)
+                    && !voice.is_empty()
+                {
+                    env.insert("GAMEBUDDY_VOICE_TTS_VOICE".to_owned(), voice.to_owned());
+                }
+                if tts.get("allowLoopbackHttp").and_then(Value::as_bool) == Some(true) {
+                    env.insert(
+                        "GAMEBUDDY_VOICE_TTS_ALLOW_LOOPBACK_HTTP".to_owned(),
+                        "1".to_owned(),
+                    );
+                }
+                if let Some(key) = keys_doc
+                    .as_ref()
+                    .and_then(|k| k.get("tts"))
+                    .and_then(Value::as_str)
+                    && !key.is_empty()
+                {
+                    env.insert("GAMEBUDDY_VOICE_TTS_API_KEY".to_owned(), key.to_owned());
+                }
+            }
+            "builtin_mimo" => {
+                env.insert("GAMEBUDDY_VOICE_TTS_PROVIDER".to_owned(), "mimo".to_owned());
+            }
+            _ => {}
+        }
+    }
+
+    if admissions.capture_admitted
+        && let Some(stt) = doc.get("stt").and_then(Value::as_object)
+        && let Some(mode) = stt.get("mode").and_then(Value::as_str)
+    {
+        match mode {
+            "openai_compatible" | "local" => {
+                env.insert(
+                    "GAMEBUDDY_VOICE_ASR_PROVIDER".to_owned(),
+                    "openai_compatible".to_owned(),
+                );
+                if let Some(url) = stt.get("baseUrl").and_then(Value::as_str)
+                    && !url.is_empty()
+                {
+                    env.insert("GAMEBUDDY_VOICE_ASR_BASE_URL".to_owned(), url.to_owned());
+                }
+                if let Some(model) = stt.get("model").and_then(Value::as_str)
+                    && !model.is_empty()
+                {
+                    env.insert("GAMEBUDDY_VOICE_ASR_MODEL".to_owned(), model.to_owned());
+                }
+                if stt.get("allowLoopbackHttp").and_then(Value::as_bool) == Some(true) {
+                    env.insert(
+                        "GAMEBUDDY_VOICE_ASR_ALLOW_LOOPBACK_HTTP".to_owned(),
+                        "1".to_owned(),
+                    );
+                }
+                if let Some(key) = keys_doc
+                    .as_ref()
+                    .and_then(|k| k.get("stt"))
+                    .and_then(Value::as_str)
+                    && !key.is_empty()
+                {
+                    env.insert("GAMEBUDDY_VOICE_ASR_API_KEY".to_owned(), key.to_owned());
+                }
+            }
+            "builtin_groq" => {
+                env.insert("GAMEBUDDY_VOICE_ASR_PROVIDER".to_owned(), "groq".to_owned());
+            }
+            "local_sensevoice" => {
+                env.insert(
+                    "GAMEBUDDY_VOICE_ASR_PROVIDER".to_owned(),
+                    "sensevoice".to_owned(),
+                );
+            }
+            _ => {}
+        }
+    }
+    env
 }
 
 pub(crate) fn start_voice_gateway_on_startup(
@@ -1376,7 +1615,13 @@ pub(crate) fn start_voice_gateway_on_startup(
         port,
         &token,
     ) {
-        Ok(Some(plan)) => plan,
+        Ok(Some(plan)) => {
+            let mut runtime_env = plan.runtime_env.clone();
+            let provider_env =
+                read_optional_voice_provider_env(data_root, VoiceAdmissions::from_preference(&preference));
+            runtime_env.extend(provider_env);
+            plan.with_runtime_env(runtime_env)
+        }
         Ok(None) => return (None, Vec::new()),
         Err(_) => {
             write_voice_launch_refused(
@@ -1433,6 +1678,7 @@ pub(crate) fn start_voice_gateway_on_startup(
         output_device: preference.selected_output_device().to_owned(),
         input_device: preference.input_device.clone(),
         base_environment,
+        runtime_env: plan.runtime_env.clone(),
     };
     let initial_admissions = VoiceAdmissions::from_preference(&preference);
     let supervisor = VoiceGatewaySupervisor::new(
@@ -1567,6 +1813,82 @@ mod tests {
     }
 
     #[test]
+    fn voice_tuning_and_provider_env_respect_consent_boundaries() {
+        let scratch = Scratch::new("provider-env");
+        let settings_dir = scratch.path.join("settings");
+        fs::create_dir_all(&settings_dir).unwrap();
+        fs::write(
+            settings_dir.join("voice-providers.json"),
+            serde_json::to_vec(&json!({
+                "schemaVersion": 1,
+                "revision": 2,
+                "tts": {
+                    "mode": "openai_compatible",
+                    "baseUrl": "http://127.0.0.1:8880/v1",
+                    "model": "kokoro",
+                    "voice": "af_heart",
+                    "locale": "zh-CN",
+                    "allowLoopbackHttp": true
+                },
+                "stt": {
+                    "mode": "openai_compatible",
+                    "baseUrl": "https://asr.example.com/v1",
+                    "model": "whisper-1",
+                    "locale": "auto",
+                    "allowLoopbackHttp": false
+                }
+            }))
+            .unwrap(),
+        )
+        .unwrap();
+        fs::write(
+            settings_dir.join("voice-provider-keys.json"),
+            serde_json::to_vec(&json!({ "tts": "tts-secret-key", "stt": "stt-secret-key" })).unwrap(),
+        )
+        .unwrap();
+
+        let tts_only = read_optional_voice_provider_env(
+            &scratch.path,
+            VoiceAdmissions {
+                cloud_tts_admitted: true,
+                capture_admitted: false,
+            },
+        );
+        assert_eq!(
+            tts_only.get("GAMEBUDDY_VOICE_TTS_PROVIDER").map(String::as_str),
+            Some("openai_compatible")
+        );
+        assert_eq!(
+            tts_only.get("GAMEBUDDY_VOICE_TTS_API_KEY").map(String::as_str),
+            Some("tts-secret-key")
+        );
+        assert_eq!(
+            tts_only
+                .get("GAMEBUDDY_VOICE_TTS_ALLOW_LOOPBACK_HTTP")
+                .map(String::as_str),
+            Some("1")
+        );
+        assert!(!tts_only.contains_key("GAMEBUDDY_VOICE_ASR_PROVIDER"));
+        assert!(!tts_only.contains_key("GAMEBUDDY_VOICE_ASR_API_KEY"));
+
+        let none = read_optional_voice_provider_env(&scratch.path, VoiceAdmissions::NONE);
+        assert!(none.is_empty());
+
+        let mut value = accepted_preference_json();
+        value["pttHotkey"] = json!("Alt+V");
+        value["asrLocale"] = json!("en-US");
+        value["vadSensitivity"] = json!(0.8);
+        value["bargeInEnabled"] = json!(false);
+        value["stripActionBeats"] = json!(false);
+        let preference = project_voice_preference(&preference_bytes(value)).unwrap();
+        assert_eq!(preference.ptt_hotkey.as_deref(), Some("Alt+V"));
+        assert_eq!(preference.asr_locale.as_deref(), Some("en-US"));
+        assert_eq!(preference.vad_sensitivity, Some(0.8));
+        assert!(!preference.barge_in_enabled);
+        assert!(!preference.strip_action_beats);
+    }
+
+    #[test]
     fn preference_undecided_defaults_and_missing_file_are_not_admitted() {
         let value = json!({
             "schemaVersion": 1,
@@ -1612,6 +1934,19 @@ mod tests {
                     "micDisclosureVersion" => assert_eq!(preference.mic_disclosure_version, None),
                     "micConsent" => assert_eq!(preference.mic_consent, ConsentState::Undecided),
                     "micDecidedAtMs" => assert_eq!(preference.mic_consent, ConsentState::Undecided),
+                    "pttHotkey" => assert_eq!(preference.ptt_hotkey, None),
+                    "asrLocale" => assert_eq!(preference.asr_locale, None),
+                    "vadSensitivity" => assert_eq!(preference.vad_sensitivity, None),
+                    "bargeInEnabled" => assert!(preference.barge_in_enabled),
+                    "stripActionBeats" => assert!(preference.strip_action_beats),
+                    "transcriptDeliveryMode"
+                    | "vadMode"
+                    | "vadHangoverMs"
+                    | "bargeInSensitivity"
+                    | "outputVolume"
+                    | "speechSpeed"
+                    | "speechPitch"
+                    | "gameSurfaceTtsEnabled" => {}
                     _ => unreachable!(),
                 }
             } else {

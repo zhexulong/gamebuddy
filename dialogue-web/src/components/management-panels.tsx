@@ -9,8 +9,8 @@ import {
   CONNECTION_API_SHAPES,
   type MemoryChapterV1,
   type MemoryItemV1,
-  type MemorySharedPremiseV1,
   type MemoryNoteV1,
+  type MemorySharedPremiseV1,
   type TavernConnectionApiShapeV1,
   type TavernConnectionStateV1,
   type TavernConnectionThinkingLevelV1,
@@ -30,21 +30,23 @@ import {
   memoryNotebookState,
 } from "./memory-curate-controls";
 export { memoryNotebookReading, memoryNotebookState };
+
 import { CONNECTION_API_SHAPE_LABELS } from "./connection-api-shape-labels";
-import { LOCAL_OPENAI_PRESETS, escapeHatchProvider } from "./connection-local-presets";
+import { escapeHatchProvider, LOCAL_OPENAI_PRESETS } from "./connection-local-presets";
 import { connectionModelOptions } from "./connection-model-options";
 import { fieldError } from "./field-error";
 import { isImeProcessingKey, preventImeFormSubmit } from "./ime-composition";
-import { memoryNotebookLabels } from "./memory-notebook-labels";
 import {
   MEMORY_CREATE_REFUSAL_ID,
   memoryChapterFieldId,
   memoryCreateFieldId,
   memoryRowFieldId,
 } from "./memory-field-ids";
+import { memoryNotebookLabels } from "./memory-notebook-labels";
 import { type MemoryMutationOutcome, SharedPremisesSection } from "./memory-shared-premises";
 import { type DraftField, useChoiceDraft, useDraft, useDraftOverAuthority, useOpenDraft } from "./surface-drafts";
-import { VoiceMicSettingsSection, type VoiceMicAction } from "./VoiceMicSettingsSection";
+import { VoiceMicSettingsSection } from "./VoiceMicSettingsSection";
+import { VoiceSettingsExtendedSections, type VoiceSettingsPanelProps } from "./VoiceSettingsExtensions";
 
 export type { MemoryMutationOutcome } from "./memory-shared-premises";
 
@@ -633,7 +635,7 @@ export function ConnectionSettingsPanel({
   const selected = providers.find((entry) => entry.providerId === providerId.value);
   const hasBaseUrlField = selected?.setupFields.includes("baseUrl") === true;
   useEffect(() => {
-    if (!focusBaseUrlPending || !hasBaseUrlField) return;
+    if (!(focusBaseUrlPending && hasBaseUrlField)) return;
     document.getElementById("connection-base-url")?.focus();
     setFocusBaseUrlPending(false);
   }, [focusBaseUrlPending, hasBaseUrlField]);
@@ -1583,20 +1585,8 @@ export function VoiceSettingsPanel({
   onRevoke,
   onSelectDevice,
   onSelectPersona,
-  onMicAction,
-  openMicEnabled,
-  onOpenMicToggle,
-}: Readonly<{
-  voiceView: VoiceView;
-  labels: ReturnType<typeof messages>;
-  onAccept: () => void;
-  onRevoke: () => void;
-  onSelectDevice: (deviceId: string | null) => void;
-  onSelectPersona: (persona: string | null) => void;
-  onMicAction: (action: VoiceMicAction, value?: string | null) => void;
-  openMicEnabled?: boolean;
-  onOpenMicToggle?: (enabled: boolean) => void;
-}>): ReactElement {
+  ...ext
+}: VoiceSettingsPanelProps): ReactElement {
   return (
     <details className="management-settings-section" data-voice-settings>
       <summary>
@@ -1700,12 +1690,14 @@ export function VoiceSettingsPanel({
             </select>
             <p className="management-settings-hint">{labels.voicePersonaHint}</p>
           </div>
+          <VoiceSettingsExtendedSections voiceView={voiceView} labels={labels} {...ext} />
           <VoiceMicSettingsSection
             voiceView={voiceView}
             labels={labels}
-            onVoiceAction={onMicAction}
-            openMicEnabled={openMicEnabled}
-            onOpenMicToggle={onOpenMicToggle}
+            onVoiceAction={ext.onMicAction}
+            openMicEnabled={ext.openMicEnabled}
+            onOpenMicToggle={ext.onOpenMicToggle}
+            onUpdateSettings={ext.onUpdateSettings}
           />
         </>
       )}

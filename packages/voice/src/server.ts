@@ -50,6 +50,8 @@ export type VoiceGatewayServerOptions = Readonly<{
    */
   listOutputDevices?: () => Promise<readonly { id: string; name: string }[]>;
   listInputDevices?: () => Promise<readonly VoiceInputDeviceInfo[]>;
+  defaultLocale?: string;
+  stripActionBeats?: boolean;
   onLatencyTelemetry?: VoiceLatencyTelemetrySink;
 }>;
 class VoiceGatewayCleanupError extends Error {
@@ -121,6 +123,7 @@ export async function startVoiceGateway(options: VoiceGatewayServerOptions): Pro
     options.core ??
     new VoiceGatewayCore(options.asr ?? fakeAsr, options.tts ?? fakeTts, options.mixer ?? silentMixer, {
       captureReady: options.capture !== undefined,
+      ...(options.defaultLocale === undefined ? {} : { defaultLocale: options.defaultLocale }),
       ...(options.onLatencyTelemetry === undefined ? {} : { onLatencyTelemetry: options.onLatencyTelemetry }),
     });
   const capture = options.capture;
@@ -162,6 +165,7 @@ export async function startVoiceGateway(options: VoiceGatewayServerOptions): Pro
         options.listOutputDevices,
         options.listInputDevices,
         options.onLatencyTelemetry,
+        options.stripActionBeats,
       );
   });
   await new Promise<void>((resolvePromise, reject) =>
@@ -206,6 +210,7 @@ function handleSocket(
   listOutputDevices?: () => Promise<readonly { id: string; name: string }[]>,
   listInputDevices?: () => Promise<readonly VoiceInputDeviceInfo[]>,
   onLatencyTelemetry?: VoiceLatencyTelemetrySink,
+  stripActionBeats?: boolean,
 ): void {
   let authenticated = false;
   // A v2 peer authenticates with the v1 hello on the same socket, then sends
@@ -218,6 +223,7 @@ function handleSocket(
       mixer: core.mixer,
       connectionEpoch: core.epoch,
       captureReady: core.capabilities.captureReady === true,
+      ...(stripActionBeats === undefined ? {} : { stripActionBeats }),
       ...(onLatencyTelemetry === undefined ? {} : { onLatencyTelemetry }),
       onEvent: (event) => {
         if (socket.destroyed) return;

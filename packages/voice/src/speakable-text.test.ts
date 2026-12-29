@@ -64,3 +64,22 @@ test("speakable text strips reasoning frames before they can reach the synthesiz
     assert.equal(extractSpeakableText(`早安。${frame}今天有雨。`), "早安。今天有雨。", frame);
   }
 });
+test("speakable text can keep action beats and long parenthesized narration while stripping reasoning frames", () => {
+  const input =
+    "*她笑着挥了挥手* 你好呀。（她慢慢走到窗边看着外面的雨）今天天气不错。" +
+    "\u003cthinking>这是内心推理，不能念出来\u003c/thinking> (thinking: hidden) （思考：也隐藏）";
+  const kept = extractSpeakableText(input, { stripActionBeats: false });
+  assert.ok(kept.includes("*她笑着挥了挥手*"));
+  assert.ok(kept.includes("（她慢慢走到窗边看着外面的雨）"));
+  assert.ok(kept.includes("你好呀"));
+  assert.ok(kept.includes("今天天气不错"));
+  assert.ok(!kept.includes("内心推理"));
+  assert.ok(!kept.includes("hidden"));
+  assert.ok(!kept.includes("也隐藏"));
+  const stripped = extractSpeakableText(input);
+  assert.ok(!stripped.includes("她笑着挥了挥手"));
+  assert.ok(!stripped.includes("她慢慢走到窗边"));
+  assert.ok(!stripped.includes("内心推理"));
+  const pureBeat = extractSpeakableText("*她安静地坐着*（静静看着窗外）", { stripActionBeats: false });
+  assert.equal(pureBeat, "*她安静地坐着*（静静看着窗外）");
+});

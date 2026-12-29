@@ -377,6 +377,10 @@ function appliedPreference(
     return { ...next, memoryCollectionConsent: update.consent, memoryCollectionDecidedAtMs: 1 };
   if (update.action === "setAutoCurateMemories") return { ...next, autoCurateMemories: update.enabled };
   if (update.action === "setSamplingTemperature") return { ...next, samplingTemperature: update.temperature };
+  if (update.action === "setVoiceSettings") {
+    const { action: _action, ...patch } = update;
+    return { ...next, ...patch };
+  }
   return { ...next, appearance: update.appearance };
 }
 

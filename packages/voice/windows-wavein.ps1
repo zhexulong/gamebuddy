@@ -16,8 +16,9 @@ $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
 $OutputEncoding = [System.Text.UTF8Encoding]::new($false)
 if ($env:OS -ne 'Windows_NT') { throw 'windows_audio_required' }
-if ($Device -eq 'default') { $deviceId = -1 }
-elseif ($Device -match '^wavein:([0-9]{1,4})$') { $deviceId = [int]$Matches[1] }
+if ($Device -eq 'default') { $deviceSelection = 'default' }
+elseif ($Device -match '^wavein:([0-9]{1,4})$') { $deviceSelection = $Device }
+elseif ($Device -match '^wasapi:([A-Za-z0-9_.{}:-]{1,128})$') { $deviceSelection = $Device }
 else { throw 'invalid_windows_input_device' }
 if ($Mode -in @('capture', 'stop') -and [string]::IsNullOrWhiteSpace($EventName)) { throw 'capture_event_required' }
 if ($Mode -eq 'capture' -and ([string]::IsNullOrWhiteSpace($PcmPath) -or [string]::IsNullOrWhiteSpace($ReadyPath) -or [string]::IsNullOrWhiteSpace($ReceiptPath) -or [string]::IsNullOrWhiteSpace([IO.Path]::GetDirectoryName($PcmPath)))) { throw 'capture_path_required' }
@@ -309,6 +310,75 @@ namespace GameBuddyWaveIn {
       return ResolveEndpoint(endpoints, -1, defaultSelection, waveName);
     }
 
+    static bool IsValidEndpointId(string value) {
+      if (string.IsNullOrEmpty(value) || value.Length > 128) return false;
+      for (int i = 0; i < value.Length; i++) {
+        char c = value[i];
+        bool ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') ||
+          c == '_' || c == '.' || c == '{' || c == '}' || c == ':' || c == '-';
+        if (!ok) return false;
+      }
+      return true;
+    }
+
+    public static int ResolveSelection(string selection) {
+      if (string.IsNullOrEmpty(selection) || selection == "default") return -1;
+      if (selection.StartsWith("wavein:", StringComparison.Ordinal)) {
+        int index;
+        if (!Int32.TryParse(selection.Substring(7), out index) || index < 0 || index > 9999)
+          throw new InvalidOperationException("invalid_windows_input_device");
+        return index;
+      }
+      if (!selection.StartsWith("wasapi:", StringComparison.Ordinal))
+        throw new InvalidOperationException("invalid_windows_input_device");
+      string endpointId = selection.Substring(7);
+      if (!IsValidEndpointId(endpointId)) throw new InvalidOperationException("invalid_windows_input_device");
+      List<EndpointSnapshot> endpoints = ReadEndpoints();
+      EndpointSnapshot selected = null;
+      for (int i = 0; i < endpoints.Count; i++) {
+        if (string.Equals(endpoints[i].EndpointId, endpointId, StringComparison.OrdinalIgnoreCase)) {
+          selected = endpoints[i];
+          break;
+        }
+      }
+      if (selected == null) throw new InvalidOperationException("endpoint_not_found");
+      if (selected.DataFlow != "capture" || selected.IsLoopback)
+        throw new InvalidOperationException("input_device_loopback_rejected");
+      uint count = waveInGetNumDevs();
+      for (uint i = 0; i < count; i++) {
+        WAVEINCAPS c;
+        if (waveInGetDevCaps((IntPtr)i, out c, (uint)Marshal.SizeOf(typeof(WAVEINCAPS))) != 0) continue;
+        string waveName = c.szPname ?? "unknown";
+        EndpointSnapshot ep = ResolveEndpoint(endpoints, (int)i, false, waveName);
+        if (ep != null && string.Equals(ep.EndpointId, endpointId, StringComparison.OrdinalIgnoreCase)) {
+          if (ep.IsLoopback) throw new InvalidOperationException("input_device_loopback_rejected");
+          return (int)i;
+        }
+      }
+      throw new InvalidOperationException("endpoint_not_found");
+    }
+
+    static EndpointSnapshot ResolveSelectedEndpoint(string selection, bool defaultSelection, string waveName) {
+      if (selection != null && selection.StartsWith("wasapi:", StringComparison.Ordinal)) {
+        string endpointId = selection.Substring(7);
+        List<EndpointSnapshot> endpoints = ReadEndpoints();
+        for (int i = 0; i < endpoints.Count; i++) {
+          EndpointSnapshot ep = endpoints[i];
+          if (!string.Equals(ep.EndpointId, endpointId, StringComparison.OrdinalIgnoreCase)) continue;
+          if (ep.DataFlow != "capture" || ep.IsLoopback) throw new InvalidOperationException("input_device_loopback_rejected");
+          EndpointSnapshot result = new EndpointSnapshot();
+          result.Name = ep.Name;
+          result.DataFlow = ep.DataFlow;
+          result.FormFactor = ep.FormFactor;
+          result.EndpointId = ep.EndpointId;
+          result.IsLoopback = IsLoopback(ep.DataFlow, ep.FormFactor, ep.Name, waveName ?? "");
+          return result;
+        }
+        throw new InvalidOperationException("endpoint_not_found");
+      }
+      return ResolveSingleEndpoint(defaultSelection, waveName);
+    }
+
     public static ListedDevice[] List(){
       uint count=waveInGetNumDevs();
       ListedDevice[] values=new ListedDevice[count];
@@ -330,14 +400,14 @@ namespace GameBuddyWaveIn {
       return values;
     }
 
-    public static CaptureResult Capture(int device,string eventName,string readyPath,int milliseconds){
+    public static CaptureResult Capture(int device,string selection,string eventName,string readyPath,int milliseconds){
       var bytes=new byte[Math.Min(960000,Math.Max(3200,(milliseconds*32)+3200))]; IntPtr handle=IntPtr.Zero;GCHandle pin=default(GCHandle);WAVEHDR header=new WAVEHDR();bool prepared=false;
       try {var f=Format();Check(waveInOpen(out handle,device,ref f,IntPtr.Zero,IntPtr.Zero,0),"wavein_open");uint actualDevice;Check(waveInGetID(handle,out actualDevice),"wavein_get_id");WAVEINCAPS caps;Check(waveInGetDevCaps((IntPtr)actualDevice,out caps,(uint)Marshal.SizeOf(typeof(WAVEINCAPS))),"wavein_get_caps");pin=GCHandle.Alloc(bytes,GCHandleType.Pinned);header.lpData=pin.AddrOfPinnedObject();header.dwBufferLength=(uint)bytes.Length;Check(waveInPrepareHeader(handle,ref header,(uint)Marshal.SizeOf(typeof(WAVEHDR))),"wavein_prepare");prepared=true;Check(waveInAddBuffer(handle,ref header,(uint)Marshal.SizeOf(typeof(WAVEHDR))),"wavein_add_buffer");Check(waveInStart(handle),"wavein_start");
         File.WriteAllText(readyPath,"ready");
         using(var stop=new EventWaitHandle(false,EventResetMode.ManualReset,eventName)){ var deadline=DateTime.UtcNow.AddMilliseconds(milliseconds);while((header.dwFlags&WHDR_DONE)==0&&DateTime.UtcNow<deadline&&!stop.WaitOne(10)){} }
         Check(waveInStop(handle),"wavein_stop"); var count=(int)header.dwBytesRecorded;Check(waveInReset(handle),"wavein_reset");if(count<=0||count>bytes.Length||count%2!=0)throw new InvalidOperationException("wavein_no_pcm16");var output=new byte[count];Buffer.BlockCopy(bytes,0,output,0,count);
         string deviceName = caps.szPname ?? "unknown";
-        EndpointSnapshot endpoint = ResolveSingleEndpoint(device == -1 || actualDevice == 4294967295, deviceName);
+        EndpointSnapshot endpoint = ResolveSelectedEndpoint(selection, device == -1 || actualDevice == 4294967295, deviceName);
         return new CaptureResult{Bytes=output,DeviceId=actualDevice,DeviceName=deviceName,IsLoopback=endpoint.IsLoopback,EndpointDataFlow=endpoint.DataFlow,EndpointFormFactor=endpoint.FormFactor,EndpointId=endpoint.EndpointId};
       } finally {if(handle!=IntPtr.Zero){waveInReset(handle);if(prepared)waveInUnprepareHeader(handle,ref header,(uint)Marshal.SizeOf(typeof(WAVEHDR)));waveInClose(handle);}if(pin.IsAllocated)pin.Free();}
     }
@@ -353,6 +423,7 @@ namespace GameBuddyWaveIn {
     static int ResidentPendingStopKind = 0;
     static int ResidentDeviceId = -1;
     static bool ResidentInputClosed = false;
+    static string ResidentDeviceSelection = "default";
     static StreamWriter ResidentWriter = null;
 
     static string ResidentJson(string value) {
@@ -503,9 +574,9 @@ namespace GameBuddyWaveIn {
         byte[] output = new byte[count];
         Buffer.BlockCopy(bytes, 0, output, 0, count);
         string deviceName = caps.szPname ?? "unknown";
-        EndpointSnapshot endpoint = ResolveSingleEndpoint(ResidentDeviceId == -1 || actualDevice == 4294967295u, deviceName);
+        EndpointSnapshot endpoint = ResolveSelectedEndpoint(ResidentDeviceSelection, ResidentDeviceId == -1 || actualDevice == 4294967295u, deviceName);
         string resolvedId = actualDevice == 4294967295u ? "wavein:default" : "wavein:" + actualDevice;
-        string deviceSelection = ResidentDeviceId == -1 ? "default" : "wavein:" + ResidentDeviceId;
+        string deviceSelection = ResidentDeviceSelection;
         string receipt = "{\"state\":\"passed\",\"mode\":\"capture\",\"device\":" + ResidentJson(deviceSelection) + ",\"resolvedDeviceId\":" + ResidentJson(resolvedId) + ",\"resolvedDeviceName\":" + ResidentJson(deviceName) + ",\"pcm16Bytes\":" + output.Length + ",\"isLoopback\":" + (endpoint.IsLoopback ? "true" : "false") + ",\"endpointDataFlow\":" + ResidentJson(endpoint.DataFlow) + ",\"endpointFormFactor\":" + ResidentJson(endpoint.FormFactor) + ",\"endpointId\":" + ResidentJson(endpoint.EndpointId) + "}";
         File.WriteAllBytes(pcmPath, output);
         File.WriteAllText(receiptPath, receipt, new UTF8Encoding(false));
@@ -521,7 +592,19 @@ namespace GameBuddyWaveIn {
       }
     }
 
-    public static void Resident(int device, Stream input, Stream output) {
+    public static void Resident(string selection, Stream input, Stream output) {
+      int device;
+      try { device = ResolveSelection(selection); }
+      catch (Exception error) {
+        string reason = ResidentSafeReason(error);
+        try {
+          using (StreamWriter writer = new StreamWriter(output, new UTF8Encoding(false))) {
+            writer.AutoFlush = true;
+            writer.WriteLine("{\"state\":\"failed\",\"reason\":" + ResidentJson(reason) + "}");
+          }
+        } catch { }
+        throw;
+      }
       lock (ResidentGate) {
         ResidentCommands.Clear();
         ResidentActiveRequestId = null;
@@ -529,6 +612,7 @@ namespace GameBuddyWaveIn {
         ResidentPendingStopRequestId = null;
         ResidentPendingStopKind = 0;
         ResidentDeviceId = device;
+        ResidentDeviceSelection = selection;
         ResidentInputClosed = false;
         ResidentWriter = new StreamWriter(output, new UTF8Encoding(false));
         ResidentWriter.AutoFlush = true;
@@ -558,13 +642,14 @@ namespace GameBuddyWaveIn {
 if ($Mode -eq 'resident') {
   $stdin = [Console]::OpenStandardInput()
   $stdout = [Console]::OpenStandardOutput()
-  try { [GameBuddyWaveIn.Native]::Resident($deviceId, $stdin, $stdout); exit 0 }
+  try { [GameBuddyWaveIn.Native]::Resident($deviceSelection, $stdin, $stdout); exit 0 }
   catch { Write-Error $_; exit 3 }
 }
 if ($Mode -eq 'list') {
   [GameBuddyWaveIn.Native]::List() | ForEach-Object {
+    $listId = if ($_.EndpointId -match '^[A-Za-z0-9_.{}:-]{1,128}$') { 'wasapi:' + $_.EndpointId } else { 'wavein:' + $_.Index }
     [pscustomobject]@{
-      id = 'wavein:' + $_.Index
+      id = $listId
       name = $_.Name
       isLoopback = $_.IsLoopback
       endpointDataFlow = $_.EndpointDataFlow
@@ -575,10 +660,11 @@ if ($Mode -eq 'list') {
   exit 0
 }
 if ($Mode -eq 'stop') { [GameBuddyWaveIn.Native]::Stop($EventName); [pscustomobject]@{state='stopped'}|ConvertTo-Json -Compress; exit 0 }
+$deviceId = [GameBuddyWaveIn.Native]::ResolveSelection($deviceSelection)
 $event = if ($Mode -eq 'probe') { "GameBuddyWaveInProbe_$([Guid]::NewGuid().ToString('N'))" } else { $EventName }
 $duration = if ($Mode -eq 'probe') { 250 } else { $MaxDurationMs }
 $ready = if ($Mode -eq 'capture') { $ReadyPath } else { [IO.Path]::GetTempFileName() }
-try { $capture=[GameBuddyWaveIn.Native]::Capture($deviceId,$event,$ready,$duration) }
+try { $capture=[GameBuddyWaveIn.Native]::Capture($deviceId,$deviceSelection,$event,$ready,$duration) }
 finally { if ($Mode -eq 'probe') { Remove-Item -LiteralPath $ready -Force -ErrorAction SilentlyContinue } }
 $receiptDeviceId = if ($capture.DeviceId -eq 4294967295) { 'wavein:default' } else { "wavein:"+$capture.DeviceId }
 $receipt=[pscustomobject]@{

@@ -7,12 +7,24 @@ import type { StCardFieldClassification } from "./st-card-field-classifications.
 import { ModelProfileRevisionConflict } from "./settings/model-profile-store.js";
 import type { ChatRetentionOperationId } from "./tavern/tavern-management-state.js";
 import {
+  DEFAULT_BARGE_IN_ENABLED,
+  DEFAULT_BARGE_IN_SENSITIVITY,
   DEFAULT_BRAND_ICON_VARIANT,
+  DEFAULT_GAME_SURFACE_TTS_ENABLED,
+  DEFAULT_OUTPUT_VOLUME,
+  DEFAULT_SPEECH_PITCH,
+  DEFAULT_SPEECH_SPEED,
+  DEFAULT_STRIP_ACTION_BEATS,
+  DEFAULT_TRANSCRIPT_DELIVERY_MODE,
+  DEFAULT_VAD_HANGOVER_MS,
+  DEFAULT_VAD_MODE,
+  DEFAULT_VAD_SENSITIVITY,
   PlayerPreferenceRevisionConflict,
   type PlayerPreference,
   type PlayerPreferenceUpdate,
   type PlayerPreferenceVoiceInputUpdate,
 } from "./settings/player-preference-store.js";
+import { VoiceProviderRevisionConflict, type VoiceProviderService } from "./settings/voice-provider-store.js";
 import {
   CHAT_EXPORT_JSONL_MAX_LENGTH,
   type ChatListQueryV1,
@@ -109,6 +121,9 @@ import {
   type TavernVoicePreferenceConsentCommandV1,
   type TavernVoicePreferenceV1,
   type TavernVoiceDevicesV1,
+  type TavernVoiceProviderStateV1,
+  type TavernVoiceProviderTestCommandV1,
+  type TavernVoiceProviderUpdateCommandV1,
   type TavernVoiceInputDeviceV1,
   type WorldInfoCreateCommandV1,
   type WorldInfoImportCommandV1,
@@ -280,6 +295,12 @@ const MANAGEMENT_OPERATION_IDS_WITHOUT_MEMORY = [
 ] as const;
 /** Optional read-only output-device enumeration route/operation (paired with voice read/consent). */
 const MANAGEMENT_VOICE_DEVICES = ["settings.voice.devices"] as const;
+/** Optional BYOK TTS/STT provider route group: read, update, and connection probe. */
+const MANAGEMENT_VOICE_PROVIDER_ROUTES = [
+  "settings.voice.providers.read",
+  "settings.voice.providers.update",
+  "settings.voice.providers.test",
+] as const;
 /** WebView2 same-origin playback bridge routes: open, binary stream, and observed terminal report. */
 const MANAGEMENT_VOICE_PLAYBACK_ROUTES = [
   "voice.playback.open",
@@ -514,6 +535,8 @@ const connectionModelValidator = Compile(TavernBrowserContractV1.schemas.TavernC
 const voicePreferenceConsentValidator = Compile(
   TavernBrowserContractV1.schemas.TavernVoicePreferenceConsentCommandV1Schema,
 );
+const voiceProviderUpdateValidator = Compile(TavernBrowserContractV1.schemas.TavernVoiceProviderUpdateCommandV1Schema);
+const voiceProviderTestValidator = Compile(TavernBrowserContractV1.schemas.TavernVoiceProviderTestCommandV1Schema);
 const languagePreferenceUpdateValidator = Compile(
   TavernBrowserContractV1.schemas.TavernLanguagePreferenceCommandV1Schema,
 );
@@ -657,6 +680,12 @@ export type TavernManagementDialogueWebOptions = Readonly<{
    * stay unavailable otherwise.
    */
   connectionService?: TavernConnectionService;
+  /**
+   * Host-owned BYOK voice provider configuration and write-only secret store.
+   * Present only when the mounted profile declares the voice-provider routes;
+   * those routes fail closed at composition without it.
+   */
+  voiceProviderService?: VoiceProviderService;
   /**
    * Host-owned Chat/Game model profiles (design/28 §2.3). Both fields are the
    * player's own input: the store bounds them (non-empty, length, shape) and
@@ -1136,6 +1165,7 @@ export function createTavernManagementDialogueWebRequestHandler(
   const listVoiceInputDevices = options.listVoiceInputDevices;
   const voicePlaybackRegistry = resolveVoicePlaybackRegistry(options);
   const connectionService = options.connectionService;
+  const voiceProviderService = options.voiceProviderService;
   const modelProfileStore = options.modelProfileStore;
   const libraryService = options.libraryService;
   const companionVoiceService = options.companionVoiceService;
@@ -1238,6 +1268,7 @@ export function createTavernManagementDialogueWebRequestHandler(
         throw new Error("tavern_management_composition_unavailable");
     }
   }
+  assertVoiceProviderRoutesConfigured(profile, voiceProviderService);
   // The model-profile routes are mounted only when the exact Host store is
   // injected; a profile that advertises either route without it fails closed
   // before any dispatch, so the browser is never shown a profile editor the
@@ -1873,6 +1904,28 @@ export function createTavernManagementDialogueWebRequestHandler(
       answer: (body) => connectionService!.create(body as TavernConnectionCreateCommandV1),
       contract: null,
     },
+    {
+      method: "PUT",
+      path: "/api/tavern/v1/settings/voice-providers",
+      routeId: "settings.voice.providers.update",
+      operationId: "settings.voice.providers.update",
+      available: voiceProviderService !== undefined,
+      maxBytes: MAX_BODY_BYTES,
+      validator: voiceProviderUpdateValidator,
+      answer: (body) => voiceProviderService!.update(body as TavernVoiceProviderUpdateCommandV1),
+      contract: [TavernBrowserValidatorsV1.TavernVoiceProviderStateV1Schema, "voice_provider_service_unavailable"],
+    },
+    {
+      method: "POST",
+      path: "/api/tavern/v1/settings/voice-providers/test",
+      routeId: "settings.voice.providers.test",
+      operationId: "settings.voice.providers.test",
+      available: voiceProviderService !== undefined,
+      maxBytes: MAX_BODY_BYTES,
+      validator: voiceProviderTestValidator,
+      answer: (body) => voiceProviderService!.test(body as TavernVoiceProviderTestCommandV1),
+      contract: [TavernBrowserValidatorsV1.TavernVoiceProviderProbeV1Schema, "voice_provider_service_unavailable"],
+    },
     // One thinking level per surface, written under the revision CAS the browser read, answered with
     // both surfaces so the panel redraws from one snapshot rather than a guess about the other.
     {
@@ -2172,6 +2225,8 @@ export function createTavernManagementDialogueWebRequestHandler(
         if (route.contract !== null && !route.contract[0].Check(answer)) throw new Error(route.contract[1]);
         return sendJson(response, 200, answer);
       }
+      if (request.method === "GET" && url.pathname === "/api/tavern/v1/settings/voice-providers")
+        return handleVoiceProviderRead(request, response, url, origin, profile, voiceProviderService, admitRequest);
       if (request.method === "GET" && url.pathname === "/api/tavern/v1/settings/voice-devices") {
         if (url.search !== "" || (await hasRequestBody(request))) return sendProblem(response, 400, "invalid_request");
         if (admitRequest(request, origin) === null) return sendProblem(response, 401, "unauthorized");
@@ -3438,6 +3493,7 @@ export function createTavernManagementDialogueWebRequestHandler(
           // The connection service drains after the handler has drained, so no
           // admitted probe or mutation is still holding the credential path.
           await connectionService?.close();
+          await voiceProviderService?.close();
           // The binding service's close is idempotent; the handler drain above
           // guarantees it runs only after admitted dispatches have settled.
           await worldInfoService?.close();
@@ -3607,6 +3663,7 @@ export function managementProfileFitsCanonicalGroups(profile: ComposedTavernProf
   const routeGroups = [
     coreRoutes,
     MANAGEMENT_VOICE_DEVICES,
+    MANAGEMENT_VOICE_PROVIDER_ROUTES,
     MANAGEMENT_VOICE_PLAYBACK_ROUTES,
     MANAGEMENT_LANGUAGE_ROUTES,
     MANAGEMENT_DELIVERY_ROUTES,
@@ -3645,6 +3702,7 @@ export function managementProfileFitsCanonicalGroups(profile: ComposedTavernProf
   const operationGroups = [
     coreOperations,
     MANAGEMENT_VOICE_DEVICES,
+    MANAGEMENT_VOICE_PROVIDER_ROUTES,
     MANAGEMENT_VOICE_PLAYBACK_ROUTES,
     MANAGEMENT_LANGUAGE_ROUTES,
     MANAGEMENT_DELIVERY_ROUTES,
@@ -3890,6 +3948,19 @@ function voicePreference(preference: PlayerPreference): TavernVoicePreferenceV1 
     micConsent: preference.micConsent ?? "undecided",
     micDecidedAtMs: preference.micDecidedAtMs ?? null,
     persona: preference.persona,
+    pttHotkey: preference.pttHotkey ?? null,
+    transcriptDeliveryMode: preference.transcriptDeliveryMode ?? DEFAULT_TRANSCRIPT_DELIVERY_MODE,
+    vadMode: preference.vadMode ?? DEFAULT_VAD_MODE,
+    vadSensitivity: preference.vadSensitivity ?? DEFAULT_VAD_SENSITIVITY,
+    vadHangoverMs: preference.vadHangoverMs ?? DEFAULT_VAD_HANGOVER_MS,
+    bargeInEnabled: preference.bargeInEnabled ?? DEFAULT_BARGE_IN_ENABLED,
+    bargeInSensitivity: preference.bargeInSensitivity ?? DEFAULT_BARGE_IN_SENSITIVITY,
+    asrLocale: preference.asrLocale ?? null,
+    outputVolume: preference.outputVolume ?? DEFAULT_OUTPUT_VOLUME,
+    speechSpeed: preference.speechSpeed ?? DEFAULT_SPEECH_SPEED,
+    speechPitch: preference.speechPitch ?? DEFAULT_SPEECH_PITCH,
+    stripActionBeats: preference.stripActionBeats ?? DEFAULT_STRIP_ACTION_BEATS,
+    gameSurfaceTtsEnabled: preference.gameSurfaceTtsEnabled ?? DEFAULT_GAME_SURFACE_TTS_ENABLED,
   };
 }
 
@@ -4070,6 +4141,70 @@ function lookupMappedProblem(message: string): Readonly<{ status: number; code: 
   return undefined;
 }
 
+function assertVoiceProviderRoutesConfigured(
+  profile: ComposedTavernProfile,
+  voiceProviderService: VoiceProviderService | undefined,
+): void {
+  if (!profile.routeIds.some((routeId) => (MANAGEMENT_VOICE_PROVIDER_ROUTES as readonly string[]).includes(routeId)))
+    return;
+  if (voiceProviderService === undefined) throw new Error("tavern_management_composition_unavailable");
+  for (const routeId of MANAGEMENT_VOICE_PROVIDER_ROUTES) {
+    if (profile.routeIds.includes(routeId) && !profile.operationIds.includes(routeId))
+      throw new Error("tavern_management_composition_unavailable");
+  }
+}
+
+async function handleVoiceProviderRead(
+  request: IncomingMessage,
+  response: ServerResponse,
+  url: URL,
+  origin: string,
+  profile: ComposedTavernProfile,
+  voiceProviderService: VoiceProviderService | undefined,
+  admit: (request: IncomingMessage, origin: string) => unknown,
+): Promise<void> {
+  if (url.search !== "" || (await hasRequestBody(request))) return sendProblem(response, 400, "invalid_request");
+  if (admit(request, origin) === null) return sendProblem(response, 401, "unauthorized");
+  if (
+    !profile.routeIds.includes("settings.voice.providers.read") ||
+    !profile.operationIds.includes("settings.voice.providers.read") ||
+    voiceProviderService === undefined
+  )
+    return sendProblem(response, 404, "profile_operation_unavailable");
+  const state: TavernVoiceProviderStateV1 = await voiceProviderService.read();
+  if (!TavernBrowserValidatorsV1.TavernVoiceProviderStateV1Schema.Check(state))
+    throw new Error("voice_provider_service_unavailable");
+  sendJson(response, 200, state);
+}
+
+function settingsProblemFor(
+  error: unknown,
+  message: string,
+): Readonly<{ status: number; code: ProblemCode }> | undefined {
+  if (error instanceof ModelProfileRevisionConflict) return { status: 409, code: "settings_revision_conflict" };
+  if (message === "invalid_model_profile_update") return { status: 400, code: "invalid_request" };
+  if (message === "invalid_model_profile_store" || message === "model_profile_readback_mismatch")
+    return { status: 503, code: "storage_unavailable" };
+  if (message === "model_profile_store_unavailable") return { status: 503, code: "runtime_unavailable" };
+  if (error instanceof PlayerPreferenceRevisionConflict) return { status: 409, code: "settings_revision_conflict" };
+  if (message === "invalid_player_preference_update") return { status: 400, code: "invalid_request" };
+  if (message === "player_preference_store_unavailable") return { status: 503, code: "runtime_unavailable" };
+  if (message === "dialogue_busy") return { status: 409, code: "dialogue_busy" };
+  if (message === "connection_limit_reached") return { status: 409, code: "connection_limit_reached" };
+  if (error instanceof TavernConnectionRevisionConflict) return { status: 409, code: "connection_conflict" };
+  if (error instanceof VoiceProviderRevisionConflict) return { status: 409, code: "settings_revision_conflict" };
+  if (message === "invalid_endpoint" || message === "invalid_api_key" || message === "invalid_voice_provider_update")
+    return { status: 400, code: "invalid_request" };
+  if (message === "voice_provider_service_unavailable") return { status: 503, code: "runtime_unavailable" };
+  if (
+    message === "invalid_voice_provider_store" ||
+    message === "invalid_voice_provider_keys" ||
+    message === "voice_provider_readback_mismatch"
+  )
+    return { status: 503, code: "storage_unavailable" };
+  return undefined;
+}
+
 function problemFor(error: unknown): Readonly<{ status: number; code: ProblemCode }> {
   const message = error instanceof Error ? error.message : "";
   const mapped = lookupMappedProblem(message);
@@ -4216,17 +4351,8 @@ function problemFor(error: unknown): Readonly<{ status: number; code: ProblemCod
   if (message === "memory_read_service_unavailable" || message === "memory_read_unavailable")
     return { status: 503, code: "runtime_unavailable" };
   if (message === "memory_read_storage_unavailable") return { status: 503, code: "storage_unavailable" };
-  if (error instanceof ModelProfileRevisionConflict) return { status: 409, code: "settings_revision_conflict" };
-  if (message === "invalid_model_profile_update") return { status: 400, code: "invalid_request" };
-  if (message === "invalid_model_profile_store" || message === "model_profile_readback_mismatch")
-    return { status: 503, code: "storage_unavailable" };
-  if (message === "model_profile_store_unavailable") return { status: 503, code: "runtime_unavailable" };
-  if (error instanceof PlayerPreferenceRevisionConflict) return { status: 409, code: "settings_revision_conflict" };
-  if (message === "invalid_player_preference_update") return { status: 400, code: "invalid_request" };
-  if (message === "player_preference_store_unavailable") return { status: 503, code: "runtime_unavailable" };
-  if (message === "dialogue_busy") return { status: 409, code: "dialogue_busy" };
-  if (message === "connection_limit_reached") return { status: 409, code: "connection_limit_reached" };
-  if (error instanceof TavernConnectionRevisionConflict) return { status: 409, code: "connection_conflict" };
+  const settingsProblem = settingsProblemFor(error, message);
+  if (settingsProblem !== undefined) return settingsProblem;
   if (
     message === "provider_unknown" ||
     message === "api_key_required" ||

@@ -2597,6 +2597,7 @@ mod tests {
             output_device: "default".to_owned(),
             input_device: None,
             base_environment,
+            runtime_env: std::collections::BTreeMap::new(),
         };
         let spawner = Arc::new(FakeSpawner {
             spawns: std::sync::atomic::AtomicUsize::new(0),

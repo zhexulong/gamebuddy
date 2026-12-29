@@ -31,13 +31,6 @@
       "reason": "the same `(value.latestReceipt === null || isRecord(value.latestReceipt))` guard in four validators. It re-keyed with this wave for the same reason as the 40-token sibling beside it, and it replaces the 41-token baseline entry whose fourth site was `stardew-attachment.ts` before the move. Declared for the same closing condition: one shared receipt-shape predicate, owned by whichever layer is allowed to export it"
     },
     {
-      "hash": "367e937edffc",
-      "sites": 4,
-      "tokens": 40,
-      "owner": "voice fold-in follow-up (packages/voice/src/windows-capture.ts shared predicate with host)",
-      "reason": "the 40-token window is the same `isRecord`-style predicate already recorded at three host sites; its fourth site entered this gate's population only because packages/voice moved out of the ignored vendor/ tree in the structural fold-in and the source bytes did not change. The baseline recorded the host three; extracting one shared predicate across the voice runtime and Host is forbidden in the zero-behavior fold-in and is its own unit"
-    },
-    {
       "hash": "494f2eefc807",
       "sites": 3,
       "tokens": 42,

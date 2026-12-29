@@ -67,7 +67,7 @@ export type VoiceIngressLaneOptions = Readonly<{
   submit(transcript: FinalVoiceInput, draft: VoiceDraftSnapshot): Promise<void> | void;
   eventStream?: ChatEventStream;
   eventsEnabled?: boolean;
-  mode?: VoiceTranscriptDeliveryMode;
+  mode?: VoiceTranscriptDeliveryMode | (() => VoiceTranscriptDeliveryMode | Promise<VoiceTranscriptDeliveryMode>);
   polling?: VoicePollingSupervisorOptions;
 }>;
 
@@ -82,7 +82,17 @@ export type VoiceIngressLane = Readonly<{
  * never written to ChatThreadStore.
  */
 export async function startVoiceIngressLane(options: VoiceIngressLaneOptions): Promise<VoiceIngressLane> {
-  const mode: VoiceTranscriptDeliveryMode = options.mode ?? "auto_submit";
+  const resolveMode = async (): Promise<VoiceTranscriptDeliveryMode> => {
+    if (typeof options.mode === "function") {
+      try {
+        const mode = await options.mode();
+        return mode === "manual_confirm" ? "manual_confirm" : "auto_submit";
+      } catch {
+        return "auto_submit";
+      }
+    }
+    return options.mode ?? "auto_submit";
+  };
   const eventsEnabled = options.eventsEnabled === true;
   const deliveredInputIds = new Set<string>();
   const unsubscribers: Array<() => void> = [];
@@ -132,6 +142,7 @@ export async function startVoiceIngressLane(options: VoiceIngressLaneOptions): P
     }
     const delivery = Promise.resolve()
       .then(async () => {
+        const mode = await resolveMode();
         await deliverVoiceTranscriptWithDraftPolicy(options.target, input, {
           mode,
           binding: options.binding,

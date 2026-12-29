@@ -119,6 +119,110 @@ impl PttBinding {
     pub(crate) fn virtual_key(self) -> u16 {
         self.virtual_key
     }
+
+    pub(crate) fn parse_hotkey_string(value: &str) -> Result<Self, PttBindingError> {
+        let trimmed = value.trim();
+        if trimmed.is_empty() || trimmed.len() > 48 {
+            return Err(PttBindingError::Invalid);
+        }
+        let mut parts = trimmed.split('+').peekable();
+        let mut modifiers = PttModifiers::NONE;
+        let mut key_token: Option<&str> = None;
+        while let Some(part) = parts.next() {
+            if part.is_empty() {
+                return Err(PttBindingError::Invalid);
+            }
+            if parts.peek().is_some() {
+                match part {
+                    "Ctrl" => {
+                        if modifiers.ctrl {
+                            return Err(PttBindingError::Invalid);
+                        }
+                        modifiers.ctrl = true;
+                    }
+                    "Alt" => {
+                        if modifiers.alt {
+                            return Err(PttBindingError::Invalid);
+                        }
+                        modifiers.alt = true;
+                    }
+                    "Win" => {
+                        if modifiers.win {
+                            return Err(PttBindingError::Invalid);
+                        }
+                        modifiers.win = true;
+                    }
+                    "Shift" => {
+                        if modifiers.shift {
+                            return Err(PttBindingError::Invalid);
+                        }
+                        modifiers.shift = true;
+                    }
+                    _ => return Err(PttBindingError::Invalid),
+                }
+            } else {
+                key_token = Some(part);
+            }
+        }
+        let virtual_key = parse_hotkey_key_token(key_token.ok_or(PttBindingError::Invalid)?)?;
+        Self::new(modifiers, virtual_key)
+    }
+
+    pub(crate) fn format_string(self) -> String {
+        let mut parts: Vec<String> = Vec::with_capacity(5);
+        if self.modifiers.ctrl {
+            parts.push("Ctrl".to_owned());
+        }
+        if self.modifiers.alt {
+            parts.push("Alt".to_owned());
+        }
+        if self.modifiers.win {
+            parts.push("Win".to_owned());
+        }
+        if self.modifiers.shift {
+            parts.push("Shift".to_owned());
+        }
+        parts.push(format_hotkey_virtual_key(self.virtual_key));
+        parts.join("+")
+    }
+}
+
+fn parse_hotkey_key_token(token: &str) -> Result<u16, PttBindingError> {
+    if token == "Space" {
+        return Ok(VK_SPACE);
+    }
+    if let Some(rest) = token.strip_prefix('F')
+        && !rest.is_empty()
+        && rest.bytes().all(|byte| byte.is_ascii_digit())
+    {
+        let number: u16 = rest.parse().map_err(|_| PttBindingError::Invalid)?;
+        if (1..=24).contains(&number) {
+            return Ok(VK_F1 + (number - 1));
+        }
+        return Err(PttBindingError::Invalid);
+    }
+    if token.len() == 1 {
+        let byte = token.as_bytes()[0];
+        if byte.is_ascii_uppercase() || byte.is_ascii_digit() {
+            return Ok(u16::from(byte));
+        }
+    }
+    Err(PttBindingError::Invalid)
+}
+
+fn format_hotkey_virtual_key(virtual_key: u16) -> String {
+    if virtual_key == VK_SPACE {
+        return "Space".to_owned();
+    }
+    if (VK_F1..=(VK_F1 + 23)).contains(&virtual_key) {
+        return format!("F{}", (virtual_key - VK_F1) + 1);
+    }
+    if (b'A'..=b'Z').contains(&(virtual_key as u8))
+        || (b'0'..=b'9').contains(&(virtual_key as u8))
+    {
+        return String::from(virtual_key as u8 as char);
+    }
+    format!("0x{virtual_key:02X}")
 }
 
 impl Default for PttBinding {
@@ -345,6 +449,14 @@ impl PttHotkeyController {
 
     pub(crate) fn binding(&self) -> PttBinding {
         self.binding
+    }
+
+    pub(crate) fn set_binding(&mut self, binding: PttBinding, now_ms: u64) -> Option<PttAction> {
+        if self.binding == binding {
+            return None;
+        }
+        self.binding = binding;
+        self.release_if_held(now_ms)
     }
 
     fn apply_typing_state(&mut self, editing_focused: bool, heartbeat_at_ms: Option<u64>) {
@@ -993,6 +1105,14 @@ mod keyboard_hook {
         Ok(HookGuard { handle })
     }
 
+    pub(crate) fn update_keyboard_hook_binding(binding: PttBinding) {
+        if let Ok(mut registration) = HOOK_REGISTRATION.lock()
+            && let Some(active) = registration.as_mut()
+        {
+            active.tracker = PttHookTracker::new(binding);
+        }
+    }
+
     unsafe extern "system" fn keyboard_hook_proc(
         code: i32,
         wparam: WPARAM,
@@ -1032,7 +1152,7 @@ mod keyboard_hook {
 }
 
 #[cfg(windows)]
-pub(crate) use keyboard_hook::{HookGuard, install_keyboard_hook};
+pub(crate) use keyboard_hook::{HookGuard, install_keyboard_hook, update_keyboard_hook_binding};
 
 #[cfg(not(windows))]
 pub(crate) struct HookGuard;
@@ -1044,6 +1164,9 @@ pub(crate) fn install_keyboard_hook(
 ) -> Result<HookGuard, u32> {
     Err(0)
 }
+
+#[cfg(not(windows))]
+pub(crate) fn update_keyboard_hook_binding(_binding: PttBinding) {}
 
 #[cfg(test)]
 mod tests {
@@ -1170,6 +1293,42 @@ mod tests {
                 .to_string(),
             "virtual key conflicts with a reserved game or system shortcut"
         );
+    }
+
+    #[test]
+    fn hotkey_string_round_trips_and_rejects_invalid_or_reserved_combos() {
+        let default = PttBinding::default();
+        assert_eq!(default.format_string(), "Ctrl+Shift+Space");
+        assert_eq!(PttBinding::parse_hotkey_string("Ctrl+Shift+Space"), Ok(default));
+
+        let alt_v = PttBinding::parse_hotkey_string("Alt+V").unwrap();
+        assert_eq!(alt_v.format_string(), "Alt+V");
+        let ctrl_f13 = PttBinding::parse_hotkey_string("Ctrl+F13").unwrap();
+        assert_eq!(ctrl_f13.format_string(), "Ctrl+F13");
+        assert!(PttBinding::parse_hotkey_string("F9").is_ok());
+
+        for bad in ["", "A", "Space", "Shift+A", "Alt+F4", "F4", "F13", "Ctrl+Ctrl+A", "Ctrl+F25", "Ctrl+Unknown"] {
+            assert!(
+                PttBinding::parse_hotkey_string(bad).is_err(),
+                "invalid or reserved hotkey string {bad:?} must fail closed"
+            );
+        }
+
+        let mut controller = PttHotkeyController::new(default);
+        assert_eq!(
+            controller.handle_key_event(PttKeyEvent::KeyDown, 100),
+            Some(PttAction::Start {
+                triggered_at_ms: 100
+            })
+        );
+        assert_eq!(
+            controller.set_binding(alt_v, 150),
+            Some(PttAction::Stop {
+                triggered_at_ms: 150
+            })
+        );
+        assert_eq!(controller.binding(), alt_v);
+        assert_eq!(controller.set_binding(alt_v, 160), None);
     }
 
     #[test]

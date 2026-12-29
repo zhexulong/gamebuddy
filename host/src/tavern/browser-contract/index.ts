@@ -261,6 +261,16 @@ import {
   TavernVoicePlaybackTextFrameSliceV1Schema,
   TavernVoicePreferenceConsentCommandV1Schema,
   TavernVoicePreferenceV1Schema,
+  TavernVoiceProviderProbeV1Schema,
+  TavernVoiceProviderStateV1Schema,
+  TavernVoiceProviderSttModeV1Schema,
+  TavernVoiceProviderSttUpdateV1Schema,
+  TavernVoiceProviderSttV1Schema,
+  TavernVoiceProviderTestCommandV1Schema,
+  TavernVoiceProviderTtsModeV1Schema,
+  TavernVoiceProviderTtsUpdateV1Schema,
+  TavernVoiceProviderTtsV1Schema,
+  TavernVoiceProviderUpdateCommandV1Schema,
 } from "./settings-schemas.js";
 export {
   MAX_PROFILE_BACKUP_IMPORT_BODY_BYTES,
@@ -298,6 +308,16 @@ export {
   TavernVoicePlaybackTextFrameSliceV1Schema,
   TavernVoicePreferenceConsentCommandV1Schema,
   TavernVoicePreferenceV1Schema,
+  TavernVoiceProviderProbeV1Schema,
+  TavernVoiceProviderStateV1Schema,
+  TavernVoiceProviderSttModeV1Schema,
+  TavernVoiceProviderSttUpdateV1Schema,
+  TavernVoiceProviderSttV1Schema,
+  TavernVoiceProviderTestCommandV1Schema,
+  TavernVoiceProviderTtsModeV1Schema,
+  TavernVoiceProviderTtsUpdateV1Schema,
+  TavernVoiceProviderTtsV1Schema,
+  TavernVoiceProviderUpdateCommandV1Schema,
 } from "./settings-schemas.js";
 
 import {
@@ -992,6 +1012,9 @@ const OperationId = Type.Union([
   Type.Literal("settings.voice.read"),
   Type.Literal("settings.voice.consent"),
   Type.Literal("settings.voice.devices"),
+  Type.Literal("settings.voice.providers.read"),
+  Type.Literal("settings.voice.providers.update"),
+  Type.Literal("settings.voice.providers.test"),
   Type.Literal("voice.playback.open"),
   Type.Literal("voice.playback.stream"),
   Type.Literal("voice.playback.observe"),
@@ -1075,6 +1098,9 @@ const LabelKey = Type.Union([
   Type.Literal("tavern.operation.settings.voice.read"),
   Type.Literal("tavern.operation.settings.voice.consent"),
   Type.Literal("tavern.operation.settings.voice.devices"),
+  Type.Literal("tavern.operation.settings.voice.providers.read"),
+  Type.Literal("tavern.operation.settings.voice.providers.update"),
+  Type.Literal("tavern.operation.settings.voice.providers.test"),
   Type.Literal("tavern.operation.settings.language.read"),
   Type.Literal("tavern.operation.settings.language.update"),
   Type.Literal("tavern.operation.settings.delivery.read"),
@@ -2238,6 +2264,44 @@ const RouteDescriptors = Object.freeze([
     success: { status: 200, contentType: "application/json", schema: TavernVoiceDevicesV1Schema },
   }),
   route({
+    routeId: "settings.voice.providers.read",
+    method: "GET",
+    path: "/api/tavern/v1/settings/voice-providers",
+    operationId: "settings.voice.providers.read",
+    ...BrowserSessionRouteFields,
+    success: { status: 200, contentType: "application/json", schema: TavernVoiceProviderStateV1Schema },
+  }),
+  route({
+    routeId: "settings.voice.providers.update",
+    method: "PUT",
+    path: "/api/tavern/v1/settings/voice-providers",
+    operationId: "settings.voice.providers.update",
+    auth: "browser_session",
+    origin: "same-origin",
+    csrf: "required",
+    idempotency: "none",
+    headers: CsrfHeaders,
+    pathParams: noPath,
+    query: noQuery,
+    request: TavernVoiceProviderUpdateCommandV1Schema,
+    success: { status: 200, contentType: "application/json", schema: TavernVoiceProviderStateV1Schema },
+  }),
+  route({
+    routeId: "settings.voice.providers.test",
+    method: "POST",
+    path: "/api/tavern/v1/settings/voice-providers/test",
+    operationId: "settings.voice.providers.test",
+    auth: "browser_session",
+    origin: "same-origin",
+    csrf: "required",
+    idempotency: "none",
+    headers: CsrfHeaders,
+    pathParams: noPath,
+    query: noQuery,
+    request: TavernVoiceProviderTestCommandV1Schema,
+    success: { status: 200, contentType: "application/json", schema: TavernVoiceProviderProbeV1Schema },
+  }),
+  route({
     routeId: "settings.language.read",
     method: "GET",
     path: "/api/tavern/v1/settings/language",
@@ -3151,6 +3215,16 @@ export const TavernBrowserContractV1 = Object.freeze({
     TavernStateEventStreamV1Schema,
     TavernVoiceSurfaceStateV1Schema,
     TavernVoicePreferenceV1Schema,
+    TavernVoiceProviderTtsModeV1Schema,
+    TavernVoiceProviderSttModeV1Schema,
+    TavernVoiceProviderTtsV1Schema,
+    TavernVoiceProviderSttV1Schema,
+    TavernVoiceProviderStateV1Schema,
+    TavernVoiceProviderTtsUpdateV1Schema,
+    TavernVoiceProviderSttUpdateV1Schema,
+    TavernVoiceProviderUpdateCommandV1Schema,
+    TavernVoiceProviderTestCommandV1Schema,
+    TavernVoiceProviderProbeV1Schema,
     TavernVoiceDevicesV1Schema,
     TavernVoicePlaybackTerminalStatusV1Schema,
     TavernVoicePlaybackFrameFormatV1Schema,
@@ -3331,6 +3405,16 @@ export type TavernVoicePlaybackObserveV1 = Static<typeof TavernVoicePlaybackObse
 export type TavernVoicePlaybackObservationV1 = Static<typeof TavernVoicePlaybackObservationV1Schema>;
 export type TavernVoiceInputDeviceV1 = Static<typeof TavernVoiceInputDeviceV1Schema>;
 export type TavernVoicePreferenceConsentCommandV1 = Static<typeof TavernVoicePreferenceConsentCommandV1Schema>;
+export type TavernVoiceProviderTtsModeV1 = Static<typeof TavernVoiceProviderTtsModeV1Schema>;
+export type TavernVoiceProviderSttModeV1 = Static<typeof TavernVoiceProviderSttModeV1Schema>;
+export type TavernVoiceProviderTtsV1 = Static<typeof TavernVoiceProviderTtsV1Schema>;
+export type TavernVoiceProviderSttV1 = Static<typeof TavernVoiceProviderSttV1Schema>;
+export type TavernVoiceProviderStateV1 = Static<typeof TavernVoiceProviderStateV1Schema>;
+export type TavernVoiceProviderTtsUpdateV1 = Static<typeof TavernVoiceProviderTtsUpdateV1Schema>;
+export type TavernVoiceProviderSttUpdateV1 = Static<typeof TavernVoiceProviderSttUpdateV1Schema>;
+export type TavernVoiceProviderUpdateCommandV1 = Static<typeof TavernVoiceProviderUpdateCommandV1Schema>;
+export type TavernVoiceProviderTestCommandV1 = Static<typeof TavernVoiceProviderTestCommandV1Schema>;
+export type TavernVoiceProviderProbeV1 = Static<typeof TavernVoiceProviderProbeV1Schema>;
 export type TavernLanguagePreferenceV1 = Static<typeof TavernLanguagePreferenceV1Schema>;
 export type TavernLanguagePreferenceCommandV1 = Static<typeof TavernLanguagePreferenceCommandV1Schema>;
 export type TavernDeliveryPreferenceV1 = Static<typeof TavernDeliveryPreferenceV1Schema>;

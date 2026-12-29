@@ -1,0 +1,67 @@
+@layer theme.legacy {
+  .voice-device-selector {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+}
+
+@layer theme.polish {
+  .voice-settings-group {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
+
+  .voice-hotkey-row {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+  }
+
+  .voice-field-label {
+    font-size: var(--font-size-sm, 0.875rem);
+    font-weight: 500;
+  }
+
+  .voice-toggle-row {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: 2rem;
+    cursor: pointer;
+  }
+
+  .voice-range,
+  .voice-checkbox {
+    background: transparent;
+    accent-color: var(--accent, currentcolor);
+  }
+
+  .voice-range {
+    width: 100%;
+  }
+
+  .voice-mic-meter {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+  }
+
+  .voice-mic-meter progress {
+    width: 100%;
+    height: 0.625rem;
+  }
+
+  .voice-vad-controls {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+  }
+
+  .voice-inline-error {
+    color: var(--danger, #b42318);
+  }
+}

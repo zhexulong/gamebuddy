@@ -3,7 +3,11 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import test from "node:test";
 
 import type { SpeechJob } from "./gateway.js";
-import { OpenAiCompatibleAsrProvider, OpenAiCompatibleTtsProvider } from "./openai-compatible.js";
+import {
+  OpenAiCompatibleAsrProvider,
+  OpenAiCompatibleTtsProvider,
+  probeOpenAiCompatibleEndpoint,
+} from "./openai-compatible.js";
 
 const API_KEY = "sk-test-secret-0123456789abcdef";
 const DUMMY_PCM16 = new Uint8Array([0, 0, 100, 0, 200, 0, 50, 0]);
@@ -466,4 +470,269 @@ test("invalid PCM, empty input, invalid responses, and AbortSignal are handled c
     () => badJsonAsr.transcribe(DUMMY_PCM16, "en", new AbortController().signal),
     /openai_compatible_invalid_json_response/,
   );
+});
+
+test("endpoint probe validates endpoint and credentials before any fetch", async () => {
+  let calls = 0;
+  const fetchImpl: typeof fetch = async () => {
+    calls += 1;
+    return new Response("{}", { status: 200 });
+  };
+  for (const baseUrl of [
+    "not a url",
+    "http://example.com",
+    "https://169.254.169.254",
+    "https://10.0.0.1",
+    "https://user:pass@example.com",
+    "http://127.0.0.1:8080",
+  ]) {
+    assert.deepEqual(
+      await probeOpenAiCompatibleEndpoint({ kind: "tts", baseUrl, apiKey: API_KEY, fetch: fetchImpl }),
+      { ok: false, code: "invalid_endpoint" },
+      baseUrl,
+    );
+  }
+  assert.deepEqual(
+    await probeOpenAiCompatibleEndpoint({
+      kind: "stt",
+      baseUrl: "https://api.example.com",
+      apiKey: "",
+      fetch: fetchImpl,
+    }),
+    { ok: false, code: "invalid_endpoint" },
+  );
+  assert.deepEqual(
+    await probeOpenAiCompatibleEndpoint({
+      kind: "tts",
+      baseUrl: "https://api.example.com",
+      apiKey: API_KEY,
+      voice: "x".repeat(129),
+      fetch: fetchImpl,
+    }),
+    { ok: false, code: "invalid_endpoint" },
+  );
+  assert.deepEqual(
+    await probeOpenAiCompatibleEndpoint({
+      kind: "other" as "tts",
+      baseUrl: "https://api.example.com",
+      apiKey: API_KEY,
+      fetch: fetchImpl,
+    }),
+    { ok: false, code: "invalid_endpoint" },
+  );
+  assert.equal(calls, 0);
+});
+
+test("endpoint probe sends minimal authenticated TTS and STT probes with redirect error", async () => {
+  const captured: Array<{ url: string; init: RequestInit }> = [];
+  const fetchImpl: typeof fetch = async (input, init) => {
+    const url = captureUrl(input);
+    captured.push({ url, init: init ?? {} });
+    if (url.endsWith("/v1/audio/speech")) return new Response(Uint8Array.from([0, 0]), { status: 200 });
+    return new Response(JSON.stringify({ text: "" }), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    });
+  };
+  assert.deepEqual(
+    await probeOpenAiCompatibleEndpoint({
+      kind: "tts",
+      baseUrl: "https://api.example.com",
+      apiKey: API_KEY,
+      model: "custom-tts",
+      voice: "nova",
+      fetch: fetchImpl,
+    }),
+    { ok: true },
+  );
+  const ttsCall = captured[0]!;
+  assert.equal(ttsCall.url, "https://api.example.com/v1/audio/speech");
+  assert.equal(ttsCall.init.method, "POST");
+  assert.equal(ttsCall.init.redirect, "error");
+  assert.equal((ttsCall.init.headers as Record<string, string>).Authorization, `Bearer ${API_KEY}`);
+  assert.deepEqual(JSON.parse(ttsCall.init.body as string), {
+    model: "custom-tts",
+    input: ".",
+    voice: "nova",
+    response_format: "pcm",
+  });
+
+  assert.deepEqual(
+    await probeOpenAiCompatibleEndpoint({
+      kind: "stt",
+      baseUrl: "https://api.example.com/v1",
+      apiKey: API_KEY,
+      model: "custom-stt",
+      fetch: fetchImpl,
+    }),
+    { ok: true },
+  );
+  const sttCall = captured[1]!;
+  assert.equal(sttCall.url, "https://api.example.com/v1/audio/transcriptions");
+  assert.equal(sttCall.init.method, "POST");
+  assert.equal(sttCall.init.redirect, "error");
+  assert.equal((sttCall.init.headers as Record<string, string>).Authorization, `Bearer ${API_KEY}`);
+  const formData = sttCall.init.body as FormData;
+  assert.equal(formData.get("model"), "custom-stt");
+  assert.ok(formData.get("file") instanceof Blob);
+});
+
+test("endpoint probe maps HTTP statuses, network errors, redirects, and timeouts to stable codes", async () => {
+  const statusCases: ReadonlyArray<readonly [number, string]> = [
+    [401, "unauthorized"],
+    [403, "unauthorized"],
+    [404, "not_found"],
+    [429, "rate_limited"],
+    [400, "endpoint_error"],
+    [500, "endpoint_error"],
+    [503, "endpoint_error"],
+  ];
+  for (const [status, code] of statusCases) {
+    const result = await probeOpenAiCompatibleEndpoint({
+      kind: "tts",
+      baseUrl: "https://api.example.com",
+      apiKey: API_KEY,
+      fetch: async () => new Response(`sensitive body ${API_KEY}`, { status }),
+    });
+    assert.deepEqual(result, { ok: false, code }, `status ${status}`);
+    assert.equal(JSON.stringify(result).includes(API_KEY), false);
+    assert.equal(JSON.stringify(result).includes("sensitive body"), false);
+  }
+  assert.deepEqual(
+    await probeOpenAiCompatibleEndpoint({
+      kind: "tts",
+      baseUrl: "https://api.example.com",
+      apiKey: API_KEY,
+      fetch: async () => {
+        throw new Error(`network failed for ${API_KEY} with raw body`);
+      },
+    }),
+    { ok: false, code: "unreachable" },
+  );
+  assert.deepEqual(
+    await probeOpenAiCompatibleEndpoint({
+      kind: "tts",
+      baseUrl: "https://api.example.com",
+      apiKey: API_KEY,
+      fetch: async () => {
+        throw new Error("unexpected redirect status code 302");
+      },
+    }),
+    { ok: false, code: "endpoint_error" },
+  );
+  const preAborted = new AbortController();
+  preAborted.abort();
+  assert.deepEqual(
+    await probeOpenAiCompatibleEndpoint({
+      kind: "stt",
+      baseUrl: "https://api.example.com",
+      apiKey: API_KEY,
+      signal: preAborted.signal,
+      fetch: async () => new Response("{}", { status: 200 }),
+    }),
+    { ok: false, code: "timeout" },
+  );
+  assert.deepEqual(
+    await probeOpenAiCompatibleEndpoint({
+      kind: "stt",
+      baseUrl: "https://api.example.com",
+      apiKey: API_KEY,
+      timeoutMs: 20,
+      fetch: (_input, init) =>
+        new Promise((_resolve, reject) => {
+          init?.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")), {
+            once: true,
+          });
+        }),
+    }),
+    { ok: false, code: "timeout" },
+  );
+});
+
+test("endpoint probe rejects malformed or empty successful responses as invalid_response", async () => {
+  const invalidResponses: ReadonlyArray<readonly ["tts" | "stt", Response]> = [
+    ["tts", new Response(new Uint8Array(0), { status: 200 })],
+    ["tts", new Response(JSON.stringify({ error: "not audio" }), { status: 200, headers: { "content-type": "application/json" } })],
+    ["stt", new Response("not json", { status: 200 })],
+    ["stt", new Response(JSON.stringify({ transcript: "missing text" }), { status: 200 })],
+  ];
+  for (const [kind, response] of invalidResponses) {
+    assert.deepEqual(
+      await probeOpenAiCompatibleEndpoint({
+        kind,
+        baseUrl: "https://api.example.com",
+        apiKey: API_KEY,
+        fetch: async () => response,
+      }),
+      { ok: false, code: "invalid_response" },
+    );
+  }
+  assert.deepEqual(
+    await probeOpenAiCompatibleEndpoint({
+      kind: "stt",
+      baseUrl: "https://api.example.com",
+      apiKey: API_KEY,
+      fetch: async () => new Response(JSON.stringify({ text: "local probe" }), { status: 200 }),
+    }),
+    { ok: true },
+  );
+});
+
+test("endpoint probe works against explicit loopback HTTP mock server for TTS and STT", async () => {
+  const seen: Array<{ path: string; auth: string | undefined }> = [];
+  const mock = await startMockServer((request, response, body) => {
+    seen.push({ path: request.url ?? "", auth: request.headers.authorization });
+    if (request.url === "/v1/audio/speech") {
+      assert.equal(request.method, "POST");
+      assert.ok(body.length > 0);
+      response.writeHead(200, { "content-type": "audio/pcm" });
+      response.end(Buffer.from([0, 0]));
+      return;
+    }
+    if (request.url === "/v1/audio/transcriptions") {
+      assert.equal(request.method, "POST");
+      assert.match(request.headers["content-type"] ?? "", /multipart\/form-data/);
+      response.writeHead(200, { "content-type": "application/json" });
+      response.end(JSON.stringify({ text: "" }));
+      return;
+    }
+    response.writeHead(404);
+    response.end();
+  });
+  try {
+    assert.deepEqual(
+      await probeOpenAiCompatibleEndpoint({
+        kind: "tts",
+        baseUrl: mock.baseUrl,
+        apiKey: API_KEY,
+        allowLoopbackHttp: true,
+      }),
+      { ok: true },
+    );
+    assert.deepEqual(
+      await probeOpenAiCompatibleEndpoint({
+        kind: "stt",
+        baseUrl: mock.baseUrl,
+        apiKey: API_KEY,
+        allowLoopbackHttp: true,
+      }),
+      { ok: true },
+    );
+    assert.deepEqual(
+      seen.map((entry) => entry.path),
+      ["/v1/audio/speech", "/v1/audio/transcriptions"],
+    );
+    assert.equal(seen.every((entry) => entry.auth === `Bearer ${API_KEY}`), true);
+    assert.deepEqual(
+      await probeOpenAiCompatibleEndpoint({
+        kind: "tts",
+        baseUrl: mock.baseUrl,
+        apiKey: API_KEY,
+        fetch: async () => new Response("{}", { status: 200 }),
+      }),
+      { ok: false, code: "invalid_endpoint" },
+    );
+  } finally {
+    await mock.close();
+  }
 });

@@ -407,3 +407,225 @@ export class OpenAiCompatibleTtsProvider implements TtsProvider {
     yield audio;
   }
 }
+
+export type OpenAiCompatibleEndpointProbeOptions = Readonly<{
+  kind: "tts" | "stt";
+  baseUrl: string;
+  apiKey: string;
+  model?: string;
+  voice?: string;
+  allowLoopbackHttp?: boolean;
+  fetch?: typeof fetch;
+  signal?: AbortSignal;
+  timeoutMs?: number;
+}>;
+
+export type OpenAiCompatibleEndpointProbeErrorCode =
+  | "invalid_endpoint"
+  | "unauthorized"
+  | "not_found"
+  | "rate_limited"
+  | "unreachable"
+  | "timeout"
+  | "endpoint_error"
+  | "invalid_response";
+
+export type OpenAiCompatibleEndpointProbeResult =
+  | Readonly<{ ok: true }>
+  | Readonly<{ ok: false; code: OpenAiCompatibleEndpointProbeErrorCode }>;
+
+const ENDPOINT_PROBE_TIMEOUT_MS = 5_000;
+const ENDPOINT_PROBE_MAX_JSON_BYTES = 64 * 1024;
+
+export async function probeOpenAiCompatibleEndpoint(
+  options: OpenAiCompatibleEndpointProbeOptions,
+): Promise<OpenAiCompatibleEndpointProbeResult> {
+  const failure = (code: OpenAiCompatibleEndpointProbeErrorCode): OpenAiCompatibleEndpointProbeResult => ({
+    ok: false,
+    code,
+  });
+  let endpoint: string;
+  let apiKey: string;
+  let fetchImpl: typeof fetch;
+  let model: string;
+  let voice: string | undefined;
+  try {
+    if (options.kind !== "tts" && options.kind !== "stt") return failure("invalid_endpoint");
+    const baseUrl = parseBaseUrl(options.baseUrl, options.allowLoopbackHttp === true);
+    endpoint = buildEndpoint(baseUrl, options.kind === "tts" ? "/audio/speech" : "/audio/transcriptions");
+    apiKey = validateApiKey(options.apiKey);
+    model = validateModel(
+      options.model,
+      options.kind === "tts" ? OPENAI_COMPATIBLE_TTS_DEFAULT_MODEL : OPENAI_COMPATIBLE_ASR_DEFAULT_MODEL,
+    );
+    if (options.kind === "tts") {
+      if (options.voice === undefined) {
+        voice = OPENAI_COMPATIBLE_TTS_DEFAULT_VOICE;
+      } else {
+        const trimmed = options.voice.trim();
+        if (trimmed.length === 0 || trimmed.length > 128) return failure("invalid_endpoint");
+        voice = trimmed;
+      }
+    }
+    fetchImpl = options.fetch ?? globalThis.fetch;
+    if (typeof fetchImpl !== "function") return failure("invalid_endpoint");
+  } catch {
+    return failure("invalid_endpoint");
+  }
+  if (options.signal?.aborted) return failure("timeout");
+  const controller = new AbortController();
+  const abortFromCaller = (): void => controller.abort();
+  options.signal?.addEventListener("abort", abortFromCaller, { once: true });
+  const timeoutMs =
+    typeof options.timeoutMs === "number" && Number.isFinite(options.timeoutMs) && options.timeoutMs > 0
+      ? options.timeoutMs
+      : ENDPOINT_PROBE_TIMEOUT_MS;
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  timer.unref?.();
+  const abortPromise = new Promise<never>((_resolve, reject) => {
+    const abort = (): void => {
+      if (!controller.signal.aborted) controller.abort();
+      reject(new DOMException("aborted", "AbortError"));
+    };
+    if (controller.signal.aborted) abort();
+    else controller.signal.addEventListener("abort", abort, { once: true });
+  });
+  void abortPromise.catch(() => undefined);
+  try {
+    let headers: Record<string, string>;
+    let body: FormData | string;
+    if (options.kind === "tts") {
+      headers = {
+        Authorization: `Bearer ${apiKey}`,
+        "content-type": "application/json",
+      };
+      body = JSON.stringify({
+        model,
+        input: ".",
+        voice,
+        response_format: "pcm",
+      });
+    } else {
+      headers = { Authorization: `Bearer ${apiKey}` };
+      const formData = new FormData();
+      const wav = pcm16ToWav(new Uint8Array([0, 0]));
+      formData.append("file", new Blob([Buffer.from(wav)], { type: "audio/wav" }), "probe.wav");
+      formData.append("model", model);
+      body = formData;
+    }
+    let response: Response;
+    try {
+      response = await Promise.race([
+        fetchImpl(endpoint, {
+          method: "POST",
+          headers,
+          body,
+          signal: controller.signal,
+          redirect: "error",
+        }),
+        abortPromise,
+      ]);
+    } catch (error) {
+      if (controller.signal.aborted || isAbortError(error)) return failure("timeout");
+      if (isRedirectError(error)) return failure("endpoint_error");
+      return failure("unreachable");
+    }
+    const status = safeStatus(response);
+    if (status === 401 || status === 403) {
+      await discardBody(response);
+      return failure("unauthorized");
+    }
+    if (status === 404) {
+      await discardBody(response);
+      return failure("not_found");
+    }
+    if (status === 429) {
+      await discardBody(response);
+      return failure("rate_limited");
+    }
+    if (status < 200 || status >= 300) {
+      await discardBody(response);
+      return failure("endpoint_error");
+    }
+    if (options.kind === "tts") {
+      const contentType = response.headers.get("content-type")?.toLowerCase() ?? "";
+      if (contentType.includes("application/json")) {
+        await discardBody(response);
+        return failure("invalid_response");
+      }
+      let prefix: Uint8Array;
+      try {
+        prefix = await Promise.race([readProbeBytes(response, 1), abortPromise]);
+      } catch (error) {
+        if (controller.signal.aborted || isAbortError(error)) return failure("timeout");
+        return failure("invalid_response");
+      }
+      return prefix.byteLength > 0 ? { ok: true } : failure("invalid_response");
+    }
+    let payload: Uint8Array;
+    try {
+      payload = await Promise.race([
+        readProbeBytes(response, ENDPOINT_PROBE_MAX_JSON_BYTES),
+        abortPromise,
+      ]);
+    } catch (error) {
+      if (controller.signal.aborted || isAbortError(error)) return failure("timeout");
+      return failure("invalid_response");
+    }
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(new TextDecoder("utf-8").decode(payload));
+    } catch {
+      return failure("invalid_response");
+    }
+    if (
+      typeof parsed !== "object" ||
+      parsed === null ||
+      typeof (parsed as { text?: unknown }).text !== "string"
+    ) {
+      return failure("invalid_response");
+    }
+    return { ok: true };
+  } finally {
+    clearTimeout(timer);
+    options.signal?.removeEventListener("abort", abortFromCaller);
+  }
+}
+
+async function readProbeBytes(response: Response, limit: number): Promise<Uint8Array> {
+  if (response.body === null) {
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    return bytes.subarray(0, limit);
+  }
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (total < limit) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (value === undefined || value.byteLength === 0) continue;
+      const take = value.subarray(0, limit - total);
+      chunks.push(take);
+      total += take.byteLength;
+    }
+  } finally {
+    try {
+      await reader.cancel();
+    } catch {
+      /* stream may already be closed */
+    }
+    try {
+      reader.releaseLock();
+    } catch {
+      /* stream may already be released */
+    }
+  }
+  const result = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    result.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return result;
+}

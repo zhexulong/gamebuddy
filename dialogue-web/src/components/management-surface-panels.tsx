@@ -103,8 +103,8 @@ import { openingVariantName } from "./opening-variant-labels";
 import { ShellMaintenanceSection } from "./ShellMaintenanceSection";
 import type { SessionRotationCoordinator } from "./session-rotation-coordinator";
 import { useChoiceDraft, useDraft, useDraftOverAuthority } from "./surface-drafts";
+import { useVoiceSettingsController } from "./use-voice-providers";
 import { useVoiceRuntime } from "./use-voice-runtime";
-import { type VoicePreferenceAction, voicePreferenceCommand } from "./VoiceMicSettingsSection";
 
 /**
  * The one closed notice vocabulary both shells already render: `labels.success`
@@ -2333,47 +2333,18 @@ export function SettingsSurfacePanel({
     })();
   };
 
-  const mutateVoice = (action: VoicePreferenceAction, value: string | null = null): void => {
-    if (voiceView.kind !== "ready" || voiceView.pending) return;
-    const voice = voiceView;
-    // The record's one revision, shared with the language group: a stale value
-    // here is a real conflict, never a second counter that lets this write
-    // silently discard the other group's.
-    const expectedRevision = settingsRevisionRef.current;
-    const command = voicePreferenceCommand(action, expectedRevision, value);
-    // One in-flight mutation at a time: a second identical action would reuse the
-    // same expectedRevision and turn an ordinary double click into a durable
-    // revision conflict.
-    setVoiceView({ ...voice, pending: true });
-    void (async () => {
-      try {
-        // The validated mutation response IS the durable read-back (the store
-        // re-reads the written file and compares it before projecting), so the
-        // selector always shows the persisted selection, never the local choice.
-        const preference = await api.updateVoicePreference(command, csrfToken);
-        applyVoicePreferenceRevocation(preference);
-        voiceRuntime.handlePreferenceRevocation(preference);
-        adoptRevision(preference.revision);
-        setVoiceView({ kind: "ready", preference, devices: voice.devices, pending: false });
-        report({ kind: "success", text: labels.success });
-      } catch (error) {
-        // A rejection can still hide a committed change (e.g. a same-cookie stale
-        // tab hitting settings_revision_conflict), so re-read the authoritative
-        // preference before the failure is shown and never keep a local selection
-        // the durable store did not accept.
-        try {
-          const preference = await api.readVoicePreference();
-          applyVoicePreferenceRevocation(preference);
-          voiceRuntime.handlePreferenceRevocation(preference);
-          adoptRevision(preference.revision);
-          setVoiceView({ kind: "ready", preference, devices: voice.devices, pending: false });
-        } catch {
-          setVoiceView({ kind: "error" });
-        }
-        report({ kind: "failure", text: problemTextWithCode(labels.failure, error, labels) });
-      }
-    })();
-  };
+  const { mutateVoice, voiceExtProps } = useVoiceSettingsController({
+    api,
+    csrfToken,
+    labels,
+    report,
+    settingsReads,
+    settingsRevisionRef,
+    adoptRevision,
+    voiceView,
+    setVoiceView,
+    onRevocation: (preference) => voiceRuntime.handlePreferenceRevocation(preference),
+  });
 
   /**
    * Writes the player's prompt addition.
@@ -2840,9 +2811,8 @@ export function SettingsSurfacePanel({
               onSelectPersona={(persona) => mutateVoice("setPersona", persona)}
               onMicAction={mutateVoice}
               openMicEnabled={voiceRuntime.openMicEnabled}
-              onOpenMicToggle={(enabled) => {
-                void voiceRuntime.onOpenMicToggle(enabled);
-              }}
+              onOpenMicToggle={(enabled) => void voiceRuntime.onOpenMicToggle(enabled)}
+              {...voiceExtProps}
             />
             <ProfileBackupPanel api={api} labels={labels} csrfToken={csrfToken} />
             <ShellMaintenanceSection coordinator={sessionCoordinator} labels={labels} />

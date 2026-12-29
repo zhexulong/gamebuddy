@@ -67,6 +67,19 @@ test("player preference defaults to unconfigured and projects one record with ex
       memoryCollectionDecidedAtMs: null,
       // Never touched is the preset's call, not a temperature this store invented.
       samplingTemperature: null,
+      pttHotkey: null,
+      transcriptDeliveryMode: "auto_submit",
+      vadMode: "silero",
+      vadSensitivity: 0.5,
+      vadHangoverMs: 320,
+      bargeInEnabled: true,
+      bargeInSensitivity: 0.5,
+      asrLocale: null,
+      outputVolume: 1,
+      speechSpeed: 1,
+      speechPitch: 1,
+      stripActionBeats: true,
+      gameSurfaceTtsEnabled: true,
     } satisfies PlayerPreference);
 
     const updated = await store.update(0, { action: "setLocale", locale: "zh-CN" });
@@ -74,12 +87,16 @@ test("player preference defaults to unconfigured and projects one record with ex
     assert.equal(updated.locale, "zh-CN");
     assert.deepEqual(Object.keys(updated).sort(), [
       "appearance",
+      "asrLocale",
       "autoCurateMemories",
+      "bargeInEnabled",
+      "bargeInSensitivity",
       "brandIconVariant",
       "consent",
       "decidedAtMs",
       "disclosureVersion",
       "gamePromptAddition",
+      "gameSurfaceTtsEnabled",
       "inputDevice",
       "localEmbeddingEnabled",
       "locale",
@@ -89,11 +106,20 @@ test("player preference defaults to unconfigured and projects one record with ex
       "micDecidedAtMs",
       "micDisclosureVersion",
       "outputDevice",
+      "outputVolume",
       "paced",
       "persona",
+      "pttHotkey",
       "revision",
       "samplingTemperature",
+      "speechPitch",
+      "speechSpeed",
+      "stripActionBeats",
+      "transcriptDeliveryMode",
       "uiLocale",
+      "vadHangoverMs",
+      "vadMode",
+      "vadSensitivity",
     ]);
     assert.deepEqual(await store.read(), updated);
   });

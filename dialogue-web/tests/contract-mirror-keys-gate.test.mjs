@@ -68,6 +68,7 @@ const SRC = join(REPO, "src");
 /** The hand-written mirror modules whose validators must agree with the contracts. */
 export const MIRROR_MODULES = [
   "management-pipeline-api.ts",
+  "voice-settings-api.ts",
   "reference-pipeline-api.ts",
   "composed-reference-game-browser-api.ts",
 ];

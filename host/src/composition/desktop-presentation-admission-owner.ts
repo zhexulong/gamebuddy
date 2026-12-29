@@ -43,6 +43,7 @@ import type { HostDeploymentManifest } from "../deployment-manifest.js";
 import type { GameSettingsCapabilityV1 } from "../game-browser-contract/index.js";
 import type { GamePresentationProjection } from "../integration-catalog.js";
 import { ModelProfileStore } from "../settings/model-profile-store.js";
+import { createVoiceProviderService, type VoiceProviderService } from "../settings/voice-provider-store.js";
 import {
   PlayerPreferenceStore,
   playerPreferencePath,
@@ -291,6 +292,7 @@ type TavernManagementDomains = Readonly<
     presetManagementService: TavernPresetManagementService;
     modelProfileStore: ModelProfileStore;
     playerPreferenceStore: PlayerPreferenceStore;
+    voiceProviderService: VoiceProviderService;
     /** Present only when the mounted profile advertises `chat.fork`. */
     chatForkService?: NonNullable<TavernManagementDialogueWebOptions["chatForkService"]>;
     /** Present only when the mounted profile advertises `chat.export`. */
@@ -367,6 +369,8 @@ function createTavernManagementDomains(
   // construction reads at mount, so a profile saved here is the exact profile
   // the next runtime for that surface is built with.
   const modelProfileStore = new ModelProfileStore(resolve(manifest.runtimeRoot, "settings", "model-profiles.json"));
+  const voiceProviderService = createVoiceProviderService(manifest.runtimeRoot);
+  owned.push(voiceProviderService);
   // The one Host-owned player preference record: the companion language the
   // runtimes read at mount and the cloud TTS consent/output, at the one
   // root-level path every settings surface reads and writes.
@@ -962,6 +966,7 @@ function createTavernManagementDomains(
       worldInfoService,
       modelProfileStore,
       playerPreferenceStore,
+      voiceProviderService,
       libraryService,
       ...(chatForkService === undefined ? {} : { chatForkService }),
       ...(chatImportService === undefined ? {} : { chatImportService }),
@@ -1190,6 +1195,7 @@ export async function startDesktopPresentationAdmission(
           pipelineService,
           eventStream: input.eventStream,
           eventsEnabled: tavernProfile.routeIds.includes("events"),
+          playerPreferenceStore: domains.playerPreferenceStore,
         });
       }
       return Object.freeze({
@@ -1411,6 +1417,7 @@ async function createLaneVoiceIngress(
     pipelineService: ChatPipelineService;
     eventStream: ChatEventStream;
     eventsEnabled: boolean;
+    playerPreferenceStore: PlayerPreferenceStore;
   }>,
 ): Promise<VoiceIngressLane | undefined> {
   const lease = options.lease;
@@ -1467,7 +1474,14 @@ async function createLaneVoiceIngress(
       },
       eventStream: options.eventStream,
       eventsEnabled: options.eventsEnabled,
-      mode: "auto_submit",
+      mode: async () => {
+        try {
+          const preference = await options.playerPreferenceStore.read();
+          return preference.transcriptDeliveryMode ?? "auto_submit";
+        } catch {
+          return "auto_submit";
+        }
+      },
     });
   } catch {
     // Voice is an optional capability: a failed session bootstrap must not block the Chat lane.
@@ -1521,6 +1535,7 @@ const LANE_SERVICE_METHODS: Readonly<Record<string, readonly string[]>> = Object
   memoryService: ["read", "mutate"],
   worldInfoService: ["read", "setBinding", "detail", "create", "importLorebook", "exportLorebook", "update", "delete"],
   connectionService: ["read", "create", "test", "activate", "selectModel", "remove"],
+  voiceProviderService: ["read", "update", "test"],
   libraryService: ["listCompanions"],
   companionVoiceService: ["read", "update"],
   companionExamplesService: ["read", "update"],
@@ -1658,6 +1673,9 @@ export function composeTavernManagementProfile(): ComposedTavernProfile {
       "settings.voice.read",
       "settings.voice.consent",
       "settings.voice.devices",
+      "settings.voice.providers.read",
+      "settings.voice.providers.update",
+      "settings.voice.providers.test",
       "voice.playback.open",
       "voice.playback.stream",
       "voice.playback.observe",
@@ -1781,6 +1799,9 @@ export function composeTavernManagementProfile(): ComposedTavernProfile {
       "settings.voice.read",
       "settings.voice.consent",
       "settings.voice.devices",
+      "settings.voice.providers.read",
+      "settings.voice.providers.update",
+      "settings.voice.providers.test",
       "voice.playback.open",
       "voice.playback.stream",
       "voice.playback.observe",

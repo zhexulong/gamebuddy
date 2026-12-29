@@ -41,7 +41,25 @@ function childEnv(port: number, overrides: Readonly<Record<string, string>>): Re
       key === "GAMEBUDDY_VOICE_CLOUD_TTS_ADMISSION" ||
       key === "GAMEBUDDY_VOICE_CAPTURE_ADMISSION" ||
       key === "GAMEBUDDY_WINDOWS_INPUT_DEVICE" ||
-      key === "GAMEBUDDY_WINDOWS_OUTPUT_DEVICE"
+      key === "GAMEBUDDY_WINDOWS_OUTPUT_DEVICE" ||
+      key === "GAMEBUDDY_VOICE_ASR_LOCALE" ||
+      key === "GAMEBUDDY_VOICE_ASR_PROVIDER" ||
+      key === "GAMEBUDDY_VOICE_ASR_BASE_URL" ||
+      key === "GAMEBUDDY_VOICE_ASR_API_KEY" ||
+      key === "GAMEBUDDY_VOICE_ASR_MODEL" ||
+      key === "GAMEBUDDY_VOICE_ASR_ALLOW_LOOPBACK_HTTP" ||
+      key === "GAMEBUDDY_VOICE_TTS_PROVIDER" ||
+      key === "GAMEBUDDY_VOICE_TTS_BASE_URL" ||
+      key === "GAMEBUDDY_VOICE_TTS_API_KEY" ||
+      key === "GAMEBUDDY_VOICE_TTS_MODEL" ||
+      key === "GAMEBUDDY_VOICE_TTS_VOICE" ||
+      key === "GAMEBUDDY_VOICE_TTS_ALLOW_LOOPBACK_HTTP" ||
+      key === "GAMEBUDDY_VOICE_STRIP_ACTION_BEATS" ||
+      key === "GAMEBUDDY_VOICE_VAD_SENSITIVITY" ||
+      key === "GAMEBUDDY_VOICE_BARGE_IN_ENABLED" ||
+      key === "GAMEBUDDY_VOICE_PLAYBACK_MODE" ||
+      key === "GAMEBUDDY_VOICE_PLAYBACK_BRIDGE_URL" ||
+      key === "GAMEBUDDY_VOICE_PLAYBACK_BRIDGE_TOKEN"
     ) {
       continue;
     }
@@ -173,4 +191,90 @@ test("voice main keeps capture admission independent from cloud TTS admission", 
     assert.equal(result.capabilities.ready, false, `ready for ${JSON.stringify(overrides)}`);
     assert.equal(result.status, "unavailable", `status for ${JSON.stringify(overrides)}`);
   }
+});
+
+async function probeMainFailure(
+  overrides: Readonly<Record<string, string>>,
+): Promise<{ exitCode: number | null; stdout: string; stderr: string }> {
+  const port = await freePort();
+  const directory = await mkdtemp(join(tmpdir(), "voice-main-failure-"));
+  const child = spawn(process.execPath, [MAIN_ENTRY], {
+    cwd: directory,
+    env: childEnv(port, overrides),
+    windowsHide: true,
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  try {
+    let stdout = "";
+    let stderr = "";
+    child.stdout.setEncoding("utf8");
+    child.stderr.setEncoding("utf8");
+    child.stdout.on("data", (chunk: string) => {
+      stdout += chunk;
+    });
+    child.stderr.on("data", (chunk: string) => {
+      stderr += chunk;
+    });
+    const exitCode = await new Promise<number | null>((resolvePromise) => {
+      const timer = setTimeout(() => {
+        if (child.exitCode === null) child.kill("SIGKILL");
+        resolvePromise(null);
+      }, 10_000);
+      child.once("exit", (code) => {
+        clearTimeout(timer);
+        resolvePromise(code);
+      });
+    });
+    return { exitCode, stdout, stderr };
+  } finally {
+    if (child.exitCode === null) child.kill();
+    await rm(directory, { recursive: true, force: true }).catch(() => undefined);
+  }
+}
+
+test("voice main honors explicit BYOK ASR provider and locale env without calling the network", async () => {
+  const result = await probeMain({
+    GAMEBUDDY_VOICE_ASR_PROVIDER: "openai_compatible",
+    GAMEBUDDY_VOICE_ASR_BASE_URL: "https://api.example.com/v1",
+    GAMEBUDDY_VOICE_ASR_API_KEY: "voice_main_test_byok_key_1234567890",
+    GAMEBUDDY_VOICE_ASR_MODEL: "whisper-large-v3-turbo",
+    GAMEBUDDY_VOICE_ASR_LOCALE: "en-US",
+  });
+  assert.equal(result.capabilities.captureReady, process.platform === "win32");
+  assert.equal(result.capabilities.speechReady, false);
+});
+
+test("voice main keeps BYOK provider keys separated from speech consent admission", async () => {
+  const withoutAdmission = await probeMain({
+    GAMEBUDDY_VOICE_TTS_PROVIDER: "openai_compatible",
+    GAMEBUDDY_VOICE_TTS_BASE_URL: "not-a-valid-url",
+    GAMEBUDDY_VOICE_TTS_API_KEY: "voice_main_test_byok_key_1234567890",
+  });
+  assert.equal(withoutAdmission.capabilities.speechReady, false);
+
+  const admittedValid = await probeMain({
+    GAMEBUDDY_VOICE_CLOUD_TTS_ADMISSION: "desktop-consent-v1",
+    GAMEBUDDY_VOICE_TTS_PROVIDER: "openai_compatible",
+    GAMEBUDDY_VOICE_TTS_BASE_URL: "https://api.example.com/v1",
+    GAMEBUDDY_VOICE_TTS_API_KEY: "voice_main_test_byok_key_1234567890",
+    GAMEBUDDY_VOICE_TTS_MODEL: "tts-1",
+    GAMEBUDDY_VOICE_TTS_VOICE: "nova",
+  });
+  assert.equal(admittedValid.capabilities.speechReady, false);
+});
+
+test("voice main fails closed when an explicitly selected provider is misconfigured", async () => {
+  const invalidAsrProvider = await probeMainFailure({ GAMEBUDDY_VOICE_ASR_PROVIDER: "unknown_provider" });
+  assert.equal(invalidAsrProvider.exitCode, 1);
+  assert.match(invalidAsrProvider.stderr, /voice_asr_provider_invalid/);
+
+  const misconfiguredAdmittedTts = await probeMainFailure({
+    GAMEBUDDY_VOICE_CLOUD_TTS_ADMISSION: "desktop-consent-v1",
+    GAMEBUDDY_VOICE_TTS_PROVIDER: "openai_compatible",
+  });
+  assert.equal(misconfiguredAdmittedTts.exitCode, 1);
+  assert.match(misconfiguredAdmittedTts.stderr, /openai_compatible_base_url_invalid/);
+
+  const invalidLocale = await probeMainFailure({ GAMEBUDDY_VOICE_ASR_LOCALE: "bad locale!" });
+  assert.equal(invalidLocale.exitCode, 2);
 });

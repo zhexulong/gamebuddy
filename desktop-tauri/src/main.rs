@@ -108,6 +108,44 @@ impl PttHotkeyState {
         }
         self.sender.shutdown();
     }
+
+    fn rebind(&self, binding: ptt_hotkey::PttBinding, now_ms: u64) {
+        let changed = if let Ok(mut controller) = self.controller.lock() {
+            if controller.binding() == binding {
+                false
+            } else {
+                let _ = controller.set_binding(binding, now_ms);
+                true
+            }
+        } else {
+            false
+        };
+        if changed {
+            ptt_hotkey::update_keyboard_hook_binding(binding);
+            eprintln!(
+                "{{\"event\":\"ptt_hotkey_rebound\",\"binding\":\"{}\"}}",
+                binding.format_string()
+            );
+        }
+    }
+}
+
+fn read_configured_ptt_binding(preference_path: &std::path::Path) -> ptt_hotkey::PttBinding {
+    let Ok(preference) = voice_supervisor::read_voice_preference(preference_path) else {
+        return ptt_hotkey::PttBinding::default();
+    };
+    let Some(raw) = preference.ptt_hotkey.as_deref() else {
+        return ptt_hotkey::PttBinding::default();
+    };
+    match ptt_hotkey::PttBinding::parse_hotkey_string(raw) {
+        Ok(binding) => binding,
+        Err(error) => {
+            eprintln!(
+                "{{\"event\":\"ptt_hotkey_invalid\",\"value\":\"{raw}\",\"reason\":\"{error}\"}}"
+            );
+            ptt_hotkey::PttBinding::default()
+        }
+    }
 }
 
 struct ConsentMonitorState {
@@ -1340,7 +1378,14 @@ fn main() {
         StartupPlan::ErrorHtml(_) | StartupPlan::HostRunning => None,
     };
     let ptt_sender = Arc::new(ptt_hotkey::PttControlSender::new(ptt_control_target));
-    let ptt_controller = ptt_hotkey::PttHotkeyController::new(ptt_hotkey::PttBinding::default());
+    let ptt_preference_path = installed_roots
+        .as_ref()
+        .map(|roots| roots.data_root().join("settings").join("player-preference.json"));
+    let initial_ptt_binding = ptt_preference_path
+        .as_deref()
+        .map(read_configured_ptt_binding)
+        .unwrap_or_default();
+    let ptt_controller = ptt_hotkey::PttHotkeyController::new(initial_ptt_binding);
     let ptt_binding = ptt_controller.binding();
     let ptt_controller = Arc::new(Mutex::new(ptt_controller));
     let ptt_sink = {
@@ -1533,6 +1578,30 @@ fn main() {
                 }) {
                     eprintln!("primary intent server unavailable: {error}");
                 }
+            }
+            if let Some(pref_path) = ptt_preference_path.clone() {
+                let hotkey_handle = app.handle().clone();
+                let _ = std::thread::Builder::new()
+                    .name("ptt-hotkey-watch".to_owned())
+                    .spawn(move || {
+                        let mut last_modified = std::fs::metadata(&pref_path)
+                            .and_then(|meta| meta.modified())
+                            .ok();
+                        loop {
+                            std::thread::sleep(Duration::from_secs(1));
+                            let current = std::fs::metadata(&pref_path)
+                                .and_then(|meta| meta.modified())
+                                .ok();
+                            if current == last_modified {
+                                continue;
+                            }
+                            last_modified = current;
+                            let next_binding = read_configured_ptt_binding(&pref_path);
+                            hotkey_handle
+                                .state::<PttHotkeyState>()
+                                .rebind(next_binding, unix_ms_now());
+                        }
+                    });
             }
             if watch_host_exit {
                 let exit_handle = app.handle().clone();

@@ -3404,6 +3404,8 @@ export type HostGameRuntimeMaterializerOptions = Readonly<{
    * interruption admission; absent means no presentation tools.
    */
   gameVoicePresentation?: GameVoicePresentationAttachment;
+  /** Optional Host-gated streaming speech sink for Game turns (Chat TTS stays independent). */
+  gameSpeechSink?: ChatVoiceSpeechPublisher;
   /** Preview-only parent IPC attestation; absent for every ordinary production launch. */
   liveSourceAttester?: LiveSourceAttester;
   /**
@@ -3900,7 +3902,7 @@ async function composeGameEnterRuntime(
   const loop = createGameCompanionLoop({
     session: runtime.session,
     liveSourceAttester,
-    voiceSink: gameVoicePayload?.streamingSink,
+    voiceSink: gameVoicePayload?.streamingSink ?? options.gameSpeechSink,
     volatileContext: constructed.volatileAuthoredContext,
     connection: execution.connection,
     runTrace,

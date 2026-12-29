@@ -21,7 +21,7 @@
  *  - Markdown fenced code blocks and symbol-only noise are skipped: they are
  *    not speakable expressions.
  */
-import { createReasoningStreamFilter } from "./speakable-text.js";
+import { createReasoningStreamFilter, isShortMiMoTag } from "./speakable-text.js";
 
 export const ACCUMULATOR_MS = 350;
 /** Hard ceiling so a stalled short tail always reaches TTS (anti-swallow bound). */
@@ -45,10 +45,12 @@ export class StreamingSentenceChunker {
   #fenceActive = false;
   #actionBeatActive = false;
   #boldActive = false;
+  #stripBeatsEnabled: boolean;
   #reasoning = createReasoningStreamFilter();
 
-  public constructor(locale = "zh-CN") {
+  public constructor(locale = "zh-CN", options: Readonly<{ stripActionBeats?: boolean }> = {}) {
     this.#segmenter = new Intl.Segmenter(locale, { granularity: "sentence" });
+    this.#stripBeatsEnabled = options.stripActionBeats !== false;
   }
 
   public get bufferedLength(): number {
@@ -76,10 +78,12 @@ export class StreamingSentenceChunker {
       // Stateful strippers (*...*, fenced blocks) process only the arriving delta
       // before joining #buffer, so buffered text can never be re-toggled.
       let cleanDelta = this.#stripFenced(speakableDelta);
-      cleanDelta = this.#stripActionBeats(cleanDelta);
+      if (this.#stripBeatsEnabled) cleanDelta = this.#stripActionBeats(cleanDelta);
       if (cleanDelta.length > 0) {
         this.#buffer += cleanDelta;
-        this.#buffer = stripUnmatchedClosingParens(this.#stripParenBeats(this.#buffer));
+        if (this.#stripBeatsEnabled) {
+          this.#buffer = stripUnmatchedClosingParens(this.#stripParenBeats(this.#buffer));
+        }
         if (this.#buffer.length === 0) return [];
         if (this.#firstPushMs === undefined) this.#firstPushMs = nowMs;
       }
@@ -96,13 +100,13 @@ export class StreamingSentenceChunker {
       if (boundary === null) break;
       const sentence = this.#buffer.slice(0, boundary);
       const candidate = sentence.trim();
-      if (isTagOnlyExpression(candidate)) {
+      if (isTagOnlyExpression(candidate, this.#stripBeatsEnabled)) {
         searchFrom = boundary;
         continue;
       }
       this.#buffer = this.#buffer.slice(boundary);
       searchFrom = 0;
-      if (isSpeakable(candidate) && !isTagOnlyExpression(candidate)) {
+      if (isSpeakable(candidate) && !isTagOnlyExpression(candidate, this.#stripBeatsEnabled)) {
         chunks.push(Object.freeze({ text: candidate, complete: true }));
       }
       this.#firstPushMs = nowMs;
@@ -114,7 +118,7 @@ export class StreamingSentenceChunker {
       const hardCut = this.#buffer.slice(0, MAX_CHUNK_LENGTH);
       const candidate = hardCut.trim();
       this.#buffer = this.#buffer.slice(MAX_CHUNK_LENGTH);
-      if (isSpeakable(candidate) && !isTagOnlyExpression(candidate)) {
+      if (isSpeakable(candidate) && !isTagOnlyExpression(candidate, this.#stripBeatsEnabled)) {
         chunks.push(Object.freeze({ text: candidate, complete: false }));
       }
       this.#firstPushMs = nowMs;
@@ -133,7 +137,7 @@ export class StreamingSentenceChunker {
         candidate.length >= MIN_PARTIAL_CLAUSE_LENGTH ||
         PAUSE_DELIMITER_RE.test(candidate);
       if (!readyForPartial) return chunks;
-      if (holdIndex === null && isTagOnlyExpression(candidate)) {
+      if (holdIndex === null && isTagOnlyExpression(candidate, this.#stripBeatsEnabled)) {
         return chunks;
       }
       if (holdIndex === null) {
@@ -142,7 +146,7 @@ export class StreamingSentenceChunker {
       } else {
         this.#buffer = this.#buffer.slice(holdIndex);
       }
-      if (isSpeakable(candidate) && !isTagOnlyExpression(candidate)) {
+      if (isSpeakable(candidate) && !isTagOnlyExpression(candidate, this.#stripBeatsEnabled)) {
         chunks.push(Object.freeze({ text: candidate, complete: false }));
       }
     }
@@ -154,16 +158,18 @@ export class StreamingSentenceChunker {
     let tail = this.#reasoning.flush();
     if (tail.length > 0) {
       tail = this.#stripFenced(tail);
-      tail = this.#stripActionBeats(tail);
+      if (this.#stripBeatsEnabled) tail = this.#stripActionBeats(tail);
       this.#buffer += tail;
     }
-    const stripped = stripUnmatchedClosingParens(this.#stripParenBeats(this.#buffer));
-    const holdIndex = firstUnclosedParenIndex(stripped);
+    const stripped = this.#stripBeatsEnabled
+      ? stripUnmatchedClosingParens(this.#stripParenBeats(this.#buffer))
+      : this.#buffer;
+    const holdIndex = this.#stripBeatsEnabled ? firstUnclosedParenIndex(stripped) : null;
     const closedPrefix = holdIndex === null ? stripped : stripped.slice(0, holdIndex);
     const candidate = closedPrefix.trim();
     this.#buffer = "";
     this.#firstPushMs = undefined;
-    return isSpeakable(candidate) && !isTagOnlyExpression(candidate)
+    return isSpeakable(candidate) && !isTagOnlyExpression(candidate, this.#stripBeatsEnabled)
       ? [Object.freeze({ text: candidate, complete: false })]
       : [];
   }
@@ -284,8 +290,16 @@ export class StreamingSentenceChunker {
   }
 }
 
-function isTagOnlyExpression(candidate: string): boolean {
+function isTagOnlyExpression(candidate: string, stripActionBeats = true): boolean {
   if (candidate.length === 0) return false;
+  if (!stripActionBeats) {
+    const tagPattern = /(?:[（(][^()（）]+[）)]|\[[^\[\]]+\])/gu;
+    const remainder = candidate.replace(tagPattern, (match) =>
+      isShortMiMoTag(match.slice(1, -1)) ? "" : match,
+    );
+    if (remainder === candidate) return false;
+    return remainder.replace(/[\p{P}\p{S}\s]+/gu, "").length === 0;
+  }
   if (!/(?:[（(][^()（）]+[）)]|\[[^\[\]]+\])/u.test(candidate)) return false;
   const remainder = candidate.replace(/(?:[（(][^()（）]+[）)]|\[[^\[\]]+\]|[\p{P}\p{S}\s])+/gu, "");
   return remainder.length === 0;

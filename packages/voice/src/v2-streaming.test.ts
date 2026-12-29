@@ -550,3 +550,36 @@ test("v2 runtime: cold-start burst chunks preserve chunk 0 ordering and stage-be
     await runtime.close();
   }
 });
+test("v2 runtime forwards stripActionBeats=false into sentence chunking before TTS", async (t) => {
+  const jobs: string[] = [];
+  const captureTts: TtsProvider = {
+    providerId: "capture-tts-v2",
+    modelRevision: "v1",
+    ready: true,
+    async *synthesize(job: SpeechJob, signal: AbortSignal) {
+      if (signal.aborted) return;
+      jobs.push(job.text);
+      yield synthSpeechLikePcm16(0.05, { amplitude: 4_000 });
+    },
+  };
+  const runtime = new V2StreamingRuntime({
+    tts: captureTts,
+    mixer: new RecordingMixer(),
+    connectionEpoch: 7,
+    stripActionBeats: false,
+    onEvent: () => undefined,
+  });
+  t.after(() => runtime.close());
+  runtime.handleRequest(
+    encode(
+      makeRequest({
+        type: "stream_speech_chunk",
+        deltaText: "*她笑着挥了挥手* 你好呀。",
+        isFinalChunk: true,
+      }) as VoiceGatewayRequestV2,
+    ),
+    Date.now(),
+  );
+  await runtime.drainIdle();
+  assert.deepEqual(jobs, ["*她笑着挥了挥手* 你好呀。"]);
+});

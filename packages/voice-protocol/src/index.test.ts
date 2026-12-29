@@ -97,6 +97,22 @@ test("input device enumeration request/response round-trips with strict endpoint
   assert.notEqual(parseVoiceGatewayResponse(JSON.stringify(response)), null);
   assert.notEqual(parseVoiceGatewayResponse('{"type":"input_devices","requestId":"input_devices_01","devices":[]}'), null);
   assert.notEqual(parseVoiceGatewayResponse(JSON.stringify({ ...response, devices: [{ id: "wasapi:x", name: "Mic" }] })), null);
+  assert.notEqual(
+    parseVoiceGatewayResponse(
+      JSON.stringify({
+        ...response,
+        devices: [
+          {
+            id: "wasapi:{0.0.0.00000000}.{abc_DEF-123}",
+            name: "USB Mic",
+            isLoopback: false,
+            endpointId: "{0.0.0.00000000}.{abc_DEF-123}",
+          },
+        ],
+      }),
+    ),
+    null,
+  );
   assert.equal(encodeVoiceGatewayMessage(response), `${JSON.stringify(response)}\n`);
   for (const invalid of [
     { id: "C:\\mic", name: "Mic" },
@@ -109,6 +125,8 @@ test("input device enumeration request/response round-trips with strict endpoint
     { id: "wavein:0", name: "" },
     { id: "wavein:0", name: "x".repeat(129) },
     { id: "wavein:0", name: "Mic", isLoopback: "yes" },
+    { id: "wavein:0", name: "Mic", endpointId: "" },
+    { id: "wavein:0", name: "Mic", endpointId: "has space" },
     { id: "wavein:0", name: "Mic", extra: true },
   ]) {
     assert.equal(

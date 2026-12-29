@@ -2469,13 +2469,6 @@
     overflow-wrap: anywhere;
   }
 
-  /* One labelled control stack (companion language, voice device). */
-  .voice-device-selector {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-  }
-
   /* --- Connection and model management (design/28 §1) --- */
   .connection-form,
   [data-connection-list] {
@@ -8198,10 +8191,14 @@
       min-width: 0;
       padding-right: var(--space-2);
     }
-
     .management-settings-details dd {
       min-width: 0;
       overflow-wrap: anywhere;
     }
+  }
+  .voice-range,
+  .voice-checkbox {
+    background: transparent;
+    accent-color: var(--accent, currentcolor);
   }
 } /* end @layer theme.polish */

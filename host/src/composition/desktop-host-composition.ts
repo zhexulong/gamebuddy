@@ -21,6 +21,7 @@ import type { TavernVoiceInputDeviceV1 } from "../tavern/browser-contract/index.
 import { createChatEventStream } from "../tavern/chat-event-stream.js";
 import { DEFAULT_COMPANION_PRESET } from "../tavern/default-companion-preset.js";
 import type { VoiceSurfaceReader } from "../tavern/reference-pipeline-state.js";
+import { PlayerPreferenceStore, playerPreferencePath } from "../settings/player-preference-store.js";
 import type { ChatVoiceSpeechPublisher } from "../voice.js";
 import type { DesktopVoiceIngress } from "../voice-ingress.js";
 import {
@@ -203,6 +204,56 @@ function voicePresentationAdmissionOptions(
   };
 }
 
+/**
+ * Gates Game-surface TTS playback on the live player preference, read per call so
+ * toggling the setting takes effect without remounting the Game surface. Chat TTS
+ * keeps the ungated sink and is unaffected.
+ */
+export function createGameSurfaceSpeechSink(
+  sink: ChatVoiceSpeechPublisher,
+  runtimeRoot: string,
+): ChatVoiceSpeechPublisher {
+  const store = new PlayerPreferenceStore(playerPreferencePath(runtimeRoot));
+  let active = false;
+  const enabled = async (): Promise<boolean> => {
+    try {
+      return (await store.read()).gameSurfaceTtsEnabled !== false;
+    } catch {
+      return true;
+    }
+  };
+  return Object.freeze({
+    async begin(turnId: string) {
+      active = await enabled();
+      if (!active) return;
+      await sink.begin(turnId);
+    },
+    async append(delta: string) {
+      if (!active) return;
+      if (!(await enabled())) {
+        active = false;
+        await sink.cancel();
+        return;
+      }
+      await sink.append(delta);
+    },
+    async finalize() {
+      if (!active) return;
+      if (!(await enabled())) {
+        active = false;
+        await sink.cancel();
+        return;
+      }
+      active = false;
+      await sink.finalize();
+    },
+    async cancel() {
+      active = false;
+      await sink.cancel();
+    },
+  });
+}
+
 function publishPresentationAdmissionRenewal(
   input: DesktopHostAssemblyInput,
   presentation: Readonly<{ issueRenewalBootstrapToken(options?: Readonly<{ ttlMs?: number }>): string }>,
@@ -230,6 +281,10 @@ export async function createDesktopProductComposition(
 ): Promise<DesktopPrivateHostComposition> {
   const voicePlaybackRegistry = input.voicePlaybackRegistry ?? createVoicePlaybackCapabilityRegistry();
   const voiceAdmissionOptions = voicePresentationAdmissionOptions(input, voicePlaybackRegistry);
+  const gameSpeechSink =
+    input.speechSink === undefined
+      ? undefined
+      : createGameSurfaceSpeechSink(input.speechSink, input.manifest.runtimeRoot);
   let shared: Awaited<ReturnType<typeof createSharedSemanticProductionAuthorityFromDeploymentManifest>> | undefined;
   let chatFacade: ConstructedUnmountedChatSemanticFacade | undefined;
   let chatRuntime: { close(): Promise<void> } | undefined;
@@ -364,6 +419,7 @@ export async function createDesktopProductComposition(
         .identityProfilePath,
       sessionRoot,
       game: shared.game,
+      ...(gameSpeechSink === undefined ? {} : { gameSpeechSink }),
     });
     const presentation = extension.createPlayerLaunchedGamePresentation({
       manifest: input.manifest,

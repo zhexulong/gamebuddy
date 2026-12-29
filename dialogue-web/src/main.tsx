@@ -9,6 +9,7 @@ import "./generic-game-surface-details.css";
 import "./ui-modernization.css";
 import "./ui-polish-surfaces.css";
 import "./ui-polish-controls.css";
+import "./voice-settings.css";
 import "./ui-polish-layout.css";
 import "./ui-polish-motion.css";
 import "./ui-characters-workbench.css";

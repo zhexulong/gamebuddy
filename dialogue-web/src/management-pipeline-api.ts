@@ -8,8 +8,9 @@
  * by `tavern-management-dialogue-web.ts` using the shell's existing session.
  */
 import { CHAT_LIFECYCLE_STATUSES, type ChatLifecycleStatus } from "./chat-lifecycle-statuses.generated";
-import { isOptionalVoiceInputDevices, type TavernVoiceDevicesV1 } from "./voice-devices-v1";
+import type { TavernVoiceDevicesV1 } from "./voice-devices-v1";
 export type { TavernVoiceDevicesV1 };
+
 import {
   createMemorySettingsApiMethods,
   hasExactKeys,
@@ -18,9 +19,14 @@ import {
   type MEMORY_ROUTE_LABEL_KEYS,
   type MEMORY_ROUTE_OPERATION_IDS,
 } from "./memory-curate-api";
+
 export * from "./memory-curate-api";
 export * from "./voice-playback-api";
+
 import { createVoicePlaybackTransport, type VoicePlaybackApiMethods } from "./voice-playback-api";
+
+export * from "./voice-settings-api";
+
 // The interface language is the catalogue's own union, imported as a TYPE for the same reason the appearance is: this
 // module emits nothing for it and keeps its runtime closure. The guard below re-spells the members the catalogue
 // declares, and `i18n-parity-gate` holds the two to each other.
@@ -30,8 +36,8 @@ import {
   PLAYER_PREFERENCE_CONSENT_STATES,
   type PlayerPreferenceConsentState,
 } from "./player-preference-consent-states.generated";
-import { PROVIDER_FAILURES, type ProviderFailureV1 } from "./provider-failure-classes.generated";
 import { PROFILE_BACKUP_RESTORE_REFUSAL_REASONS } from "./profile-backup-restore-refusal-reasons.generated";
+import { PROVIDER_FAILURES, type ProviderFailureV1 } from "./provider-failure-classes.generated";
 import {
   CHAT_COMPANION_KEYS,
   CHAT_DRAFT_KEYS,
@@ -71,6 +77,15 @@ import {
 import { APPEARANCE_CHOICES, type AppearanceChoice } from "./tavern-appearance-choices.generated";
 import { NAVIGATION_ITEM_IDS } from "./tavern-navigation-item-ids.generated";
 import { TURN_PROBLEM_CODES, type TurnProblemCodeV1 } from "./turn-terminal-failure-reasons.generated";
+import {
+  createVoiceProviderApiMethods,
+  isVoicePreferenceCommand,
+  isVoicePreferenceShape,
+  type TavernVoiceSettingsPatchV1,
+  type VoiceProviderApiMethods,
+  validateVoiceDevices,
+} from "./voice-settings-api";
+
 const TAVERN_BROWSER_API_VERSION = 1 as const;
 const TAVERN_BROWSER_CONTRACT = "tavern_browser_api/v1" as const;
 const MANAGEMENT_PROFILE_ID = "gamebuddy.tavern-management.chat-list-title" as const;
@@ -137,6 +152,9 @@ type TavernBrowserOperationV1 = Readonly<{
     | "settings.voice.read"
     | "settings.voice.consent"
     | "settings.voice.devices"
+    | "settings.voice.providers.read"
+    | "settings.voice.providers.update"
+    | "settings.voice.providers.test"
     | "voice.playback.open"
     | "voice.playback.stream"
     | "voice.playback.observe"
@@ -210,6 +228,9 @@ type TavernBrowserOperationV1 = Readonly<{
     | "tavern.operation.settings.voice.read"
     | "tavern.operation.settings.voice.consent"
     | "tavern.operation.settings.voice.devices"
+    | "tavern.operation.settings.voice.providers.read"
+    | "tavern.operation.settings.voice.providers.update"
+    | "tavern.operation.settings.voice.providers.test"
     | "tavern.operation.settings.language.read"
     | "tavern.operation.settings.language.update"
     | "tavern.operation.settings.delivery.read"
@@ -794,7 +815,8 @@ export type TavernVoicePreferenceV1 = Readonly<{
   micDecidedAtMs?: number | null;
   /** `null` = no persona; otherwise the bounded lowercase-snake persona id. */
   persona: string | null;
-}>;
+}> &
+  TavernVoiceSettingsPatchV1;
 
 export type TavernVoicePreferenceConsentCommandV1 =
   | Readonly<{ expectedRevision: number; action: "accept"; disclosureVersion: "mimo-cloud-tts-v1" }>
@@ -811,7 +833,8 @@ export type TavernVoicePreferenceConsentCommandV1 =
     }>
   | Readonly<{ expectedRevision: number; action: "setInputDevice"; inputDevice: string | null }>
   | Readonly<{ expectedRevision: number; action: "acceptMicConsent"; disclosureVersion: "mic-open-v1" }>
-  | Readonly<{ expectedRevision: number; action: "revokeMicConsent" }>;
+  | Readonly<{ expectedRevision: number; action: "revokeMicConsent" }>
+  | (Readonly<{ expectedRevision: number; action: "setVoiceSettings" }> & TavernVoiceSettingsPatchV1);
 
 /** Mirrors the Host's TavernLanguagePreferenceV1. */
 export type TavernLanguagePreferenceV1 = Readonly<{
@@ -1440,6 +1463,9 @@ const OPERATION_IDS = [
   "settings.voice.read",
   "settings.voice.consent",
   "settings.voice.devices",
+  "settings.voice.providers.read",
+  "settings.voice.providers.update",
+  "settings.voice.providers.test",
   "voice.playback.open",
   "voice.playback.stream",
   "voice.playback.observe",
@@ -1537,6 +1563,9 @@ const MANAGEMENT_LABEL_KEYS = [
   "tavern.operation.settings.voice.read",
   "tavern.operation.settings.voice.consent",
   "tavern.operation.settings.voice.devices",
+  "tavern.operation.settings.voice.providers.read",
+  "tavern.operation.settings.voice.providers.update",
+  "tavern.operation.settings.voice.providers.test",
   "tavern.operation.settings.language.read",
   "tavern.operation.settings.language.update",
   "tavern.operation.settings.delivery.read",
@@ -1829,21 +1858,6 @@ const EMBEDDING_PREFERENCE_KEYS = ["revision", "enabled"] as const;
 const EMBEDDING_PREFERENCE_COMMAND_KEYS = ["expectedRevision", "enabled"] as const;
 const UI_LANGUAGE_PREFERENCE_KEYS = ["revision", "locale"] as const;
 const UI_LANGUAGE_PREFERENCE_COMMAND_KEYS = ["expectedRevision", "locale"] as const;
-const VOICE_PREFERENCE_KEYS = [
-  "revision",
-  "disclosureVersion",
-  "consent",
-  "decidedAtMs",
-  "outputDevice",
-  "persona",
-] as const;
-const VOICE_PREFERENCE_MIC_KEYS = ["inputDevice", "micDisclosureVersion", "micConsent", "micDecidedAtMs"] as const;
-const VOICE_PREFERENCE_ACCEPT_KEYS = ["expectedRevision", "action", "disclosureVersion"] as const;
-const VOICE_PREFERENCE_REVOKE_KEYS = ["expectedRevision", "action"] as const;
-const VOICE_PREFERENCE_DEVICE_KEYS = ["expectedRevision", "action", "outputDevice"] as const;
-const VOICE_PREFERENCE_PERSONA_KEYS = ["expectedRevision", "action", "persona"] as const;
-const VOICE_DEVICES_KEYS = ["devices", "defaultSelectable"] as const;
-const VOICE_DEVICE_KEYS = ["id", "name"] as const;
 const CONNECTION_STATE_KEYS = ["apiVersion", "revision", "active", "connections", "providers"] as const;
 const CONNECTION_ROW_KEYS = [
   "connectionId",
@@ -3248,21 +3262,13 @@ function isMemoryRead(value: unknown): value is MemoryReadV1 {
 }
 
 function isVoicePreference(value: unknown): value is TavernVoicePreferenceV1 {
-  if (!isRecord(value)) return false;
-  return (
-    hasExactKeysWithOptional(value, [...VOICE_PREFERENCE_KEYS, ...VOICE_PREFERENCE_MIC_KEYS], VOICE_PREFERENCE_KEYS) &&
-    isNonNegativeSafeInteger(value.revision) &&
-    (value.disclosureVersion === null || isOneOf(value.disclosureVersion, VOICE_DISCLOSURE_VERSIONS)) &&
-    isOneOf(value.consent, PLAYER_PREFERENCE_CONSENT_STATES) &&
-    (value.decidedAtMs === null || isNonNegativeSafeInteger(value.decidedAtMs)) &&
-    (value.outputDevice === null ||
-      (typeof value.outputDevice === "string" && /^waveout:[0-9]{1,4}$/.test(value.outputDevice))) &&
-    isVoicePersona(value.persona) &&
-    (value.consent === "undecided"
-      ? value.disclosureVersion === null && value.decidedAtMs === null
-      : value.decidedAtMs !== null &&
-        (value.consent !== "accepted" || value.disclosureVersion === "mimo-cloud-tts-v1")) &&
-    (value.inputDevice === undefined || isVoiceInputDevice(value.inputDevice))
+  return isVoicePreferenceShape(
+    value,
+    hasExactKeysWithOptional,
+    (v) => isOneOf(v, VOICE_DISCLOSURE_VERSIONS),
+    (v) => isOneOf(v, PLAYER_PREFERENCE_CONSENT_STATES),
+    isVoiceInputDevice,
+    isVoicePersona,
   );
 }
 
@@ -3273,54 +3279,8 @@ function isVoicePersona(value: unknown): value is string | null {
   );
 }
 
-function isVoiceDevice(value: unknown): value is Readonly<{ id: string; name: string }> {
-  return (
-    isRecord(value) &&
-    hasExactKeys(value, VOICE_DEVICE_KEYS) &&
-    typeof value.id === "string" &&
-    /^waveout:[0-9]{1,4}$/.test(value.id) &&
-    typeof value.name === "string" &&
-    value.name.length >= 1 &&
-    value.name.length <= 128
-  );
-}
-
-function isVoiceDevices(value: unknown): value is TavernVoiceDevicesV1 {
-  return (
-    isRecord(value) &&
-    hasExactKeysWithOptional(value, ["devices", "inputDevices", "defaultSelectable"], VOICE_DEVICES_KEYS) &&
-    Array.isArray(value.devices) &&
-    value.devices.length <= 32 &&
-    value.devices.every(isVoiceDevice) &&
-    isOptionalVoiceInputDevices(value.inputDevices) &&
-    value.defaultSelectable === true
-  );
-}
-
-export function validateVoiceDevices(value: unknown): TavernVoiceDevicesV1 {
-  if (!isVoiceDevices(value)) throw new TavernProtocolError();
-  return value;
-}
-
 function isVoicePreferenceConsentCommand(value: unknown): value is TavernVoicePreferenceConsentCommandV1 {
-  if (!(isRecord(value) && isNonNegativeSafeInteger(value.expectedRevision))) return false;
-  if (value.action === "accept" || value.action === "acceptMicConsent")
-    return (
-      hasExactKeys(value, VOICE_PREFERENCE_ACCEPT_KEYS) &&
-      value.disclosureVersion === (value.action === "accept" ? "mimo-cloud-tts-v1" : "mic-open-v1")
-    );
-  if (value.action === "setOutputDevice")
-    return (
-      hasExactKeys(value, VOICE_PREFERENCE_DEVICE_KEYS) &&
-      (value.outputDevice === null ||
-        (typeof value.outputDevice === "string" && /^waveout:[0-9]{1,4}$/.test(value.outputDevice)))
-    );
-  if (value.action === "setInputDevice")
-    return hasExactKeys(value, ["expectedRevision", "action", "inputDevice"]) && isVoiceInputDevice(value.inputDevice);
-  if (value.action === "setPersona")
-    return hasExactKeys(value, VOICE_PREFERENCE_PERSONA_KEYS) && isVoicePersona(value.persona);
-  if (value.action === "revokeMicConsent") return hasExactKeys(value, VOICE_PREFERENCE_REVOKE_KEYS);
-  return value.action === "revoke" && hasExactKeys(value, VOICE_PREFERENCE_REVOKE_KEYS);
+  return isVoicePreferenceCommand(value, isVoiceInputDevice, isVoicePersona);
 }
 
 export function validateLanguagePreference(value: unknown): TavernLanguagePreferenceV1 {
@@ -4136,346 +4096,358 @@ async function exchange<T>(
   return decode(bodyValue);
 }
 
-export type ManagementPipelineApi = Readonly<{
-  /** POST /api/tavern/v1/bootstrap (one-time bootstrap token). */
-  bootstrap(token: string): Promise<TavernStateSnapshotV1>;
-  /** GET /api/tavern/v1/state (browser session cookie). */
-  readState(): Promise<TavernStateSnapshotV1>;
-  /** GET /api/tavern/v1/chats (metadata-only list; no CSRF header). */
-  listChats(query?: ChatListQueryV1): Promise<ChatListV1>;
-  /**
-   * POST /api/tavern/v1/chats: creates a second conversation in the mounted companion/continuity.
-   * The Host mints the thread identity and resolves the companion's own greeting as the opening.
-   */
-  createChat(command: CreateChatCommandV1, csrfToken: string): Promise<ChatCreateResultV1>;
-  /** PUT /api/tavern/v1/chat/select: chooses which existing Chat the next runtime start mounts. */
-  selectChat(command: SelectChatCommandV1, csrfToken: string): Promise<ChatSelectResultV1>;
-  /**
-   * POST /api/tavern/v1/chats/fork: the conversation up to one message as a second Chat, under the
-   * `idempotency-key` that is what makes a retried attempt land on the branch it already created.
-   */
-  forkChat(
-    command: ForkChatCommandV1,
-    options: Readonly<{ csrfToken: string; idempotencyKey: string }>,
-  ): Promise<ForkChatResultV1>;
-  /** GET /api/tavern/v1/draft for the exact mounted Chat. */
-  readDraft(): Promise<BrowserDraftV1>;
-  /** PUT /api/tavern/v1/draft with durable revision CAS. */
-  saveDraft(command: SaveDraftCommandV1, csrfToken: string): Promise<BrowserDraftV1>;
-  /** DELETE /api/tavern/v1/draft with durable revision CAS. */
-  discardDraft(command: DiscardDraftCommandV1, csrfToken: string): Promise<BrowserDraftV1>;
-  /**
-   * GET /api/tavern/v1/chat/export: one Chat of this companion/continuity, named by the handle the
-   * list handed out, as the interchange's own SillyTavern chat file (browser session; no CSRF header).
-   */
-  exportChat(command: ChatExportQueryV1): Promise<ChatExportV1>;
-  /** The whole profile as one archive, or the refusal that names what could not be read. */
-  exportProfileBackup(): Promise<ProfileBackupExportV1>;
-  /**
-   * POST /api/tavern/v1/profile/backup/import: one saved archive, carried whole, for the Host to validate and
-   * stage; the next Host start replaces the declared authorities with it. A write with the session's CSRF token.
-   */
-  importProfileBackup(command: ProfileBackupImportCommandV1, csrfToken: string): Promise<ProfileBackupImportResultV1>;
-  /** PUT /api/tavern/v1/chat/title with Content-Type and x-csrf-token. */
-  renameChatTitle(command: RenameChatTitleCommandV1, csrfToken: string): Promise<ChatTitleV1>;
-  /**
-   * PUT /api/tavern/v1/chat/opening: chooses the greeting variant the mounted, not-yet-locked
-   * Chat opens with. A sealed opening answers with the bounded `chat_opening_locked`.
-   */
-  selectOpeningVariant(command: ChatOpeningCommandV1, csrfToken: string): Promise<ChatOpeningResultV1>;
-  /** GET /api/tavern/v1/memory (browser session; no CSRF header). */
-  readMemory(): Promise<MemoryReadV1>;
-  /** PUT /api/tavern/v1/memory with ordinary projection-revision CAS. */
-  mutateMemory(command: MemoryMutationCommandV1, csrfToken: string): Promise<MemoryReadV1>;
-  /** GET safe World Info state for the exact mounted Chat. */
-  readWorldInfo(): Promise<WorldInfoStateV1>;
-  /** PUT exact bind/unbind command with browser-session CSRF protection. */
-  setWorldInfoBinding(command: SetWorldInfoBindingCommandV1, csrfToken: string): Promise<WorldInfoStateV1>;
-  /**
-   * GET /api/tavern/v1/world-info/item: one library item's own content at its exact
-   * revision, addressed by an opaque handle from the state projection the caller read
-   * (browser session; no CSRF header).
-   */
-  readWorldInfoItem(command: WorldInfoItemCommandV1): Promise<WorldInfoContentV1>;
-  /** POST /api/tavern/v1/world-info/item: creates an item and answers with the re-projected state. */
-  createWorldInfo(command: WorldInfoCreateCommandV1, csrfToken: string): Promise<WorldInfoStateV1>;
-  /**
-   * PUT /api/tavern/v1/world-info/item: rewrites one item's content, CASing on the
-   * library revision the caller read (`item.expectedRevision`).
-   */
-  updateWorldInfo(command: WorldInfoUpdateCommandV1, csrfToken: string): Promise<WorldInfoStateV1>;
-  /** DELETE /api/tavern/v1/world-info/item: removes an item from the library. */
-  deleteWorldInfo(command: WorldInfoItemCommandV1, csrfToken: string): Promise<WorldInfoStateV1>;
-  /**
-   * POST /api/tavern/v1/world-info/import: one external SillyTavern/Chub lorebook file, carried
-   * whole, answered with the re-projected library. The file's interior is the Host importer's
-   * business - this client uploads the player's file as-is and never translates its entries.
-   */
-  importWorldInfo(command: WorldInfoImportCommandV1, csrfToken: string): Promise<WorldInfoStateV1>;
-  /**
-   * GET /api/tavern/v1/world-info/export: one library item as the external lorebook file the
-   * import above reads back, addressed by the same opaque handle the item read takes (browser
-   * session; no CSRF header).
-   */
-  exportWorldInfo(command: WorldInfoItemCommandV1): Promise<WorldInfoExportV1>;
-  /** GET /api/tavern/v1/settings/language (browser session; no CSRF header). */
-  readLanguagePreference(): Promise<TavernLanguagePreferenceV1>;
-  /**
-   * PUT /api/tavern/v1/settings/language with browser-session CSRF protection.
-   * The Host owns this preference and every runtime reads it, so the companion
-   * speaks the language the player chose here.
-   */
-  updateLanguagePreference(
-    command: TavernLanguagePreferenceCommandV1,
-    csrfToken: string,
-  ): Promise<TavernLanguagePreferenceV1>;
-  /**
-   * GET /api/tavern/v1/settings/delivery (browser session; no CSRF header).
-   * `paced` is the player's own choice; the Host owns what an un-chosen record
-   * means per surface, so this client never substitutes a default.
-   */
-  readDeliveryPreference(): Promise<TavernDeliveryPreferenceV1>;
-  /**
-   * GET /api/tavern/v1/settings/sampler (browser session; no CSRF header): the sampler temperature this installation
-   * sends instead of the bound preset's, or null when the preset decides.
-   */
-  readSamplerPreference(): Promise<TavernSamplerPreferenceV1>;
-  /**
-   * PUT /api/tavern/v1/settings/sampler with browser-session CSRF protection. The reply is the Host's validated
-   * read-back, which is the only value the surface then shows. The value reaches a surface's NEXT mount: it is spliced
-   * into `models.json` when that runtime is constructed, not per turn, and the panel says so.
-   */
-  updateSamplerPreference(
-    command: TavernSamplerPreferenceCommandV1,
-    csrfToken: string,
-  ): Promise<TavernSamplerPreferenceV1>;
-  /**
-   * PUT /api/tavern/v1/settings/delivery with browser-session CSRF protection. The
-   * reply is the Host's validated read-back, which is the only value the surface
-   * then shows.
-   */
-  updateDeliveryPreference(
-    command: TavernDeliveryPreferenceCommandV1,
-    csrfToken: string,
-  ): Promise<TavernDeliveryPreferenceV1>;
-  /**
-   * GET /api/tavern/v1/settings/game-prompt (browser session; no CSRF header): the
-   * player's own addition to the Game companion's starting instructions.
-   */
-  readGamePromptAddition(): Promise<TavernGamePromptAdditionV1>;
-  /**
-   * PUT /api/tavern/v1/settings/game-prompt with browser-session CSRF protection. The
-   * reply is the Host's validated read-back, which is the only value the surface then
-   * shows. The addition reaches a game on its NEXT start: a running game keeps the
-   * instructions it was started with, and the panel says so.
-   */
-  updateGamePromptAddition(
-    command: TavernGamePromptAdditionCommandV1,
-    csrfToken: string,
-  ): Promise<TavernGamePromptAdditionV1>;
-  /**
-   * GET /api/platform/v1/appearance (browser session; no CSRF header): which appearance this browser paints
-   * itself in. `system` is a stored choice, not an absence, so the client substitutes nothing.
-   *
-   * The appearance is the PAGE's, not a conversation's, so it is answered by the platform's own route family:
-   * a mount with no readable Chat half still paints itself in the appearance the player chose, and this client
-   * is the one place the panel reads it (`useAppearance` reads the same fact off the mount's platform member).
-   */
-  readAppearancePreference(): Promise<TavernAppearancePreferenceV1>;
-  /** PUT /api/platform/v1/appearance with browser-session CSRF protection. */
-  updateAppearancePreference(
-    command: TavernAppearancePreferenceCommandV1,
-    csrfToken: string,
-  ): Promise<TavernAppearancePreferenceV1>;
-  /** GET /api/tavern/v1/settings/embedding (browser session; no CSRF header). */
-  readEmbeddingPreference(): Promise<TavernEmbeddingPreferenceV1>;
-  /** PUT /api/tavern/v1/settings/embedding with browser-session CSRF protection. */
-  updateEmbeddingPreference(
-    command: TavernEmbeddingPreferenceCommandV1,
-    csrfToken: string,
-  ): Promise<TavernEmbeddingPreferenceV1>;
-  /**
-   * GET /api/platform/v1/locale (browser session; no CSRF header): the language this browser paints its own
-   * interface in, or null when the player never chose one.
-   */
-  readUiLanguagePreference(): Promise<TavernUiLanguagePreferenceV1>;
-  /** PUT /api/platform/v1/locale with browser-session CSRF protection. */
-  updateUiLanguagePreference(
-    command: TavernUiLanguagePreferenceCommandV1,
-    csrfToken: string,
-  ): Promise<TavernUiLanguagePreferenceV1>;
-  /** GET /api/tavern/v1/settings/voice-preference (browser session; no CSRF header). */
-  readVoicePreference(): Promise<TavernVoicePreferenceV1>;
-  /** GET /api/tavern/v1/settings/voice-devices (browser-session read). */
-  readVoiceDevices(): Promise<TavernVoiceDevicesV1>;
-  /** PUT /api/tavern/v1/settings/voice-preference with browser-session CSRF protection. */
-  updateVoicePreference(
-    command: TavernVoicePreferenceConsentCommandV1,
-    csrfToken: string,
-  ): Promise<TavernVoicePreferenceV1>;
-  /** GET /api/tavern/v1/settings/connection (browser session; no CSRF header). */
-  readConnection(): Promise<TavernConnectionStateV1>;
-  /** POST /api/tavern/v1/settings/connections: creates a draft record whose credential is write-only. */
-  createConnection(command: TavernConnectionCreateCommandV1, csrfToken: string): Promise<TavernConnectionStateV1>;
-  /** POST /api/tavern/v1/settings/connections/:id/test against the Host-owned probe. */
-  testConnection(connectionId: string, expectedRevision: number, csrfToken: string): Promise<TavernConnectionProbeV1>;
-  /** POST /api/tavern/v1/settings/connections/:id/activate: selects only a ready record. */
-  activateConnection(
-    connectionId: string,
-    expectedRevision: number,
-    csrfToken: string,
-  ): Promise<TavernConnectionStateV1>;
-  /** POST /api/tavern/v1/settings/connections/:id/model with the record revision. */
-  selectConnectionModel(
-    connectionId: string,
-    command: Readonly<{ expectedRevision: number; modelId: string; thinkingLevel: TavernConnectionThinkingLevelV1 }>,
-    csrfToken: string,
-  ): Promise<TavernConnectionStateV1>;
-  /** DELETE /api/tavern/v1/settings/connections/:id: removes an inactive record and its credential. */
-  removeConnection(connectionId: string, expectedRevision: number, csrfToken: string): Promise<TavernConnectionStateV1>;
-  /**
-   * GET /api/tavern/v1/settings/profiles (browser session; no CSRF header). The
-   * two surfaces' own model profiles plus the shipped guidance catalog.
-   */
-  readModelProfiles(): Promise<TavernModelProfilesV1>;
-  /**
-   * PUT /api/tavern/v1/settings/profiles with the surface's durable revision.
-   * The model id may be anything the player typed; the Host never checks it
-   * against the recommended catalog.
-   */
-  updateModelProfile(command: TavernModelProfileUpdateCommandV1, csrfToken: string): Promise<TavernModelProfilesV1>;
-  /** GET /api/tavern/v1/companions: metadata-only companion library. */
-  listCompanions(): Promise<CompanionListV1>;
-  /** GET /api/tavern/v1/companions/:handle/voice: the mounted companion's performance directive. */
-  readCompanionVoice(handle: string): Promise<CompanionVoiceV1>;
-  /**
-   * GET /api/tavern/v1/companions/:handle/examples: her example dialogues, the few-shot rows the
-   * prompt renders under `[Dialogue Examples]`. Rendered, so the surface paints words rather than
-   * `{{char}}` / `{{user}}`.
-   */
-  readCompanionExamples(handle: string): Promise<CompanionExamplesV1>;
-  /**
-   * GET /api/tavern/v1/companions/:handle/worldbook: the companion's OWN world
-   * book (the reviewed card's `character_book`), which is a different thing from
-   * the World Info items a conversation can attach.
-   */
-  readCompanionWorldBook(handle: string): Promise<CompanionWorldBookV1>;
-  /**
-   * PUT /api/tavern/v1/companions/:handle/worldbook: replaces her own book's entry
-   * list, CASed on the revision the read carried. The reply is the Host's own
-   * re-projection, so the surface re-renders from what it returned and never from
-   * what it asked for.
-   */
-  updateCompanionWorldBook(
-    handle: string,
-    command: UpdateCompanionWorldBookCommandV1,
-    csrfToken: string,
-  ): Promise<CompanionWorldBookV1>;
-  /**
-   * GET /api/tavern/v1/companions/:handle/profile: the read-only character
-   * inspector - one roster companion's own authored facts, by the handle the
-   * roster listed. It resolves any listed companion, not only the mounted one.
-   */
-  readCompanionProfile(handle: string): Promise<CompanionProfileV1>;
-  /**
-   * PUT /api/tavern/v1/companions/:handle/avatar: replaces that roster companion's
-   * picture - any listed companion, not only the mounted one - and answers the digest of
-   * the bytes now on disk. The picture goes as one base64 payload, the same spelling the
-   * card import uses for a card file, because it is the same thing arriving the same way.
-   */
-  uploadCompanionAvatar(handle: string, avatarBase64: string, csrfToken: string): Promise<CompanionAvatarV1>;
-  /**
-   * DELETE /api/tavern/v1/companions/:handle: removes that roster companion for good, CASed
-   * on the revision `readCompanionProfile` projected. Her conversations are not part of it.
-   */
-  deleteCompanion(handle: string, expectedRevision: number, csrfToken: string): Promise<CompanionDeletionV1>;
-  /**
-   * POST /api/tavern/v1/companions/:handle/activate: records which companion this installation
-   * plays, for the launcher to apply at its next start. The body carries no identity beyond the
-   * route's own handle and no revision: choosing names the installation's choice, whose
-   * compare-and-set is the companion the Host already holds as in play.
-   */
-  activateCompanion(handle: string, csrfToken: string): Promise<CompanionActivationV1>;
-  /**
-   * GET /api/tavern/v1/companions/:handle/card: one roster companion's own records as
-   * a standard Tavern V3 card, which the browser saves to disk. Read-only.
-   */
-  exportCompanionCard(handle: string, format: "json" | "png"): Promise<CompanionCardExportV1>;
-  /** PUT /api/tavern/v1/companions/:handle/voice: edit or clear the directive, CASed on its revision. */
-  updateCompanionVoice(
-    handle: string,
-    command: UpdateCompanionVoiceCommandV1,
-    csrfToken: string,
-  ): Promise<CompanionVoiceV1>;
-  /**
-   * PUT /api/tavern/v1/companions/:handle/examples: replace the whole set, CASed on the revision
-   * the read carried. The reply is the Host's own re-projection, so the surface re-renders from
-   * what it returned and never from what it asked for.
-   */
-  /**
-   * PUT /api/tavern/v1/companions/:handle/habits: the whole disabled set, CASed on the revision the panel read. An
-   * empty set restores the card's own habits, and the reply is the Host's re-projection.
-   */
-  updateCompanionHabits(
-    handle: string,
-    command: UpdateCompanionHabitsCommandV1,
-    csrfToken: string,
-  ): Promise<CompanionProfileV1["habits"] & Readonly<{ profileRevision: number }>>;
-  updateCompanionExamples(
-    handle: string,
-    command: UpdateCompanionExamplesCommandV1,
-    csrfToken: string,
-  ): Promise<CompanionExamplesV1>;
-  /** POST /api/tavern/v1/companions: creates a Host-owned namespace from a display name. */
-  createCompanion(name: string, csrfToken: string): Promise<CompanionDetailV1>;
-  /** GET /api/tavern/v1/persona: the player's own persona projection. */
-  readPersona(): Promise<PersonaV1>;
-  /** PUT /api/tavern/v1/persona with durable revision CAS. */
-  updatePersona(
-    command: Readonly<{ expectedRevision: number; name: string; description?: string }>,
-    csrfToken: string,
-  ): Promise<PersonaV1>;
-  /** GET /api/tavern/v1/scenario. */
-  readScenario(): Promise<ScenarioV1>;
-  /** PUT /api/tavern/v1/scenario with durable revision CAS. */
-  updateScenario(
-    command: Readonly<{ expectedRevision: number; name: string; description: string }>,
-    csrfToken: string,
-  ): Promise<ScenarioV1>;
-  /** GET /api/tavern/v1/greeting. */
-  readGreeting(): Promise<GreetingV1>;
-  /** PUT /api/tavern/v1/greeting with durable revision CAS. */
-  updateGreeting(
-    command: Readonly<{
-      expectedRevision: number;
-      label?: string;
-      variants: readonly Readonly<{ label?: string; text: string }>[];
-    }>,
-    csrfToken: string,
-  ): Promise<GreetingV1>;
-  /** POST /api/tavern/v1/chats/:handle/{archive|restore|trash} with durable lifecycle CAS. */
-  transitionChatLifecycle(
-    chatHandle: string,
-    operation: "archive" | "restore" | "trash",
-    expectedManagementRevision: number,
-    csrfToken: string,
-  ): Promise<ChatRetentionResultV1>;
-  /** POST /api/tavern/v1/imports: stage a character card for review (design/28 Import row). */
-  stageStCardImport(command: StageStCardImportCommandV1, csrfToken: string): Promise<StCardImportStageResultV1>;
-  /** GET /api/tavern/v1/imports/:importId: safe review data for one staged card. */
-  readStCardImport(importId: string): Promise<StCardImportReadResultV1>;
-  /** POST /api/tavern/v1/imports/:importId/review: record an explicit eligible-field review. */
-  reviewStCardImport(
-    importId: string,
-    reviewedFields: readonly string[],
-    approvedAtMs: number,
-    csrfToken: string,
-  ): Promise<StCardImportReviewResultV1>;
-  /** POST /api/tavern/v1/imports/:importId/confirm: provision the reviewed companion. */
-  confirmStCardImport(importId: string, csrfToken: string): Promise<StCardImportConfirmResultV1>;
-  /** GET /api/tavern/v1/import-history: the durable loss report for confirmed imports. */
-  readStCardImportHistory(): Promise<StCardImportHistoryV1>;
-}> &
+export type ManagementPipelineApi = Readonly<
+  {
+    /** POST /api/tavern/v1/bootstrap (one-time bootstrap token). */
+    bootstrap(token: string): Promise<TavernStateSnapshotV1>;
+    /** GET /api/tavern/v1/state (browser session cookie). */
+    readState(): Promise<TavernStateSnapshotV1>;
+    /** GET /api/tavern/v1/chats (metadata-only list; no CSRF header). */
+    listChats(query?: ChatListQueryV1): Promise<ChatListV1>;
+    /**
+     * POST /api/tavern/v1/chats: creates a second conversation in the mounted companion/continuity.
+     * The Host mints the thread identity and resolves the companion's own greeting as the opening.
+     */
+    createChat(command: CreateChatCommandV1, csrfToken: string): Promise<ChatCreateResultV1>;
+    /** PUT /api/tavern/v1/chat/select: chooses which existing Chat the next runtime start mounts. */
+    selectChat(command: SelectChatCommandV1, csrfToken: string): Promise<ChatSelectResultV1>;
+    /**
+     * POST /api/tavern/v1/chats/fork: the conversation up to one message as a second Chat, under the
+     * `idempotency-key` that is what makes a retried attempt land on the branch it already created.
+     */
+    forkChat(
+      command: ForkChatCommandV1,
+      options: Readonly<{ csrfToken: string; idempotencyKey: string }>,
+    ): Promise<ForkChatResultV1>;
+    /** GET /api/tavern/v1/draft for the exact mounted Chat. */
+    readDraft(): Promise<BrowserDraftV1>;
+    /** PUT /api/tavern/v1/draft with durable revision CAS. */
+    saveDraft(command: SaveDraftCommandV1, csrfToken: string): Promise<BrowserDraftV1>;
+    /** DELETE /api/tavern/v1/draft with durable revision CAS. */
+    discardDraft(command: DiscardDraftCommandV1, csrfToken: string): Promise<BrowserDraftV1>;
+    /**
+     * GET /api/tavern/v1/chat/export: one Chat of this companion/continuity, named by the handle the
+     * list handed out, as the interchange's own SillyTavern chat file (browser session; no CSRF header).
+     */
+    exportChat(command: ChatExportQueryV1): Promise<ChatExportV1>;
+    /** The whole profile as one archive, or the refusal that names what could not be read. */
+    exportProfileBackup(): Promise<ProfileBackupExportV1>;
+    /**
+     * POST /api/tavern/v1/profile/backup/import: one saved archive, carried whole, for the Host to validate and
+     * stage; the next Host start replaces the declared authorities with it. A write with the session's CSRF token.
+     */
+    importProfileBackup(command: ProfileBackupImportCommandV1, csrfToken: string): Promise<ProfileBackupImportResultV1>;
+    /** PUT /api/tavern/v1/chat/title with Content-Type and x-csrf-token. */
+    renameChatTitle(command: RenameChatTitleCommandV1, csrfToken: string): Promise<ChatTitleV1>;
+    /**
+     * PUT /api/tavern/v1/chat/opening: chooses the greeting variant the mounted, not-yet-locked
+     * Chat opens with. A sealed opening answers with the bounded `chat_opening_locked`.
+     */
+    selectOpeningVariant(command: ChatOpeningCommandV1, csrfToken: string): Promise<ChatOpeningResultV1>;
+    /** GET /api/tavern/v1/memory (browser session; no CSRF header). */
+    readMemory(): Promise<MemoryReadV1>;
+    /** PUT /api/tavern/v1/memory with ordinary projection-revision CAS. */
+    mutateMemory(command: MemoryMutationCommandV1, csrfToken: string): Promise<MemoryReadV1>;
+    /** GET safe World Info state for the exact mounted Chat. */
+    readWorldInfo(): Promise<WorldInfoStateV1>;
+    /** PUT exact bind/unbind command with browser-session CSRF protection. */
+    setWorldInfoBinding(command: SetWorldInfoBindingCommandV1, csrfToken: string): Promise<WorldInfoStateV1>;
+    /**
+     * GET /api/tavern/v1/world-info/item: one library item's own content at its exact
+     * revision, addressed by an opaque handle from the state projection the caller read
+     * (browser session; no CSRF header).
+     */
+    readWorldInfoItem(command: WorldInfoItemCommandV1): Promise<WorldInfoContentV1>;
+    /** POST /api/tavern/v1/world-info/item: creates an item and answers with the re-projected state. */
+    createWorldInfo(command: WorldInfoCreateCommandV1, csrfToken: string): Promise<WorldInfoStateV1>;
+    /**
+     * PUT /api/tavern/v1/world-info/item: rewrites one item's content, CASing on the
+     * library revision the caller read (`item.expectedRevision`).
+     */
+    updateWorldInfo(command: WorldInfoUpdateCommandV1, csrfToken: string): Promise<WorldInfoStateV1>;
+    /** DELETE /api/tavern/v1/world-info/item: removes an item from the library. */
+    deleteWorldInfo(command: WorldInfoItemCommandV1, csrfToken: string): Promise<WorldInfoStateV1>;
+    /**
+     * POST /api/tavern/v1/world-info/import: one external SillyTavern/Chub lorebook file, carried
+     * whole, answered with the re-projected library. The file's interior is the Host importer's
+     * business - this client uploads the player's file as-is and never translates its entries.
+     */
+    importWorldInfo(command: WorldInfoImportCommandV1, csrfToken: string): Promise<WorldInfoStateV1>;
+    /**
+     * GET /api/tavern/v1/world-info/export: one library item as the external lorebook file the
+     * import above reads back, addressed by the same opaque handle the item read takes (browser
+     * session; no CSRF header).
+     */
+    exportWorldInfo(command: WorldInfoItemCommandV1): Promise<WorldInfoExportV1>;
+    /** GET /api/tavern/v1/settings/language (browser session; no CSRF header). */
+    readLanguagePreference(): Promise<TavernLanguagePreferenceV1>;
+    /**
+     * PUT /api/tavern/v1/settings/language with browser-session CSRF protection.
+     * The Host owns this preference and every runtime reads it, so the companion
+     * speaks the language the player chose here.
+     */
+    updateLanguagePreference(
+      command: TavernLanguagePreferenceCommandV1,
+      csrfToken: string,
+    ): Promise<TavernLanguagePreferenceV1>;
+    /**
+     * GET /api/tavern/v1/settings/delivery (browser session; no CSRF header).
+     * `paced` is the player's own choice; the Host owns what an un-chosen record
+     * means per surface, so this client never substitutes a default.
+     */
+    readDeliveryPreference(): Promise<TavernDeliveryPreferenceV1>;
+    /**
+     * GET /api/tavern/v1/settings/sampler (browser session; no CSRF header): the sampler temperature this installation
+     * sends instead of the bound preset's, or null when the preset decides.
+     */
+    readSamplerPreference(): Promise<TavernSamplerPreferenceV1>;
+    /**
+     * PUT /api/tavern/v1/settings/sampler with browser-session CSRF protection. The reply is the Host's validated
+     * read-back, which is the only value the surface then shows. The value reaches a surface's NEXT mount: it is spliced
+     * into `models.json` when that runtime is constructed, not per turn, and the panel says so.
+     */
+    updateSamplerPreference(
+      command: TavernSamplerPreferenceCommandV1,
+      csrfToken: string,
+    ): Promise<TavernSamplerPreferenceV1>;
+    /**
+     * PUT /api/tavern/v1/settings/delivery with browser-session CSRF protection. The
+     * reply is the Host's validated read-back, which is the only value the surface
+     * then shows.
+     */
+    updateDeliveryPreference(
+      command: TavernDeliveryPreferenceCommandV1,
+      csrfToken: string,
+    ): Promise<TavernDeliveryPreferenceV1>;
+    /**
+     * GET /api/tavern/v1/settings/game-prompt (browser session; no CSRF header): the
+     * player's own addition to the Game companion's starting instructions.
+     */
+    readGamePromptAddition(): Promise<TavernGamePromptAdditionV1>;
+    /**
+     * PUT /api/tavern/v1/settings/game-prompt with browser-session CSRF protection. The
+     * reply is the Host's validated read-back, which is the only value the surface then
+     * shows. The addition reaches a game on its NEXT start: a running game keeps the
+     * instructions it was started with, and the panel says so.
+     */
+    updateGamePromptAddition(
+      command: TavernGamePromptAdditionCommandV1,
+      csrfToken: string,
+    ): Promise<TavernGamePromptAdditionV1>;
+    /**
+     * GET /api/platform/v1/appearance (browser session; no CSRF header): which appearance this browser paints
+     * itself in. `system` is a stored choice, not an absence, so the client substitutes nothing.
+     *
+     * The appearance is the PAGE's, not a conversation's, so it is answered by the platform's own route family:
+     * a mount with no readable Chat half still paints itself in the appearance the player chose, and this client
+     * is the one place the panel reads it (`useAppearance` reads the same fact off the mount's platform member).
+     */
+    readAppearancePreference(): Promise<TavernAppearancePreferenceV1>;
+    /** PUT /api/platform/v1/appearance with browser-session CSRF protection. */
+    updateAppearancePreference(
+      command: TavernAppearancePreferenceCommandV1,
+      csrfToken: string,
+    ): Promise<TavernAppearancePreferenceV1>;
+    /** GET /api/tavern/v1/settings/embedding (browser session; no CSRF header). */
+    readEmbeddingPreference(): Promise<TavernEmbeddingPreferenceV1>;
+    /** PUT /api/tavern/v1/settings/embedding with browser-session CSRF protection. */
+    updateEmbeddingPreference(
+      command: TavernEmbeddingPreferenceCommandV1,
+      csrfToken: string,
+    ): Promise<TavernEmbeddingPreferenceV1>;
+    /**
+     * GET /api/platform/v1/locale (browser session; no CSRF header): the language this browser paints its own
+     * interface in, or null when the player never chose one.
+     */
+    readUiLanguagePreference(): Promise<TavernUiLanguagePreferenceV1>;
+    /** PUT /api/platform/v1/locale with browser-session CSRF protection. */
+    updateUiLanguagePreference(
+      command: TavernUiLanguagePreferenceCommandV1,
+      csrfToken: string,
+    ): Promise<TavernUiLanguagePreferenceV1>;
+    /** GET /api/tavern/v1/settings/voice-preference (browser session; no CSRF header). */
+    readVoicePreference(): Promise<TavernVoicePreferenceV1>;
+    /** GET /api/tavern/v1/settings/voice-devices (browser-session read). */
+    readVoiceDevices(): Promise<TavernVoiceDevicesV1>;
+    /** PUT /api/tavern/v1/settings/voice-preference with browser-session CSRF protection. */
+    updateVoicePreference(c: TavernVoicePreferenceConsentCommandV1, t: string): Promise<TavernVoicePreferenceV1>;
+  } & VoiceProviderApiMethods & {
+      /** GET /api/tavern/v1/settings/connection (browser session; no CSRF header). */
+      readConnection(): Promise<TavernConnectionStateV1>;
+      /** POST /api/tavern/v1/settings/connections: creates a draft record whose credential is write-only. */
+      createConnection(command: TavernConnectionCreateCommandV1, csrfToken: string): Promise<TavernConnectionStateV1>;
+      /** POST /api/tavern/v1/settings/connections/:id/test against the Host-owned probe. */
+      testConnection(
+        connectionId: string,
+        expectedRevision: number,
+        csrfToken: string,
+      ): Promise<TavernConnectionProbeV1>;
+      /** POST /api/tavern/v1/settings/connections/:id/activate: selects only a ready record. */
+      activateConnection(
+        connectionId: string,
+        expectedRevision: number,
+        csrfToken: string,
+      ): Promise<TavernConnectionStateV1>;
+      /** POST /api/tavern/v1/settings/connections/:id/model with the record revision. */
+      selectConnectionModel(
+        connectionId: string,
+        command: Readonly<{
+          expectedRevision: number;
+          modelId: string;
+          thinkingLevel: TavernConnectionThinkingLevelV1;
+        }>,
+        csrfToken: string,
+      ): Promise<TavernConnectionStateV1>;
+      /** DELETE /api/tavern/v1/settings/connections/:id: removes an inactive record and its credential. */
+      removeConnection(
+        connectionId: string,
+        expectedRevision: number,
+        csrfToken: string,
+      ): Promise<TavernConnectionStateV1>;
+      /**
+       * GET /api/tavern/v1/settings/profiles (browser session; no CSRF header). The
+       * two surfaces' own model profiles plus the shipped guidance catalog.
+       */
+      readModelProfiles(): Promise<TavernModelProfilesV1>;
+      /**
+       * PUT /api/tavern/v1/settings/profiles with the surface's durable revision.
+       * The model id may be anything the player typed; the Host never checks it
+       * against the recommended catalog.
+       */
+      updateModelProfile(command: TavernModelProfileUpdateCommandV1, csrfToken: string): Promise<TavernModelProfilesV1>;
+      /** GET /api/tavern/v1/companions: metadata-only companion library. */
+      listCompanions(): Promise<CompanionListV1>;
+      /** GET /api/tavern/v1/companions/:handle/voice: the mounted companion's performance directive. */
+      readCompanionVoice(handle: string): Promise<CompanionVoiceV1>;
+      /**
+       * GET /api/tavern/v1/companions/:handle/examples: her example dialogues, the few-shot rows the
+       * prompt renders under `[Dialogue Examples]`. Rendered, so the surface paints words rather than
+       * `{{char}}` / `{{user}}`.
+       */
+      readCompanionExamples(handle: string): Promise<CompanionExamplesV1>;
+      /**
+       * GET /api/tavern/v1/companions/:handle/worldbook: the companion's OWN world
+       * book (the reviewed card's `character_book`), which is a different thing from
+       * the World Info items a conversation can attach.
+       */
+      readCompanionWorldBook(handle: string): Promise<CompanionWorldBookV1>;
+      /**
+       * PUT /api/tavern/v1/companions/:handle/worldbook: replaces her own book's entry
+       * list, CASed on the revision the read carried. The reply is the Host's own
+       * re-projection, so the surface re-renders from what it returned and never from
+       * what it asked for.
+       */
+      updateCompanionWorldBook(
+        handle: string,
+        command: UpdateCompanionWorldBookCommandV1,
+        csrfToken: string,
+      ): Promise<CompanionWorldBookV1>;
+      /**
+       * GET /api/tavern/v1/companions/:handle/profile: the read-only character
+       * inspector - one roster companion's own authored facts, by the handle the
+       * roster listed. It resolves any listed companion, not only the mounted one.
+       */
+      readCompanionProfile(handle: string): Promise<CompanionProfileV1>;
+      /**
+       * PUT /api/tavern/v1/companions/:handle/avatar: replaces that roster companion's
+       * picture - any listed companion, not only the mounted one - and answers the digest of
+       * the bytes now on disk. The picture goes as one base64 payload, the same spelling the
+       * card import uses for a card file, because it is the same thing arriving the same way.
+       */
+      uploadCompanionAvatar(handle: string, avatarBase64: string, csrfToken: string): Promise<CompanionAvatarV1>;
+      /**
+       * DELETE /api/tavern/v1/companions/:handle: removes that roster companion for good, CASed
+       * on the revision `readCompanionProfile` projected. Her conversations are not part of it.
+       */
+      deleteCompanion(handle: string, expectedRevision: number, csrfToken: string): Promise<CompanionDeletionV1>;
+      /**
+       * POST /api/tavern/v1/companions/:handle/activate: records which companion this installation
+       * plays, for the launcher to apply at its next start. The body carries no identity beyond the
+       * route's own handle and no revision: choosing names the installation's choice, whose
+       * compare-and-set is the companion the Host already holds as in play.
+       */
+      activateCompanion(handle: string, csrfToken: string): Promise<CompanionActivationV1>;
+      /**
+       * GET /api/tavern/v1/companions/:handle/card: one roster companion's own records as
+       * a standard Tavern V3 card, which the browser saves to disk. Read-only.
+       */
+      exportCompanionCard(handle: string, format: "json" | "png"): Promise<CompanionCardExportV1>;
+      /** PUT /api/tavern/v1/companions/:handle/voice: edit or clear the directive, CASed on its revision. */
+      updateCompanionVoice(
+        handle: string,
+        command: UpdateCompanionVoiceCommandV1,
+        csrfToken: string,
+      ): Promise<CompanionVoiceV1>;
+      /**
+       * PUT /api/tavern/v1/companions/:handle/examples: replace the whole set, CASed on the revision
+       * the read carried. The reply is the Host's own re-projection, so the surface re-renders from
+       * what it returned and never from what it asked for.
+       */
+      /**
+       * PUT /api/tavern/v1/companions/:handle/habits: the whole disabled set, CASed on the revision the panel read. An
+       * empty set restores the card's own habits, and the reply is the Host's re-projection.
+       */
+      updateCompanionHabits(
+        handle: string,
+        command: UpdateCompanionHabitsCommandV1,
+        csrfToken: string,
+      ): Promise<CompanionProfileV1["habits"] & Readonly<{ profileRevision: number }>>;
+      updateCompanionExamples(
+        handle: string,
+        command: UpdateCompanionExamplesCommandV1,
+        csrfToken: string,
+      ): Promise<CompanionExamplesV1>;
+      /** POST /api/tavern/v1/companions: creates a Host-owned namespace from a display name. */
+      createCompanion(name: string, csrfToken: string): Promise<CompanionDetailV1>;
+      /** GET /api/tavern/v1/persona: the player's own persona projection. */
+      readPersona(): Promise<PersonaV1>;
+      /** PUT /api/tavern/v1/persona with durable revision CAS. */
+      updatePersona(
+        command: Readonly<{ expectedRevision: number; name: string; description?: string }>,
+        csrfToken: string,
+      ): Promise<PersonaV1>;
+      /** GET /api/tavern/v1/scenario. */
+      readScenario(): Promise<ScenarioV1>;
+      /** PUT /api/tavern/v1/scenario with durable revision CAS. */
+      updateScenario(
+        command: Readonly<{ expectedRevision: number; name: string; description: string }>,
+        csrfToken: string,
+      ): Promise<ScenarioV1>;
+      /** GET /api/tavern/v1/greeting. */
+      readGreeting(): Promise<GreetingV1>;
+      /** PUT /api/tavern/v1/greeting with durable revision CAS. */
+      updateGreeting(
+        command: Readonly<{
+          expectedRevision: number;
+          label?: string;
+          variants: readonly Readonly<{ label?: string; text: string }>[];
+        }>,
+        csrfToken: string,
+      ): Promise<GreetingV1>;
+      /** POST /api/tavern/v1/chats/:handle/{archive|restore|trash} with durable lifecycle CAS. */
+      transitionChatLifecycle(
+        chatHandle: string,
+        operation: "archive" | "restore" | "trash",
+        expectedManagementRevision: number,
+        csrfToken: string,
+      ): Promise<ChatRetentionResultV1>;
+      /** POST /api/tavern/v1/imports: stage a character card for review (design/28 Import row). */
+      stageStCardImport(command: StageStCardImportCommandV1, csrfToken: string): Promise<StCardImportStageResultV1>;
+      /** GET /api/tavern/v1/imports/:importId: safe review data for one staged card. */
+      readStCardImport(importId: string): Promise<StCardImportReadResultV1>;
+      /** POST /api/tavern/v1/imports/:importId/review: record an explicit eligible-field review. */
+      reviewStCardImport(
+        importId: string,
+        reviewedFields: readonly string[],
+        approvedAtMs: number,
+        csrfToken: string,
+      ): Promise<StCardImportReviewResultV1>;
+      /** POST /api/tavern/v1/imports/:importId/confirm: provision the reviewed companion. */
+      confirmStCardImport(importId: string, csrfToken: string): Promise<StCardImportConfirmResultV1>;
+      /** GET /api/tavern/v1/import-history: the durable loss report for confirmed imports. */
+      readStCardImportHistory(): Promise<StCardImportHistoryV1>;
+    }
+> &
   ReturnType<typeof createMemorySettingsApiMethods> &
   VoicePlaybackApiMethods;
 
@@ -4616,8 +4588,7 @@ export function createManagementPipelineApi(
       csrfToken: string,
     ): Promise<ProfileBackupImportResultV1> {
       if (
-        !isRecord(command) ||
-        !hasExactKeys(command, PROFILE_BACKUP_IMPORT_COMMAND_KEYS) ||
+        !(isRecord(command) && hasExactKeys(command, PROFILE_BACKUP_IMPORT_COMMAND_KEYS)) ||
         command.apiVersion !== TAVERN_BROWSER_API_VERSION ||
         typeof command.document !== "string" ||
         command.document.length === 0
@@ -4944,6 +4915,7 @@ export function createManagementPipelineApi(
       observe("settings.voice.consent", "passed", String(result.revision));
       return result;
     },
+    ...createVoiceProviderApiMethods(fetchLike, exchange as never, isOpaqueHandle),
     async readConnection(): Promise<TavernConnectionStateV1> {
       return exchange(fetchLike, "GET", "/api/tavern/v1/settings/connection", 200, validateConnectionState);
     },

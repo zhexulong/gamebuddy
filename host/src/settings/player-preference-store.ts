@@ -83,6 +83,54 @@ export const VOICE_PERSONA_MAX_LENGTH = 32;
 /** A named MIMO voice persona the player selected, or null for none. */
 export type VoicePersona = string | null;
 
+export const PTT_HOTKEY_PATTERN = /^(?:Ctrl\+|Alt\+|Shift\+|Win\+){0,4}(?:F(?:1[0-9]|2[0-4]|[1-9])|Space|[A-Z0-9])$/;
+
+export const PTT_HOTKEY_MAX_LENGTH = 48;
+
+export const DEFAULT_PTT_HOTKEY = "Ctrl+Shift+Space";
+
+export type PttHotkey = string | null;
+
+export const TRANSCRIPT_DELIVERY_MODES = ["auto_submit", "manual_confirm"] as const;
+export type TranscriptDeliveryMode = (typeof TRANSCRIPT_DELIVERY_MODES)[number];
+export const DEFAULT_TRANSCRIPT_DELIVERY_MODE: TranscriptDeliveryMode = "auto_submit";
+
+export const VAD_MODES = ["silero", "rms"] as const;
+export type VadMode = (typeof VAD_MODES)[number];
+export const DEFAULT_VAD_MODE: VadMode = "silero";
+
+export const VAD_SENSITIVITY_MIN = 0.05;
+export const VAD_SENSITIVITY_MAX = 0.95;
+export const DEFAULT_VAD_SENSITIVITY = 0.5;
+
+export const VAD_HANGOVER_MS_MIN = 100;
+export const VAD_HANGOVER_MS_MAX = 2000;
+export const DEFAULT_VAD_HANGOVER_MS = 320;
+
+export const DEFAULT_BARGE_IN_ENABLED = true;
+export const BARGE_IN_SENSITIVITY_MIN = 0;
+export const BARGE_IN_SENSITIVITY_MAX = 1;
+export const DEFAULT_BARGE_IN_SENSITIVITY = 0.5;
+
+export const ASR_LOCALE_PATTERN = /^(?:auto|[A-Za-z]{2,8}(?:-[A-Za-z0-9]{2,16}){0,3})$/;
+export const ASR_LOCALE_MAX_LENGTH = 64;
+export type AsrLocale = string | null;
+
+export const OUTPUT_VOLUME_MIN = 0;
+export const OUTPUT_VOLUME_MAX = 1;
+export const DEFAULT_OUTPUT_VOLUME = 1;
+
+export const SPEECH_SPEED_MIN = 0.5;
+export const SPEECH_SPEED_MAX = 2;
+export const DEFAULT_SPEECH_SPEED = 1;
+
+export const SPEECH_PITCH_MIN = 0.5;
+export const SPEECH_PITCH_MAX = 2;
+export const DEFAULT_SPEECH_PITCH = 1;
+
+export const DEFAULT_STRIP_ACTION_BEATS = true;
+export const DEFAULT_GAME_SURFACE_TTS_ENABLED = true;
+
 export type VoiceCloudTtsConsent = PlayerPreferenceConsentState;
 
 /**
@@ -225,6 +273,32 @@ export type PlayerPreference = Readonly<{
   memoryCollectionDecidedAtMs?: number | null;
   /** Whether background reflection periodically runs native Magic Context curate after new memories accumulate; defaults to false. */
   autoCurateMemories?: boolean;
+  /** Push-to-talk hotkey binding; null means the product default ("Ctrl+Shift+Space"). */
+  pttHotkey?: PttHotkey;
+  /** How a final Voice transcript is delivered to Chat; absent means auto_submit. */
+  transcriptDeliveryMode?: TranscriptDeliveryMode;
+  /** Voice activity detector mode; absent means silero. */
+  vadMode?: VadMode;
+  /** Voice activity detector sensitivity in 0.05..0.95; absent means 0.5. */
+  vadSensitivity?: number;
+  /** Voice activity detector hangover in milliseconds (100..2000); absent means 320. */
+  vadHangoverMs?: number;
+  /** Whether barge-in interruption is enabled; absent means true. */
+  bargeInEnabled?: boolean;
+  /** Barge-in sensitivity in 0..1; absent means 0.5. */
+  bargeInSensitivity?: number;
+  /** ASR locale tag ("auto" or bounded BCP-47), or null for the default; absent means null. */
+  asrLocale?: AsrLocale;
+  /** Speech output volume in 0..1; absent means 1. */
+  outputVolume?: number;
+  /** Speech speed multiplier in 0.5..2.0; absent means 1.0. */
+  speechSpeed?: number;
+  /** Speech pitch multiplier in 0.5..2.0; absent means 1.0. */
+  speechPitch?: number;
+  /** Whether to strip action beats from spoken text; absent means true. */
+  stripActionBeats?: boolean;
+  /** Whether Game surface TTS playback is enabled; absent means true. */
+  gameSurfaceTtsEnabled?: boolean;
 }>;
 
 /**
@@ -246,7 +320,23 @@ export type PlayerPreferenceUpdate =
   | Readonly<{ action: "setLocalEmbedding"; enabled: boolean }>
   | Readonly<{ action: "setMemoryCollectionConsent"; consent: "accepted" | "revoked" }>
   | Readonly<{ action: "setAutoCurateMemories"; enabled: boolean }>
-  | Readonly<{ action: "setSamplingTemperature"; temperature: SamplingTemperature }>;
+  | Readonly<{ action: "setSamplingTemperature"; temperature: SamplingTemperature }>
+  | Readonly<{
+      action: "setVoiceSettings";
+      pttHotkey?: PttHotkey;
+      transcriptDeliveryMode?: TranscriptDeliveryMode;
+      vadMode?: VadMode;
+      vadSensitivity?: number;
+      vadHangoverMs?: number;
+      bargeInEnabled?: boolean;
+      bargeInSensitivity?: number;
+      asrLocale?: AsrLocale;
+      outputVolume?: number;
+      speechSpeed?: number;
+      speechPitch?: number;
+      stripActionBeats?: boolean;
+      gameSurfaceTtsEnabled?: boolean;
+    }>;
 
 export type PlayerPreferenceVoiceInputUpdate =
   | Readonly<{ action: "setInputDevice"; inputDevice: VoiceInputDevice }>
@@ -278,6 +368,19 @@ type StoredPlayerPreference = Readonly<{
   memoryCollectionDecidedAtMs: number | null;
   autoCurateMemories: boolean;
   samplingTemperature: SamplingTemperature;
+  pttHotkey: PttHotkey;
+  transcriptDeliveryMode: TranscriptDeliveryMode;
+  vadMode: VadMode;
+  vadSensitivity: number;
+  vadHangoverMs: number;
+  bargeInEnabled: boolean;
+  bargeInSensitivity: number;
+  asrLocale: AsrLocale;
+  outputVolume: number;
+  speechSpeed: number;
+  speechPitch: number;
+  stripActionBeats: boolean;
+  gameSurfaceTtsEnabled: boolean;
 }>;
 
 export class PlayerPreferenceRevisionConflict extends Error {
@@ -486,6 +589,19 @@ const DEFAULT_PLAYER_PREFERENCE: StoredPlayerPreference = Object.freeze({
   memoryCollectionDecidedAtMs: null,
   autoCurateMemories: false,
   samplingTemperature: null,
+  pttHotkey: null,
+  transcriptDeliveryMode: DEFAULT_TRANSCRIPT_DELIVERY_MODE,
+  vadMode: DEFAULT_VAD_MODE,
+  vadSensitivity: DEFAULT_VAD_SENSITIVITY,
+  vadHangoverMs: DEFAULT_VAD_HANGOVER_MS,
+  bargeInEnabled: DEFAULT_BARGE_IN_ENABLED,
+  bargeInSensitivity: DEFAULT_BARGE_IN_SENSITIVITY,
+  asrLocale: null,
+  outputVolume: DEFAULT_OUTPUT_VOLUME,
+  speechSpeed: DEFAULT_SPEECH_SPEED,
+  speechPitch: DEFAULT_SPEECH_PITCH,
+  stripActionBeats: DEFAULT_STRIP_ACTION_BEATS,
+  gameSurfaceTtsEnabled: DEFAULT_GAME_SURFACE_TTS_ENABLED,
 });
 
 function applyPreferenceUpdate(
@@ -545,6 +661,26 @@ function applyPreferenceUpdate(
       return Object.freeze({ ...current, revision, autoCurateMemories: update.enabled });
     case "setSamplingTemperature":
       return Object.freeze({ ...current, revision, samplingTemperature: update.temperature });
+    case "setVoiceSettings":
+      return Object.freeze({
+        ...current,
+        revision,
+        ...(update.pttHotkey === undefined ? {} : { pttHotkey: update.pttHotkey }),
+        ...(update.transcriptDeliveryMode === undefined
+          ? {}
+          : { transcriptDeliveryMode: update.transcriptDeliveryMode }),
+        ...(update.vadMode === undefined ? {} : { vadMode: update.vadMode }),
+        ...(update.vadSensitivity === undefined ? {} : { vadSensitivity: update.vadSensitivity }),
+        ...(update.vadHangoverMs === undefined ? {} : { vadHangoverMs: update.vadHangoverMs }),
+        ...(update.bargeInEnabled === undefined ? {} : { bargeInEnabled: update.bargeInEnabled }),
+        ...(update.bargeInSensitivity === undefined ? {} : { bargeInSensitivity: update.bargeInSensitivity }),
+        ...(update.asrLocale === undefined ? {} : { asrLocale: update.asrLocale }),
+        ...(update.outputVolume === undefined ? {} : { outputVolume: update.outputVolume }),
+        ...(update.speechSpeed === undefined ? {} : { speechSpeed: update.speechSpeed }),
+        ...(update.speechPitch === undefined ? {} : { speechPitch: update.speechPitch }),
+        ...(update.stripActionBeats === undefined ? {} : { stripActionBeats: update.stripActionBeats }),
+        ...(update.gameSurfaceTtsEnabled === undefined ? {} : { gameSurfaceTtsEnabled: update.gameSurfaceTtsEnabled }),
+      });
     default:
       return assertNever(update);
   }
@@ -573,6 +709,19 @@ function project(value: StoredPlayerPreference): PlayerPreference {
     memoryCollectionDecidedAtMs: value.memoryCollectionDecidedAtMs,
     autoCurateMemories: value.autoCurateMemories,
     samplingTemperature: value.samplingTemperature,
+    pttHotkey: value.pttHotkey,
+    transcriptDeliveryMode: value.transcriptDeliveryMode,
+    vadMode: value.vadMode,
+    vadSensitivity: value.vadSensitivity,
+    vadHangoverMs: value.vadHangoverMs,
+    bargeInEnabled: value.bargeInEnabled,
+    bargeInSensitivity: value.bargeInSensitivity,
+    asrLocale: value.asrLocale,
+    outputVolume: value.outputVolume,
+    speechSpeed: value.speechSpeed,
+    speechPitch: value.speechPitch,
+    stripActionBeats: value.stripActionBeats,
+    gameSurfaceTtsEnabled: value.gameSurfaceTtsEnabled,
   });
 }
 
@@ -599,6 +748,35 @@ const STORED_PLAYER_PREFERENCE_KEYS = [
   "memoryCollectionDecidedAtMs",
   "autoCurateMemories",
   "samplingTemperature",
+  "pttHotkey",
+  "transcriptDeliveryMode",
+  "vadMode",
+  "vadSensitivity",
+  "vadHangoverMs",
+  "bargeInEnabled",
+  "bargeInSensitivity",
+  "asrLocale",
+  "outputVolume",
+  "speechSpeed",
+  "speechPitch",
+  "stripActionBeats",
+  "gameSurfaceTtsEnabled",
+] as const;
+
+const VOICE_SETTINGS_FIELD_KEYS = [
+  "pttHotkey",
+  "transcriptDeliveryMode",
+  "vadMode",
+  "vadSensitivity",
+  "vadHangoverMs",
+  "bargeInEnabled",
+  "bargeInSensitivity",
+  "asrLocale",
+  "outputVolume",
+  "speechSpeed",
+  "speechPitch",
+  "stripActionBeats",
+  "gameSurfaceTtsEnabled",
 ] as const;
 
 function hasValidRequiredStoredFields(value: Record<string, unknown>): boolean {
@@ -631,7 +809,20 @@ function hasValidOptionalStoredFields(value: Record<string, unknown>, present: R
       value.memoryCollectionConsent === "accepted" ||
       value.memoryCollectionConsent === "revoked") &&
     (!present.memoryCollectionDecidedAtMs || isDecisionTimeOrNull(value.memoryCollectionDecidedAtMs)) &&
-    (!present.autoCurateMemories || typeof value.autoCurateMemories === "boolean")
+    (!present.autoCurateMemories || typeof value.autoCurateMemories === "boolean") &&
+    (!present.pttHotkey || isPttHotkey(value.pttHotkey)) &&
+    (!present.transcriptDeliveryMode || isTranscriptDeliveryMode(value.transcriptDeliveryMode)) &&
+    (!present.vadMode || isVadMode(value.vadMode)) &&
+    (!present.vadSensitivity || isVadSensitivity(value.vadSensitivity)) &&
+    (!present.vadHangoverMs || isVadHangoverMs(value.vadHangoverMs)) &&
+    (!present.bargeInEnabled || typeof value.bargeInEnabled === "boolean") &&
+    (!present.bargeInSensitivity || isBargeInSensitivity(value.bargeInSensitivity)) &&
+    (!present.asrLocale || isAsrLocale(value.asrLocale)) &&
+    (!present.outputVolume || isUnitInterval(value.outputVolume)) &&
+    (!present.speechSpeed || isSpeechSpeed(value.speechSpeed)) &&
+    (!present.speechPitch || isSpeechPitch(value.speechPitch)) &&
+    (!present.stripActionBeats || typeof value.stripActionBeats === "boolean") &&
+    (!present.gameSurfaceTtsEnabled || typeof value.gameSurfaceTtsEnabled === "boolean")
   );
 }
 
@@ -681,6 +872,7 @@ function validateStored(value: unknown): StoredPlayerPreference {
     micConsent: hasMicConsent,
     micDecidedAtMs: hasMicDecidedAtMs,
   };
+  for (const key of VOICE_SETTINGS_FIELD_KEYS) optionalStoredKeyPresent[key] = Object.hasOwn(value, key);
   if (
     !hasValidRequiredStoredFields(value) ||
     !hasValidOptionalStoredFields(value, optionalStoredKeyPresent) ||
@@ -729,6 +921,31 @@ function validateStored(value: unknown): StoredPlayerPreference {
       : null,
     autoCurateMemories: hasAutoCurateMemories ? (value.autoCurateMemories as boolean) : false,
     samplingTemperature: value.samplingTemperature as SamplingTemperature,
+    pttHotkey: optionalStoredKeyPresent.pttHotkey ? (value.pttHotkey as PttHotkey) : null,
+    transcriptDeliveryMode: optionalStoredKeyPresent.transcriptDeliveryMode
+      ? (value.transcriptDeliveryMode as TranscriptDeliveryMode)
+      : DEFAULT_TRANSCRIPT_DELIVERY_MODE,
+    vadMode: optionalStoredKeyPresent.vadMode ? (value.vadMode as VadMode) : DEFAULT_VAD_MODE,
+    vadSensitivity: optionalStoredKeyPresent.vadSensitivity
+      ? (value.vadSensitivity as number)
+      : DEFAULT_VAD_SENSITIVITY,
+    vadHangoverMs: optionalStoredKeyPresent.vadHangoverMs ? (value.vadHangoverMs as number) : DEFAULT_VAD_HANGOVER_MS,
+    bargeInEnabled: optionalStoredKeyPresent.bargeInEnabled
+      ? (value.bargeInEnabled as boolean)
+      : DEFAULT_BARGE_IN_ENABLED,
+    bargeInSensitivity: optionalStoredKeyPresent.bargeInSensitivity
+      ? (value.bargeInSensitivity as number)
+      : DEFAULT_BARGE_IN_SENSITIVITY,
+    asrLocale: optionalStoredKeyPresent.asrLocale ? (value.asrLocale as AsrLocale) : null,
+    outputVolume: optionalStoredKeyPresent.outputVolume ? (value.outputVolume as number) : DEFAULT_OUTPUT_VOLUME,
+    speechSpeed: optionalStoredKeyPresent.speechSpeed ? (value.speechSpeed as number) : DEFAULT_SPEECH_SPEED,
+    speechPitch: optionalStoredKeyPresent.speechPitch ? (value.speechPitch as number) : DEFAULT_SPEECH_PITCH,
+    stripActionBeats: optionalStoredKeyPresent.stripActionBeats
+      ? (value.stripActionBeats as boolean)
+      : DEFAULT_STRIP_ACTION_BEATS,
+    gameSurfaceTtsEnabled: optionalStoredKeyPresent.gameSurfaceTtsEnabled
+      ? (value.gameSurfaceTtsEnabled as boolean)
+      : DEFAULT_GAME_SURFACE_TTS_ENABLED,
   });
 }
 
@@ -795,7 +1012,93 @@ function isAppearanceAndSystemUpdate(value: Record<string, unknown>): boolean {
 
 function isUpdate(value: unknown): value is PlayerPreferenceAcceptedUpdate {
   if (!record(value) || typeof value.action !== "string") return false;
-  return isIdentityUpdate(value) || isVoiceInputUpdate(value) || isAppearanceAndSystemUpdate(value);
+  return (
+    isIdentityUpdate(value) ||
+    isVoiceInputUpdate(value) ||
+    isAppearanceAndSystemUpdate(value) ||
+    isVoiceSettingsUpdate(value)
+  );
+}
+
+const isBoolean = (value: unknown): boolean => typeof value === "boolean";
+
+const VOICE_SETTINGS_FIELD_VALIDATORS: Readonly<Record<string, (value: unknown) => boolean>> = {
+  pttHotkey: isPttHotkey,
+  transcriptDeliveryMode: isTranscriptDeliveryMode,
+  vadMode: isVadMode,
+  vadSensitivity: isVadSensitivity,
+  vadHangoverMs: isVadHangoverMs,
+  bargeInEnabled: isBoolean,
+  bargeInSensitivity: isBargeInSensitivity,
+  asrLocale: isAsrLocale,
+  outputVolume: isUnitInterval,
+  speechSpeed: isSpeechSpeed,
+  speechPitch: isSpeechPitch,
+  stripActionBeats: isBoolean,
+  gameSurfaceTtsEnabled: isBoolean,
+};
+
+function isVoiceSettingsUpdate(value: Record<string, unknown>): boolean {
+  if (value.action !== "setVoiceSettings") return false;
+  for (const key of Object.keys(value)) {
+    if (key === "action") continue;
+    const validate = VOICE_SETTINGS_FIELD_VALIDATORS[key];
+    if (validate === undefined || !validate(value[key])) return false;
+  }
+  return true;
+}
+
+function isPttHotkey(value: unknown): value is PttHotkey {
+  if (value === null) return true;
+  if (typeof value !== "string" || value.length === 0 || value.length > PTT_HOTKEY_MAX_LENGTH) return false;
+  if (!PTT_HOTKEY_PATTERN.test(value)) return false;
+  if (/^(?:Ctrl|Alt|Shift|Win)\+/.test(value)) return true;
+  return !/^(?:[A-Z0-9]|Space)$/.test(value);
+}
+
+function isTranscriptDeliveryMode(value: unknown): value is TranscriptDeliveryMode {
+  return typeof value === "string" && (TRANSCRIPT_DELIVERY_MODES as readonly string[]).includes(value);
+}
+
+function isVadMode(value: unknown): value is VadMode {
+  return typeof value === "string" && (VAD_MODES as readonly string[]).includes(value);
+}
+
+function isFiniteNumberInRange(value: unknown, minimum: number, maximum: number): value is number {
+  return typeof value === "number" && Number.isFinite(value) && value >= minimum && value <= maximum;
+}
+
+function isVadSensitivity(value: unknown): value is number {
+  return isFiniteNumberInRange(value, VAD_SENSITIVITY_MIN, VAD_SENSITIVITY_MAX);
+}
+
+function isVadHangoverMs(value: unknown): value is number {
+  return (
+    typeof value === "number" && Number.isInteger(value) && value >= VAD_HANGOVER_MS_MIN && value <= VAD_HANGOVER_MS_MAX
+  );
+}
+
+function isBargeInSensitivity(value: unknown): value is number {
+  return isFiniteNumberInRange(value, BARGE_IN_SENSITIVITY_MIN, BARGE_IN_SENSITIVITY_MAX);
+}
+
+function isAsrLocale(value: unknown): value is AsrLocale {
+  return (
+    value === null ||
+    (typeof value === "string" && value.length <= ASR_LOCALE_MAX_LENGTH && ASR_LOCALE_PATTERN.test(value))
+  );
+}
+
+function isUnitInterval(value: unknown): value is number {
+  return isFiniteNumberInRange(value, OUTPUT_VOLUME_MIN, OUTPUT_VOLUME_MAX);
+}
+
+function isSpeechSpeed(value: unknown): value is number {
+  return isFiniteNumberInRange(value, SPEECH_SPEED_MIN, SPEECH_SPEED_MAX);
+}
+
+function isSpeechPitch(value: unknown): value is number {
+  return isFiniteNumberInRange(value, SPEECH_PITCH_MIN, SPEECH_PITCH_MAX);
 }
 
 function isLocale(value: unknown): value is CompanionLocale {

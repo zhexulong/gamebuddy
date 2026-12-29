@@ -38,6 +38,7 @@ export type StreamingSpeechPipelineOptions = Readonly<{
   mixer: Mixer;
   sampleRate?: number;
   locale?: string;
+  stripActionBeats?: boolean;
   onLatencyTelemetry?: VoiceLatencyTelemetrySink;
 }>;
 
@@ -81,7 +82,10 @@ type SentenceSlot = {
 
 export async function createStreamingSpeechPipeline(options: StreamingSpeechPipelineOptions): Promise<StreamingSpeechPipeline> {
   const sampleRate = options.sampleRate ?? 16_000;
-  const chunker = new StreamingSentenceChunker(options.locale ?? "zh-CN");
+  const chunker = new StreamingSentenceChunker(
+    options.locale ?? "zh-CN",
+    options.stripActionBeats === undefined ? {} : { stripActionBeats: options.stripActionBeats },
+  );
   const microQueue: QueuedMicroChunk[] = [];
   const slots: SentenceSlot[] = [];
   let currentPlayback: PlaybackBinding | undefined;

@@ -8,6 +8,7 @@ import {
   DEFAULT_MIN_SPEECH_RMS,
   LOCAL_RMS_GATE_MODEL_REVISION,
   LOCAL_RMS_GATE_PROVIDER_ID,
+  minSpeechRmsForVadSensitivity,
   type Mixer,
   type SpeechJob,
   type TtsProvider,
@@ -432,4 +433,139 @@ test("v1 queue latency telemetry emits allowlisted IDs and timestamps only", asy
     assert.ok((VOICE_LATENCY_TELEMETRY_FIELDS as readonly string[]).includes(key), key);
   }
   assert.equal(JSON.stringify(record).includes("你好"), false);
+});
+
+test("VAD sensitivity maps the speech RMS threshold around DEFAULT_MIN_SPEECH_RMS and honors env/options", async () => {
+  assert.equal(minSpeechRmsForVadSensitivity(0.95), 120);
+  assert.equal(minSpeechRmsForVadSensitivity(0.5), 500);
+  assert.equal(minSpeechRmsForVadSensitivity(0.05), 1500);
+  assert.throws(() => minSpeechRmsForVadSensitivity(0.04), /invalid_vad_sensitivity/);
+  assert.throws(() => minSpeechRmsForVadSensitivity(0.96), /invalid_vad_sensitivity/);
+  const previous = process.env.GAMEBUDDY_VOICE_VAD_SENSITIVITY;
+  try {
+    delete process.env.GAMEBUDDY_VOICE_VAD_SENSITIVITY;
+    const defaultGateway = new VoiceGatewayCore(asr, tts, mixer());
+    assert.equal(defaultGateway.minSpeechRms, DEFAULT_MIN_SPEECH_RMS);
+
+    process.env.GAMEBUDDY_VOICE_VAD_SENSITIVITY = "0.95";
+    const sensitive = new VoiceGatewayCore(asr, tts, mixer());
+    assert.equal(sensitive.minSpeechRms, 120);
+    sensitive.startPtt("vad_session", "vad_input_high");
+    sensitive.pushPcm(loudPcm([300, 300, 300]));
+    assert.equal(await sensitive.stopPtt(), "去农场看看");
+
+    defaultGateway.startPtt("vad_session", "vad_input_default");
+    defaultGateway.pushPcm(loudPcm([300, 300, 300]));
+    assert.equal(await defaultGateway.stopPtt(), null);
+
+    process.env.GAMEBUDDY_VOICE_VAD_SENSITIVITY = "0.05";
+    const insensitive = new VoiceGatewayCore(asr, tts, mixer());
+    assert.equal(insensitive.minSpeechRms, 1500);
+    insensitive.startPtt("vad_session", "vad_input_low");
+    insensitive.pushPcm(loudPcm([800, 800, 800]));
+    assert.equal(await insensitive.stopPtt(), null);
+
+    process.env.GAMEBUDDY_VOICE_VAD_SENSITIVITY = "not-a-number";
+    assert.equal(new VoiceGatewayCore(asr, tts, mixer()).minSpeechRms, DEFAULT_MIN_SPEECH_RMS);
+  } finally {
+    if (previous === undefined) delete process.env.GAMEBUDDY_VOICE_VAD_SENSITIVITY;
+    else process.env.GAMEBUDDY_VOICE_VAD_SENSITIVITY = previous;
+  }
+  assert.equal(new VoiceGatewayCore(asr, tts, mixer(), { vadSensitivity: 0.95 }).minSpeechRms, 120);
+  assert.equal(new VoiceGatewayCore(asr, tts, mixer(), { minSpeechRms: 777 }).minSpeechRms, 777);
+});
+
+test("barge-in toggle cancels active speech only when enabled", async () => {
+  const previous = process.env.GAMEBUDDY_VOICE_BARGE_IN_ENABLED;
+  try {
+    delete process.env.GAMEBUDDY_VOICE_BARGE_IN_ENABLED;
+    assert.equal(new VoiceGatewayCore(asr, tts, mixer()).bargeInEnabled, true);
+    process.env.GAMEBUDDY_VOICE_BARGE_IN_ENABLED = "0";
+    assert.equal(new VoiceGatewayCore(asr, tts, mixer()).bargeInEnabled, false);
+    process.env.GAMEBUDDY_VOICE_BARGE_IN_ENABLED = "false";
+    assert.equal(new VoiceGatewayCore(asr, tts, mixer()).bargeInEnabled, false);
+    process.env.GAMEBUDDY_VOICE_BARGE_IN_ENABLED = "1";
+    assert.equal(new VoiceGatewayCore(asr, tts, mixer()).bargeInEnabled, true);
+  } finally {
+    if (previous === undefined) delete process.env.GAMEBUDDY_VOICE_BARGE_IN_ENABLED;
+    else process.env.GAMEBUDDY_VOICE_BARGE_IN_ENABLED = previous;
+  }
+
+  const release = deferred<void>();
+  const waitingTts: TtsProvider = {
+    providerId: "waiting-tts",
+    modelRevision: "v1",
+    ready: true,
+    async *synthesize(_job, signal) {
+      await release.promise;
+      if (!signal.aborted) yield new Uint8Array([9, 0]);
+    },
+  };
+  const enabledMixer = mixer();
+  const enabled = new VoiceGatewayCore(asr, waitingTts, enabledMixer, { bargeInEnabled: true });
+  enabled.queueSpeech(job(enabled.epoch, { jobId: "job_barge_in" }));
+  const draining = enabled.drain();
+  await new Promise((resolvePromise) => setImmediate(resolvePromise));
+  enabled.startPtt("barge_session", "barge_input");
+  assert.equal(enabledMixer.stopped, 1);
+  assert.equal(
+    enabled.events.some(
+      (event) =>
+        event.type === "speech_state" &&
+        event.jobId === "job_barge_in" &&
+        event.state === "cancelled" &&
+        event.reasonCode === "barge_in",
+    ),
+    true,
+  );
+  release.resolve();
+  await draining;
+  assert.equal(enabledMixer.played, 0);
+  enabled.cancelCapture();
+
+  const releaseKeep = deferred<void>();
+  const keptTts: TtsProvider = {
+    providerId: "waiting-tts",
+    modelRevision: "v1",
+    ready: true,
+    async *synthesize(_job, signal) {
+      await releaseKeep.promise;
+      if (!signal.aborted) yield new Uint8Array([9, 0]);
+    },
+  };
+  const keptMixer = mixer();
+  const disabled = new VoiceGatewayCore(asr, keptTts, keptMixer, { bargeInEnabled: false });
+  disabled.queueSpeech(job(disabled.epoch, { jobId: "job_keep" }));
+  const keeping = disabled.drain();
+  await new Promise((resolvePromise) => setImmediate(resolvePromise));
+  disabled.startPtt("barge_session", "barge_input_disabled");
+  assert.equal(
+    disabled.events.some((event) => event.type === "speech_state" && event.state === "cancelled"),
+    false,
+  );
+  assert.equal(keptMixer.stopped, 0);
+  releaseKeep.resolve();
+  await keeping;
+  assert.equal(keptMixer.played, 1);
+  disabled.cancelCapture();
+});
+
+test("defaultLocale applies when ptt_start omits locale and explicit locale still wins", async () => {
+  const seen: string[] = [];
+  const localeAsr: AsrProvider = {
+    providerId: "locale-asr",
+    modelRevision: "v1",
+    async transcribe(_pcm, locale) {
+      seen.push(locale);
+      return "ok";
+    },
+  };
+  const gateway = new VoiceGatewayCore(localeAsr, tts, mixer(), { defaultLocale: "ja-JP" });
+  gateway.startPtt("locale_session", "locale_input_default");
+  gateway.pushPcm(loudPcm());
+  await gateway.stopPtt();
+  gateway.startPtt("locale_session", "locale_input_explicit", "en-US");
+  gateway.pushPcm(loudPcm());
+  await gateway.stopPtt();
+  assert.deepEqual(seen, ["ja-JP", "en-US"]);
 });

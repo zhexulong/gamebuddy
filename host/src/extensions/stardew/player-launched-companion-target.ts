@@ -45,6 +45,8 @@ export type PlayerLaunchedCompanionTargetOptions = Readonly<{
   identityProfilePath: string;
   sessionRoot: string;
   game: SemanticGameProductionAuthority;
+  /** Optional Host-gated streaming speech sink for Game turns. */
+  gameSpeechSink?: import("../../voice.js").ChatVoiceSpeechPublisher;
   /**
    * Headless operational-gate mode. When supplied, the materialized Game
    * runtime arms the source-owned gate evidence projection for this nonce,
@@ -135,9 +137,12 @@ export function createPlayerLaunchedCompanionTarget(
   const materializer = createStardewOwnedFarmhandGameSessionMaterializer(
     options.manifest,
     options.game,
-    options.operationalGate === undefined
-      ? undefined
-      : Object.freeze({ gameOperationalGateNonceSha256: options.operationalGate.nonceSha256 }),
+    Object.freeze({
+      ...(options.operationalGate === undefined
+        ? {}
+        : { gameOperationalGateNonceSha256: options.operationalGate.nonceSha256 }),
+      ...(options.gameSpeechSink === undefined ? {} : { gameSpeechSink: options.gameSpeechSink }),
+    }),
   );
   type OperationalWaiter = Readonly<{
     resolve(runtime: PlayerLaunchedOperationalGateRuntime): void;

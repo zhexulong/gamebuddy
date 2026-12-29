@@ -307,3 +307,21 @@ test("StreamingSentenceChunker keeps tag-only expressions attached to following 
   assert.deepEqual(collect(loneTag, [{ text: "（笑）\n", atMs: 0 }]), []);
   assert.deepEqual(loneTag.flush(), []);
 });
+test("StreamingSentenceChunker can preserve action beats and long parenthesized narration while stripping reasoning", () => {
+  const chunker = new StreamingSentenceChunker("zh-CN", { stripActionBeats: false });
+  const chunks = collect(chunker, [
+    {
+      text: "\u003cthinking>推理不能念\u003c/thinking>*她笑着* 你好。（她慢慢走到窗边）今天有雨。",
+      atMs: 0,
+    },
+  ]);
+  assert.deepEqual(chunks, [
+    { text: "*她笑着* 你好。（她慢慢走到窗边）今天有雨。", complete: true },
+  ]);
+
+  const reasoningOnly = new StreamingSentenceChunker("zh-CN", { stripActionBeats: false });
+  assert.deepEqual(
+    collect(reasoningOnly, [{ text: "（思考：这段不能念出来）你好。", atMs: 0 }]),
+    [{ text: "你好。", complete: true }],
+  );
+});

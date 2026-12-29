@@ -16,6 +16,21 @@ export { REQUIRED_PCM_FORMAT } from "@gamebuddy/voice-protocol";
 export const LOCAL_RMS_GATE_PROVIDER_ID = "local-rms-gate";
 export const LOCAL_RMS_GATE_MODEL_REVISION = "rms-v1";
 export const DEFAULT_MIN_SPEECH_RMS = 500;
+export const DEFAULT_VAD_SENSITIVITY = 0.5;
+export const MIN_VAD_SENSITIVITY = 0.05;
+export const MAX_VAD_SENSITIVITY = 0.95;
+
+export function minSpeechRmsForVadSensitivity(sensitivity: number): number {
+  if (!Number.isFinite(sensitivity) || sensitivity < MIN_VAD_SENSITIVITY || sensitivity > MAX_VAD_SENSITIVITY) {
+    throw new Error("invalid_vad_sensitivity");
+  }
+  if (sensitivity >= DEFAULT_VAD_SENSITIVITY) {
+    const ratio = (sensitivity - DEFAULT_VAD_SENSITIVITY) / (MAX_VAD_SENSITIVITY - DEFAULT_VAD_SENSITIVITY);
+    return Math.round(DEFAULT_MIN_SPEECH_RMS + ratio * (120 - DEFAULT_MIN_SPEECH_RMS));
+  }
+  const ratio = (DEFAULT_VAD_SENSITIVITY - sensitivity) / (DEFAULT_VAD_SENSITIVITY - MIN_VAD_SENSITIVITY);
+  return Math.round(DEFAULT_MIN_SPEECH_RMS + ratio * (1500 - DEFAULT_MIN_SPEECH_RMS));
+}
 
 export function computePcm16Rms(pcm16: Uint8Array): number {
   const sampleCount = Math.floor(pcm16.byteLength / 2);
@@ -60,7 +75,30 @@ export interface Mixer {
 export type VoiceGatewayCoreOptions = Readonly<{
   onLatencyTelemetry?: VoiceLatencyTelemetrySink;
   captureReady?: boolean;
+  defaultLocale?: string;
+  minSpeechRms?: number;
+  vadSensitivity?: number;
+  bargeInEnabled?: boolean;
 }>;
+
+function parseVadSensitivity(value: unknown): number | undefined {
+  const parsed =
+    typeof value === "number"
+      ? value
+      : typeof value === "string" && value.trim().length > 0
+        ? Number(value.trim())
+        : Number.NaN;
+  if (!Number.isFinite(parsed) || parsed < MIN_VAD_SENSITIVITY || parsed > MAX_VAD_SENSITIVITY) return undefined;
+  return parsed;
+}
+
+function parseBooleanToggle(value: string | undefined, fallback: boolean): boolean {
+  if (value === undefined) return fallback;
+  const normalized = value.trim().toLowerCase();
+  if (normalized === "0" || normalized === "false") return false;
+  if (normalized === "1" || normalized === "true") return true;
+  return fallback;
+}
 
 type Capture = {
   sessionId: string;
@@ -94,6 +132,9 @@ export class VoiceGatewayCore {
   #eventBase = 0;
   readonly #onLatencyTelemetry: VoiceLatencyTelemetrySink;
   readonly #captureReady: boolean;
+  readonly #defaultLocale: string;
+  readonly #minSpeechRms: number;
+  readonly #bargeInEnabled: boolean;
 
   public constructor(asr: AsrProvider, tts: TtsProvider, mixer: Mixer, options: VoiceGatewayCoreOptions = {}) {
     this.#asr = asr;
@@ -101,6 +142,29 @@ export class VoiceGatewayCore {
     this.#mixer = mixer;
     this.#onLatencyTelemetry = options.onLatencyTelemetry ?? NOOP_LATENCY_TELEMETRY;
     this.#captureReady = options.captureReady === true;
+    const configuredLocale =
+      typeof options.defaultLocale === "string" && options.defaultLocale.length > 0
+        ? options.defaultLocale
+        : (process.env.GAMEBUDDY_VOICE_ASR_LOCALE?.trim() ?? "");
+    this.#defaultLocale = /^[A-Za-z0-9_-]{1,32}$/.test(configuredLocale) ? configuredLocale : "zh-CN";
+    const explicitThreshold =
+      typeof options.minSpeechRms === "number" && Number.isFinite(options.minSpeechRms) && options.minSpeechRms >= 0
+        ? options.minSpeechRms
+        : undefined;
+    const sensitivity =
+      parseVadSensitivity(options.vadSensitivity) ?? parseVadSensitivity(process.env.GAMEBUDDY_VOICE_VAD_SENSITIVITY);
+    this.#minSpeechRms =
+      explicitThreshold ?? (sensitivity === undefined ? DEFAULT_MIN_SPEECH_RMS : minSpeechRmsForVadSensitivity(sensitivity));
+    this.#bargeInEnabled =
+      typeof options.bargeInEnabled === "boolean"
+        ? options.bargeInEnabled
+        : parseBooleanToggle(process.env.GAMEBUDDY_VOICE_BARGE_IN_ENABLED, true);
+  }
+  public get minSpeechRms(): number {
+    return this.#minSpeechRms;
+  }
+  public get bargeInEnabled(): boolean {
+    return this.#bargeInEnabled;
   }
   public get epoch(): number {
     return this.#epoch;
@@ -184,9 +248,10 @@ export class VoiceGatewayCore {
     return Object.freeze(capabilities);
   }
 
-  public startPtt(sessionId: string, inputId: string = randomUUID(), locale = "zh-CN"): string {
+  public startPtt(sessionId: string, inputId: string = randomUUID(), locale = this.#defaultLocale): string {
     if (this.#capture !== undefined) throw new Error("capture_already_active");
     if (this.#finalizing.has(inputId)) throw new Error("input_id_collision");
+    this.bargeIn();
     const capture: Capture = {
       sessionId,
       inputId,
@@ -243,7 +308,7 @@ export class VoiceGatewayCore {
     });
     try {
       const pcm16 = concat(capture.chunks);
-      if (computePcm16Rms(pcm16) < DEFAULT_MIN_SPEECH_RMS) {
+      if (computePcm16Rms(pcm16) < this.#minSpeechRms) {
         if (capture.controller.signal.aborted || capture.epoch !== this.#epoch) return null;
         capture.terminalState = "failed";
         this.event({
@@ -423,6 +488,19 @@ export class VoiceGatewayCore {
     this.#mixer.stop();
   }
 
+  private bargeIn(): void {
+    if (!this.#bargeInEnabled) return;
+    for (const job of this.#queue.splice(0)) this.speech(job, "cancelled", "barge_in");
+    let interrupted = false;
+    for (const active of this.#activeSpeech.values()) {
+      if (active.cancelled || !active.job.interruptible) continue;
+      active.cancelled = true;
+      active.controller.abort("barge_in");
+      this.speech(active.job, "cancelled", "barge_in");
+      interrupted = true;
+    }
+    if (interrupted) this.#mixer.stop();
+  }
   private capture(): Capture {
     if (this.#capture === undefined) throw new Error("capture_not_active");
     return this.#capture;

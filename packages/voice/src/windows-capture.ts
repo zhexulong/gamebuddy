@@ -11,8 +11,13 @@ const MAX_CAPTURE_BYTES = 960_000;
 const POWERSHELL_TIMEOUT_MS = 65_000;
 const SCRIPT_PATH = fileURLToPath(new URL("../windows-wavein.ps1", import.meta.url));
 
-export type WindowsInputDevice = Readonly<{ id: string; name: string; isLoopback?: boolean }>;
-export type WindowsInputSelection = "default" | `wavein:${number}`;
+export type WindowsInputDevice = Readonly<{
+  id: string;
+  name: string;
+  isLoopback?: boolean;
+  endpointId?: string;
+}>;
+export type WindowsInputSelection = "default" | `wavein:${number}` | `wasapi:${string}`;
 export type WindowsInputProbe = Readonly<{
   selection: WindowsInputSelection;
   resolvedDevice: WindowsInputDevice;
@@ -512,6 +517,10 @@ class ResidentCaptureSession {
       return;
     }
     if (value.state === "resident_closed") return;
+    if (value.state === "failed" && typeof value.requestId !== "string") {
+      this.fail(residentFailureReason(value.reason));
+      return;
+    }
     if (typeof value.requestId !== "string") {
       this.fail("windows_capture_resident_protocol_error");
       return;
@@ -527,9 +536,7 @@ class ResidentCaptureSession {
       pending.reject(new Error("windows_capture_cancelled"));
       return;
     }
-    const reason = typeof value.reason === "string" && /^[a-z0-9_:-]{1,96}$/i.test(value.reason)
-      ? value.reason
-      : "windows_capture_resident_failed";
+    const reason = residentFailureReason(value.reason);
     pending.reject(new Error(reason));
     this.fail(reason);
   }
@@ -605,6 +612,14 @@ export async function probeWindowsInput(
   validateSelection(selection);
   const text = await run(["-Mode", "probe", "-Device", selection], new AbortController().signal);
   const value: unknown = JSON.parse(text);
+  if (isRecord(value) && value.state === "failed") {
+    throw new Error(
+      typeof value.reason === "string" &&
+        /^(?:endpoint_not_found|input_device_loopback_rejected|invalid_windows_input_device)$/.test(value.reason)
+        ? value.reason
+        : "windows_input_probe_invalid",
+    );
+  }
   if (
     !isRecord(value) ||
     value.state !== "passed" ||
@@ -624,6 +639,7 @@ export async function probeWindowsInput(
       id: value.resolvedDeviceId,
       name: value.resolvedDeviceName,
       ...(value.isLoopback === undefined ? {} : { isLoopback: value.isLoopback }),
+      ...(value.endpointId === undefined ? {} : { endpointId: value.endpointId }),
     });
   } catch {
     throw new Error("windows_input_probe_invalid");
@@ -644,18 +660,23 @@ function parseDevice(value: unknown): WindowsInputDevice {
   if (
     !isRecord(value) ||
     typeof value.id !== "string" ||
-    !/^wavein:(?:default|[0-9]{1,4})$/.test(value.id) ||
+    !/^(?:wavein:(?:default|[0-9]{1,4})|wasapi:[A-Za-z0-9_.{}:-]{1,128})$/.test(value.id) ||
     typeof value.name !== "string" ||
     value.name.trim().length === 0 ||
     value.name.length > 256 ||
-    (value.isLoopback !== undefined && typeof value.isLoopback !== "boolean")
+    (value.isLoopback !== undefined && typeof value.isLoopback !== "boolean") ||
+    (value.endpointId !== undefined && value.endpointId !== "" && !isEndpointIdValue(value.endpointId))
   )
     throw new Error("windows_input_device_list_invalid");
   return Object.freeze({
     id: value.id,
     name: value.name.trim(),
     ...(value.isLoopback === undefined ? {} : { isLoopback: value.isLoopback }),
+    ...(isEndpointIdValue(value.endpointId) ? { endpointId: value.endpointId } : {}),
   });
+}
+function isEndpointIdValue(value: unknown): value is string {
+  return typeof value === "string" && /^[A-Za-z0-9_.{}:-]{1,128}$/.test(value);
 }
 function parseCaptureReceipt(text: string): Readonly<{ resolvedDevice: WindowsInputDevice }> {
   let value: unknown;
@@ -663,6 +684,14 @@ function parseCaptureReceipt(text: string): Readonly<{ resolvedDevice: WindowsIn
     value = JSON.parse(text.trim().replace(/^\uFEFF/, ""));
   } catch {
     value = undefined;
+  }
+  if (isRecord(value) && value.state === "failed") {
+    throw new Error(
+      typeof value.reason === "string" &&
+        /^(?:endpoint_not_found|input_device_loopback_rejected|invalid_windows_input_device)$/.test(value.reason)
+        ? value.reason
+        : "windows_capture_receipt_invalid",
+    );
   }
   if (
     !isRecord(value) ||
@@ -678,6 +707,7 @@ function parseCaptureReceipt(text: string): Readonly<{ resolvedDevice: WindowsIn
         id: value.resolvedDeviceId,
         name: value.resolvedDeviceName,
         ...(value.isLoopback === undefined ? {} : { isLoopback: value.isLoopback }),
+        ...(value.endpointId === undefined ? {} : { endpointId: value.endpointId }),
       }),
     });
   } catch {
@@ -690,8 +720,14 @@ function isExpectedCancellation(error: unknown): boolean {
   );
 }
 function validateSelection(value: string): WindowsInputSelection {
-  if (value === "default" || /^wavein:[0-9]{1,4}$/.test(value)) return value as WindowsInputSelection;
+  if (value === "default" || /^(?:wavein:[0-9]{1,4}|wasapi:[A-Za-z0-9_.{}:-]{1,128})$/.test(value))
+    return value as WindowsInputSelection;
   throw new Error("invalid_windows_input_device");
+}
+function residentFailureReason(value: unknown): string {
+  return typeof value === "string" && /^[a-z0-9_:-]{1,96}$/i.test(value)
+    ? value
+    : "windows_capture_resident_failed";
 }
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -813,11 +849,20 @@ function runPowerShell(arguments_: readonly string[], signal: AbortSignal): Prom
           reject(requestedFailure);
           return;
         }
-        code === 0
-          ? resolvePromise(stdout.trim())
-          : reject(
-              new Error(stderr.trim().length === 0 ? `windows_capture_exit_${code ?? -1}` : "windows_capture_failed"),
-            );
+        if (code === 0) {
+          resolvePromise(stdout.trim());
+          return;
+        }
+        const knownReason = /\b(endpoint_not_found|input_device_loopback_rejected|invalid_windows_input_device)\b/.exec(stderr);
+        reject(
+          new Error(
+            knownReason !== null
+              ? knownReason[1]!
+              : stderr.trim().length === 0
+                ? `windows_capture_exit_${code ?? -1}`
+                : "windows_capture_failed",
+          ),
+        );
       }),
     );
   });

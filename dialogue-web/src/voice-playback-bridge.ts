@@ -84,6 +84,64 @@ export type VoiceAudioWorkletNodeLike = {
 
 export const VOICE_PLAYBACK_HEADROOM_GAIN = 0.72;
 
+export function clampOutputVolume(value: number): number {
+  if (!Number.isFinite(value)) return 1;
+  return Math.max(0, Math.min(1, value));
+}
+
+export async function playVoiceTestSample(
+  options: Readonly<{
+    volume?: number;
+    pitch?: number;
+    durationMs?: number;
+    audioContextFactory?: () => VoicePlaybackAudioContextLike & {
+      createOscillator?: () => {
+        type: string;
+        frequency: { setValueAtTime(value: number, startTime: number): void };
+        connect(destination: unknown): void;
+        start(when?: number): void;
+        stop(when?: number): void;
+      };
+      currentTime?: number;
+    };
+  }> = {},
+): Promise<boolean> {
+  const Ctor = (globalThis as unknown as { AudioContext?: new () => unknown }).AudioContext;
+  const createContext =
+    options.audioContextFactory ??
+    (typeof Ctor === "function"
+      ? () => new Ctor() as VoicePlaybackAudioContextLike & { createOscillator?: () => never; currentTime?: number }
+      : undefined);
+  if (createContext === undefined) return false;
+  const context = createContext();
+  const unregister = registerVoiceAudioContext("playback", context);
+  const durationMs = Math.max(80, Math.min(600, Math.round(options.durationMs ?? 240)));
+  const volume = clampOutputVolume(options.volume ?? 1) * VOICE_PLAYBACK_HEADROOM_GAIN;
+  const pitch = Number.isFinite(options.pitch) ? Math.max(0.5, Math.min(2, options.pitch!)) : 1;
+  try {
+    if (context.state === "suspended" && typeof context.resume === "function") {
+      await context.resume();
+    }
+    const osc = context.createOscillator?.();
+    const gain = context.createGain?.();
+    if (osc === undefined || gain === undefined) return false;
+    const now = typeof context.currentTime === "number" ? context.currentTime : 0;
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(440 * pitch, now);
+    osc.frequency.setValueAtTime(554.37 * pitch, now + durationMs / 2000);
+    gain.gain.value = volume * 0.25;
+    osc.connect(gain);
+    gain.connect(context.destination);
+    osc.start(now);
+    osc.stop(now + durationMs / 1000);
+    await new Promise<void>((resolve) => setTimeout(resolve, durationMs + 30));
+    return true;
+  } finally {
+    unregister();
+    closeVoiceAudioContextSafe(context);
+  }
+}
+
 export type VoiceGainNodeLike = {
   readonly gain: { value: number };
   connect(destination: unknown): unknown;
@@ -171,6 +229,7 @@ export class VoicePlaybackClient {
   #context: VoicePlaybackAudioContextLike | undefined;
   #node: VoiceAudioWorkletNodeLike | undefined;
   #gainNode: VoiceGainNodeLike | undefined;
+  #outputVolume = 1;
   #moduleLoaded = false;
   #unregisterContext: (() => void) | undefined;
   #unregisterDisarm: (() => void) | undefined;
@@ -187,6 +246,17 @@ export class VoicePlaybackClient {
 
   get framesRendered(): number {
     return this.#currentSession?.framesRendered ?? 0;
+  }
+
+  get outputVolume(): number {
+    return this.#outputVolume;
+  }
+
+  setOutputVolume(volume: number): void {
+    this.#outputVolume = clampOutputVolume(volume);
+    if (this.#gainNode !== undefined) {
+      this.#gainNode.gain.value = VOICE_PLAYBACK_HEADROOM_GAIN * this.#outputVolume;
+    }
   }
 
   openPlayback(command: TavernVoicePlaybackOpenCommandV1, csrfToken: string): Promise<TavernVoicePlaybackOpenV1> {
@@ -328,7 +398,7 @@ export class VoicePlaybackClient {
       };
       if (typeof context.createGain === "function") {
         const gainNode = context.createGain();
-        gainNode.gain.value = VOICE_PLAYBACK_HEADROOM_GAIN;
+        gainNode.gain.value = VOICE_PLAYBACK_HEADROOM_GAIN * this.#outputVolume;
         node.connect(gainNode);
         gainNode.connect(context.destination);
         this.#gainNode = gainNode;

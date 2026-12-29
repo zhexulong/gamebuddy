@@ -61,6 +61,7 @@ export type V2RuntimeOptions = Readonly<{
   onEvent(event: VoiceGatewayEventV2): void;
   sampleRate?: number;
   locale?: string;
+  stripActionBeats?: boolean;
   captureReady?: boolean;
   onLatencyTelemetry?: VoiceLatencyTelemetrySink;
 }>;
@@ -76,6 +77,7 @@ export class V2StreamingRuntime {
   readonly #onEvent: (event: VoiceGatewayEventV2) => void;
   readonly #sampleRate: number;
   readonly #locale: string;
+  readonly #stripActionBeats: boolean | undefined;
   readonly #captureReady: boolean;
   readonly #onLatencyTelemetry: VoiceLatencyTelemetrySink | undefined;
   readonly #jobs = new Map<string, JobState>();
@@ -95,6 +97,7 @@ export class V2StreamingRuntime {
     this.#onEvent = options.onEvent;
     this.#sampleRate = options.sampleRate ?? 16_000;
     this.#locale = options.locale ?? "zh-CN";
+    this.#stripActionBeats = options.stripActionBeats;
     this.#captureReady = options.captureReady === true;
     this.#onLatencyTelemetry = options.onLatencyTelemetry;
   }
@@ -271,6 +274,7 @@ export class V2StreamingRuntime {
         mixer: this.#mixer,
         sampleRate: this.#sampleRate,
         locale: this.#locale,
+        ...(this.#stripActionBeats === undefined ? {} : { stripActionBeats: this.#stripActionBeats }),
         ...(this.#onLatencyTelemetry === undefined ? {} : { onLatencyTelemetry: this.#onLatencyTelemetry }),
       }).then((pipeline) => {
         this.#pipeline = pipeline;

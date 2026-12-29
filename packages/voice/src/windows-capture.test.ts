@@ -659,3 +659,111 @@ test("resident capture startup failure rejects without capture and close cancels
     await capture.close().catch(() => undefined);
   }
 });
+
+test("Windows capture binds stable wasapi EndpointId selections and preserves endpoint metadata", async () => {
+  const endpointId = "{0.0.0.00000000}.{abc_DEF-123}";
+  const selection = `wasapi:${endpointId}`;
+  const fake = runner([
+    JSON.stringify([{ id: selection, name: "USB Mic", isLoopback: false, endpointId }]),
+    JSON.stringify({
+      state: "passed",
+      resolvedDeviceId: selection,
+      resolvedDeviceName: "USB Mic",
+      pcm16Bytes: 320,
+      isLoopback: false,
+      endpointId,
+    }),
+  ]);
+  assert.deepEqual(await listWindowsInputDevices(fake.run), [
+    { id: selection, name: "USB Mic", isLoopback: false, endpointId },
+  ]);
+  assert.deepEqual(await probeWindowsInput(selection as `wasapi:${string}`, fake.run), {
+    selection,
+    resolvedDevice: { id: selection, name: "USB Mic", isLoopback: false, endpointId },
+    pcm16Bytes: 320,
+  });
+  assert.deepEqual(fake.calls[1], ["-Mode", "probe", "-Device", selection]);
+  assert.doesNotThrow(() => new WindowsPttCapture(selection as `wasapi:${string}`, fake.run));
+});
+
+test("Windows capture rejects invalid wasapi selections before running the native helper", async () => {
+  for (const invalid of [
+    "wasapi:",
+    "wasapi:has space",
+    "wasapi:slash/no",
+    `wasapi:${"x".repeat(129)}`,
+    "wasapi:中文",
+  ]) {
+    await assert.rejects(() => probeWindowsInput(invalid as never, runner().run), /invalid_windows_input_device/);
+    assert.throws(() => new WindowsPttCapture(invalid as never, runner().run), /invalid_windows_input_device/);
+  }
+  await assert.rejects(
+    () => listWindowsInputDevices(runner(['[{"id":"wasapi:","name":"Mic"}]']).run),
+    /windows_input_device_list_invalid/,
+  );
+  await assert.rejects(
+    () => listWindowsInputDevices(runner(['[{"id":"wasapi:ok","name":"Mic","endpointId":"bad space"}]']).run),
+    /windows_input_device_list_invalid/,
+  );
+});
+
+test("Windows capture rejects loopback wasapi endpoints before ASR", async () => {
+  const endpointId = "{0.0.0.00000000}.{loopback}";
+  const selection = `wasapi:${endpointId}`;
+  await assert.rejects(
+    () =>
+      probeWindowsInput(
+        selection as `wasapi:${string}`,
+        runner([
+          JSON.stringify({
+            state: "passed",
+            resolvedDeviceId: selection,
+            resolvedDeviceName: "Stereo Mix",
+            pcm16Bytes: 320,
+            isLoopback: true,
+            endpointId,
+          }),
+        ]).run,
+      ),
+    /input_device_loopback_rejected/,
+  );
+});
+
+test("Windows capture fails closed with endpoint_not_found when a wasapi endpoint is missing", async () => {
+  await assert.rejects(
+    () =>
+      probeWindowsInput("wasapi:{missing-endpoint}" as `wasapi:${string}`, async () => {
+        throw new Error("endpoint_not_found");
+      }),
+    /endpoint_not_found/,
+  );
+  await assert.rejects(
+    () =>
+      probeWindowsInput(
+        "wasapi:{missing-endpoint}" as `wasapi:${string}`,
+        runner(['{"state":"failed","reason":"endpoint_not_found"}']).run,
+      ),
+    /endpoint_not_found/,
+  );
+  const failedSpawn: ResidentCaptureSpawn = () => {
+    const child = new FakeResidentChild(
+      () => undefined,
+      () => undefined,
+      false,
+    );
+    setImmediate(() => {
+      child.stdout.emitLine({ state: "failed", reason: "endpoint_not_found" });
+      child.emitClose(3);
+    });
+    return child;
+  };
+  const capture = new WindowsPttCapture("wasapi:{missing-endpoint}" as `wasapi:${string}`, undefined, {
+    resident: { spawn: failedSpawn, readyTimeoutMs: 1_000, closeTimeoutMs: 50 },
+    wait: async () => undefined,
+  });
+  try {
+    await assert.rejects(() => capture.warmUp(), /endpoint_not_found/);
+  } finally {
+    await capture.close().catch(() => undefined);
+  }
+});
