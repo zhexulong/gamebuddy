@@ -68,6 +68,7 @@ function declaredModules(config) {
       ...config.verificationRoots,
       ...(typeof config.bundledRuntime?.bootstrapPath === "string" ? [config.bundledRuntime.bootstrapPath] : []),
       ...(config.externalRuntimeClosure?.dynamicExternalImports ?? []).map((rule) => rule.module),
+      ...(config.externalRuntimeClosure?.dynamicExtensionImports ?? []).map((rule) => rule.module),
     ]),
   ].sort();
 }

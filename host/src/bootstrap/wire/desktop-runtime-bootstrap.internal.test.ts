@@ -225,6 +225,10 @@ export async function inspectWindowsPathSecurity(capability, absolutePath) {
       join(moduleDirectory, "voice-bootstrap.js"),
       'export async function connectHealthyVoiceGateway() { throw new Error("wire_fixture_voice_stub_unused"); }\nexport async function connectHealthyVoiceGatewayWith() { throw new Error("wire_fixture_voice_stub_unused"); }\n',
     );
+    await writeFile(
+      join(moduleDirectory, "extension-loader.js"),
+      "export async function loadInstalledExtensionBindingsFromRoots() { return { loaded: [], rejected: [] }; }\n",
+    );
     const manifestPath = join(fixtureRoot, "deployment-manifest.json");
     await writeFile(
       manifestPath,

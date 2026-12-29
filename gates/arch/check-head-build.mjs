@@ -1066,6 +1066,10 @@ export function junctionPlan({ worktree, root = REPOSITORY_ROOT }) {
     { link: join(worktree, "host", "node_modules"), target: join(root, "host", "node_modules") },
     { link: join(worktree, "dialogue-web", "node_modules"), target: join(root, "dialogue-web", "node_modules") },
     {
+      link: join(worktree, "packages", "voice", "node_modules"),
+      target: join(root, "packages", "voice", "node_modules"),
+    },
+    {
       link: join(worktree, "packages", "voice-protocol", "node_modules"),
       target: join(root, "packages", "voice-protocol", "node_modules"),
     },
