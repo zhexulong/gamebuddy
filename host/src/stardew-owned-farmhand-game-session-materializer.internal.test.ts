@@ -3,7 +3,7 @@ import { readdir, readFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { createStardewOwnedFarmhandGameSessionMaterializer } from "./composition/stardew/stardew-owned-farmhand-game-session-materializer.internal.js";
+import { createStardewOwnedFarmhandGameSessionMaterializer } from "./extensions/stardew/stardew-owned-farmhand-game-session-materializer.internal.js";
 import type { SemanticGameProductionAuthority } from "./continuity-semantic-production-coordinator/continuity-semantic-production-coordinator.js";
 import type { HostDeploymentManifest } from "./deployment-manifest.js";
 
@@ -22,7 +22,7 @@ const manifest: HostDeploymentManifest = Object.freeze({
 
 test("owned Farmhand materializer exposes only one unmounted construction operation", async () => {
   const materializerModule = await import(
-    "./composition/stardew/stardew-owned-farmhand-game-session-materializer.internal.js"
+    "./extensions/stardew/stardew-owned-farmhand-game-session-materializer.internal.js"
   );
   assert.deepEqual(Object.keys(materializerModule), ["createStardewOwnedFarmhandGameSessionMaterializer"]);
   const materializer = createStardewOwnedFarmhandGameSessionMaterializer(
@@ -41,7 +41,7 @@ test("owned Farmhand materializer preserves authenticated receipt-backed constru
   const testDirectory = dirname(fileURLToPath(import.meta.url));
   const sourceRoot = testDirectory.endsWith("src") ? testDirectory : resolve(testDirectory, "..", "src");
   const source = await readFile(
-    resolve(sourceRoot, "composition/stardew/stardew-owned-farmhand-game-session-materializer.internal.ts"),
+    resolve(sourceRoot, "extensions/stardew/stardew-owned-farmhand-game-session-materializer.internal.ts"),
     "utf8",
   );
   assert.match(
@@ -94,7 +94,7 @@ test("owned Farmhand materializer preserves authenticated receipt-backed constru
 test("Preview and operational gate sources do not import the product materializer", async () => {
   const testDirectory = dirname(fileURLToPath(import.meta.url));
   const sourceRoot = testDirectory.endsWith("src") ? testDirectory : resolve(testDirectory, "..", "src");
-  const checked = ["composition/stardew/farmhand-companion-preview.ts"];
+  const checked = ["extensions/stardew/farmhand-companion-preview.ts"];
   assert.ok(checked.length >= 1);
   for (const leaf of checked) {
     const source = await readFile(join(sourceRoot, leaf), "utf8");
@@ -140,7 +140,7 @@ test("only the player-launched owner imports the private Stardew materializer", 
 
   assert.deepEqual(
     importers,
-    ["host/src/composition/stardew/player-launched-companion-target.ts"],
+    ["host/src/extensions/stardew/player-launched-companion-target.ts"],
     "only the player-launched owner may import the private Stardew materializer",
   );
 
@@ -149,7 +149,7 @@ test("only the player-launched owner imports the private Stardew materializer", 
   for (const relative of [
     "host/src/main.ts",
     "host/src/semantic-main-config.ts",
-    "host/src/composition/stardew/farmhand-companion-preview.ts",
+    "host/src/extensions/stardew/farmhand-companion-preview.ts",
   ]) {
     const source = await readFile(join(repositoryRoot, relative), "utf8");
     assert.doesNotMatch(source, /createKnownSemanticGameFacadeFromOperatorConfig/);

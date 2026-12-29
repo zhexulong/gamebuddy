@@ -5,7 +5,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 
 import type { StardewBridgeConnection } from "./game-connection.js";
-import { createStardewObservationTools } from "./games/stardew/tools/game-tools.js";
+import { createStardewObservationTools } from "./extensions/stardew/tools/game-tools.js";
 import { TILE_OCCUPANT_NONE } from "./game-world-vocabulary.js";
 import type {
   Scope,
@@ -14,7 +14,7 @@ import type {
   TileAreaRequest,
   TileAreaResult,
   TileAreaRow,
-} from "./games/stardew/bridge/protocol.js";
+} from "./extensions/stardew/bridge/protocol.js";
 
 /**
  * `tool_capability_lost_in_a_merge:<capability>`: one tool absorbed another, so every promise has to be re-earned.
@@ -85,7 +85,7 @@ function wireRowFields(): readonly string[] {
   // delivers is `TileAreaRow` in `protocol-observe-navigation.ts`. MEASURED 2026-12-12: this gate had been searching for
   // `function isTileAreaRow(` in modules that no longer declare it and answering "no module", which is a red about the reader
   // rather than about the answer, on five files that import the vocabulary module.
-  const modules = ["games/stardew/bridge/protocol-observe-navigation.ts"].map((module) => ({
+  const modules = ["extensions/stardew/bridge/protocol-observe-navigation.ts"].map((module) => ({
     module,
     source: read(module),
   }));

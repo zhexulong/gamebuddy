@@ -16,7 +16,12 @@ import {
   turnAccountLine,
   type WorldFact,
 } from "./event-pump.js";
-import { EXECUTION_STATES, newEnvelope, type Scope, validateBridgeMessage } from "./games/stardew/bridge/protocol.js";
+import {
+  EXECUTION_STATES,
+  newEnvelope,
+  type Scope,
+  validateBridgeMessage,
+} from "./extensions/stardew/bridge/protocol.js";
 
 /**
  * `receipt_without_its_programme:<execution>:<kind>` - a receipt was filed by something other than the programme its

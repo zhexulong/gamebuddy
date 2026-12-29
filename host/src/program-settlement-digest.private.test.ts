@@ -4,7 +4,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { FACT_PRODUCER, CompanionEventPump, type PendingBatch } from "./event-pump.js";
-import { STARDEW_REFUSAL_VOCABULARY } from "./games/stardew/stardew-action-remedy.js";
+import { STARDEW_REFUSAL_VOCABULARY } from "./extensions/stardew/stardew-action-remedy.js";
 import {
   createProgramSettlementReporter,
   MAX_SETTLED_DIGEST_NODES,
@@ -406,7 +406,7 @@ test("the digest is wired to the pump on the one path every program takes", asyn
   const { shape: materializer } = readSourceShape(
     join(
       root,
-      "composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts",
+      "extensions/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts",
     ),
   );
   // A digest that is composed and never enqueued is the defect this whole module exists to end, so the wiring is

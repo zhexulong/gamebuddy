@@ -11,7 +11,7 @@ import {
   withStardewLifecycleInstallationRegistrationOwner,
   type StardewInstallationRegistrationOwnerTransactionMarker,
   type StardewInstallationRegistrationRecordV1,
-} from "./games/stardew/stardew-installation-registration.internal.js";
+} from "./extensions/stardew/stardew-installation-registration.internal.js";
 import { readSourceShape } from "./test-support/source-shape.test-support.js";
 import {
   createPersistentWindowsStaleLockHelperChild,
@@ -550,7 +550,7 @@ test("public read and publish are unavailable when owner-transaction marker is p
 
 test("source exposes no browser, action-development, recovery, or independent fence seam", async () => {
   const { shape: source } = readSourceShape(
-    new URL("./games/stardew/stardew-installation-registration.internal.js", import.meta.url),
+    new URL("./extensions/stardew/stardew-installation-registration.internal.js", import.meta.url),
   );
   assert.doesNotMatch(
     source,
@@ -565,10 +565,10 @@ test("source exposes no browser, action-development, recovery, or independent fe
 test("product registration and lifecycle composition do not accept legacy action-development profile authority", async () => {
   const sources = await Promise.all(
     [
-      "./games/stardew/stardew-installation-registration.internal.js",
-      "./composition/stardew/player-launched-companion-target.js",
-      "./composition/stardew/stardew-owned-farmhand-game-session-materializer.internal.js",
-      "./composition/stardew/player-launched-operational-gate.js",
+      "./extensions/stardew/stardew-installation-registration.internal.js",
+      "./extensions/stardew/player-launched-companion-target.js",
+      "./extensions/stardew/stardew-owned-farmhand-game-session-materializer.internal.js",
+      "./extensions/stardew/player-launched-operational-gate.js",
     ].map((path) => readFile(new URL(path, import.meta.url), "utf8")),
   );
   const legacyProfileAuthority =

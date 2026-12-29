@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import { createServer, type Server, type Socket } from "node:net";
 import test from "node:test";
 
-import { LocalStardewBridgeClient } from "./games/stardew/local-stardew-bridge.js";
-import type { BridgeMessage, Scope } from "./games/stardew/bridge/protocol.js";
-import { STARDEW_GAME_INTEGRATION_ADAPTER } from "./games/stardew/stardew-game-integration-adapter.js";
-import { createStardewIntegrationLaunchHandleFromAuthenticatedBridge } from "./composition/stardew/stardew-integration-launcher.js";
+import { LocalStardewBridgeClient } from "./extensions/stardew/local-stardew-bridge.js";
+import type { BridgeMessage, Scope } from "./extensions/stardew/bridge/protocol.js";
+import { STARDEW_GAME_INTEGRATION_ADAPTER } from "./extensions/stardew/stardew-game-integration-adapter.js";
+import { createStardewIntegrationLaunchHandleFromAuthenticatedBridge } from "./extensions/stardew/stardew-integration-launcher.js";
 
 const scope: Scope = Object.freeze({
   integrationId: "stardew",

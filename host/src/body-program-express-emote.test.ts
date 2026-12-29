@@ -8,13 +8,13 @@ import {
   type ActionRegistration,
   type Snapshot,
   validateBodyProgramCandidateRequest,
-} from "./games/stardew/bridge/protocol.js";
+} from "./extensions/stardew/bridge/protocol.js";
 import {
   compilePlanScript,
   planActionsFromRegistrations,
   planProgramId,
   type PublishedPlanAction,
-} from "./games/stardew/tools/body-program-script.js";
+} from "./extensions/stardew/tools/body-program-script.js";
 
 const hostRoot = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const SURFACE_PATH = resolve(

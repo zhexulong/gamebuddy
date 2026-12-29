@@ -26,7 +26,7 @@ const referenceTavernProfile = composeTavernProfile({
 const gameProfileWithStateRead = composeGameProfile({
   profileId: "gamebuddy.game.preview",
   releaseTier: "game_preview",
-  operationIds: ["game.state.read", "game.installation.discovery.read", "game.stardew.settings.read"],
+  operationIds: ["game.state.read", "game.installation.discovery.read", "game.settings.read"],
   navigationItemIds: ["game"],
 });
 

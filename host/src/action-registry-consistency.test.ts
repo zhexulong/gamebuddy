@@ -14,13 +14,13 @@ import {
   isModDescriptorComplete,
   unprovenVisibilityActionIds,
   visibleActionsFromModCatalog,
-} from "./games/stardew/tools/action-registry.js";
+} from "./extensions/stardew/tools/action-registry.js";
 import { buildGameCompanionSystemPrompt } from "./game-surface-prompt-floor.js";
 import { MOUNTED_GAME_SURFACE_TOOL_NAMES } from "./game-surface-prompt-floor.test-support.js";
-import { createStardewActionTools, type MoveCapableIntegration } from "./games/stardew/tools/game-tools.js";
+import { createStardewActionTools, type MoveCapableIntegration } from "./extensions/stardew/tools/game-tools.js";
 import { DEFAULT_IDENTITY_PROFILE } from "./identity-profile.js";
-import type { ActionRegistration, ActionRegistrationDescriptor, Scope } from "./games/stardew/bridge/protocol.js";
-import { STARDEW_GAME_INTEGRATION_ADAPTER } from "./games/stardew/stardew-game-integration-adapter.js";
+import type { ActionRegistration, ActionRegistrationDescriptor, Scope } from "./extensions/stardew/bridge/protocol.js";
+import { STARDEW_GAME_INTEGRATION_ADAPTER } from "./extensions/stardew/stardew-game-integration-adapter.js";
 
 /**
  * The generated Mod action-surface artifact (stardew-action-development) is
@@ -158,7 +158,10 @@ test("every staged candidate action stays surfaceable through a Host tool name",
  * rather than hand-building one, so an arm that cannot fire is caught by the same check as an arm that is
  * missing.
  */
-const GAME_TOOLS_SOURCE = readFileSync(resolve(hostRoot, "src", "games", "stardew", "tools", "game-tools.ts"), "utf8");
+const GAME_TOOLS_SOURCE = readFileSync(
+  resolve(hostRoot, "src", "extensions", "stardew", "tools", "game-tools.ts"),
+  "utf8",
+);
 
 /**
  * Every action id a mount names, read from the source: a block's own literal, or the projection loop's list.
@@ -269,7 +272,7 @@ function declaredOptionalMemberProbes(): ReadonlyMap<string, unknown> {
  * needs, and the one a probe built only from the Mod side cannot see.
  */
 const HOST_PROTOCOL_SOURCE = readFileSync(
-  resolve(hostRoot, "src", "games", "stardew", "bridge", "protocol.ts"),
+  resolve(hostRoot, "src", "extensions", "stardew", "bridge", "protocol.ts"),
   "utf8",
 );
 

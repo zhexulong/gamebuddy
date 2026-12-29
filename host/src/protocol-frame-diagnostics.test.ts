@@ -5,7 +5,7 @@ import {
   newEnvelope,
   type Scope,
   validateBridgeMessage,
-} from "./games/stardew/bridge/protocol.js";
+} from "./extensions/stardew/bridge/protocol.js";
 
 const SCOPE: Scope = Object.freeze({
   integrationId: "stardew",

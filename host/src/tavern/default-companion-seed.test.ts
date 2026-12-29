@@ -25,7 +25,7 @@ import {
   isCompletePngFile,
   MAX_COMPANION_AVATAR_BYTES,
 } from "./companion-avatar/index.js";
-import { DEFAULT_COMPANION_PRESET } from "./default-companion-preset.js";
+import { STARDEW_AMBER_COMPANION_PRESET } from "../extensions/stardew/default-companion-preset.js";
 import { DEFAULT_GENERATION_PRESET_ID, seedDefaultCompanionIntoFreshRuntimeRoot } from "./default-companion-seed.js";
 import { createGreetingManagementService } from "./greeting-management/greeting-management.js";
 import { createTavernLibraryService, resolveCompanionOwnScenario } from "./library-service.js";
@@ -60,12 +60,12 @@ async function release(root: string): Promise<void> {
 test("a fresh runtime root presents as 琥珀 with the preset's opening and world book", async () => {
   const root = await canonicalTestRoot("dc-seed-");
   try {
-    const outcome = await seedDefaultCompanionIntoFreshRuntimeRoot(identity, root);
+    const outcome = await seedDefaultCompanionIntoFreshRuntimeRoot(identity, root, STARDEW_AMBER_COMPANION_PRESET);
     assert.equal(outcome.seeded, true);
     assert.equal(outcome.reason, "seeded");
     assert.equal(outcome.identityName, "琥珀");
-    assert.equal(outcome.profileId, DEFAULT_COMPANION_PRESET.profile.profileId);
-    assert.equal(outcome.greetingVariants, DEFAULT_COMPANION_PRESET.greetings.length);
+    assert.equal(outcome.profileId, STARDEW_AMBER_COMPANION_PRESET.profile.profileId);
+    assert.equal(outcome.greetingVariants, STARDEW_AMBER_COMPANION_PRESET.greetings.length);
 
     const paths = resolveRuntimePaths(identity, root);
     const profile = await readIdentityProfile(paths.identityProfilePath);
@@ -76,7 +76,7 @@ test("a fresh runtime root presents as 琥珀 with the preset's opening and worl
     const book = JSON.parse(await readFile(join(paths.runtimeCwd, "worldbook.json"), "utf8")) as {
       worldBookId: string;
     };
-    assert.equal(book.worldBookId, DEFAULT_COMPANION_PRESET.worldBook.worldBookId);
+    assert.equal(book.worldBookId, STARDEW_AMBER_COMPANION_PRESET.worldBook.worldBookId);
 
     const tavernPaths = resolveTavernPaths(paths, identity);
     const record = await createGreetingManagementService(
@@ -84,7 +84,7 @@ test("a fresh runtime root presents as 琥珀 with the preset's opening and worl
       tavernPaths.companionRoot,
     ).readExact();
     assert.ok(record !== null);
-    assert.equal(record.variants[0]?.text, DEFAULT_COMPANION_PRESET.greetings[0]?.text);
+    assert.equal(record.variants[0]?.text, STARDEW_AMBER_COMPANION_PRESET.greetings[0]?.text);
 
     // The card's scenario is a durable scenario record, not profile text, so the
     // seed must install it: a fresh root's companion otherwise reaches the player
@@ -97,7 +97,7 @@ test("a fresh runtime root presents as 琥珀 with the preset's opening and worl
       tavernPaths.companionRoot,
     ).read();
     assert.ok(scenario !== null, "the seeded companion must carry a durable scenario record");
-    assert.equal(scenario.description, DEFAULT_COMPANION_PRESET.scenario);
+    assert.equal(scenario.description, STARDEW_AMBER_COMPANION_PRESET.scenario);
     assert.ok(scenario.description.includes("星露谷"));
 
     const ownScenario = await resolveCompanionOwnScenario(
@@ -105,7 +105,7 @@ test("a fresh runtime root presents as 琥珀 with the preset's opening and worl
       tavernPaths.companionRoot,
     );
     assert.ok(ownScenario !== undefined, "a new Chat must resolve the seeded companion's own scenario");
-    assert.equal(ownScenario.artifact.description, DEFAULT_COMPANION_PRESET.scenario);
+    assert.equal(ownScenario.artifact.description, STARDEW_AMBER_COMPANION_PRESET.scenario);
 
     const presets = createPresetStore({ runtimeRoot: paths.root, playerRoot: tavernPaths.playerRoot });
     const presetBinding = createPresetBindingStore(
@@ -123,15 +123,15 @@ test("a fresh runtime root presents as 琥珀 with the preset's opening and worl
 test("a restart after a fresh seed never overwrites the player's edits", async () => {
   const root = await canonicalTestRoot("dc-reseed-");
   try {
-    await seedDefaultCompanionIntoFreshRuntimeRoot(identity, root);
+    await seedDefaultCompanionIntoFreshRuntimeRoot(identity, root, STARDEW_AMBER_COMPANION_PRESET);
     const paths = resolveRuntimePaths(identity, root);
     const edited: IdentityProfile = Object.freeze({
-      ...DEFAULT_COMPANION_PRESET.profile,
-      identity: Object.freeze({ ...DEFAULT_COMPANION_PRESET.profile.identity, name: "我的搭档" }),
+      ...STARDEW_AMBER_COMPANION_PRESET.profile,
+      identity: Object.freeze({ ...STARDEW_AMBER_COMPANION_PRESET.profile.identity, name: "我的搭档" }),
     });
     await writeIdentityProfile(paths.identityProfilePath, edited);
 
-    const again = await seedDefaultCompanionIntoFreshRuntimeRoot(identity, root);
+    const again = await seedDefaultCompanionIntoFreshRuntimeRoot(identity, root, STARDEW_AMBER_COMPANION_PRESET);
     assert.equal(again.seeded, false);
     assert.equal(again.reason, "already_present");
     assert.equal((await readIdentityProfile(paths.identityProfilePath)).identity.name, "我的搭档");
@@ -149,8 +149,8 @@ test("a restart after a fresh seed never overwrites the player's edits", async (
 test("a fresh seed writes the card's post_history_instructions as her own record, verbatim", async () => {
   const root = await canonicalTestRoot("dc-post-");
   try {
-    assert.ok(DEFAULT_COMPANION_PRESET.postHistoryInstructions !== undefined);
-    await seedDefaultCompanionIntoFreshRuntimeRoot(identity, root);
+    assert.ok(STARDEW_AMBER_COMPANION_PRESET.postHistoryInstructions !== undefined);
+    await seedDefaultCompanionIntoFreshRuntimeRoot(identity, root, STARDEW_AMBER_COMPANION_PRESET);
     const paths = resolveRuntimePaths(identity, root);
     const tavernPaths = resolveTavernPaths(paths, identity);
     const recorded = await readCompanionPostHistoryInstructions(
@@ -163,13 +163,13 @@ test("a fresh seed writes the card's post_history_instructions as her own record
     // number that matters is "the bytes written equal the bytes shipped", and a
     // literal here would have to be edited every time the card's wording changed -
     // at which point the case stops being a check and becomes a registration step.
-    assert.equal(recorded, DEFAULT_COMPANION_PRESET.postHistoryInstructions);
+    assert.equal(recorded, STARDEW_AMBER_COMPANION_PRESET.postHistoryInstructions);
     assert.ok(recorded !== null);
     assert.equal(
       Buffer.byteLength(recorded, "utf8"),
-      Buffer.byteLength(DEFAULT_COMPANION_PRESET.postHistoryInstructions!, "utf8"),
+      Buffer.byteLength(STARDEW_AMBER_COMPANION_PRESET.postHistoryInstructions!, "utf8"),
     );
-    assert.equal(recorded.split("\n")[0], DEFAULT_COMPANION_PRESET.postHistoryInstructions!.split("\n")[0]);
+    assert.equal(recorded.split("\n")[0], STARDEW_AMBER_COMPANION_PRESET.postHistoryInstructions!.split("\n")[0]);
   } finally {
     await release(root);
   }
@@ -180,7 +180,7 @@ test("a fresh seed writes the card's post_history_instructions as her own record
 test("a preset whose card declares no post_history_instructions writes no record at all", async () => {
   const root = await canonicalTestRoot("dc-post-absent-");
   try {
-    const { postHistoryInstructions: _closing, ...withoutField } = DEFAULT_COMPANION_PRESET;
+    const { postHistoryInstructions: _closing, ...withoutField } = STARDEW_AMBER_COMPANION_PRESET;
     await seedDefaultCompanionIntoFreshRuntimeRoot(identity, root, withoutField);
     const paths = resolveRuntimePaths(identity, root);
     const tavernPaths = resolveTavernPaths(paths, identity);
@@ -197,7 +197,7 @@ test("a preset whose card declares no post_history_instructions writes no record
 test("a fresh seed installs the library companion record, so the seeded companion opens a second Chat", async () => {
   const root = await canonicalTestRoot("dc-seed-chat-");
   try {
-    await seedDefaultCompanionIntoFreshRuntimeRoot(identity, root);
+    await seedDefaultCompanionIntoFreshRuntimeRoot(identity, root, STARDEW_AMBER_COMPANION_PRESET);
     const paths = resolveRuntimePaths(identity, root);
     const tavernPaths = resolveTavernPaths(paths, identity);
 
@@ -230,7 +230,7 @@ test("a fresh seed installs the library companion record, so the seeded companio
       });
       const opening = second.messages.find((message) => message.kind === "opening");
       assert.ok(opening !== undefined);
-      assert.equal(opening.text, DEFAULT_COMPANION_PRESET.greetings[0]?.text);
+      assert.equal(opening.text, STARDEW_AMBER_COMPANION_PRESET.greetings[0]?.text);
       assert.deepEqual(
         (await library.listChats()).map((chat) => chat.chatThreadId),
         ["chat-seed-1", "chat-seed-2"],
@@ -250,7 +250,7 @@ test("a fresh seed installs the library companion record, so the seeded companio
 test("the seed persists the card's characterVoice and the rendered prompt carries it after the floor", async () => {
   const root = await canonicalTestRoot("dc-seed-voice-");
   try {
-    await seedDefaultCompanionIntoFreshRuntimeRoot(identity, root);
+    await seedDefaultCompanionIntoFreshRuntimeRoot(identity, root, STARDEW_AMBER_COMPANION_PRESET);
     const paths = resolveRuntimePaths(identity, root);
     const profile = await readIdentityProfile(paths.identityProfilePath);
     assert.ok(profile.characterVoice !== undefined);
@@ -291,7 +291,7 @@ test("the seed persists the card's characterVoice and the rendered prompt carrie
 test("the seeded companion's scenario reaches the browser with its macros rendered", async () => {
   const root = await canonicalTestRoot("dc-surface-");
   try {
-    await seedDefaultCompanionIntoFreshRuntimeRoot(identity, root);
+    await seedDefaultCompanionIntoFreshRuntimeRoot(identity, root, STARDEW_AMBER_COMPANION_PRESET);
     const paths = resolveRuntimePaths(identity, root);
     const tavernPaths = resolveTavernPaths(paths, identity);
     const store = new TavernArtifactStore(paths.root);
@@ -309,7 +309,7 @@ test("the seeded companion's scenario reaches the browser with its macros render
 
     const stored = await durable.read();
     assert.ok(stored !== null);
-    assert.equal(stored.description, DEFAULT_COMPANION_PRESET.scenario);
+    assert.equal(stored.description, STARDEW_AMBER_COMPANION_PRESET.scenario);
   } finally {
     await release(root);
   }
@@ -323,13 +323,13 @@ test("the seeded companion's scenario reaches the browser with its macros render
 test("a preset carrying a picture puts it on her companion root, where the avatar face reads it", async () => {
   const root = await canonicalTestRoot("dc-seed-avatar-");
   try {
-    await seedDefaultCompanionIntoFreshRuntimeRoot(identity, root);
+    await seedDefaultCompanionIntoFreshRuntimeRoot(identity, root, STARDEW_AMBER_COMPANION_PRESET);
     const paths = resolveRuntimePaths(identity, root);
     const tavernPaths = resolveTavernPaths(paths, identity);
     // The bytes are the owner's own `assets/tavern/presets/default-companion/avatar.png`
     // (the drift test proves that half); here they must decide where the picture landed.
-    assert.ok(DEFAULT_COMPANION_PRESET.avatarBase64 !== undefined);
-    const expected = Buffer.from(DEFAULT_COMPANION_PRESET.avatarBase64, "base64");
+    assert.ok(STARDEW_AMBER_COMPANION_PRESET.avatarBase64 !== undefined);
+    const expected = Buffer.from(STARDEW_AMBER_COMPANION_PRESET.avatarBase64, "base64");
     assert.ok(isCompletePngFile(expected), "the preset's picture must itself be a picture");
     assert.deepEqual(await readFile(join(tavernPaths.companionRoot, COMPANION_AVATAR_FILE_NAME)), expected);
     // The file being there is not the claim; the face the shell mounts serving it is.
@@ -361,7 +361,7 @@ test("a preset picture that is present and unusable is refused by name, and seed
       companionId: identity.companionId,
       continuityId: identity.continuityId!,
     });
-    const withAvatar = (avatarBase64: string) => Object.freeze({ ...DEFAULT_COMPANION_PRESET, avatarBase64 });
+    const withAvatar = (avatarBase64: string) => Object.freeze({ ...STARDEW_AMBER_COMPANION_PRESET, avatarBase64 });
 
     // A JSON card renamed `.png`: the bytes are a card, not a picture.
     await assert.rejects(
@@ -390,7 +390,7 @@ test("a preset picture that is present and unusable is refused by name, and seed
     // A preset that carries NO picture is an ordinary state, and seeds normally
     // with no avatar file: absence is not the same fact as a refusal. This is the
     // shape a preset directory with no `avatar.png` compiles to.
-    const { avatarBase64: _picture, ...withoutPicture } = DEFAULT_COMPANION_PRESET;
+    const { avatarBase64: _picture, ...withoutPicture } = STARDEW_AMBER_COMPANION_PRESET;
     const outcome = await seedDefaultCompanionIntoFreshRuntimeRoot(identity, root, withoutPicture);
     assert.equal(outcome.seeded, true);
     assert.equal(existsSync(paths.identityProfilePath), true);

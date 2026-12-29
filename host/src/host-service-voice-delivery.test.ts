@@ -93,9 +93,10 @@ function createDraftTarget(
 
 async function listen(handler: (socket: Socket) => void): Promise<Server> {
   const server = createServer(handler);
-  await new Promise<void>((resolvePromise, reject) =>
-    server.listen(0, "127.0.0.1", resolvePromise).once("error", reject),
-  );
+  await Promise.race([
+    new Promise<void>((resolvePromise, reject) => server.listen(0, "127.0.0.1", resolvePromise).once("error", reject)),
+    new Promise<never>((_, reject) => setTimeout(() => reject(new Error("voice_delivery_listen_timeout")), 5_000)),
+  ]);
   return server;
 }
 

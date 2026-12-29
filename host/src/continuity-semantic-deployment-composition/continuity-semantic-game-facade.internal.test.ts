@@ -5,12 +5,12 @@ import {
   type GameRuntimeBindingExecution,
   mintBindingToken,
   releaseReservedGameRuntimeMaterialization,
-} from "../composition/stardew/continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.internal.js";
-import type { GameRuntimeBinding } from "../composition/stardew/continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.js";
+} from "../extensions/stardew/continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.internal.js";
+import type { GameRuntimeBinding } from "../extensions/stardew/continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.js";
 import type {
   GameRuntimeMaterializer,
   MaterializedGameRuntime,
-} from "../composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.internal.js";
+} from "../extensions/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.internal.js";
 import type { SemanticGameProductionAuthority } from "../continuity-semantic-production-coordinator/continuity-semantic-production-coordinator.js";
 import type {
   ProductionGamePermit,

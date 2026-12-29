@@ -94,7 +94,7 @@ test("day_started refreshes systemPrompt preamble ONLY when reflect settled AND 
 
 test("createGameDayStartedHandler triggers background reflect per day boundary and defers refresh while in flight", async () => {
   const mod = await import(
-    "./composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.js"
+    "./extensions/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.js"
   );
   const factory = (mod as Record<string, unknown>).createGameDayStartedHandler as
     | ((
@@ -160,7 +160,7 @@ test("createGameDayStartedHandler triggers background reflect per day boundary a
 
 test("createGameDayStartedHandler runs syncSharedPremisesForDayBoundary before refreshSharedPremisesAtDayBoundary when settled", async () => {
   const mod = await import(
-    "./composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.js"
+    "./extensions/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.js"
   );
   const factory = (mod as Record<string, unknown>).createGameDayStartedHandler as (
     continuityId: string,
@@ -205,7 +205,7 @@ test("createGameDayStartedHandler runs syncSharedPremisesForDayBoundary before r
 
 test("createGameDayStartedHandler awaits Dreamer reflection before the next-day turn opens when settleReflectBeforeTurnMs is set", async () => {
   const mod = await import(
-    "./composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.js"
+    "./extensions/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.js"
   );
   const factory = (mod as Record<string, unknown>).createGameDayStartedHandler as (
     continuityId: string,

@@ -3,14 +3,14 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { EXPRESSION_ONLY_ACTION_IDS, STARDEW_ACTION_TOOL_NAMES } from "./games/stardew/tools/action-registry.js";
+import { EXPRESSION_ONLY_ACTION_IDS, STARDEW_ACTION_TOOL_NAMES } from "./extensions/stardew/tools/action-registry.js";
 import { presentationSentence } from "./action-tool-sentence.test-support.js";
 import {
   PLAN_ACTION_LIFECYCLES,
   planActionsFromRegistrations,
   planWorkDescription,
   STEP_UNDONE_ACTION_IDS,
-} from "./games/stardew/tools/body-program-script.js";
+} from "./extensions/stardew/tools/body-program-script.js";
 import { composeFactBrief, FACT_BRIEF_BLOCKS } from "./fact-brief.js";
 import {
   buildGameCompanionSystemPrompt,
@@ -35,8 +35,8 @@ import {
   type NativeCompanionContentEvent,
   type NativeCompanionTurnBubble,
 } from "./native-companion-content.js";
-import type { Snapshot } from "./games/stardew/bridge/protocol.js";
-import { DEFAULT_COMPANION_PRESET } from "./tavern/default-companion-preset.js";
+import type { Snapshot } from "./extensions/stardew/bridge/protocol.js";
+import { STARDEW_AMBER_COMPANION_PRESET } from "./extensions/stardew/default-companion-preset.js";
 import { readSourceShape } from "./test-support/source-shape.test-support.js";
 
 /**
@@ -100,7 +100,7 @@ const LOCALE = "zh-CN";
  * The Game prompt exactly as `runtime-core.internal.ts` installs it, for a player who has set no own
  * addition: the reading covers the floor, and an addition is the player's to add on top of it.
  */
-const GAME_PROMPT = buildGameCompanionSystemPrompt(DEFAULT_COMPANION_PRESET.profile, LOCALE);
+const GAME_PROMPT = buildGameCompanionSystemPrompt(STARDEW_AMBER_COMPANION_PRESET.profile, LOCALE);
 
 /**
  * The surface block, read out of the assembled prompt rather than from the module that composes it.
@@ -160,7 +160,7 @@ test("the Chat surface still mounts zero tools, so the recorded comparison stays
     0,
     "the reading records a Chat surface with no tools; if that changed, re-measure the comparison",
   );
-  const chatPrompt = buildChatCompanionSystemPrompt(DEFAULT_COMPANION_PRESET.profile, LOCALE);
+  const chatPrompt = buildChatCompanionSystemPrompt(STARDEW_AMBER_COMPANION_PRESET.profile, LOCALE);
   assert.ok(chatPrompt.length > 0, "the Chat surface's prompt must still build, or the comparison has no other half");
   // The Game prompt's prose is no longer the reason the two differ, so the length ordering is recorded rather than
   // asserted: what this test protects is that Chat has no tools to compare with and that both prompts build.
@@ -183,7 +183,7 @@ test("the reading's premise about the plan builder still holds: the flat per-act
   const { shape: materializerShape } = readSourceShape(
     join(
       HOST_SOURCE,
-      "composition/stardew/continuity-semantic-game-runtime-materializer",
+      "extensions/stardew/continuity-semantic-game-runtime-materializer",
       "continuity-semantic-game-runtime-materializer.ts",
     ),
   );
@@ -224,7 +224,7 @@ test("the reading's premise about the plan builder still holds: the flat per-act
       "filter is deciding visibility itself",
   );
   const { shape: adapterShape } = readSourceShape(
-    join(HOST_SOURCE, "games/stardew/stardew-game-integration-adapter.ts"),
+    join(HOST_SOURCE, "extensions/stardew/stardew-game-integration-adapter.ts"),
   );
   assert.match(
     adapterShape,
@@ -356,7 +356,7 @@ function presentationOf(source: string, actionId: string): string {
 }
 
 test("the two expression tools' own descriptions carry the route the floor used to teach", () => {
-  const presentationSource = readFileSync(join(HOST_SOURCE, "games/stardew/tools/game-tools.ts"), "utf8");
+  const presentationSource = readFileSync(join(HOST_SOURCE, "extensions/stardew/tools/game-tools.ts"), "utf8");
   for (const actionId of EXPRESSION_ONLY_ACTION_IDS) {
     const words = presentationOf(presentationSource, actionId);
     const action = SURFACE.find((candidate) => candidate.actionId === actionId);
@@ -1380,7 +1380,7 @@ test("the surface block's share of the Game prompt is printed, before and after 
 });
 test("the Game prompt carries the session's tone and its offer, and nothing when it has neither", () => {
   const withTone = buildGameCompanionSystemPrompt(
-    DEFAULT_COMPANION_PRESET.profile,
+    STARDEW_AMBER_COMPANION_PRESET.profile,
     "zh-CN",
     undefined,
     "跟他说话少一点客套，多留一点空白",
@@ -1394,7 +1394,7 @@ test("the Game prompt carries the session's tone and its offer, and nothing when
   assert.equal(
     withTone,
     buildGameCompanionSystemPrompt(
-      DEFAULT_COMPANION_PRESET.profile,
+      STARDEW_AMBER_COMPANION_PRESET.profile,
       "zh-CN",
       undefined,
       "跟他说话少一点客套，多留一点空白",
@@ -1403,7 +1403,9 @@ test("the Game prompt carries the session's tone and its offer, and nothing when
   );
   // No tone means the prompt is what it was before the slot existed.
   assert.equal(
-    buildGameCompanionSystemPrompt(DEFAULT_COMPANION_PRESET.profile, "zh-CN", undefined).includes("SHARED PREMISES"),
+    buildGameCompanionSystemPrompt(STARDEW_AMBER_COMPANION_PRESET.profile, "zh-CN", undefined).includes(
+      "SHARED PREMISES",
+    ),
     false,
   );
 });

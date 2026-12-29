@@ -507,7 +507,7 @@ function compilePreChangePump(): string | undefined {
   }).outputText;
   const rewritten = emitted.replace(/from "(\.[^"]+)"/gu, (_match, specifier: string) => {
     const direct = resolve(HERE, specifier);
-    const moved = resolve(HERE, "games", "stardew", specifier.replace(/^\.\//u, ""));
+    const moved = resolve(HERE, "extensions", "stardew", specifier.replace(/^\.\//u, ""));
     return `from "${pathToFileURL(existsSync(direct) ? direct : moved).href}"`;
   });
   const directory = mkdtempSync(join(tmpdir(), "gamebuddy-pre-change-pump-"));

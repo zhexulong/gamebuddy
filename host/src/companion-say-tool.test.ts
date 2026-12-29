@@ -10,7 +10,7 @@ import {
 } from "./companion-speech-tool.js";
 import { FACT_PRODUCER, TURN_OPENING } from "./event-pump.js";
 import { createExpressionTurnGate } from "./expression-turn-gate.js";
-import { SILENT_TURN_CLOSED, createStardewObservationTools } from "./games/stardew/tools/game-tools.js";
+import { SILENT_TURN_CLOSED, createStardewObservationTools } from "./extensions/stardew/tools/game-tools.js";
 import { assertFrozenFixedTools } from "./runtime-core.internal.js";
 import { planToolSurface } from "./tool-surface.js";
 

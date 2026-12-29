@@ -8,7 +8,7 @@ import {
   compilePlanScript,
   type PublishedPlanAction,
   planActionsFromRegistrations,
-} from "./games/stardew/tools/body-program-script.js";
+} from "./extensions/stardew/tools/body-program-script.js";
 import {
   type ActionRegistration,
   EXECUTION_REQUEST_ARGUMENT_RULES,
@@ -18,7 +18,7 @@ import {
   validateBodyProgramCandidateRequest,
   validateBridgeMessage,
   validateExecutionRequest,
-} from "./games/stardew/bridge/protocol.js";
+} from "./extensions/stardew/bridge/protocol.js";
 
 /**
  * ONE DESTINATION SELECTOR, ONE SHAPE, ONE READER - the Host half of the Mod's `DestinationSelectorShapeAgreementTests`
@@ -54,9 +54,9 @@ const SURFACE_PATH = resolve(
 // re-exported by `protocol.ts`, so a scan of `protocol.ts` alone found zero readers and this gate reported the shape as
 // unread. Both the declaring module and the one that re-exports it are scanned: a second DECLARATION anywhere still
 // fails, which is the property the count exists for.
-const PROTOCOL_PATH = resolve(hostRoot, "src/games/stardew/bridge/protocol.ts");
-const READER_PATH = resolve(hostRoot, "src/games/stardew/bridge/protocol-observe-navigation.ts");
-const SCRIPT_PATH = resolve(hostRoot, "src/games/stardew/tools/body-program-script.ts");
+const PROTOCOL_PATH = resolve(hostRoot, "src/extensions/stardew/bridge/protocol.ts");
+const READER_PATH = resolve(hostRoot, "src/extensions/stardew/bridge/protocol-observe-navigation.ts");
+const SCRIPT_PATH = resolve(hostRoot, "src/extensions/stardew/tools/body-program-script.ts");
 
 const SCOPE: Scope = {
   integrationId: "stardew",

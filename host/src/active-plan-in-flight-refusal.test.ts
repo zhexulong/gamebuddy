@@ -38,8 +38,8 @@ import {
   activePlanInFlightResponse,
   shouldAutoReplaceActivePlan,
   stopSingleBodyProgram,
-} from "./composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.js";
-import { PLAN_REFUSAL_SHAPES, planRefusalAnswer } from "./games/stardew/tools/plan-refusal-shape.js";
+} from "./extensions/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.js";
+import { PLAN_REFUSAL_SHAPES, planRefusalAnswer } from "./extensions/stardew/tools/plan-refusal-shape.js";
 import { programStatusProgress } from "./program-status-wait.js";
 
 /** One `body_program_status` frame, in the shape `readPlanProgressSource` reads. */

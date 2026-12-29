@@ -14,7 +14,7 @@ import {
 import { buildGameCompanionSystemPrompt } from "./game-surface-prompt-floor.js";
 import { identityProfileMacros } from "./identity-profile.js";
 import { buildGameSurfaceAuthoredCatalog } from "./tavern/catalog-service.js";
-import { DEFAULT_COMPANION_PRESET } from "./tavern/default-companion-preset.js";
+import { STARDEW_AMBER_COMPANION_PRESET } from "./extensions/stardew/default-companion-preset.js";
 import { renderMacros } from "./tavern/macro-engine.js";
 import { validateWorldBook } from "./worldbook.js";
 
@@ -153,12 +153,12 @@ function materialize(rawBook: unknown) {
       book,
       metadata: { worldBookId: book.worldBookId, revision: book.revision, canonicalHash: "b".repeat(64) },
     } as never,
-    { char: DEFAULT_COMPANION_PRESET.profile.identity.name },
+    { char: STARDEW_AMBER_COMPANION_PRESET.profile.identity.name },
     {
       scenarioId: "scenario-default-companion",
       revision: 1,
       canonicalHash: "c".repeat(64),
-      text: DEFAULT_COMPANION_PRESET.scenario ?? "",
+      text: STARDEW_AMBER_COMPANION_PRESET.scenario ?? "",
     },
   );
 }
@@ -193,7 +193,7 @@ function evaluate(rawBook: unknown) {
 }
 
 test("the shipped card satisfies the invariant, with the headroom the reading records", () => {
-  const { reading, summed, holds, describe } = evaluate(DEFAULT_COMPANION_PRESET.worldBook);
+  const { reading, summed, holds, describe } = evaluate(STARDEW_AMBER_COMPANION_PRESET.worldBook);
   assert.ok(holds, `the shipped card does not fit: ${describe()}`);
   // The convenience field must be the sum of the three named terms, or one of them is not being
   // counted by the code a guard would actually read.
@@ -208,7 +208,7 @@ test("the shipped card satisfies the invariant, with the headroom the reading re
 });
 
 test("the invariant's terms are each derived, and none is a copied number", () => {
-  const { reading } = evaluate(DEFAULT_COMPANION_PRESET.worldBook);
+  const { reading } = evaluate(STARDEW_AMBER_COMPANION_PRESET.worldBook);
   const geometry = shippedAuthoredContextGeometry();
   // usableSoft: from the recorded denominator, which is the window minus the reserve.
   assert.equal(reading.geometry.usableSoft, geometry.usableSoft);
@@ -257,7 +257,7 @@ test("the authored total crosses before either half's own ceiling does", () => {
   // The asymmetry that made a per-half bound insufficient, asserted as a relation between the two
   // numbers rather than as prose: the window's authored room is SMALLER than the volatile ceiling,
   // so a catalogue can be within every per-half limit and still not fit.
-  const { reading } = evaluate(DEFAULT_COMPANION_PRESET.worldBook);
+  const { reading } = evaluate(STARDEW_AMBER_COMPANION_PRESET.worldBook);
   const volatileCeiling = 32_768;
   assert.deepEqual(
     { authoredTokens: reading.crossing.authoredTokens, volatileCeiling },
@@ -301,7 +301,7 @@ test("the committed world book is the same book the gate measured", () => {
         "reading the file on disk would measure whatever a lane has in flight",
     );
   }
-  const shipped = evaluate(DEFAULT_COMPANION_PRESET.worldBook);
+  const shipped = evaluate(STARDEW_AMBER_COMPANION_PRESET.worldBook);
   const fromAsset = evaluate(committed);
   assert.deepEqual(
     shipped.reading.stable.rows.map((row) => [row.kind, row.contentChars, row.tokens]),
@@ -338,7 +338,7 @@ test("the committed world book is the same book the gate measured", () => {
  * </p>
  */
 test("every persona field the preset declares is rendered exactly once, by the floor and never by the authored sum", () => {
-  const profile = DEFAULT_COMPANION_PRESET.profile;
+  const profile = STARDEW_AMBER_COMPANION_PRESET.profile;
   const persona = profile.persona;
   const declared: [string, string][] =
     persona === undefined
@@ -351,7 +351,7 @@ test("every persona field the preset declares is rendered exactly once, by the f
   );
   const prompt = buildGameCompanionSystemPrompt(profile, GAME_LOCALE);
   const macros = identityProfileMacros(profile, GAME_LOCALE);
-  const catalog = materialize(DEFAULT_COMPANION_PRESET.worldBook);
+  const catalog = materialize(STARDEW_AMBER_COMPANION_PRESET.worldBook);
   const authored = [...catalog.stableSources, ...catalog.volatileSources].map((source) => source.content);
   const occurrences = (haystack: string, needle: string): number => haystack.split(needle).length - 1;
 

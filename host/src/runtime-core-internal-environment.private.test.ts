@@ -25,10 +25,10 @@ import {
 import { reloadMagicContextInRuntimeRoot, resolveRuntimePaths } from "./runtime-core.internal.js";
 import { resolveHostMagicContextModelCacheDir } from "./magic-context-embedding-config.js";
 import { reflectCompanionSessionOnce } from "./composition/companion-session-reflection.js";
-import type { Snapshot } from "./games/stardew/bridge/protocol.js";
-import { boundObservedSnapshot } from "./games/stardew/stardew-observation-budget.js";
+import type { Snapshot } from "./extensions/stardew/bridge/protocol.js";
+import { boundObservedSnapshot } from "./extensions/stardew/stardew-observation-budget.js";
 import { composeWorldState } from "./fact-brief.js";
-import { DEFAULT_COMPANION_PRESET } from "./tavern/default-companion-preset.js";
+import { STARDEW_AMBER_COMPANION_PRESET } from "./extensions/stardew/default-companion-preset.js";
 
 /**
  * The Magic Context bootstrap owns the runtime's SQLite root, and the extension
@@ -228,7 +228,7 @@ test("every clock key in the shipped book is rendered by the localized clock and
   const clocks: number[] = [];
   for (let hour = 0; hour <= 26; hour += 1)
     for (let minute = 0; minute < 60; minute += 1) clocks.push(hour * 100 + minute);
-  const clockKeys = DEFAULT_COMPANION_PRESET.worldBook.entries.flatMap((entry) =>
+  const clockKeys = STARDEW_AMBER_COMPANION_PRESET.worldBook.entries.flatMap((entry) =>
     (entry.keys ?? []).filter((key) => /^\d{2}:\d{2}?$/u.test(key)).map((key) => ({ title: entry.title, key })),
   );
   assert.ok(
@@ -271,7 +271,7 @@ test("the shipped book answers a green-rain day, which the rendered weather fact
   };
   const greenRainDay = formatGameEnvironmentFacts(day, true);
   assert.ok(greenRainDay.includes(weatherFact), `the day's line carries the weather fact: ${greenRainDay}`);
-  const gated = DEFAULT_COMPANION_PRESET.worldBook.entries.filter((entry) => entry.constant !== true);
+  const gated = STARDEW_AMBER_COMPANION_PRESET.worldBook.entries.filter((entry) => entry.constant !== true);
   const fires = (facts: string, entry: (typeof gated)[number]): boolean =>
     (entry.keys ?? []).some((key) => facts.includes(key));
   const answered = gated.filter((entry) => (entry.keys ?? []).includes(name) && fires(greenRainDay, entry));

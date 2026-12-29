@@ -18,7 +18,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { type PlanWaterStep, planWaterBudget } from "./games/stardew/tools/plan-water-budget.js";
+import { type PlanWaterStep, planWaterBudget } from "./extensions/stardew/tools/plan-water-budget.js";
 
 /** `count` charge-0 waterings: each swings at power zero, which is one unit out of the can. */
 function waterings(count: number): readonly PlanWaterStep[] {

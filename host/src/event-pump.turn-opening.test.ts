@@ -2070,10 +2070,10 @@ function compilePreChangePump(revision: string, mustNotCarry: string): string | 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const HOST_ROOT = resolve(HERE, "..");
 
-/** Root-level source modules an older pump imported before this tree moved them under `games/stardew`. */
+/** Root-level source modules an older pump imported before this tree moved them under `extensions/stardew`. */
 const LEGACY_COMPILED_COLLABORATORS: Readonly<Record<string, string>> = Object.freeze({
-  "./protocol.js": "./games/stardew/bridge/protocol.js",
-  "./stardew-action-remedy.js": "./games/stardew/stardew-action-remedy.js",
+  "./protocol.js": "./extensions/stardew/bridge/protocol.js",
+  "./stardew-action-remedy.js": "./extensions/stardew/stardew-action-remedy.js",
 });
 
 /** The commit whose `event-pump.ts` is the module BEFORE this unit: `9bbadccf` is the tree this unit lands on. */

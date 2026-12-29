@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { judgeStardewCompletionEvidence } from "./games/stardew/stardew-completion-contracts.js";
+import { judgeStardewCompletionEvidence } from "./extensions/stardew/stardew-completion-contracts.js";
 
 const hostRoot = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const SURFACE = resolve(

@@ -8,19 +8,19 @@ import { Type } from "typebox";
 import {
   STARDEW_ACTION_ADAPTERS,
   STARDEW_DESCRIPTOR_DERIVED_ACTION_IDS,
-} from "./games/stardew/tools/action-registry.js";
+} from "./extensions/stardew/tools/action-registry.js";
 import {
   buildCandidateToolSchema,
   createStardewActionTools,
   type MoveCapableIntegration,
-} from "./games/stardew/tools/game-tools.js";
+} from "./extensions/stardew/tools/game-tools.js";
 import type {
   ActionRegistration,
   ActionRegistrationDescriptor,
   Scope,
   Snapshot,
-} from "./games/stardew/bridge/protocol.js";
-import { STARDEW_GAME_INTEGRATION_ADAPTER } from "./games/stardew/stardew-game-integration-adapter.js";
+} from "./extensions/stardew/bridge/protocol.js";
+import { STARDEW_GAME_INTEGRATION_ADAPTER } from "./extensions/stardew/stardew-game-integration-adapter.js";
 import { readSourceShape } from "./test-support/source-shape.test-support.js";
 
 /**
@@ -104,7 +104,7 @@ const SURFACE_PATH = join(
   "generated",
   "action-surface.v1.json",
 );
-const GAME_TOOLS_PATH = join(ROOT, "host", "src", "games", "stardew", "tools", "game-tools.ts");
+const GAME_TOOLS_PATH = join(ROOT, "host", "src", "extensions", "stardew", "tools", "game-tools.ts");
 
 type DeclaredArgument = Readonly<{ type: string; enum?: readonly string[] }>;
 type SurfaceAction = Readonly<{

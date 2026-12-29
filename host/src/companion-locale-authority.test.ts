@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { buildGameCompanionSystemPrompt } from "./game-surface-prompt-floor.js";
-import { DEFAULT_COMPANION_PRESET } from "./tavern/default-companion-preset.js";
+import { STARDEW_AMBER_COMPANION_PRESET } from "./extensions/stardew/default-companion-preset.js";
 import { readSourceShape } from "./test-support/source-shape.test-support.js";
 
 /**
@@ -94,7 +94,7 @@ test("both surfaces' prompts are built from the one resolved locale", () => {
 test("the Game prompt renders the Chinese player word when it is built for zh-CN", () => {
   // The product-level consequence, held on the builder the runtime installs: the shipped card's `{{user}}` is `你` in a
   // Chinese run, and the input header is Chinese. This is the reading `paired-verify-24` failed.
-  const prompt = buildGameCompanionSystemPrompt(DEFAULT_COMPANION_PRESET.profile, "zh-CN");
+  const prompt = buildGameCompanionSystemPrompt(STARDEW_AMBER_COMPANION_PRESET.profile, "zh-CN");
   assert.doesNotMatch(prompt, /\bUser\b/u, "a zh-CN Game prompt must not carry the English player word");
   assert.match(prompt, /【消息格式】/u, "a zh-CN Game prompt installs the Chinese input header");
 });

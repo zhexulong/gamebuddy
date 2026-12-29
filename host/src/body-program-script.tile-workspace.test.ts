@@ -8,7 +8,7 @@ import {
   type CompiledPlan,
   compilePlanScript,
   planActionsFromRegistrations,
-} from "./games/stardew/tools/body-program-script.js";
+} from "./extensions/stardew/tools/body-program-script.js";
 import {
   RETAINED_TILE_READS_PER_MAP,
   RETAINED_TILE_READ_MAPS,
@@ -17,7 +17,12 @@ import {
   type StardewTileRead,
   type StardewTileWorkspace,
 } from "./game-connection.js";
-import type { ActionRegistration, Snapshot, TileAreaResult, TileAreaRow } from "./games/stardew/bridge/protocol.js";
+import type {
+  ActionRegistration,
+  Snapshot,
+  TileAreaResult,
+  TileAreaRow,
+} from "./extensions/stardew/bridge/protocol.js";
 
 /**
  * A WORKSPACE THAT DOES NOT FORGET THE LAST RECTANGLE.

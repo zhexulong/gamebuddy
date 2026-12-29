@@ -11,7 +11,7 @@
  *
  * What it deliberately does NOT do is switch. The companion in play is the deployment
  * identity's `companionId`, the semantic authority binds its database to that one principal,
- * and `desktop/GameBuddy.Desktop/DeploymentIdentity.cs` is that identity's one authority - so
+ * and `desktop-tauri/src/companion_switch.rs` is that identity's one authority - so
  * the launcher parks the authority root that is in play, brings the chosen companion's back,
  * and replaces the record. A route that answered anything but `recorded` would be claiming an
  * operation this Host cannot perform.

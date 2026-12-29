@@ -5,7 +5,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { selectTileAreaRows } from "./game-world-vocabulary.js";
 import type { ObservationSelection } from "./game-world-vocabulary.js";
-import type { TileAreaResult } from "./games/stardew/bridge/protocol.js";
+import type { TileAreaResult } from "./extensions/stardew/bridge/protocol.js";
 
 const ROOT = join(fileURLToPath(new URL(".", import.meta.url)), "..");
 

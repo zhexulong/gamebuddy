@@ -2,12 +2,12 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { LOOKUP_SUBJECTS } from "./game-lookup.js";
 import type { StardewBridgeConnection } from "./game-connection.js";
-import { MAX_GAME_SNAPSHOT_PROJECTION_BYTES } from "./games/stardew/bridge/snapshot-projection.js";
-import { SNAPSHOT_FAMILY_RULES, type Snapshot } from "./games/stardew/bridge/protocol.js";
-import { STARDEW_GAME_INTEGRATION_ADAPTER } from "./games/stardew/stardew-game-integration-adapter.js";
-import { boundObservedSnapshot } from "./games/stardew/stardew-observation-budget.js";
-import { STARDEW_DESCRIPTOR_DERIVED_ACTION_IDS } from "./games/stardew/tools/action-registry.js";
-import { createStardewObservationTools } from "./games/stardew/tools/game-tools.js";
+import { MAX_GAME_SNAPSHOT_PROJECTION_BYTES } from "./extensions/stardew/bridge/snapshot-projection.js";
+import { SNAPSHOT_FAMILY_RULES, type Snapshot } from "./extensions/stardew/bridge/protocol.js";
+import { STARDEW_GAME_INTEGRATION_ADAPTER } from "./extensions/stardew/stardew-game-integration-adapter.js";
+import { boundObservedSnapshot } from "./extensions/stardew/stardew-observation-budget.js";
+import { STARDEW_DESCRIPTOR_DERIVED_ACTION_IDS } from "./extensions/stardew/tools/action-registry.js";
+import { createStardewObservationTools } from "./extensions/stardew/tools/game-tools.js";
 import { settledProgramAnswer } from "./program-settlement-digest.js";
 import { type PlanAnswerNode, planBatchAnswer } from "./program-status-wait.js";
 

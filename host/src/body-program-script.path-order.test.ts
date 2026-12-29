@@ -3,13 +3,13 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import type { ActionRegistration, Snapshot } from "./games/stardew/bridge/protocol.js";
-import { footprintTiles, TOOL_FOOTPRINT_TILES_BY_CHARGE } from "./games/stardew/tools/body-program-packing.js";
+import type { ActionRegistration, Snapshot } from "./extensions/stardew/bridge/protocol.js";
+import { footprintTiles, TOOL_FOOTPRINT_TILES_BY_CHARGE } from "./extensions/stardew/tools/body-program-packing.js";
 import {
   type CompiledPlan,
   compilePlanScript,
   planActionsFromRegistrations,
-} from "./games/stardew/tools/body-program-script.js";
+} from "./extensions/stardew/tools/body-program-script.js";
 
 /**
  * GATE: A BATCH OF INDEPENDENT STEPS IS EMITTED AS A PATH, NOT IN THE ORDER THE SCRIPT WROTE THEM.

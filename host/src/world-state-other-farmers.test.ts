@@ -38,7 +38,7 @@ import test from "node:test";
 import { composeWorldState } from "./fact-brief.js";
 import { FARMER_DOING_WORDS, FARMER_FACING_WORDS, TARGET_FAMILY_LABELS } from "./game-world-vocabulary.js";
 import { PLAYER_DOING_VALUES } from "./player-state-policy.js";
-import type { Snapshot } from "./games/stardew/bridge/protocol.js";
+import type { Snapshot } from "./extensions/stardew/bridge/protocol.js";
 import { type ActionSurfaceCatalog, addressingDeclarations } from "./stardew-addressing-arguments.test-support.js";
 
 /**

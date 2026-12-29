@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { formatBodyState } from "./game-world-vocabulary.js";
-import { remedyForRefusal } from "./games/stardew/stardew-action-remedy.js";
+import { remedyForRefusal } from "./extensions/stardew/stardew-action-remedy.js";
 
 test("an event-held ItemListMenu is a clearable body hold, not a dead-end event line", () => {
   const line = formatBodyState(

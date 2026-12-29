@@ -20,7 +20,7 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createGameCompanionLoop } from "./composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.js";
+import { createGameCompanionLoop } from "./extensions/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.js";
 import {
   FACT_PRODUCER,
   type CompanionEventPump,
@@ -35,7 +35,7 @@ import {
   type ObservationLook,
   type ObserveAsker,
   type Snapshot,
-} from "./games/stardew/bridge/protocol.js";
+} from "./extensions/stardew/bridge/protocol.js";
 
 /**
  * The world as the Mod admitted it, at `revision`, with the clock following that number.

@@ -13,10 +13,10 @@ import {
   type TileAreaResult,
   type TileAreaRow,
   validateBodyProgramCandidateRequest,
-} from "./games/stardew/bridge/protocol.js";
-import { isFixedInteractionPointFact } from "./games/stardew/bridge/protocol-target-facts.js";
-import { SLEEP_DAY_END_TEXT } from "./games/stardew/bridge/snapshot-projection.js";
-import { EXPRESSION_ONLY_ACTION_IDS } from "./games/stardew/tools/action-registry.js";
+} from "./extensions/stardew/bridge/protocol.js";
+import { isFixedInteractionPointFact } from "./extensions/stardew/bridge/protocol-target-facts.js";
+import { SLEEP_DAY_END_TEXT } from "./extensions/stardew/bridge/snapshot-projection.js";
+import { EXPRESSION_ONLY_ACTION_IDS } from "./extensions/stardew/tools/action-registry.js";
 import {
   BODY_YIELDING_PLAN_ACTION_IDS,
   type CompiledPlan,
@@ -44,13 +44,14 @@ import {
   planShape,
   planWorkDescription,
   TRANSITION_SOURCE_PLAN_ACTION_IDS,
-} from "./games/stardew/tools/body-program-script.js";
+} from "./extensions/stardew/tools/body-program-script.js";
 
 /**
  * The published surface is the authority for the builder's vocabulary, so this suite feeds the generator from
  * the Mod-owned artifact instead of hand-writing the actions it expects.
  */
 const hostRoot = resolve(fileURLToPath(new URL("..", import.meta.url)));
+const readHostSource = (relPath: string): string => readFileSync(resolve(hostRoot, relPath), "utf8");
 const SURFACE_PATH = resolve(
   hostRoot,
   "../integrations/stardew/action-development/contracts/generated/action-surface.v1.json",
@@ -2899,12 +2900,8 @@ test("the one-plan-at-a-time gate names the lost facts when the sentence comes o
  * the text a caller reads beside the argument. It is a DECLARATION read, not a behaviour read.
  */
 function stopActiveParameterDescription(): string {
-  const source = readFileSync(
-    resolve(
-      hostRoot,
-      "src/composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts",
-    ),
-    "utf8",
+  const source = readHostSource(
+    "src/extensions/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts",
   );
   const declared = /stopActive: Type\.Optional\(\s*Type\.Boolean\(\{\s*description:\s*"([^"]*)"/u.exec(source);
   assert.ok(declared?.[1], "blocked: the plan tool declares no `stopActive` description, so there is no text to hold");
@@ -4788,12 +4785,8 @@ test("the pair gate turns red on added prose, and on a sentence that moved witho
  * whichever of the three states it.
  */
 function programToolDescriptions(): Readonly<Record<"planWork" | "programStatus" | "programEvents", string>> {
-  const source = readFileSync(
-    resolve(
-      hostRoot,
-      "src/composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts",
-    ),
-    "utf8",
+  const source = readHostSource(
+    "src/extensions/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts",
   );
   return Object.freeze({
     planWork: planWorkDescription(CATALOG_ACTIONS),
@@ -6562,7 +6555,7 @@ test("the last rectangle this session read is `snapshot.observed`, and one loop 
  * // source-expiry: when the tile's fields become a generated artifact, or the validator stops listing them by name.
  */
 function wireTileAreaCellFields(): readonly string[] {
-  const source = readFileSync(resolve(hostRoot, "src/games/stardew/bridge/protocol-observe-navigation.ts"), "utf8");
+  const source = readHostSource("src/extensions/stardew/bridge/protocol-observe-navigation.ts");
   const at = source.indexOf("const TILE_AREA_CELL_KEYS");
   assert.ok(at >= 0, "the wire's tile-area cell field list is still the declaration this gate reads");
   const list = /const TILE_AREA_CELL_KEYS = \[([\s\S]*?)\]/u.exec(source.slice(at));

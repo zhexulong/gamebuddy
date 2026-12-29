@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { DEFAULT_COMPANION_PRESET } from "./default-companion-preset.js";
+import { STARDEW_AMBER_COMPANION_PRESET } from "../extensions/stardew/default-companion-preset.js";
 import { decidePresetTailBlock, PRESET_TAIL_PUBLICATION_BYTE_BOUND } from "./preset-tail-block.js";
 import {
   formatPresetOverlap,
@@ -59,7 +59,7 @@ function shippedDocument(): Record<string, unknown> {
 function shippedPreset(document: Record<string, unknown> = shippedDocument()): GameSessionPreset {
   return gameSessionPreset(document, {
     source: SHIPPED_PRESET_PATH,
-    profile: DEFAULT_COMPANION_PRESET.profile,
+    profile: STARDEW_AMBER_COMPANION_PRESET.profile,
   });
 }
 
@@ -233,14 +233,14 @@ test("a runtime cwd with no preset file answers null, and one with an unreadable
   const { tmpdir } = await import("node:os");
   const cwd = await mkdtemp(join(tmpdir(), "gamebuddy-preset-game-session-"));
   try {
-    assert.equal(await readGameSessionPreset(cwd, { profile: DEFAULT_COMPANION_PRESET.profile }), null);
+    assert.equal(await readGameSessionPreset(cwd, { profile: STARDEW_AMBER_COMPANION_PRESET.profile }), null);
     await writeFile(join(cwd, GAME_SESSION_PRESET_FILE), "{ not json", "utf8");
-    await assert.rejects(readGameSessionPreset(cwd, { profile: DEFAULT_COMPANION_PRESET.profile }), {
+    await assert.rejects(readGameSessionPreset(cwd, { profile: STARDEW_AMBER_COMPANION_PRESET.profile }), {
       message: `game_session_preset_unreadable:${join(cwd, GAME_SESSION_PRESET_FILE)}`,
     });
     // And the real file, mounted as provisioning mounts it, reads back as the same preset.
     await writeFile(join(cwd, GAME_SESSION_PRESET_FILE), readFileSync(SHIPPED_PRESET_PATH, "utf8"), "utf8");
-    const mounted = await readGameSessionPreset(cwd, { profile: DEFAULT_COMPANION_PRESET.profile });
+    const mounted = await readGameSessionPreset(cwd, { profile: STARDEW_AMBER_COMPANION_PRESET.profile });
     assert.equal(mounted?.main.disposition, "applied");
     assert.equal(mounted?.source, join(cwd, GAME_SESSION_PRESET_FILE));
   } finally {
@@ -260,15 +260,15 @@ test("resolveGameSessionPreset reads unified master Game branch and preserves Ga
     const presets = createPresetStore({ runtimeRoot: root, playerRoot });
     const binding = createPresetBindingStore({ runtimeRoot: root, playerRoot }, presets);
 
-    await presets.import({ presetId: "amber-default", document: DEFAULT_COMPANION_PRESET.generationPreset });
+    await presets.import({ presetId: "amber-default", document: STARDEW_AMBER_COMPANION_PRESET.generationPreset });
     await binding.bind("amber-default");
     const unified = await resolveGameSessionPreset({
       runtimeRoot: root,
       runtimeCwd: cwd,
       playerRoot,
-      profile: DEFAULT_COMPANION_PRESET.profile,
+      profile: STARDEW_AMBER_COMPANION_PRESET.profile,
       locale: "zh-CN",
-      fallbackDocument: DEFAULT_COMPANION_PRESET.generationPreset,
+      fallbackDocument: STARDEW_AMBER_COMPANION_PRESET.generationPreset,
     });
     assert.equal(unified?.source, "preset-store:amber-default");
     assert.match(unified?.main.text ?? "", /stardew_express_emote/u);
@@ -298,9 +298,9 @@ test("resolveGameSessionPreset reads unified master Game branch and preserves Ga
       runtimeRoot: root,
       runtimeCwd: cwd,
       playerRoot,
-      profile: DEFAULT_COMPANION_PRESET.profile,
+      profile: STARDEW_AMBER_COMPANION_PRESET.profile,
       locale: "zh-CN",
-      fallbackDocument: DEFAULT_COMPANION_PRESET.generationPreset,
+      fallbackDocument: STARDEW_AMBER_COMPANION_PRESET.generationPreset,
     });
     assert.match(thirdPartyGame?.source ?? "", /^default-companion-preset:game:fallback-for:third-party-novel/u);
     assert.match(thirdPartyGame?.main.text ?? "", /stardew_express_emote/u);
@@ -311,9 +311,9 @@ test("resolveGameSessionPreset reads unified master Game branch and preserves Ga
       runtimeRoot: root,
       runtimeCwd: cwd,
       playerRoot,
-      profile: DEFAULT_COMPANION_PRESET.profile,
+      profile: STARDEW_AMBER_COMPANION_PRESET.profile,
       locale: "zh-CN",
-      fallbackDocument: DEFAULT_COMPANION_PRESET.generationPreset,
+      fallbackDocument: STARDEW_AMBER_COMPANION_PRESET.generationPreset,
     });
     assert.equal(unboundGame?.source, "default-companion-preset:game:unbound-fallback");
     assert.match(unboundGame?.main.text ?? "", /stardew_express_emote/u);
@@ -321,9 +321,9 @@ test("resolveGameSessionPreset reads unified master Game branch and preserves Ga
     const noPlayerRootGame = await resolveGameSessionPreset({
       runtimeRoot: root,
       runtimeCwd: cwd,
-      profile: DEFAULT_COMPANION_PRESET.profile,
+      profile: STARDEW_AMBER_COMPANION_PRESET.profile,
       locale: "zh-CN",
-      fallbackDocument: DEFAULT_COMPANION_PRESET.generationPreset,
+      fallbackDocument: STARDEW_AMBER_COMPANION_PRESET.generationPreset,
     });
     assert.equal(noPlayerRootGame?.source, "default-companion-preset:game:no-player-root-fallback");
 
@@ -336,9 +336,9 @@ test("resolveGameSessionPreset reads unified master Game branch and preserves Ga
           runtimeRoot: root,
           runtimeCwd: cwd,
           playerRoot,
-          profile: DEFAULT_COMPANION_PRESET.profile,
+          profile: STARDEW_AMBER_COMPANION_PRESET.profile,
           locale: "zh-CN",
-          fallbackDocument: DEFAULT_COMPANION_PRESET.generationPreset,
+          fallbackDocument: STARDEW_AMBER_COMPANION_PRESET.generationPreset,
         }),
       /invalid_preset_artifact/u,
     );

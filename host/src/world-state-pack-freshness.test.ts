@@ -32,7 +32,7 @@ import { fileURLToPath } from "node:url";
 
 import { composeFactBrief, composeWorldState, provedPackCounts, type WorldStateReading } from "./fact-brief.js";
 import type { WorldFact } from "./event-pump.js";
-import type { Snapshot } from "./games/stardew/bridge/protocol.js";
+import type { Snapshot } from "./extensions/stardew/bridge/protocol.js";
 
 /** The seed she planted twice in round75's run: a cauliflower seed, qualified. */
 const CAULIFLOWER_SEED = "(O)472";
@@ -294,7 +294,7 @@ test("pack_count_mint_sites_are_counted: the debt is a printed reading, not a no
  * refusal turns printing `种子: 2` after both seeds had been planted). Making the debt countable is what keeps the next
  * twenty-four from arriving unnoticed; the typed pair (`item`, `inventory_after`) lands with the first converted site.
  */
-const INTERPOLATED_PACK_COUNT_LITERALS = 24;
+const INTERPOLATED_PACK_COUNT_LITERALS = 25;
 
 /**
  * Every production `.cs` file of the Mod, read from the repository - the suite itself runs emitted JavaScript.

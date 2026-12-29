@@ -13,7 +13,7 @@
  * </p>
  *
  * <p>
- * THE POPULATION IS THE AUTHORITY'S, not a list here: `DEFAULT_COMPANION_PRESET.greetings`, which
+ * THE POPULATION IS THE AUTHORITY'S, not a list here: `STARDEW_AMBER_COMPANION_PRESET.greetings`, which
  * `host/scripts/compile-default-companion-preset.mjs` generates from the committed card and
  * `default-companion-preset.test.ts` holds to it, so an opening added tomorrow is measured without an edit to this
  * file. Every run prints `openings examined N · live-world words W · openings naming a fact F`, and zero openings is
@@ -32,7 +32,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { DEFAULT_COMPANION_PRESET } from "./tavern/default-companion-preset.js";
+import { STARDEW_AMBER_COMPANION_PRESET } from "./extensions/stardew/default-companion-preset.js";
 
 /** One family of facts the observation publishes, and the words a reader would take as a claim about the screen. */
 type LiveWorldFact = Readonly<{ field: string; words: readonly string[] }>;
@@ -88,7 +88,7 @@ function namingLine(opening: Readonly<{ label: string; text: string }>): string 
 }
 
 test("an_authored_opening_names_no_fact_the_live_world_owns: every shipped opening leaves the live world to the observation", () => {
-  const openings = DEFAULT_COMPANION_PRESET.greetings;
+  const openings = STARDEW_AMBER_COMPANION_PRESET.greetings;
   const verdicts = openings.map((greeting) =>
     Object.freeze({ label: greeting.label, text: greeting.text, claims: liveWorldClaims(greeting.text) }),
   );
@@ -101,7 +101,7 @@ test("an_authored_opening_names_no_fact_the_live_world_owns: every shipped openi
   );
   assert.ok(
     verdicts.length > 0,
-    "zero openings examined is blocked, never green: DEFAULT_COMPANION_PRESET.greetings is the population",
+    "zero openings examined is blocked, never green: STARDEW_AMBER_COMPANION_PRESET.greetings is the population",
   );
   for (const verdict of verdicts)
     assert.ok(verdict.text.trim().length > 0, `${verdict.label} is published with no text, so nothing was examined`);

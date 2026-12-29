@@ -14,7 +14,7 @@ import {
   PLAYER_SOCIAL_QUERY_REFUSAL_STATUSES,
   validatePlayerSocialQueryRequest,
   validatePlayerSocialQueryResult,
-} from "./games/stardew/bridge/protocol-player-social.js";
+} from "./extensions/stardew/bridge/protocol-player-social.js";
 
 const ROW = Object.freeze({
   npcName: "Penny",

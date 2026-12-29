@@ -4,8 +4,8 @@ import { resolve } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { isModDescriptorComplete, MOD_DESCRIPTOR_REQUIREMENTS } from "./games/stardew/tools/action-registry.js";
-import { isValidActionDescriptor, type ActionRegistrationDescriptor } from "./games/stardew/bridge/protocol.js";
+import { isModDescriptorComplete, MOD_DESCRIPTOR_REQUIREMENTS } from "./extensions/stardew/tools/action-registry.js";
+import { isValidActionDescriptor, type ActionRegistrationDescriptor } from "./extensions/stardew/bridge/protocol.js";
 
 const hostRoot = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const SURFACE = resolve(

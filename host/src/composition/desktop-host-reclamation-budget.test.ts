@@ -33,7 +33,7 @@ function readDeclaredMs(relativePath: string, name: string): number {
   return ms;
 }
 
-const PLAYER_LAUNCHED_TARGET = "composition/stardew/player-launched-companion-target.ts";
+const PLAYER_LAUNCHED_TARGET = "extensions/stardew/player-launched-companion-target.ts";
 const PLAYER_LAUNCHED_CONTAINMENT = "player-launched-ai-client-containment.ts";
 const PLAYER_SESSION_WINDOW_MS = readDeclaredMs(PLAYER_LAUNCHED_TARGET, "PLAYER_SESSION_WINDOW_MS");
 const AI_CLIENT_START_WINDOW_MS = readDeclaredMs(PLAYER_LAUNCHED_TARGET, "AI_CLIENT_START_WINDOW_MS");

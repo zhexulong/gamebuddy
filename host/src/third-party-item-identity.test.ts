@@ -5,8 +5,8 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { observationChestTiles } from "./game-world-vocabulary.js";
-import { validateBridgeMessage } from "./games/stardew/bridge/protocol.js";
-import { isQualifiedItemId } from "./games/stardew/bridge/protocol-target-facts.js";
+import { validateBridgeMessage } from "./extensions/stardew/bridge/protocol.js";
+import { isQualifiedItemId } from "./extensions/stardew/bridge/protocol-target-facts.js";
 
 function repoRoot(start: string): string {
   let directory = start;

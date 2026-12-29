@@ -297,14 +297,17 @@ test("a missing verdict names the artifact entry that is not there", async () =>
 });
 
 test("the consumer's verdict vocabulary is the helper's own, so a new verdict cannot pass as unavailable", async () => {
-  const source = await readFile(new URL("../../native/windows-reparse-inspector/Program.cs", import.meta.url), "utf8");
-  const legacyStart = source.indexOf("private static string InspectLegacy(");
+  const source = await readFile(
+    new URL("../../native-rs/gamebuddy-win-helper/src/reparse_inspector.rs", import.meta.url),
+    "utf8",
+  );
+  const legacyStart = source.indexOf("fn inspect_legacy(");
   assert.ok(legacyStart >= 0, "the helper's legacy inspection moved, so this gate reads nothing");
-  const legacySource = source.slice(legacyStart);
-  const legacyBody = legacySource.slice(0, legacySource.indexOf("\n    }"));
+  const legacyEnd = source.indexOf("\n}", legacyStart);
+  const legacyBody = source.slice(legacyStart, legacyEnd < 0 ? undefined : legacyEnd);
   const declared = new Set([
-    ...[...legacyBody.matchAll(/"([a-z]+)"/g)].map((match) => match[1]),
-    ...[...source.matchAll(/WriteLegacyResponse\("([a-z]+)"\)/g)].map((match) => match[1]),
+    ...[...legacyBody.matchAll(/"([a-z_]+)"/g)].map((match) => match[1]),
+    ...[...source.matchAll(/legacy_response\("([a-z_]+)"\)/g)].map((match) => match[1]),
   ]);
   assert.ok(declared.size > 0, "the helper declared no legacy verdict, so an empty vocabulary would agree with itself");
   assert.deepEqual(
@@ -629,16 +632,25 @@ test("published constructor remains fixed and rejects unavailable roots without 
 
 test("native security operation remains a strict handle-derived current-user owner check", async () => {
   const source = await readFile(
-    resolve(fileURLToPath(new URL("../..", import.meta.url)), "native", "windows-reparse-inspector", "Program.cs"),
+    resolve(
+      fileURLToPath(new URL("../..", import.meta.url)),
+      "native-rs",
+      "gamebuddy-win-helper",
+      "src",
+      "reparse_inspector.rs",
+    ),
     "utf8",
   );
-  assert.match(source, /StrictSecuritySchemaVersion = 3/);
-  assert.match(source, /InspectPathSecurityOperation = "inspect_path_security_v3"/);
-  assert.match(source, /FileReadAttributes \| ReadControl/);
-  assert.match(source, /GetSecurityInfo\(fileHandle, SeFileObject, OwnerSecurityInformation/);
-  assert.match(source, /OpenProcessToken\(NativeMethods\.GetCurrentProcess\(\), TokenQuery/);
-  assert.match(source, /EqualSid\(ownerSid, tokenUser\.UserSid\)/);
-  assert.match(source, /LocalFree\(securityDescriptor\)/);
+  assert.match(source, /const STRICT_SECURITY_SCHEMA_VERSION: i32 = 3;/);
+  assert.match(source, /const INSPECT_PATH_SECURITY_OPERATION: &str = "inspect_path_security_v3";/);
+  assert.match(source, /FILE_READ_ATTRIBUTES \| win::READ_CONTROL/);
+  assert.match(
+    source,
+    /win::get_security_info\(\s*file_handle,\s*win::SE_FILE_OBJECT,\s*win::OWNER_SECURITY_INFORMATION/u,
+  );
+  assert.match(source, /win::open_process_token\(win::get_current_process\(\), win::TOKEN_QUERY/);
+  assert.match(source, /win::equal_sid\(owner, user_sid\)/);
+  assert.match(source, /win::local_free\(descriptor\)/);
   assert.doesNotMatch(source, /PowerShell|powershell/);
 });
 

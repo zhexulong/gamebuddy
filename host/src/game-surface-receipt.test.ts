@@ -10,13 +10,13 @@ import {
   planActionsFromRegistrations,
   planProgramId,
   planSettlementNote,
-} from "./games/stardew/tools/body-program-script.js";
+} from "./extensions/stardew/tools/body-program-script.js";
 import {
   planExecutionPhase,
   planStateNote,
   planWorkAnswer,
-} from "./composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.js";
-import { MAX_GAME_SNAPSHOT_PROJECTION_BYTES } from "./games/stardew/bridge/snapshot-projection.js";
+} from "./extensions/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.js";
+import { MAX_GAME_SNAPSHOT_PROJECTION_BYTES } from "./extensions/stardew/bridge/snapshot-projection.js";
 import { MY_WORK_NODE_BUCKETS } from "./game-lookup.js";
 import { settledProgramAnswer, MAX_SETTLED_FAILURE_CHARS } from "./program-settlement-digest.js";
 import { type PlanAnswerNode, planBatchAnswer } from "./program-status-wait.js";
@@ -24,8 +24,8 @@ import {
   BODY_PROGRAM_NODE_STATE_VERDICTS,
   type Snapshot,
   validateBodyProgramStatusResult,
-} from "./games/stardew/bridge/protocol.js";
-import { boundObservedSnapshot } from "./games/stardew/stardew-observation-budget.js";
+} from "./extensions/stardew/bridge/protocol.js";
+import { boundObservedSnapshot } from "./extensions/stardew/stardew-observation-budget.js";
 import { readSourceShape } from "./test-support/source-shape.test-support.js";
 
 /**
@@ -68,7 +68,7 @@ import { readSourceShape } from "./test-support/source-shape.test-support.js";
 
 const hostRoot = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const materializerPath =
-  "composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts";
+  "extensions/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts";
 const SURFACE_PATH = resolve(
   hostRoot,
   "../integrations/stardew/action-development/contracts/generated/action-surface.v1.json",
@@ -316,7 +316,7 @@ test("a_receipt_reads_like_the_harness_it_runs_in: every plan answer is one line
 /**
  * THE RED CASE, KEPT: the paragraph this gate was written for.
  *
- * Verbatim from `planSettlementNote` before this change (`host/src/games/stardew/tools/body-program-script.ts`), which is what the accepted
+ * Verbatim from `planSettlementNote` before this change (`host/src/extensions/stardew/tools/body-program-script.ts`), which is what the accepted
  * answer said on every plan the surface accepted. It is here as the guard's own falsifier - if the words of this
  * sentence stop making the gate red, the gate has stopped reading the property it claims.
  */

@@ -67,9 +67,9 @@ const HOST_WRITER_OWNERS: Readonly<Record<string, AuthorityLayer>> = Object.free
   "host/src/companion-speech-tool.ts": 4,
   "host/src/knowledge.ts": 4,
   "host/src/worldbook.ts": 4,
-  "host/src/games/stardew/tools/game-tools.ts": 4,
-  "host/src/games/stardew/tools/body-program-script.ts": 4,
-  "host/src/composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts": 4,
+  "host/src/extensions/stardew/tools/game-tools.ts": 4,
+  "host/src/extensions/stardew/tools/body-program-script.ts": 4,
+  "host/src/extensions/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts": 4,
   "host/src/composition/desktop-presentation-admission-owner.ts": 4,
   "host/src/gameplay-task-subagent.ts": 4,
   "host/src/runtime-core.internal.ts": 4,
@@ -85,8 +85,8 @@ const HOST_WRITER_OWNERS: Readonly<Record<string, AuthorityLayer>> = Object.free
   "host/src/shared-premises.ts": 7,
   "host/src/shared-premises-proposal.ts": 7,
   "host/src/shared-premises-source.ts": 7,
-  "host/src/composition/stardew/stardew-experience-summary.ts": 7,
-  "host/src/composition/stardew/stardew-integration-launcher-body-program.internal.ts": 7,
+  "host/src/extensions/stardew/stardew-experience-summary.ts": 7,
+  "host/src/extensions/stardew/stardew-integration-launcher-body-program.internal.ts": 7,
   "host/src/game-adapter-host/adapter-action-tools.ts": 4,
   "host/src/game-adapter-host/adapter-integration.ts": 4,
   "host/src/game-adapter-host/observation-admission.ts": 7,
@@ -137,7 +137,7 @@ function discoverHostPromptContributors(): readonly string[] {
       ) ||
       /\bexport\s+function\s+(?:lobbyChatInputText|partnerPresenceWake|stardewExperienceSummary)\b/u.test(text) ||
       file === "host/src/partner-presence-wake.ts" ||
-      file === "host/src/composition/stardew/stardew-experience-summary.ts";
+      file === "host/src/extensions/stardew/stardew-experience-summary.ts";
     if (emitsPrompt) contributors.push(file);
   }
   return contributors;
@@ -342,10 +342,10 @@ export function auditLayer4Writers(): readonly AuthorityFinding[] {
       text: entry.description,
     })),
     ...sourceStringLiterals("host/src/companion-speech-tool.ts", true),
-    ...sourceStringLiterals("host/src/games/stardew/tools/game-tools.ts", true),
-    ...sourceStringLiterals("host/src/games/stardew/tools/body-program-script.ts", true),
+    ...sourceStringLiterals("host/src/extensions/stardew/tools/game-tools.ts", true),
+    ...sourceStringLiterals("host/src/extensions/stardew/tools/body-program-script.ts", true),
     ...sourceStringLiterals(
-      "host/src/composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts",
+      "host/src/extensions/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts",
       true,
     ),
     ...sourceStringLiterals("host/src/worldbook.ts", true),

@@ -3,8 +3,8 @@ import test from "node:test";
 
 import type { WorldFact } from "./event-pump.js";
 import { composeFactBrief } from "./fact-brief.js";
-import type { Snapshot } from "./games/stardew/bridge/protocol.js";
-import { STARDEW_REFUSAL_VOCABULARY } from "./games/stardew/stardew-action-remedy.js";
+import type { Snapshot } from "./extensions/stardew/bridge/protocol.js";
+import { STARDEW_REFUSAL_VOCABULARY } from "./extensions/stardew/stardew-action-remedy.js";
 
 /**
  * A SETTLEMENT'S PROOFS, BOUNDED BY POPULATION RATHER THAN BY ENTRY - the same defect the address line had

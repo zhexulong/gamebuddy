@@ -42,7 +42,7 @@ import { GAME_SURFACE_INPUT_HEADER, buildGameCompanionSystemPrompt } from "./gam
 import { bindWindowsStaleLockReclaimer } from "./path-lock.js";
 import type { PresentationRuntime } from "./presentation.js";
 import { type CompanionIdentity, createCompanionRuntime, resolveRuntimePaths } from "./runtime.js";
-import { DEFAULT_COMPANION_PRESET } from "./tavern/default-companion-preset.js";
+import { STARDEW_AMBER_COMPANION_PRESET } from "./extensions/stardew/default-companion-preset.js";
 import { createBuildWindowsStaleLockReclaimer } from "./windows-stale-lock-reclaimer/index.js";
 
 bindWindowsStaleLockReclaimer(await createBuildWindowsStaleLockReclaimer());
@@ -217,10 +217,10 @@ test("the archive claim is the two mounted readers' own, and no coding-agent exa
 });
 
 test("the Chat prompt states none of it: the archive is not a Chat surface's capability", async () => {
-  const chatPrompt = buildChatCompanionSystemPrompt(DEFAULT_COMPANION_PRESET.profile, LOCALE);
+  const chatPrompt = buildChatCompanionSystemPrompt(STARDEW_AMBER_COMPANION_PRESET.profile, LOCALE);
   assert.doesNotMatch(chatPrompt, /ctx_[a-z_]+/u, "the Chat prompt must name no archive tool, mounted or not");
   assert.doesNotMatch(chatPrompt, /§N§/u, "the Chat prompt must not describe a tag order it has no archive for");
-  const gamePrompt = buildGameCompanionSystemPrompt(DEFAULT_COMPANION_PRESET.profile, LOCALE);
+  const gamePrompt = buildGameCompanionSystemPrompt(STARDEW_AMBER_COMPANION_PRESET.profile, LOCALE);
   // THE MARK IS THE SURFACE BLOCK'S OWN SENTENCE, derived rather than re-spelled: it is written once, in
   // `game-surface-prompt-floor.ts`, and this assertion is about the Game prompt CARRYING it while the Chat prompt does not -
   // copying its wording here is how the check went stale when the block was reworded (`这条消息是机器的报告` -> `机器报告，N 段`).

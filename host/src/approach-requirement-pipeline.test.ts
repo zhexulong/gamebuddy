@@ -5,8 +5,8 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import test from "node:test";
 
-import { planActionsFromRegistrations, planShape } from "./games/stardew/tools/body-program-script.js";
-import { type BridgeMessage, type Scope, validateBridgeMessage } from "./games/stardew/bridge/protocol.js";
+import { planActionsFromRegistrations, planShape } from "./extensions/stardew/tools/body-program-script.js";
+import { type BridgeMessage, type Scope, validateBridgeMessage } from "./extensions/stardew/bridge/protocol.js";
 import { parseStrictBridgeJson } from "./strict-bridge-json.js";
 
 /**

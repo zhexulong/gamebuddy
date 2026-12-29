@@ -8,7 +8,7 @@ import {
   StardewAttachmentFlow,
   type StardewCabinOccupancy,
   type StardewCabinOccupancyExpectation,
-} from "./games/stardew/stardew-attachment.js";
+} from "./extensions/stardew/stardew-attachment.js";
 
 const token = "test-session-token-012345";
 const baseSession = {

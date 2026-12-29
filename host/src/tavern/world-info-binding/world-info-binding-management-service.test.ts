@@ -535,7 +535,7 @@ describe("concurrent cases", { concurrency: 3, ...realWindowsMount }, () => {
     // Layer 1 is untouched: her own book is still the companion slot's binding,
     // desired and applied alike.
     const durableCompanion = results.durableCompanion as { worldBookId: string; revision: number; provenance: string };
-    assert.equal(durableCompanion.worldBookId, "gamebuddy-worldbook-default-companion");
+    assert.equal(durableCompanion.worldBookId, DEFAULT_COMPANION_PRESET.worldBook.worldBookId);
     // Her book's revision is the shipped preset's own: a mounted Chat seeds it from the
     // compiled card, so a literal here is a second copy that goes stale the moment the
     // book is re-authored - which is what happened (it reads 3 now, not 1).
@@ -578,7 +578,7 @@ describe("concurrent cases", { concurrency: 3, ...realWindowsMount }, () => {
     assert.equal(durableManaged.publicTitle, "Pelican Town");
     assert.deepEqual(results.durableManagedApplied, results.stagedApplied);
     const durableCompanion = results.durableCompanion as { worldBookId: string };
-    assert.equal(durableCompanion.worldBookId, "gamebuddy-worldbook-default-companion");
+    assert.equal(durableCompanion.worldBookId, DEFAULT_COMPANION_PRESET.worldBook.worldBookId);
     assert.equal(results.durableMessages, 1);
   });
 
@@ -657,7 +657,7 @@ describe("concurrent cases", { concurrency: 3, ...realWindowsMount }, () => {
     assert.equal(results.beforeManaged, undefined);
     assert.equal(results.durableManaged, undefined);
     const beforeCompanion = results.beforeCompanion as { worldBookId: string; revision: number; provenance: string };
-    assert.equal(beforeCompanion.worldBookId, "gamebuddy-worldbook-default-companion");
+    assert.equal(beforeCompanion.worldBookId, DEFAULT_COMPANION_PRESET.worldBook.worldBookId);
     assert.equal(beforeCompanion.revision, DEFAULT_COMPANION_PRESET.worldBook.revision);
     assert.equal(beforeCompanion.provenance, "reviewed-import");
     assert.deepEqual(results.durableCompanion, results.beforeCompanion);
@@ -708,7 +708,7 @@ describe("concurrent cases", { concurrency: 3, ...realWindowsMount }, () => {
     assert.equal(results.beforeManaged, undefined);
     assert.equal(results.durableManaged, undefined);
     const beforeCompanion = results.beforeCompanion as { worldBookId: string };
-    assert.equal(beforeCompanion.worldBookId, "gamebuddy-worldbook-default-companion");
+    assert.equal(beforeCompanion.worldBookId, DEFAULT_COMPANION_PRESET.worldBook.worldBookId);
     assert.deepEqual(results.durableCompanion, results.beforeCompanion);
     assert.equal(results.beforeMessages, 1);
     assert.equal(results.durableMessages, results.beforeMessages);

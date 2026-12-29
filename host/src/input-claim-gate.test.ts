@@ -246,7 +246,7 @@ function discoverHostClaimFiles(): readonly string[] {
       ) ||
       /\bexport\s+function\s+(?:lobbyChatInputText|partnerPresenceWake|stardewExperienceSummary)\b/u.test(text) ||
       file === "host/src/partner-presence-wake.ts" ||
-      file === "host/src/composition/stardew/stardew-experience-summary.ts"
+      file === "host/src/extensions/stardew/stardew-experience-summary.ts"
     );
   });
 }

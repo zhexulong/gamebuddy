@@ -4,15 +4,15 @@ import { resolve } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { ONE_CROP_PER_TILE_TARGET_FAMILIES } from "./games/stardew/tools/body-program-planting.js";
+import { ONE_CROP_PER_TILE_TARGET_FAMILIES } from "./extensions/stardew/tools/body-program-planting.js";
 import {
   type CompiledPlan,
   compilePlanScript,
   type PublishedPlanAction,
   planActionsFromRegistrations,
-} from "./games/stardew/tools/body-program-script.js";
+} from "./extensions/stardew/tools/body-program-script.js";
 import { retainTileRead, retainTileReads, type StardewTileWorkspace } from "./game-connection.js";
-import type { ActionRegistration, Snapshot, TileAreaRow } from "./games/stardew/bridge/protocol.js";
+import type { ActionRegistration, Snapshot, TileAreaRow } from "./extensions/stardew/bridge/protocol.js";
 
 /**
  * ONE CROP PER TILE: a plan that sows a tile twice buys a dispatch the engine can only refuse.

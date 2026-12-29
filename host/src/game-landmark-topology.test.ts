@@ -7,7 +7,7 @@ import {
   MAX_LANDMARK_TOPOLOGY_ENTRIES,
 } from "./game-landmark-topology.js";
 import { discoveryDistance } from "./game-world-vocabulary.js";
-import type { Snapshot } from "./games/stardew/bridge/protocol.js";
+import type { Snapshot } from "./extensions/stardew/bridge/protocol.js";
 
 /**
  * The map's ways out, proved from a real snapshot shape.

@@ -31,12 +31,12 @@ import { resolve } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-import type { ActionRegistration, Snapshot } from "./games/stardew/bridge/protocol.js";
+import type { ActionRegistration, Snapshot } from "./extensions/stardew/bridge/protocol.js";
 import {
   type CompiledPlan,
   compilePlanScript,
   planActionsFromRegistrations,
-} from "./games/stardew/tools/body-program-script.js";
+} from "./extensions/stardew/tools/body-program-script.js";
 import {
   NO_REFUSAL_FACT,
   PLAN_REFUSAL_CODES,
@@ -45,7 +45,7 @@ import {
   type PlanRefusalCode,
   planRefusalAnswer,
   planRefusalAnswerOf,
-} from "./games/stardew/tools/plan-refusal-shape.js";
+} from "./extensions/stardew/tools/plan-refusal-shape.js";
 
 const hostRoot = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const SURFACE_PATH = resolve(

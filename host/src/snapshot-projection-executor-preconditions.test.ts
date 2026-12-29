@@ -2,10 +2,10 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { projectGameSnapshotContext } from "./games/stardew/bridge/snapshot-projection.js";
-import { projectionReads } from "./games/stardew/bridge/snapshot-projection-coverage.js";
+import { projectGameSnapshotContext } from "./extensions/stardew/bridge/snapshot-projection.js";
+import { projectionReads } from "./extensions/stardew/bridge/snapshot-projection-coverage.js";
 import { hostSnapshotKeys } from "./wire-declaration.test-support.js";
-import type { Snapshot } from "./games/stardew/bridge/protocol.js";
+import type { Snapshot } from "./extensions/stardew/bridge/protocol.js";
 
 /**
  * Every precondition a projection line states is the EXECUTOR's own condition, not the renderer's opinion of it.
@@ -36,7 +36,7 @@ import type { Snapshot } from "./games/stardew/bridge/protocol.js";
  */
 
 const FAILURE_CODE = "projection_states_a_precondition_the_executor_does_not_have";
-const PROJECTION = "host/src/games/stardew/bridge/snapshot-projection.ts";
+const PROJECTION = "host/src/extensions/stardew/bridge/snapshot-projection.ts";
 const CONTROLLER = "integrations/stardew/farmhandexecutioncontroller.cs";
 
 const repo = (() => {

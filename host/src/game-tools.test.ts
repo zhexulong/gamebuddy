@@ -15,17 +15,17 @@ import {
   type TileAreaRequest,
   type TileAreaResult,
   validateExecutionRequest,
-} from "./games/stardew/bridge/protocol.js";
-import { STARDEW_GAME_INTEGRATION_ADAPTER } from "./games/stardew/stardew-game-integration-adapter.js";
-import { OCCUPANT_CLEARING_ACTIONS } from "./games/stardew/stardew-occupant-clearing.js";
-import { TEST_MOD_REGISTRATIONS } from "./games/stardew/stardew-test-fixtures.js";
+} from "./extensions/stardew/bridge/protocol.js";
+import { STARDEW_GAME_INTEGRATION_ADAPTER } from "./extensions/stardew/stardew-game-integration-adapter.js";
+import { OCCUPANT_CLEARING_ACTIONS } from "./extensions/stardew/stardew-occupant-clearing.js";
+import { TEST_MOD_REGISTRATIONS } from "./extensions/stardew/stardew-test-fixtures.js";
 import {
   createShopDisplayNameHydrator,
   createStardewActionTools,
   createStardewObservationTools,
   DECLARED_ACTION_TOOL_DESCRIPTIONS,
   type MoveCapableIntegration,
-} from "./games/stardew/tools/game-tools.js";
+} from "./extensions/stardew/tools/game-tools.js";
 import { createDeterministicBridgePair } from "./test-support/deterministic-bridge.js";
 import { GameConnectionTestClient } from "./test-support/game-connection-test-client.js";
 

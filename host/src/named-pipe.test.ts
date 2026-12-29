@@ -3,7 +3,7 @@ import { createServer, type Server, type Socket } from "node:net";
 import test from "node:test";
 
 import { NamedPipeTransport } from "./named-pipe.js";
-import { serializeBounded } from "./games/stardew/bridge/protocol.js";
+import { serializeBounded } from "./extensions/stardew/bridge/protocol.js";
 
 async function close(server: Server): Promise<void> {
   await new Promise<void>((resolvePromise, reject) =>

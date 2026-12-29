@@ -8,15 +8,15 @@ import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
 import test from "node:test";
 
-import { SNAPSHOT_KEYS } from "./games/stardew/bridge/protocol.js";
-import { TILE_COORDINATE_MAXIMUM } from "./games/stardew/bridge/protocol-target-facts.js";
+import { SNAPSHOT_KEYS } from "./extensions/stardew/bridge/protocol.js";
+import { TILE_COORDINATE_MAXIMUM } from "./extensions/stardew/bridge/protocol-target-facts.js";
 
 const hostRoot = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const CONTROLLER = resolve(hostRoot, "../integrations/stardew/farmhandexecutioncontroller.cs");
 const MODELS = resolve(hostRoot, "../integrations/stardew/src/Core/Models/BridgeProtocolModels.cs");
 const TILE_AREA_QUERY = resolve(hostRoot, "../integrations/stardew/TileAreaQuery.cs");
 const SCHEMA = resolve(hostRoot, "../protocol/bridge-v1.schema.json");
-const PROTOCOL = resolve(hostRoot, "src/games/stardew/bridge/protocol.ts");
+const PROTOCOL = resolve(hostRoot, "src/extensions/stardew/bridge/protocol.ts");
 const SNAPSHOT_TYPE = resolve(hostRoot, "src/bridge-protocol/observation-snapshot.ts");
 const VOCABULARY = resolve(hostRoot, "src/game-world-vocabulary.ts");
 

@@ -5,7 +5,7 @@ import {
   type PresetSamplingRowV1,
   presetAssemblySurface,
 } from "./preset-assembly-surface.js";
-import { DEFAULT_COMPANION_PRESET } from "./tavern/default-companion-preset.js";
+import { STARDEW_AMBER_COMPANION_PRESET } from "./extensions/stardew/default-companion-preset.js";
 import { assemblePreset } from "./tavern/preset-assembler.js";
 import type { MacroContext } from "./tavern/preset-macros.js";
 import { PRESET_FIELDS_NOT_APPLIED, PRESET_SAMPLING_KEYS } from "./tavern/preset-sampling.js";
@@ -412,7 +412,7 @@ test("unified companion preset reports shared, chat, and game branches in the tr
     presetId: "amber-default",
     name: "琥珀默认预设",
     revision: 1,
-    document: DEFAULT_COMPANION_PRESET.generationPreset,
+    document: STARDEW_AMBER_COMPANION_PRESET.generationPreset,
     macros: MACROS,
     markers: {},
     sampling: null,

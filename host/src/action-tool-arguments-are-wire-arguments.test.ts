@@ -4,16 +4,16 @@ import { dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { createStardewActionTools, createStardewObservationTools } from "./games/stardew/tools/game-tools.js";
+import { createStardewActionTools, createStardewObservationTools } from "./extensions/stardew/tools/game-tools.js";
 import type {
   ActionRegistration,
   Scope,
   Snapshot,
   isValidNavigationReadRequest as NavigationReadValidator,
   isValidObserveSceneRequest as ObserveSceneValidator,
-} from "./games/stardew/bridge/protocol.js";
-import { isValidNavigationReadRequest, isValidObserveSceneRequest } from "./games/stardew/bridge/protocol.js";
-import { validatePlayerSocialQueryRequest } from "./games/stardew/bridge/protocol-player-social.js";
+} from "./extensions/stardew/bridge/protocol.js";
+import { isValidNavigationReadRequest, isValidObserveSceneRequest } from "./extensions/stardew/bridge/protocol.js";
+import { validatePlayerSocialQueryRequest } from "./extensions/stardew/bridge/protocol-player-social.js";
 import type { StardewBridgeConnection } from "./game-connection.js";
 
 /**

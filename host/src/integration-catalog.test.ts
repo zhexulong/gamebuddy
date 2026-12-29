@@ -5,7 +5,7 @@ import { Type } from "typebox";
 import {
   parseStardewOperatorConfig,
   STARDEW_INTEGRATION_LAUNCHER,
-} from "./composition/stardew/stardew-integration-launcher.js";
+} from "./extensions/stardew/stardew-integration-launcher.js";
 import { composeGameProfile, GameBrowserFixtureV1 } from "./game-browser-contract/index.js";
 import { createIntegrationActionCatalog, type GameIntegrationAdapter } from "./game-integration-adapter.js";
 import {

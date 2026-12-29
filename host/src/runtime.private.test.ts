@@ -24,10 +24,10 @@ import { GAMEPLAY_SUBAGENT_MODEL_CONFIG } from "./gameplay-task-subagent.js";
 import { DEFAULT_IDENTITY_PROFILE, identityProfileHash } from "./identity-profile.js";
 import type { IntegrationLaunchHandle } from "./integration-launcher.js";
 import type { KnowledgeBundle } from "./knowledge.js";
-import { LocalStardewBridgeClient } from "./games/stardew/local-stardew-bridge.js";
+import { LocalStardewBridgeClient } from "./extensions/stardew/local-stardew-bridge.js";
 import { bindWindowsStaleLockReclaimer } from "./path-lock.js";
-import type { ActionRegistration, ExecutionReceipt, Scope, Snapshot } from "./games/stardew/bridge/protocol.js";
-import { OBSERVATION_LOOK } from "./games/stardew/bridge/protocol.js";
+import type { ActionRegistration, ExecutionReceipt, Scope, Snapshot } from "./extensions/stardew/bridge/protocol.js";
+import { OBSERVATION_LOOK } from "./extensions/stardew/bridge/protocol.js";
 import { actionRegistryRevision, type CompanionRunManifest } from "./run-manifest.js";
 import {
   companionStatusTool,
@@ -46,8 +46,8 @@ import {
   resolveMagicContextExtensionEntry,
   resolveRuntimePaths,
 } from "./runtime.js";
-import { STARDEW_GAME_INTEGRATION_ADAPTER } from "./games/stardew/stardew-game-integration-adapter.js";
-import { createStardewIntegrationLaunchHandleFromAuthenticatedBridge } from "./composition/stardew/stardew-integration-launcher.js";
+import { STARDEW_GAME_INTEGRATION_ADAPTER } from "./extensions/stardew/stardew-game-integration-adapter.js";
+import { createStardewIntegrationLaunchHandleFromAuthenticatedBridge } from "./extensions/stardew/stardew-integration-launcher.js";
 import {
   AUTHORED_CONTEXT_REGISTRY_SLOT_KEY,
   authoredContextCatalogFixture,

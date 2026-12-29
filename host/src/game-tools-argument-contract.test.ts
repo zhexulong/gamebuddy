@@ -4,14 +4,14 @@ import { resolve } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { EXPRESSION_ONLY_ACTION_IDS, STARDEW_ACTION_TOOL_NAMES } from "./games/stardew/tools/action-registry.js";
-import { planWorkDescription, planActionsFromRegistrations } from "./games/stardew/tools/body-program-script.js";
+import { EXPRESSION_ONLY_ACTION_IDS, STARDEW_ACTION_TOOL_NAMES } from "./extensions/stardew/tools/action-registry.js";
+import { planWorkDescription, planActionsFromRegistrations } from "./extensions/stardew/tools/body-program-script.js";
 import { ExecutionCorrelationLedger } from "./execution-correlation-ledger.js";
 import {
   buildCandidateToolSchema,
   createStardewActionTools,
   type MoveCapableIntegration,
-} from "./games/stardew/tools/game-tools.js";
+} from "./extensions/stardew/tools/game-tools.js";
 import {
   OPAQUE_ID_MAXIMUM_LENGTH,
   OPAQUE_ID_MINIMUM_LENGTH,
@@ -24,7 +24,7 @@ import {
   isTileCoordinate,
   isToolSlot,
   isWarpSourceCoordinate,
-} from "./games/stardew/bridge/protocol-target-facts.js";
+} from "./extensions/stardew/bridge/protocol-target-facts.js";
 import {
   type ActionRegistration,
   type ActionRegistrationDescriptor,
@@ -35,8 +35,8 @@ import {
   type Snapshot,
   executionRequestIntegerBounds,
   validateExecutionRequest,
-} from "./games/stardew/bridge/protocol.js";
-import { STARDEW_GAME_INTEGRATION_ADAPTER } from "./games/stardew/stardew-game-integration-adapter.js";
+} from "./extensions/stardew/bridge/protocol.js";
+import { STARDEW_GAME_INTEGRATION_ADAPTER } from "./extensions/stardew/stardew-game-integration-adapter.js";
 
 /**
  * A Game Action tool states its wire arguments in three places, written by three authoring acts: the
@@ -91,7 +91,7 @@ const SURFACE_PATH = resolve(
   hostRoot,
   "../integrations/stardew/action-development/contracts/generated/action-surface.v1.json",
 );
-const GAME_TOOLS_PATH = resolve(hostRoot, "src/games/stardew/tools/game-tools.ts");
+const GAME_TOOLS_PATH = resolve(hostRoot, "src/extensions/stardew/tools/game-tools.ts");
 
 const SCOPE: Scope = {
   integrationId: "stardew",

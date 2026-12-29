@@ -12,8 +12,8 @@ import {
   recheckAdmittedStardewInstallation,
   STARDEW_REPARSE_POINT_REFUSED,
   type AdmittedStardewInstallation,
-} from "./games/stardew/stardew-installation-admission.js";
-import { consumeAdmittedStardewInstallation } from "./games/stardew/stardew-installation-admission.core.js";
+} from "./extensions/stardew/stardew-installation-admission.js";
+import { consumeAdmittedStardewInstallation } from "./extensions/stardew/stardew-installation-admission.core.js";
 import { readSourceShape } from "./test-support/source-shape.test-support.js";
 import { createTestWindowsReparseInspector } from "./windows-reparse-inspector/index.test-support.js";
 import type { WindowsPathObjectIdentity } from "./windows-reparse-inspector/index.js";
@@ -297,7 +297,10 @@ test("controlled-use seam rejects changed identity before callback with zero cal
 });
 
 test("production source exposes no owner launch helper or raw launch input callback", async () => {
-  const source = await readFile(new URL("./games/stardew/stardew-installation-admission.js", import.meta.url), "utf8");
+  const source = await readFile(
+    new URL("./extensions/stardew/stardew-installation-admission.js", import.meta.url),
+    "utf8",
+  );
   assert.doesNotMatch(source, /test-support|export function (?:read|get).*Admitted/);
   assert.doesNotMatch(source, /StardewOwnedPlayerHostBootstrap|LaunchPlayerHostInput|consumePlayerHostLaunch/);
   assert.doesNotMatch(source, /launchFreshAdmittedStardewPlayerHost|executable:\s*state|cwd:\s*state/);
@@ -305,7 +308,7 @@ test("production source exposes no owner launch helper or raw launch input callb
   assert.doesNotMatch(source, /consumeAdmittedStardewInstallation/);
   assert.match(source, /stardew-installation-admission\.core\.js/);
   const { shape: coreSource } = readSourceShape(
-    new URL("./games/stardew/stardew-installation-admission.core.js", import.meta.url),
+    new URL("./extensions/stardew/stardew-installation-admission.core.js", import.meta.url),
   );
   assert.match(coreSource, /export (?:async )?function consumeAdmittedStardewInstallation/);
   assert.match(coreSource, /later launch authority must inspect the path identity chain again/);
@@ -330,13 +333,13 @@ test("neutral admission core is imported only by the public facade and the admis
       controlledUseInFiles.push(leaf);
     }
   }
-  assert.deepEqual(coreImporters.sort(), ["games/stardew/stardew-installation-admission.ts", thisTestLeaf].sort());
+  assert.deepEqual(coreImporters.sort(), ["extensions/stardew/stardew-installation-admission.ts", thisTestLeaf].sort());
   // The callback/raw-root/executable controlled use is declared only in the
   // neutral core and exercised by the dedicated admission test adapter; no
   // general production caller reaches it.
   assert.deepEqual(
     controlledUseInFiles.sort(),
-    ["games/stardew/stardew-installation-admission.core.ts", thisTestLeaf].sort(),
+    ["extensions/stardew/stardew-installation-admission.core.ts", thisTestLeaf].sort(),
   );
 });
 

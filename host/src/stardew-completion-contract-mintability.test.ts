@@ -9,7 +9,7 @@ import {
   judgeStardewCompletionEvidence,
   STARDEW_COMPLETION_CONTRACTS,
   STARDEW_SETTLEMENT_ENVELOPE_FIELDS,
-} from "./games/stardew/stardew-completion-contracts.js";
+} from "./extensions/stardew/stardew-completion-contracts.js";
 
 /**
  * `a_completion_contract_names_what_the_action_answers:<action>` - does each row read a receipt its action's

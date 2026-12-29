@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import { buildGameSurfaceAuthoredCatalog, materializeTavernAuthoredContextCatalog } from "./tavern/catalog-service.js";
 import { createChatThreadStore, createProfileAwareChatThreadCreationCapability } from "./tavern/chat-thread-store.js";
 import { TavernArtifactStore } from "./tavern/artifact-store.js";
-import { DEFAULT_COMPANION_PRESET } from "./tavern/default-companion-preset.js";
+import { STARDEW_AMBER_COMPANION_PRESET } from "./extensions/stardew/default-companion-preset.js";
 import { macroTable } from "./tavern/macro-engine.js";
 import { writeCompanionPostHistoryInstructions } from "./tavern/post-history-instructions.js";
 import { GAME_SESSION_PRESET_FILE, readGameSessionPreset } from "./tavern/preset-game-session.js";
@@ -208,7 +208,7 @@ test("the Game catalogue publishes the preset's tail block, and never the card's
       readFileSync(SHIPPED_COMPANION_PRESET_PATH, "utf8"),
       "utf8",
     );
-    const preset = await readGameSessionPreset(runtimeCwd, { profile: DEFAULT_COMPANION_PRESET.profile });
+    const preset = await readGameSessionPreset(runtimeCwd, { profile: STARDEW_AMBER_COMPANION_PRESET.profile });
     assert.notEqual(preset, null, "the fixture must mount the shipped preset, or the assertion below measures nothing");
 
     // The CARD's own record is written and must stay out of the published tail.

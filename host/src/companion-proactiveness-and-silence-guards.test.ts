@@ -6,7 +6,7 @@ import { CompanionLoop, isProviderEmptyCompletion, isProviderThinkingOnlyNoAnswe
 import { SaveVisitStore, saveVisitStorePath } from "./save-visit-store.js";
 import { FACT_PRODUCER, IDLE_INTENTION_SEMANTIC_KIND, PARTNER_PRESENCE_EDGE_SEMANTIC_KIND } from "./event-pump.js";
 import { createExpressionTurnGate } from "./expression-turn-gate.js";
-import { createStardewObservationTools } from "./games/stardew/tools/game-tools.js";
+import { createStardewObservationTools } from "./extensions/stardew/tools/game-tools.js";
 import { canonicalTestRoot } from "./test-support/canonical-test-root.test-support.js";
 
 function makeThinkingOnlySession(options: {

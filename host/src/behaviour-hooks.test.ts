@@ -13,7 +13,7 @@ import {
   listBehaviourHabits,
   validateBehaviourHooks,
 } from "./behaviour-hooks.js";
-import { DEFAULT_COMPANION_PRESET } from "./tavern/default-companion-preset.js";
+import { STARDEW_AMBER_COMPANION_PRESET } from "./extensions/stardew/default-companion-preset.js";
 import { cancelSafeHookActionIds } from "./test-support/behaviour-hook-artifact.test-support.js";
 
 const hostRoot = resolve(fileURLToPath(new URL("..", import.meta.url)));
@@ -277,7 +277,7 @@ test("the effective table drops the switched-off rules, and reports an id that n
 });
 
 test("shipped preset ships no passive behaviour hooks, while declared hook tables still validate", () => {
-  const rawHooks = DEFAULT_COMPANION_PRESET.profile.behaviourHooks;
+  const rawHooks = STARDEW_AMBER_COMPANION_PRESET.profile.behaviourHooks;
   assert.deepEqual(rawHooks ?? [], []);
   const verdict = validateBehaviourHooks(rawHooks, { cancelSafeActionIds: CANCEL_SAFE });
   assert.equal(verdict.ok, true);

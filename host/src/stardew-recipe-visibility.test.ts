@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { diagnoseBridgeMessage, newEnvelope, type Scope } from "./games/stardew/bridge/protocol.js";
+import { diagnoseBridgeMessage, newEnvelope, type Scope } from "./extensions/stardew/bridge/protocol.js";
 import { formatBodyState } from "./game-world-vocabulary.js";
 
 const now = Date.UTC(2026, 11, 24, 0, 0, 0);

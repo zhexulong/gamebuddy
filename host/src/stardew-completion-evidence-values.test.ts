@@ -4,7 +4,7 @@ import { basename, dirname, join, relative } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { STARDEW_COMPLETION_CONTRACTS } from "./games/stardew/stardew-completion-contracts.js";
+import { STARDEW_COMPLETION_CONTRACTS } from "./extensions/stardew/stardew-completion-contracts.js";
 
 // source-invariant: the Host's declared evidence keys are the key arrays and membership checks in the completion-contract
 // TypeScript declarations, and the Mod's emitted keys are the C# evidence literals bound to each success reason code;
@@ -967,7 +967,7 @@ function declaredArmsFromModules(modules: ReadonlyMap<string, ContractModule>): 
 function loadContractModules(): Map<string, ContractModule> {
   const sources: Record<string, string> = {};
   for (const file of CONTRACT_SOURCES) {
-    sources[file] = readFileSync(join(ROOT, "host", "src", "games", "stardew", file), "utf8");
+    sources[file] = readFileSync(join(ROOT, "host", "src", "extensions", "stardew", file), "utf8");
   }
   return parseContractModules(sources);
 }

@@ -18,7 +18,7 @@ import { ST_CARD_DECODER_LIMITS_V1 } from "./compatibility-manifest.v1.js";
 import { createManagedWorldInfoBindingResolver } from "./world-info-binding/managed-world-info-binding.js";
 import { createWorldInfoManagementRepository } from "./world-info-management/world-info-management.js";
 import { createChatThreadStore, createProfileAwareChatThreadCreationCapability } from "./chat-thread-store.js";
-import { DEFAULT_COMPANION_PRESET } from "./default-companion-preset.js";
+import { STARDEW_AMBER_COMPANION_PRESET } from "../extensions/stardew/default-companion-preset.js";
 import { macroTable, renderMacros, renderWorldBookText } from "./macro-engine.js";
 import { writeCompanionPostHistoryInstructions } from "./post-history-instructions.js";
 import { resolveTavernPaths, tavernRevisionPath } from "./tavern-paths.js";
@@ -1014,7 +1014,7 @@ test("every authored source reaches the model as prose, with the durable record'
       scenarioId: "scenario",
       name: "Scenario",
       description: "Quiet.",
-      text: DEFAULT_COMPANION_PRESET.scenario ?? "Quiet.",
+      text: STARDEW_AMBER_COMPANION_PRESET.scenario ?? "Quiet.",
       provenance: "authored" as const,
       owner: "chat_override" as const,
     },
@@ -1026,7 +1026,7 @@ test("every authored source reaches the model as prose, with the durable record'
     validateTavernArtifact,
   );
   // The shipped card's own book, exactly as the reviewed import binds it to a Chat.
-  const book = DEFAULT_COMPANION_PRESET.worldBook;
+  const book = STARDEW_AMBER_COMPANION_PRESET.worldBook;
   const metadata = worldBookMetadata(book);
   const binding = {
     worldBookId: book.worldBookId,
@@ -1116,7 +1116,7 @@ test("every authored source reaches the model as prose, with the durable record'
       for (const authored of [
         "阿明",
         PERSONA_TEXT,
-        renderMacros(DEFAULT_COMPANION_PRESET.scenario ?? "", TEST_MACROS),
+        renderMacros(STARDEW_AMBER_COMPANION_PRESET.scenario ?? "", TEST_MACROS),
         renderWorldBookText(book.alwaysOnPremise, TEST_MACROS),
         ...constants.map((entry) => entry.content),
         EXAMPLE_TEXT,

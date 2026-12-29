@@ -16,7 +16,7 @@ import { createShellControlPort } from "./shell-control-port.js";
 import { createGameEventStream } from "./game-browser/game-event-stream.js";
 import { composeTavernProfile, TavernBrowserFixtureV1 } from "./tavern/browser-contract/index.js";
 import { SettingsRevisionConflict } from "./settings/settings-revision-conflict.js";
-import { createStardewBrowserSettings } from "./composition/stardew/browser/settings.js";
+import { createStardewBrowserSettings } from "./extensions/stardew/browser/settings.js";
 import { GAME_ADAPTER_CAPABILITIES } from "./game-adapter-contract/contract.js";
 
 const bootstrapToken = "QWxhZGRpbjpvcGVuIHNlc2FtZQ";
@@ -36,7 +36,7 @@ const gameProfile = composeGameProfile({
 const gameProfileWithSettings = composeGameProfile({
   profileId: "gamebuddy.game.preview",
   releaseTier: "game_preview",
-  operationIds: ["game.state.read", "game.stardew.settings.read", "game.stardew.settings.update"],
+  operationIds: ["game.state.read", "game.settings.read", "game.settings.update"],
   navigationItemIds: ["game"],
 });
 const gameProfileWithDiscovery = composeGameProfile({
@@ -238,7 +238,7 @@ function settingsProjection(
   };
 }
 
-const SETTINGS_PATH = "/api/composed-reference-game/v1/game/stardew/settings";
+const SETTINGS_PATH = "/api/composed-reference-game/v1/game/settings";
 
 test("installation discovery confirms a legal opaque candidate and invokes each operation once", async () => {
   const calls: string[] = [];
@@ -1192,7 +1192,7 @@ test("the settings route reads and writes only the player-owned fields, and refu
       }),
     });
     assert.equal(staleResponse.status, 409);
-    assert.deepEqual(await staleResponse.json(), { code: "stardew_settings_revision_conflict" });
+    assert.deepEqual(await staleResponse.json(), { code: "settings_revision_conflict" });
     // The route cannot know a revision, so a stale save really does reach the seam -
     // and the record's CAS is what refuses it, after which nothing is written.
     assert.equal(updates.length, 2);
@@ -1449,7 +1449,7 @@ test("the game event route is not mounted on a handler that holds no stream", as
 });
 
 test("the settings capability owns its route path, operation ids and refusal mapping", async () => {
-  const operationIds = ["game.stardew.settings.read", "game.stardew.settings.update"] as const;
+  const operationIds = ["game.settings.read", "game.settings.update"] as const;
   const routePath = "/api/composed-reference-game/v1/game/example/settings";
   class CapabilityRefusal extends Error {}
   const handler = createComposedReferenceGameBrowserRequestHandler({
@@ -1484,7 +1484,7 @@ test("the settings capability owns its route path, operation ids and refusal map
         )!;
       },
       problemCode(error) {
-        return error instanceof CapabilityRefusal ? "stardew_settings_revision_conflict" : "state_unavailable";
+        return error instanceof CapabilityRefusal ? "settings_revision_conflict" : "state_unavailable";
       },
     },
   });
@@ -1507,7 +1507,7 @@ test("the settings capability owns its route path, operation ids and refusal map
       body: JSON.stringify({ fail: true }),
     });
     assert.equal(refused.status, 409);
-    assert.deepEqual(await refused.json(), { code: "stardew_settings_revision_conflict" });
+    assert.deepEqual(await refused.json(), { code: "settings_revision_conflict" });
     const fixedPath = await fetch(`${server.origin}${SETTINGS_PATH}`, { headers: { origin: server.origin, cookie } });
     assert.equal(fixedPath.status, 404);
     assert.deepEqual(await fixedPath.json(), { code: "not_found" });

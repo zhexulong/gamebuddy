@@ -17,7 +17,7 @@ import {
   type StCardImportLoss,
   type StCardImportLossReason,
 } from "./st-card-import.js";
-import { DEFAULT_COMPANION_PRESET } from "./tavern/default-companion-preset.js";
+import { STARDEW_AMBER_COMPANION_PRESET } from "./extensions/stardew/default-companion-preset.js";
 import { COMPATIBILITY_MANIFEST_V1, ST_CARD_DECODER_LIMITS_V1 } from "./tavern/compatibility-manifest.v1.js";
 import { isLeftLiteralStandardMacro, renderWorldBookText, unrenderedMacros } from "./tavern/macro-engine.js";
 import { PRESET_MACROS } from "./tavern/preset-macros.js";
@@ -239,8 +239,8 @@ test("a card that writes no interaction/expression material carries no persona d
   assert.deepEqual(withPersonality.persona, { core: "搭档", interactionStyle: "嘴硬心软" });
   // And the shipped default companion preset is compiled through this same path,
   // so its persona carries no English sentence either.
-  assert.equal("expressionStyle" in (DEFAULT_COMPANION_PRESET.profile.persona ?? {}), false);
-  assert.doesNotMatch(renderIdentityProfile(DEFAULT_COMPANION_PRESET.profile), /Expression style:/u);
+  assert.equal("expressionStyle" in (STARDEW_AMBER_COMPANION_PRESET.profile.persona ?? {}), false);
+  assert.doesNotMatch(renderIdentityProfile(STARDEW_AMBER_COMPANION_PRESET.profile), /Expression style:/u);
 });
 
 test("a card that wrote only `personality` keeps it as `personality`, in the profile and in the export", () => {

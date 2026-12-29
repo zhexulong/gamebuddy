@@ -7,7 +7,7 @@ import ts from "typescript";
 
 import { GAME_SURFACE_INPUT_HEADER } from "./game-surface-prompt-floor.js";
 import { FACT_PRODUCERS } from "./event-pump.js";
-import { DEFAULT_COMPANION_PRESET } from "./tavern/default-companion-preset.js";
+import { STARDEW_AMBER_COMPANION_PRESET } from "./extensions/stardew/default-companion-preset.js";
 
 /**
  * WHEN SHE SPEAKS IS THE PERSONA'S RULE, AND THE GAME FLOOR MAY NOT STATE IT.
@@ -90,8 +90,8 @@ const FLOOR_SOURCE = "host/src/game-surface-prompt-floor.ts";
  * is the owner of when she speaks, not a place this gate polices.
  */
 const TOOL_DESCRIPTION_SOURCES = Object.freeze([
-  Object.freeze({ file: "host/src/games/stardew/tools/body-program-script.ts", layer: "tool descriptions" }),
-  Object.freeze({ file: "host/src/games/stardew/tools/game-tools.ts", layer: "tool descriptions" }),
+  Object.freeze({ file: "host/src/extensions/stardew/tools/body-program-script.ts", layer: "tool descriptions" }),
+  Object.freeze({ file: "host/src/extensions/stardew/tools/game-tools.ts", layer: "tool descriptions" }),
 ]);
 
 /** The preset directory: one file per surface's generation preset. */
@@ -240,7 +240,7 @@ function personaStance(text: string): readonly string[] {
  */
 function personaStanceReading(): readonly PersonaReading[] {
   const readings: PersonaReading[] = [];
-  const directive = DEFAULT_COMPANION_PRESET.profile.characterVoice?.text;
+  const directive = STARDEW_AMBER_COMPANION_PRESET.profile.characterVoice?.text;
   if (directive === undefined || directive.trim().length === 0)
     throw new Error(
       "persona_directive_absent: the shipped card carries no characterVoice, so the layer that owns when she speaks is " +

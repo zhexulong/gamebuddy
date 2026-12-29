@@ -9,7 +9,7 @@ import { buildGameCompanionSystemPrompt, GAME_SURFACE_INPUT_HEADER } from "./gam
 import { MOUNTED_GAME_SURFACE_TOOL_NAMES } from "./game-surface-prompt-floor.test-support.js";
 import { buildChatCompanionSystemPrompt } from "./companion-prompt-assembly.js";
 import { CHAT_SURFACE_DIVERGENCE, COMPANION_ACTION_SYNTAX } from "./chat-surface-block.js";
-import { DEFAULT_COMPANION_PRESET } from "./tavern/default-companion-preset.js";
+import { STARDEW_AMBER_COMPANION_PRESET } from "./extensions/stardew/default-companion-preset.js";
 import { PERMITTED_TOOL_CLASSES, planToolSurface } from "./tool-surface.js";
 import { bindWindowsStaleLockReclaimer } from "./path-lock.js";
 import { createCompanionRuntime, resolveRuntimePaths } from "./runtime.js";
@@ -129,15 +129,15 @@ function harnessMarkersOf(sources: readonly Readonly<{ path: string; text: strin
  *   - the stage-direction mark comes from `COMPANION_ACTION_SYNTAX`, the one constant that names
  *     the syntax, so a change of syntax follows.
  *
- * The profile is the SHIPPED card (`DEFAULT_COMPANION_PRESET`), not the bare default profile: this
+ * The profile is the SHIPPED card (`STARDEW_AMBER_COMPANION_PRESET`), not the bare default profile: this
  * defect was card-borne, and a gate compiled from an empty persona could not have seen it.
  */
 
 const LOCALE = "zh-CN";
 
 /** The compiled prompts, from the product's own builders, over the companion that actually ships. */
-const CHAT_PROMPT = buildChatCompanionSystemPrompt(DEFAULT_COMPANION_PRESET.profile, LOCALE);
-const GAME_PROMPT = buildGameCompanionSystemPrompt(DEFAULT_COMPANION_PRESET.profile, LOCALE);
+const CHAT_PROMPT = buildChatCompanionSystemPrompt(STARDEW_AMBER_COMPANION_PRESET.profile, LOCALE);
+const GAME_PROMPT = buildGameCompanionSystemPrompt(STARDEW_AMBER_COMPANION_PRESET.profile, LOCALE);
 
 /** Every tool name the live Game surface mounts: the recorded set, not the per-action projection it drops. */
 const MOUNTED_GAME_TOOL_NAMES: readonly string[] = MOUNTED_GAME_SURFACE_TOOL_NAMES;

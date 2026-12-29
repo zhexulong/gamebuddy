@@ -14,7 +14,7 @@ import {
   selectAuthoredContextVolatileSourceRefs,
 } from "./chat-thread-store.js";
 import { ST_CARD_DECODER_LIMITS_V1 } from "./compatibility-manifest.v1.js";
-import { DEFAULT_COMPANION_PRESET } from "./default-companion-preset.js";
+import { STARDEW_AMBER_COMPANION_PRESET } from "../extensions/stardew/default-companion-preset.js";
 import { validatePresetDocument } from "./preset-document.js";
 
 /**
@@ -136,25 +136,25 @@ function convertedPreset(card: unknown, rawBook: unknown, rawGenerationPreset?: 
  * defect this file exists to catch.
  */
 function assertPresetMatches(expected: ReturnType<typeof convertedPreset>, avatarBase64: string): void {
-  assert.deepEqual(DEFAULT_COMPANION_PRESET.profile, expected.profile);
-  assert.deepEqual(DEFAULT_COMPANION_PRESET.worldBook, expected.worldBook);
+  assert.deepEqual(STARDEW_AMBER_COMPANION_PRESET.profile, expected.profile);
+  assert.deepEqual(STARDEW_AMBER_COMPANION_PRESET.worldBook, expected.worldBook);
   if (expected.generationPreset !== undefined) {
-    assert.deepEqual(DEFAULT_COMPANION_PRESET.generationPreset, expected.generationPreset);
+    assert.deepEqual(STARDEW_AMBER_COMPANION_PRESET.generationPreset, expected.generationPreset);
   }
   // The card's scenario is not profile text (the decoder keeps it candidate-only),
   // so it has its own field on the preset — and it must be the card's own text,
   // because `default-companion-seed.ts` installs the durable scenario record from it.
-  assert.deepEqual(DEFAULT_COMPANION_PRESET.scenario, expected.scenario);
+  assert.deepEqual(STARDEW_AMBER_COMPANION_PRESET.scenario, expected.scenario);
   // The card's closing direction travels with the preset for the same reason the
   // scenario does: it is a durable record under her own root, and without it on the
   // preset the seed has nothing to write - so a shipped companion would never end a
   // reply the way her card asked, while every imported card would.
-  assert.deepEqual(DEFAULT_COMPANION_PRESET.postHistoryInstructions, expected.postHistoryInstructions);
-  assert.deepEqual(DEFAULT_COMPANION_PRESET.greetings, expected.greetings);
+  assert.deepEqual(STARDEW_AMBER_COMPANION_PRESET.postHistoryInstructions, expected.postHistoryInstructions);
+  assert.deepEqual(STARDEW_AMBER_COMPANION_PRESET.greetings, expected.greetings);
   // Her picture travels the same way and carries the same anti-drift rule: the
   // base64 the generated module holds must be the file's own bytes, or a fresh
   // root would seed a picture the owner never approved.
-  assert.equal(DEFAULT_COMPANION_PRESET.avatarBase64, avatarBase64);
+  assert.equal(STARDEW_AMBER_COMPANION_PRESET.avatarBase64, avatarBase64);
 }
 
 test("the shipped compiled preset equals the product converter's output for the COMMITTED card", () => {
@@ -164,8 +164,8 @@ test("the shipped compiled preset equals the product converter's output for the 
   assertPresetMatches(expected, committedBytes("avatar.png").toString("base64"));
   // The card's own scenario travels with the compiled preset verbatim — it is the
   // value the fresh-root seed turns into the companion's durable scenario record.
-  assert.equal(DEFAULT_COMPANION_PRESET.scenario, card.data.scenario);
-  assert.ok((DEFAULT_COMPANION_PRESET.scenario ?? "").includes("星露谷"));
+  assert.equal(STARDEW_AMBER_COMPANION_PRESET.scenario, card.data.scenario);
+  assert.ok((STARDEW_AMBER_COMPANION_PRESET.scenario ?? "").includes("星露谷"));
 });
 
 /** The one bound the decoder applies to this field; the preset must never exceed it. */
@@ -177,9 +177,9 @@ test("the committed card's post_history_instructions rides the compiled preset v
   assert.ok(declared !== undefined, "the reviewed card must declare the field this test is about");
   // Verbatim, byte for byte: the preset carries the author's own text, and the
   // rendering happens in the reader (`catalog-service.ts`) rather than here.
-  assert.equal(DEFAULT_COMPANION_PRESET.postHistoryInstructions, declared);
+  assert.equal(STARDEW_AMBER_COMPANION_PRESET.postHistoryInstructions, declared);
   assert.equal(
-    Buffer.byteLength(DEFAULT_COMPANION_PRESET.postHistoryInstructions ?? "", "utf8"),
+    Buffer.byteLength(STARDEW_AMBER_COMPANION_PRESET.postHistoryInstructions ?? "", "utf8"),
     Buffer.byteLength(declared, "utf8"),
   );
   assert.ok(
@@ -220,13 +220,13 @@ test("the card's own system_prompt is carried into the shipped profile as charac
   // that rule was removed as the cause of replies reading as action reports).
   assert.ok(profile.characterVoice !== undefined);
   assert.deepEqual(profile.characterVoice, { text: card.data.system_prompt, source: "card" });
-  assert.equal(profile.characterVoice.text, DEFAULT_COMPANION_PRESET.profile.characterVoice?.text);
+  assert.equal(profile.characterVoice.text, STARDEW_AMBER_COMPANION_PRESET.profile.characterVoice?.text);
   // profileId attribution: `.default` belongs to the SHIPPED preset (this
   // parity test's identity); `.imported` belongs to the ST-card IMPORT path,
   // which carries a different profileId by construction. Both flows share the
   // same profileId-free characterVoice semantics — the import-path half is
   // asserted by st-card-import.test.ts, this half by the deepEqual above.
-  assert.equal(DEFAULT_COMPANION_PRESET.profile.profileId, "gamebuddy.companion.default");
+  assert.equal(STARDEW_AMBER_COMPANION_PRESET.profile.profileId, "gamebuddy.companion.default");
   assert.equal(profile.profileId, "gamebuddy.companion.default");
 });
 
@@ -264,7 +264,7 @@ test("the card's prompt prose states no sprite texture code, because the machine
   // all, while the Mod's own C# never reads `farmer_appearance`. The values survive in
   // the machine field, which is the only place a machine could want them.
   const appearance = committedAppearance();
-  const promptText = DEFAULT_COMPANION_PRESET.profile.persona?.core ?? "";
+  const promptText = STARDEW_AMBER_COMPANION_PRESET.profile.persona?.core ?? "";
   assert.notEqual(promptText, "", "the card's persona text is what reaches the prompt");
   // Derived from the card's OWN machine field rather than from a code quoted here, so a
   // card that changes her hair fails this line by naming the value that leaked.
@@ -302,8 +302,8 @@ test("the card's declared scan_depth rides the compiled preset into its worldBoo
   // `preview.worldBookScanDepth` → the compiled preset's book. The declared
   // value must reach the shipped artifact, not stay a decoder-private datum.
   assert.equal(decoder.worldBookScanDepth, 4);
-  assert.equal(DEFAULT_COMPANION_PRESET.worldBook.scanDepth, decoder.worldBookScanDepth);
-  assert.equal(DEFAULT_COMPANION_PRESET.worldBook.scanDepth, declared);
+  assert.equal(STARDEW_AMBER_COMPANION_PRESET.worldBook.scanDepth, decoder.worldBookScanDepth);
+  assert.equal(STARDEW_AMBER_COMPANION_PRESET.worldBook.scanDepth, declared);
 });
 
 test("a book without a declared scan depth still falls back to the documented default, never the whole transcript", () => {
@@ -327,7 +327,7 @@ test("a book without a declared scan depth still falls back to the documented de
 
 test("personal backstory worldbook entries stay off the always-on prefix and activate only on matching chat keywords", () => {
   const backstoryIds = ["wb-entry-13", "wb-entry-14", "wb-entry-15", "wb-entry-16", "wb-entry-17", "wb-entry-18"];
-  const book = DEFAULT_COMPANION_PRESET.worldBook;
+  const book = STARDEW_AMBER_COMPANION_PRESET.worldBook;
   for (const entryId of backstoryIds) {
     const entry = book.entries.find((item) => item.entryId === entryId);
     assert.ok(entry !== undefined, `missing backstory entry ${entryId}`);
@@ -345,7 +345,7 @@ test("personal backstory worldbook entries stay off the always-on prefix and act
       profile: { profileId: "profile-backstory-test", revision: 1, canonicalHash: "a".repeat(64) },
     },
     { book, metadata: worldBookMetadata(book) },
-    { char: DEFAULT_COMPANION_PRESET.profile.identity.name },
+    { char: STARDEW_AMBER_COMPANION_PRESET.profile.identity.name },
   );
 
   // None of the personal backstory entries leak into stable (always-on) context.

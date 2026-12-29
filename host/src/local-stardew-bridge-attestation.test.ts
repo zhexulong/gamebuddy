@@ -9,20 +9,20 @@ import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { programStatusProgress } from "./program-status-wait.js";
 
-import { EXPRESSION_ONLY_ACTION_IDS } from "./games/stardew/tools/action-registry.js";
+import { EXPRESSION_ONLY_ACTION_IDS } from "./extensions/stardew/tools/action-registry.js";
 import {
   createGameRuntimeBindingFromReceiptBackedLaunch,
   type GameRuntimeBinding,
-} from "./composition/stardew/continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.js";
+} from "./extensions/stardew/continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.js";
 import {
   type GameRuntimeBindingExecution,
   reserveGameRuntimeMaterialization,
   withConsumedBindingExecution,
-} from "./composition/stardew/continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.internal.js";
+} from "./extensions/stardew/continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.internal.js";
 import {
   materializeExactEnter,
   type OpaqueS4cMaterializationAdmission,
-} from "./composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.internal.js";
+} from "./extensions/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.internal.js";
 import { loadHostDeploymentManifest } from "./deployment-manifest.js";
 import { readSourceShape } from "./test-support/source-shape.test-support.js";
 import {
@@ -35,14 +35,14 @@ import {
   planProgramId,
   planSettlementNote,
   STEP_UNDONE_ACTION_IDS,
-} from "./games/stardew/tools/body-program-script.js";
-import { planExecutionPhase } from "./composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.js";
-import { createHostGameRuntimeMaterializer } from "./composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.js";
-import { observeMaterializedProductionRuntimeForTest } from "./composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.test-support.js";
+} from "./extensions/stardew/tools/body-program-script.js";
+import { planExecutionPhase } from "./extensions/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.js";
+import { createHostGameRuntimeMaterializer } from "./extensions/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.js";
+import { observeMaterializedProductionRuntimeForTest } from "./extensions/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.test-support.js";
 import { assertReceiptBackedLaunch } from "./integration-launcher.js";
 import { bindWindowsStaleLockReclaimer } from "./path-lock.js";
 import { createBuildWindowsStaleLockReclaimer } from "./windows-stale-lock-reclaimer/index.js";
-import { LocalStardewBridgeClient } from "./games/stardew/local-stardew-bridge.js";
+import { LocalStardewBridgeClient } from "./extensions/stardew/local-stardew-bridge.js";
 import {
   validateBodyProgramCandidateRequest,
   type ActionRegistration,
@@ -50,8 +50,8 @@ import {
   type ExecutionReceipt,
   type Scope,
   type Snapshot,
-} from "./games/stardew/bridge/protocol.js";
-import { STARDEW_GAME_INTEGRATION_ADAPTER } from "./games/stardew/stardew-game-integration-adapter.js";
+} from "./extensions/stardew/bridge/protocol.js";
+import { STARDEW_GAME_INTEGRATION_ADAPTER } from "./extensions/stardew/stardew-game-integration-adapter.js";
 
 /**
  * The plan answer's node buckets, zero-filled. `counts` replaced `nodeCount`: one number said how many nodes the program
@@ -80,11 +80,11 @@ import {
   createStardewIntegrationLaunchHandleFromAuthenticatedBridge,
   getAuthenticatedStardewPresentationPortForPreview,
   STARDEW_INTEGRATION_LAUNCHER,
-} from "./composition/stardew/stardew-integration-launcher.js";
+} from "./extensions/stardew/stardew-integration-launcher.js";
 import {
   requireLiveConnection,
   materializeAuthenticatedStardewLaunchPorts,
-} from "./composition/stardew/stardew-integration-launcher-body-program.internal.js";
+} from "./extensions/stardew/stardew-integration-launcher-body-program.internal.js";
 
 const scope: Scope = Object.freeze({
   integrationId: "stardew",
@@ -2944,7 +2944,7 @@ test("attested fixed closure drains the held request before revocation", async (
 
 test("authenticated launch association has a lexical owner and generic handles expose no mutation escape hatch", async () => {
   const { shape: source } = readSourceShape(
-    new URL("./composition/stardew/stardew-integration-launcher-body-program.internal.js", import.meta.url),
+    new URL("./extensions/stardew/stardew-integration-launcher-body-program.internal.js", import.meta.url),
   );
   assert.match(source, /const authenticatedStardewLaunchRecords = new WeakMap/);
   assert.match(source, /function associateAuthenticatedStardewLaunch\(/);
@@ -2964,7 +2964,7 @@ test("the connection liveness check stays lexical to the launcher producer; faca
   assert.doesNotMatch(facadeSource, /requireLiveConnection/);
   assert.doesNotMatch(facadeSource, /isAuthenticatedStardewConnectionLive/);
   const { shape: producerSource } = readSourceShape(
-    new URL("./composition/stardew/stardew-integration-launcher-body-program.internal.js", import.meta.url),
+    new URL("./extensions/stardew/stardew-integration-launcher-body-program.internal.js", import.meta.url),
   );
   // Expiry of the deleted forgery gate. The association map must stay gone: keyed on the wrapper, it existed to
   // refuse objects this file never minted, and the constructor is the only place a connection is built.
@@ -2975,7 +2975,7 @@ test("the connection liveness check stays lexical to the launcher producer; faca
   assert.equal("registerAuthenticatedStardewConnection" in facade, false);
   assert.equal("requireLiveConnection" in facade, false);
   assert.equal("isAuthenticatedStardewConnectionLive" in facade, false);
-  const producer = await import("./composition/stardew/stardew-integration-launcher-body-program.internal.js");
+  const producer = await import("./extensions/stardew/stardew-integration-launcher-body-program.internal.js");
   assert.equal("registerAuthenticatedStardewConnection" in producer, false);
   assert.equal("authenticatedStardewConnections" in producer, false);
   assert.equal(typeof producer.requireLiveConnection, "function");

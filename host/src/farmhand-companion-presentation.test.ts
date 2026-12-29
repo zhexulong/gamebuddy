@@ -7,7 +7,7 @@ import {
   createFarmhandPresentationEpochAdmission,
   createFarmhandSystemNoticePresenter,
   stripMagicContextSelfTag,
-} from "./games/stardew/farmhand-companion-presentation.js";
+} from "./extensions/stardew/farmhand-companion-presentation.js";
 import { resolveStopSystemNotice } from "./system-notices.js";
 
 function hostAdmission() {

@@ -5,8 +5,8 @@ import { join } from "node:path";
 import test from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import type { AgentSession, ToolDefinition } from "@earendil-works/pi-coding-agent";
-import { TEST_MOD_REGISTRATIONS } from "./games/stardew/stardew-test-fixtures.js";
-import { STARDEW_GAME_INTEGRATION_ADAPTER } from "./games/stardew/stardew-game-integration-adapter.js";
+import { TEST_MOD_REGISTRATIONS } from "./extensions/stardew/stardew-test-fixtures.js";
+import { STARDEW_GAME_INTEGRATION_ADAPTER } from "./extensions/stardew/stardew-game-integration-adapter.js";
 import { ExecutionCorrelationLedger } from "./execution-correlation-ledger.js";
 import {
   admitGameplayAction,
@@ -23,9 +23,9 @@ import {
 } from "./gameplay-task-subagent.js";
 import type { ExecutionWake, IntegrationLaunchHandle } from "./integration-launcher.js";
 import type { StardewBridgeConnection } from "./game-connection.js";
-import { LocalStardewBridgeClient } from "./games/stardew/local-stardew-bridge.js";
-import type { ActionRegistration, Scope } from "./games/stardew/bridge/protocol.js";
-import { createStardewIntegrationLaunchHandleFromAuthenticatedBridge } from "./composition/stardew/stardew-integration-launcher.js";
+import { LocalStardewBridgeClient } from "./extensions/stardew/local-stardew-bridge.js";
+import type { ActionRegistration, Scope } from "./extensions/stardew/bridge/protocol.js";
+import { createStardewIntegrationLaunchHandleFromAuthenticatedBridge } from "./extensions/stardew/stardew-integration-launcher.js";
 import type { RuntimePaths } from "./runtime.js";
 import { canonicalTestRootSync } from "./test-support/canonical-test-root.test-support.js";
 

@@ -8,9 +8,9 @@ import {
   MAX_REPORTED_PLAN_SAMPLE_CHARS,
   planActionsFromRegistrations,
   type PublishedPlanAction,
-} from "./games/stardew/tools/body-program-script.js";
+} from "./extensions/stardew/tools/body-program-script.js";
 import { retainTileRead, retainTileReads, type StardewTileRead, type StardewTileWorkspace } from "./game-connection.js";
-import type { ActionRegistration, Snapshot, TileAreaRow } from "./games/stardew/bridge/protocol.js";
+import type { ActionRegistration, Snapshot, TileAreaRow } from "./extensions/stardew/bridge/protocol.js";
 
 /**
  * A SCRIPT THAT READ THE WORLD AND COMPOSED NOTHING IS ANSWERED WITH WHAT IT READ.

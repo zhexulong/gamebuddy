@@ -12,9 +12,9 @@ import {
   resolvePlanSubmissionPriority,
   shouldAutoDemotePlanToBackground,
   shouldTerminateAsyncPlanTurn,
-} from "./composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.js";
+} from "./extensions/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.js";
 import type { WorldFact } from "./event-pump.js";
-import { PLAN_SELF_WAIT_BUDGET_MS, PLAN_SELF_WAIT_HOLD_MS } from "./games/stardew/tools/body-program-script.js";
+import { PLAN_SELF_WAIT_BUDGET_MS, PLAN_SELF_WAIT_HOLD_MS } from "./extensions/stardew/tools/body-program-script.js";
 import { CompanionHostService } from "./host-service.js";
 import {
   MAX_PROGRAM_STATUS_WAIT_MS,
@@ -189,7 +189,7 @@ test("a hold is renewed by a finished step and bounded by a total of its own, wh
   const { shape: source } = readSourceShape(
     join(
       ROOT,
-      "host/src/composition/stardew/continuity-semantic-game-runtime-materializer",
+      "host/src/extensions/stardew/continuity-semantic-game-runtime-materializer",
       "continuity-semantic-game-runtime-materializer.ts",
     ),
   );

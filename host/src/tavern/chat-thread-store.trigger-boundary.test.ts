@@ -209,7 +209,10 @@ test("a key's decision does not depend on which side of the entry it was supplie
  * book's own keys, so a book that starts shipping another single character fails loudly here instead of silently
  * dropping the witness - and the failure says which key needs one.
  */
-const WORD_THAT_CONTAINS_KEY: Readonly<Record<string, string>> = Object.freeze({ 锅: "她洗了火锅。" });
+const WORD_THAT_CONTAINS_KEY: Readonly<Record<string, string>> = Object.freeze({
+  锅: "她洗了火锅。",
+  贵: "这家店的东西太贵了。",
+});
 
 /**
  * The assertion the rejected rules failed.

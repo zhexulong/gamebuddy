@@ -15,14 +15,14 @@ import {
   TILE_AREA_REFUSAL_STATUSES,
   type TileAreaPageResult,
   validateTileAreaResult,
-} from "./games/stardew/bridge/protocol-observe-navigation.js";
-import { TILE_AREA_MAXIMUM_TILES, TILE_AREA_PAGE_LIMIT } from "./games/stardew/bridge/protocol-target-facts.js";
+} from "./extensions/stardew/bridge/protocol-observe-navigation.js";
+import { TILE_AREA_MAXIMUM_TILES, TILE_AREA_PAGE_LIMIT } from "./extensions/stardew/bridge/protocol-target-facts.js";
 
 const hostRoot = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const MOD_QUERY = resolve(hostRoot, "../integrations/stardew/TileAreaQuery.cs");
 const MOD_GRID = resolve(hostRoot, "../integrations/stardew/src/Core/Protocol/TileAreaGridEncoding.cs");
-const HOST_VALIDATOR = resolve(hostRoot, "src/games/stardew/bridge/protocol-observe-navigation.ts");
-const HOST_BOUNDS = resolve(hostRoot, "src/games/stardew/bridge/protocol-target-facts.ts");
+const HOST_VALIDATOR = resolve(hostRoot, "src/extensions/stardew/bridge/protocol-observe-navigation.ts");
+const HOST_BOUNDS = resolve(hostRoot, "src/extensions/stardew/bridge/protocol-target-facts.ts");
 const SCHEMA = resolve(hostRoot, "../protocol/bridge-v1.schema.json");
 
 function source(path: string): string {

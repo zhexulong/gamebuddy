@@ -2,12 +2,12 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import type { StardewBridgeConnection } from "./game-connection.js";
-import { createStardewObservationTools } from "./games/stardew/tools/game-tools.js";
-import type { Snapshot } from "./games/stardew/bridge/protocol.js";
+import { createStardewObservationTools } from "./extensions/stardew/tools/game-tools.js";
+import type { Snapshot } from "./extensions/stardew/bridge/protocol.js";
 import {
   projectGameSnapshotContext,
   type GameSnapshotContextProjection,
-} from "./games/stardew/bridge/snapshot-projection.js";
+} from "./extensions/stardew/bridge/snapshot-projection.js";
 
 /**
  * L2 consumer evidence for `card-l2-consumer-evidence.md` — now closed by
@@ -16,7 +16,7 @@ import {
  * The Mod publishes macro time (`timeOfDay`/`dayOfMonth`/`seasonIndex`/`year`,
  * `integrations/stardew/farmhandexecutioncontroller.cs:1408-1411`) and pet
  * stillness (`petTargets[].stationary`, native `PetBehavior.WalkInDirection`,
- * `:1607-1612`). `host/src/games/stardew/bridge/protocol.ts` requires and bounds them, the bridge
+ * `:1607-1612`). `host/src/extensions/stardew/bridge/protocol.ts` requires and bounds them, the bridge
  * admits them into `state.snapshot`, and — since Track A —
  * `projectGameSnapshotContext` renders them into the bounded per-turn context
  * (`snapshot-projection.ts` `clock` / `pets` + `text`).

@@ -12,9 +12,12 @@ import {
   StardewLogicalActionRecoveryJournal,
   recoveryJournalWriteProfile,
   type HostNodeAdmissionRecord,
-} from "./games/stardew/stardew-logical-action-recovery-journal.js";
+} from "./extensions/stardew/stardew-logical-action-recovery-journal.js";
 import { HostNodeAdmissionService } from "./action-execution-coordinator.internal.js";
-import { validateBodyNodeAdmissionPayload, type BodyNodeAdmissionChallenge } from "./games/stardew/bridge/protocol.js";
+import {
+  validateBodyNodeAdmissionPayload,
+  type BodyNodeAdmissionChallenge,
+} from "./extensions/stardew/bridge/protocol.js";
 
 type R = Parameters<StardewLogicalActionRecoveryJournal["prepare"]>[0];
 const record = (id = "logical-1"): R => ({

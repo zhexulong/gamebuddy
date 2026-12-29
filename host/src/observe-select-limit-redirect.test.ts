@@ -9,7 +9,7 @@ import test from "node:test";
 import { Compile } from "typebox/compile";
 import { Convert } from "typebox/value";
 
-import { createStardewObservationTools } from "./games/stardew/tools/game-tools.js";
+import { createStardewObservationTools } from "./extensions/stardew/tools/game-tools.js";
 
 /** The call the history made, verbatim: a row cap written INSIDE the condition it was meant to sit beside. */
 const HER_CALL = Object.freeze({

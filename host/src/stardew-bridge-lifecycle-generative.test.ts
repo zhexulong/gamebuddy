@@ -11,9 +11,9 @@ import {
   type PendingBatch,
   type WorldFact,
 } from "./event-pump.js";
-import type { BridgeMessage, Scope } from "./games/stardew/bridge/protocol.js";
-import { LocalStardewBridgeClient } from "./games/stardew/local-stardew-bridge.js";
-import { STARDEW_GAME_INTEGRATION_ADAPTER } from "./games/stardew/stardew-game-integration-adapter.js";
+import type { BridgeMessage, Scope } from "./extensions/stardew/bridge/protocol.js";
+import { LocalStardewBridgeClient } from "./extensions/stardew/local-stardew-bridge.js";
+import { STARDEW_GAME_INTEGRATION_ADAPTER } from "./extensions/stardew/stardew-game-integration-adapter.js";
 import type { InFlightProgramme } from "./program-status-wait.js";
 
 const SCOPE: Scope = Object.freeze({

@@ -17,7 +17,7 @@ import {
   type IdentityProfile,
   validateIdentityProfile,
 } from "./identity-profile.js";
-import { DEFAULT_COMPANION_PRESET } from "./tavern/default-companion-preset.js";
+import { STARDEW_AMBER_COMPANION_PRESET } from "./extensions/stardew/default-companion-preset.js";
 import { renderMacros } from "./tavern/macro-engine.js";
 
 /**
@@ -55,7 +55,7 @@ function occurrences(haystack: string, needle: string): number {
   return haystack.split(needle).length - 1;
 }
 
-const CARD_PROFILE = DEFAULT_COMPANION_PRESET.profile;
+const CARD_PROFILE = STARDEW_AMBER_COMPANION_PRESET.profile;
 
 function renderedDirective(profile: IdentityProfile, locale?: string): string {
   const voice = profile.characterVoice;

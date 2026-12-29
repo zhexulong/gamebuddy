@@ -6,7 +6,7 @@ import { buildChatCompanionSystemPrompt, renderIdentityProfile } from "./compani
 import { dehydrateCompanionSpeech, isEmptyAfterDehydration } from "./companion-speech-dehydration.js";
 import { buildGameCompanionSystemPrompt } from "./game-surface-prompt-floor.js";
 import { DEFAULT_IDENTITY_PROFILE, validateIdentityProfile } from "./identity-profile.js";
-import { DEFAULT_COMPANION_PRESET } from "./tavern/default-companion-preset.js";
+import { STARDEW_AMBER_COMPANION_PRESET } from "./extensions/stardew/default-companion-preset.js";
 
 /**
  * The card has to teach a REGISTER, and it has to be the card that SPEAKS.
@@ -45,7 +45,7 @@ import { DEFAULT_COMPANION_PRESET } from "./tavern/default-companion-preset.js";
  *    own upper bound.
  */
 
-const presetExamples = DEFAULT_COMPANION_PRESET.profile.examples ?? [];
+const presetExamples = STARDEW_AMBER_COMPANION_PRESET.profile.examples ?? [];
 const fallbackExamples = DEFAULT_IDENTITY_PROFILE.examples ?? [];
 
 /** Terminals that end a spoken sentence. Counting them counts how many things a turn says. */
@@ -170,7 +170,7 @@ test("the card's own directive states a register, and states it as speech", () =
   // the model through `system_prompt`, which lands as `characterVoice` after the
   // Host floor. That is the right owner - the floor governs what she may never
   // do, the card governs how she sounds.
-  const directive = DEFAULT_COMPANION_PRESET.profile.characterVoice?.text ?? "";
+  const directive = STARDEW_AMBER_COMPANION_PRESET.profile.characterVoice?.text ?? "";
   assert.notEqual(directive, "", "the shipped card must carry a performance directive");
   assert.match(directive, /说|话|一句/u, "the directive must govern how she sounds, not only what she may not do");
   // The rule that produced the prose has to be gone, not merely softened: it
@@ -184,7 +184,7 @@ test("the card's own directive states a register, and states it as speech", () =
 });
 
 test("the card's directive explicitly rejects itinerary reporting and state-machine logging", () => {
-  const directive = DEFAULT_COMPANION_PRESET.profile.characterVoice?.text ?? "";
+  const directive = STARDEW_AMBER_COMPANION_PRESET.profile.characterVoice?.text ?? "";
   assert.match(
     directive,
     /拒绝.*(汇报|报备)|不报进度|不汇报|对讲机/u,
@@ -221,7 +221,7 @@ test("the card's directive explicitly rejects itinerary reporting and state-mach
 const PERSON_FIRST_CLAUSE = /先回他|落到他的句子上|接住人|先接住玩家/u;
 
 test("the card's directive reaches the person before it reaches any later craft rule", () => {
-  const directive = DEFAULT_COMPANION_PRESET.profile.characterVoice?.text ?? "";
+  const directive = STARDEW_AMBER_COMPANION_PRESET.profile.characterVoice?.text ?? "";
   const personAt = directive.search(PERSON_FIRST_CLAUSE);
   assert.notEqual(
     personAt,
@@ -243,7 +243,7 @@ test("the game's body channel stays on the Game surface, out of the Chat prompt 
   // surfaces. On Chat no such tool is mounted and the asterisk IS the beat the renderer draws,
   // so the card's clause was false there - while on Game the Host's own conduct already states
   // both facts, which is why the card can lose them without the Game losing anything.
-  const profile = DEFAULT_COMPANION_PRESET.profile;
+  const profile = STARDEW_AMBER_COMPANION_PRESET.profile;
   const chat = buildChatCompanionSystemPrompt(profile, "zh-CN");
   const game = buildGameCompanionSystemPrompt(profile, "zh-CN");
   const EMOTE_TOOLS = /stardew_express_emote|stardew_face_direction/u;
@@ -289,7 +289,7 @@ test("an authored voice that forbids asterisks keeps the style question, and the
   // claim.
   const forbiddingText = "绝不写星号动作，也不要在文字里做任何动作描写。";
   const forbidding = validateIdentityProfile({
-    ...DEFAULT_COMPANION_PRESET.profile,
+    ...STARDEW_AMBER_COMPANION_PRESET.profile,
     characterVoice: { text: forbiddingText, source: "card" },
   });
   const chat = buildChatCompanionSystemPrompt(forbidding, "zh-CN");
@@ -333,22 +333,24 @@ test("an authored voice that forbids asterisks keeps the style question, and the
 });
 
 test("the preset's examples reach the system prompt under a labelled dialogue block", () => {
-  const rendered = renderIdentityProfile(DEFAULT_COMPANION_PRESET.profile, "zh-CN");
+  const rendered = renderIdentityProfile(STARDEW_AMBER_COMPANION_PRESET.profile, "zh-CN");
   assert.match(rendered, /\[Dialogue Examples\]/);
   for (const example of presetExamples)
     assert.ok(rendered.includes(example.companion), "every example must be rendered, not silently dropped");
 });
 
 test("the shipped preset drops stamina-drain compulsion and separates shipping bin from gifting", () => {
-  const rendered = renderIdentityProfile(DEFAULT_COMPANION_PRESET.profile, "zh-CN");
-  const directive = DEFAULT_COMPANION_PRESET.profile.characterVoice?.text ?? "";
-  const tail = DEFAULT_COMPANION_PRESET.postHistoryInstructions ?? "";
+  const rendered = renderIdentityProfile(STARDEW_AMBER_COMPANION_PRESET.profile, "zh-CN");
+  const directive = STARDEW_AMBER_COMPANION_PRESET.profile.characterVoice?.text ?? "";
+  const tail = STARDEW_AMBER_COMPANION_PRESET.postHistoryInstructions ?? "";
   for (const legacyWhip of [/等同于把金币扔水里/u, /体力和时间能榨则榨/u, /白白烂在体里的富余体力/u]) {
     assert.doesNotMatch(`${rendered}\n${directive}\n${tail}`, legacyWhip);
   }
   assert.match(directive, /出货箱/u);
   assert.match(directive, /当面递|普通(?:储物)?木箱/u);
-  const shippingEntry = DEFAULT_COMPANION_PRESET.worldBook.entries.find((entry) => entry.entryId === "wb-entry-10");
+  const shippingEntry = STARDEW_AMBER_COMPANION_PRESET.worldBook.entries.find(
+    (entry) => entry.entryId === "wb-entry-10",
+  );
   assert.ok(shippingEntry !== undefined);
   assert.match(shippingEntry.content, /只用于售卖|不可当作共享储物箱/u);
 });

@@ -20,7 +20,7 @@ import {
   worldStateStaleCode,
 } from "./fact-brief.js";
 import { buildGameCompanionSystemPrompt } from "./game-surface-prompt-floor.js";
-import { createStardewObservationTools } from "./games/stardew/tools/game-tools.js";
+import { createStardewObservationTools } from "./extensions/stardew/tools/game-tools.js";
 import {
   MAX_TARGET_FAMILIES_SHOWN,
   NON_ROW_FAMILIES,
@@ -35,7 +35,11 @@ import {
   MODEL_FIELD_CEILINGS,
   type ModelVisibleField,
 } from "./model-field-budget.js";
-import { EXECUTION_REQUEST_ARGUMENT_RULES, SNAPSHOT_KEYS, type Snapshot } from "./games/stardew/bridge/protocol.js";
+import {
+  EXECUTION_REQUEST_ARGUMENT_RULES,
+  SNAPSHOT_KEYS,
+  type Snapshot,
+} from "./extensions/stardew/bridge/protocol.js";
 
 /**
  * THE FOUR BLOCKS, AS GATES RATHER THAN AS SHAPES SOMEONE REMEMBERED.
@@ -1732,7 +1736,7 @@ test("truncated_enumeration_is_silent: each field prints whole to its producer's
       String(bounded.size),
   );
 
-  const protocol = hostSource("games/stardew/bridge/protocol.ts");
+  const protocol = hostSource("extensions/stardew/bridge/protocol.ts");
   const wireBounds: Readonly<Record<string, number>> = Object.freeze({
     hint: Number(/value\.hint\.length <= (\d+)/u.exec(protocol)?.[1]),
     reasonDetail: Number(
@@ -2096,7 +2100,7 @@ test("evidence_cut_keeps_the_decision_fields: the fields a reader acts on surviv
     "days_played=13;friendship_best=4";
 
   const declared = [
-    ...hostSource("games/stardew/stardew-completion-contracts.ts").matchAll(
+    ...hostSource("extensions/stardew/stardew-completion-contracts.ts").matchAll(
       /declaredCompletionEvidence\(\s*[A-Za-z_.]+,\s*\[(?<list>[^\]]*)\]/gu,
     ),
   ].map((match) => [...(match.groups?.list ?? "").matchAll(/"([a-zA-Z0-9_.]+)"/gu)].map((name) => name[1] ?? ""));

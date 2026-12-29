@@ -102,7 +102,8 @@ test("Game installation discovery contract is redacted and exact", () => {
   assert.equal(
     Compile(GameDiscoveryMutationResultV1Schema).Check({
       apiVersion: 1,
-      status: "mod_loader_missing",
+      status: "refused",
+      reason: "mod_loader_missing",
       companionMod: "companion-mod-installed",
     }),
     false,
@@ -115,22 +116,28 @@ test("Game installation discovery contract is redacted and exact", () => {
     }),
     false,
   );
-  // The mod-loader refusal is its own outcome, so the search that found the game is
-  // never reported as an unavailable one.
+  // A game-specific refusal is a generic bounded refusal carrying the adapter's own reason token.
+  assert.equal(
+    Compile(GameDiscoveryMutationResultV1Schema).Check({
+      apiVersion: 1,
+      status: "refused",
+      reason: "mod_loader_missing",
+    }),
+    true,
+  );
+  assert.equal(
+    Compile(GameDiscoveryMutationResultV1Schema).Check({ apiVersion: 1, status: "refused", reason: "Bad-Reason" }),
+    false,
+  );
   assert.equal(
     Compile(GameDiscoveryMutationResultV1Schema).Check({ apiVersion: 1, status: "mod_loader_missing" }),
-    true,
+    false,
   );
-  // The wrong folder is its own outcome too: a player who picked a folder holding no
-  // game must not be told the search failed.
   assert.equal(
     Compile(GameDiscoveryMutationResultV1Schema).Check({ apiVersion: 1, status: "not_stardew_installation" }),
-    true,
+    false,
   );
-  // And a linked folder - a shortcut, a junction, an MO2 virtual folder - is its own
-  // outcome: the game and the mod loader may both be there, and the player still has to
-  // pick the real installation folder.
-  assert.equal(Compile(GameDiscoveryMutationResultV1Schema).Check({ apiVersion: 1, status: "reparse_point" }), true);
+  assert.equal(Compile(GameDiscoveryMutationResultV1Schema).Check({ apiVersion: 1, status: "reparse_point" }), false);
   // A spent search offer is its own outcome, and it is the one that says nothing about the
   // folder: the candidate a press named is no longer one this Host will take, so the player's
   // step is a fresh search. Reported as `unavailable` it read as a folder that could not be used.
@@ -146,7 +153,8 @@ test("Game installation discovery contract is redacted and exact", () => {
   assert.equal(
     Compile(GameDiscoveryMutationResultV1Schema).Check({
       apiVersion: 1,
-      status: "mod_loader_missing",
+      status: "refused",
+      reason: "mod_loader_missing",
       path: "C:\\\\Games",
     }),
     false,
@@ -595,14 +603,10 @@ test("composeGameProfile creates a valid frozen Game profile", () => {
   const profile = composeGameProfile({
     profileId: "gamebuddy.game.preview",
     releaseTier: "game_preview",
-    operationIds: ["game.state.read", "game.installation.discovery.read", "game.stardew.settings.read"],
+    operationIds: ["game.state.read", "game.installation.discovery.read", "game.settings.read"],
     navigationItemIds: ["game"],
   });
-  assert.deepEqual(profile.operationIds, [
-    "game.state.read",
-    "game.installation.discovery.read",
-    "game.stardew.settings.read",
-  ]);
+  assert.deepEqual(profile.operationIds, ["game.state.read", "game.installation.discovery.read", "game.settings.read"]);
   assert.deepEqual(profile.navigationItemIds, ["game"]);
   assert.equal(profile.profileId, "gamebuddy.game.preview");
   assert.equal(profile.releaseTier, "game_preview");
@@ -742,7 +746,7 @@ test("Game controls are absent from an empty profile that has no Game operations
   assert.equal(profile.operationIds.length, 0);
   assert.equal(profile.operationIds.includes("game.state.read" as never), false);
   assert.equal(profile.operationIds.includes("game.installation.discovery.read" as never), false);
-  assert.equal(profile.operationIds.includes("game.stardew.settings.read" as never), false);
+  assert.equal(profile.operationIds.includes("game.settings.read" as never), false);
 });
 
 test("Game controls are present exactly when the Game profile mounts matching operations", () => {
@@ -855,8 +859,6 @@ test("GameBrowserContractV1 serves exactly the versioned schemas this module exp
 
 // source-invariant: the core game browser contract and composed broker must not statically import a game extension's
 // settings schema, window-mode vocabulary or implementation; the injected gameSettings capability owns those.
-// source-expiry: wave3-settings-extension-split - delete when the generic settings extension seam replaces the
-// remaining Stardew operation-id and problem-code compatibility aliases as well.
 function hostSourceRoot(start: string): string {
   let directory = start;
   for (;;) {
@@ -901,12 +903,12 @@ test("the core contract and composed broker have zero static Stardew settings or
   assert.doesNotMatch(
     contractSource,
     extensionImport,
-    "game-browser-contract/index.ts must not statically import games/stardew, composition/stardew, or StardewPlayerSettings*",
+    "game-browser-contract/index.ts must not statically import extensions/stardew, extensions/stardew, or StardewPlayerSettings*",
   );
   assert.doesNotMatch(
     brokerSource,
     extensionImport,
-    "composed-reference-game-browser.ts must not statically import games/stardew, composition/stardew, or StardewPlayerSettings*",
+    "composed-reference-game-browser.ts must not statically import extensions/stardew, extensions/stardew, or StardewPlayerSettings*",
   );
   assert.doesNotMatch(
     contractSource,

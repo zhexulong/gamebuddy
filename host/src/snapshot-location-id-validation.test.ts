@@ -7,7 +7,7 @@ import {
   type Scope,
   type Snapshot,
   validateBridgeMessage,
-} from "./games/stardew/bridge/protocol.js";
+} from "./extensions/stardew/bridge/protocol.js";
 
 const scope: Scope = {
   integrationId: "stardew",

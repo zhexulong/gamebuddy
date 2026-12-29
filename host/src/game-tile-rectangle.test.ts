@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { Ajv2020 } from "ajv/dist/2020.js";
 
 import type { StardewBridgeConnection } from "./game-connection.js";
-import { createStardewObservationTools } from "./games/stardew/tools/game-tools.js";
+import { createStardewObservationTools } from "./extensions/stardew/tools/game-tools.js";
 import { SPATIAL_QUERY_SHAPES, type SpatialQueryShape } from "./game-world-vocabulary.js";
 import {
   newEnvelope,
@@ -15,7 +15,7 @@ import {
   type TileAreaRequest,
   type TileAreaResult,
   validateBridgeMessage,
-} from "./games/stardew/bridge/protocol.js";
+} from "./extensions/stardew/bridge/protocol.js";
 
 /**
  * One RECTANGLE of the live world, through `stardew_observe` - the tool that absorbed the rectangle query.

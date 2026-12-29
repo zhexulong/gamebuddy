@@ -10,7 +10,7 @@ import { GAME_DELIVERY_PACING } from "./companion-delivery-pacing.js";
 import { buildChatCompanionSystemPrompt } from "./companion-prompt-assembly.js";
 import { buildGameCompanionSystemPrompt, gameSurfaceInputHeader } from "./game-surface-prompt-floor.js";
 import { MOUNTED_GAME_SURFACE_TOOL_NAMES } from "./game-surface-prompt-floor.test-support.js";
-import { EXPRESSION_ONLY_ACTION_IDS, STARDEW_ACTION_TOOL_NAMES } from "./games/stardew/tools/action-registry.js";
+import { EXPRESSION_ONLY_ACTION_IDS, STARDEW_ACTION_TOOL_NAMES } from "./extensions/stardew/tools/action-registry.js";
 import {
   createIdentityProfileBinding,
   DEFAULT_IDENTITY_PROFILE,
@@ -19,7 +19,7 @@ import {
   validateIdentityProfile,
   writeIdentityProfile,
 } from "./identity-profile.js";
-import { DEFAULT_COMPANION_PRESET } from "./tavern/default-companion-preset.js";
+import { STARDEW_AMBER_COMPANION_PRESET } from "./extensions/stardew/default-companion-preset.js";
 import { canonicalTestRoot } from "./test-support/canonical-test-root.test-support.js";
 
 const REPOSITORY_ROOT = (() => {
@@ -68,7 +68,7 @@ test("buildChatCompanionSystemPrompt and buildGameCompanionSystemPrompt render p
   // card rather than dropped - the two facts still have to REACH the prompt, from the layer that owns them.
   assert.doesNotMatch(chatPrompt, /^You are /u, "the head no longer states the binding");
   assert.doesNotMatch(chatPrompt, /in the first person/u, "the head no longer states the form");
-  const shipped = DEFAULT_COMPANION_PRESET.profile;
+  const shipped = STARDEW_AMBER_COMPANION_PRESET.profile;
   const shippedChat = buildChatCompanionSystemPrompt(shipped);
   assert.ok(
     shippedChat.includes(`[Character: ${shipped.identity.name}]`),
@@ -165,7 +165,7 @@ test("the Game floor carries no rule about speaking while she works, and the car
       gone,
       `${String(gone)} is a rule about when or how much she speaks, and the floor owns none`,
     );
-  const shipped = buildGameCompanionSystemPrompt(DEFAULT_COMPANION_PRESET.profile);
+  const shipped = buildGameCompanionSystemPrompt(STARDEW_AMBER_COMPANION_PRESET.profile);
   assert.match(
     shipped,
     /不报进度/u,
@@ -252,7 +252,7 @@ test("the step-list and chore-recital bans are the card's now, and the floor doe
     RECITAL,
     "the card's 不报进度 already forbids a report of finished chores, so the floor must not restate it",
   );
-  assert.match(DEFAULT_COMPANION_PRESET.profile.characterVoice?.text ?? "", /不报进度/u);
+  assert.match(STARDEW_AMBER_COMPANION_PRESET.profile.characterVoice?.text ?? "", /不报进度/u);
 });
 
 test("the Game floor does not command speech before every action, so the card keeps the turn's form", () => {
@@ -267,7 +267,7 @@ test("the Game floor does not command speech before every action, so the card ke
   assert.doesNotMatch(game, /land your first reaction on what they said/);
   assert.doesNotMatch(game, /One bubble holds \d+ characters/u, "the floor describes no box for her to budget by");
   assert.doesNotMatch(game, /One utterance per reply/);
-  assert.match(buildGameCompanionSystemPrompt(DEFAULT_COMPANION_PRESET.profile), /先回他|先接住人/u);
+  assert.match(buildGameCompanionSystemPrompt(STARDEW_AMBER_COMPANION_PRESET.profile), /先回他|先接住人/u);
 });
 
 test("the Game prompt names no day-end call, because the plan tool's own description carries it", () => {
@@ -333,8 +333,8 @@ test("the system prompt states the action syntax and no longer prescribes the tu
   // `system_prompt` is a Main OVERRIDE behind a user setting this product does not expose - text parked there is inert.
   // So this reads the layer that owns each rule now, and the rule the old block protected survives without a second
   // spelling of it here.
-  const directive = DEFAULT_COMPANION_PRESET.profile.characterVoice?.text ?? "";
-  const tail = DEFAULT_COMPANION_PRESET.postHistoryInstructions ?? "";
+  const directive = STARDEW_AMBER_COMPANION_PRESET.profile.characterVoice?.text ?? "";
+  const tail = STARDEW_AMBER_COMPANION_PRESET.postHistoryInstructions ?? "";
   const presetMain = presetMainText();
   assert.match(presetMain, /留给他自己/u, "whose voice the turn may use: the preset's Main states it now");
   assert.match(presetMain, /不提提示词/u, "never mention prompts or models: the preset's Main states it now");
@@ -398,7 +398,7 @@ test("every tool name the prompt tells the companion to call is a mounted tool n
   );
 
   const presentation = readFileSync(
-    join(REPOSITORY_ROOT, "host", "src", "games", "stardew", "tools", "game-tools.ts"),
+    join(REPOSITORY_ROOT, "host", "src", "extensions", "stardew", "tools", "game-tools.ts"),
     "utf8",
   );
   const named = EXPRESSION_ONLY_ACTION_IDS.flatMap((actionId) =>
@@ -525,7 +525,7 @@ test("the house's own form is the live line's, not a book entry waiting on a key
   // `<world-state>`, both polarities of the kitchen - so what is asserted HERE is that the rule did not come back
   // and that the book's entry is still the one an author can reach, not a keyword trap.
   const SENTENCE = "六点了，锅里没东西可下，我烧壶水泡点茶对付一口算了";
-  const kitchenEntries = DEFAULT_COMPANION_PRESET.worldBook.entries.filter(
+  const kitchenEntries = STARDEW_AMBER_COMPANION_PRESET.worldBook.entries.filter(
     (entry) => entry.constant !== true && /厨房|灶台/u.test(`${entry.title}${entry.content}`),
   );
   assert.ok(
@@ -561,7 +561,7 @@ test("the Game floor no longer puts a line in a refusal, and the register is the
   assert.doesNotMatch(game, /the player hears a person's reaction to the obstacle/);
   assert.doesNotMatch(game, /no reason code, no exhaustion threshold, no field name/);
   assert.match(
-    DEFAULT_COMPANION_PRESET.profile.characterVoice?.text ?? "",
+    STARDEW_AMBER_COMPANION_PRESET.profile.characterVoice?.text ?? "",
     /只讲眼前这道障碍|直接说眼前被什么挡住/u,
     "the obstacle in her own words has to be stated by the layer that owns it, or the deletion was a loss",
   );
@@ -573,7 +573,7 @@ test("the Game floor no longer puts a line in a refusal, and the register is the
   assert.doesNotMatch(game, /祝你玩得开心/u, "and the concrete service phrasing is the preset's, not the floor's");
   // THE CLASS, stated by the card the product actually mounts (`characterVoice` is in every Game prompt).
   assert.match(
-    DEFAULT_COMPANION_PRESET.profile.characterVoice?.text ?? "",
+    STARDEW_AMBER_COMPANION_PRESET.profile.characterVoice?.text ?? "",
     /保姆腔|客服腔/u,
     "no layer bans the low-posture helper register any more, so the deletion was a loss rather than a move",
   );
@@ -614,7 +614,7 @@ test("the Game floor anchors the partner's turn nowhere, and the card states it 
   assert.doesNotMatch(game, /land your first reaction on what they said/iu);
   assert.doesNotMatch(game, /walkie-talkie dispatcher|internal event logger/iu);
   assert.doesNotMatch(game, /Ground feelings in tangible specifics/iu);
-  const card = DEFAULT_COMPANION_PRESET.profile.characterVoice?.text ?? "";
+  const card = STARDEW_AMBER_COMPANION_PRESET.profile.characterVoice?.text ?? "";
   assert.match(
     card,
     /先回他|第一句就落到他的句子上/u,

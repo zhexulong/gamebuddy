@@ -51,10 +51,10 @@ import {
   readingIsOlderThan,
 } from "./event-pump.js";
 import { composeFactBrief } from "./fact-brief.js";
-import { createStardewObservationTools } from "./games/stardew/tools/game-tools.js";
+import { createStardewObservationTools } from "./extensions/stardew/tools/game-tools.js";
 import type { StardewBridgeConnection } from "./game-connection.js";
-import type { Scope, Snapshot } from "./games/stardew/bridge/protocol.js";
-import { STARDEW_GAME_INTEGRATION_ADAPTER } from "./games/stardew/stardew-game-integration-adapter.js";
+import type { Scope, Snapshot } from "./extensions/stardew/bridge/protocol.js";
+import { STARDEW_GAME_INTEGRATION_ADAPTER } from "./extensions/stardew/stardew-game-integration-adapter.js";
 
 const SOURCE_ROOT = fileURLToPath(new URL("../src/", import.meta.url));
 
@@ -244,7 +244,7 @@ async function round77Sequence(): Promise<readonly SiteDelivery[]> {
     state.snapshot = snapshot;
     const answer = await observe.execute("gate", {}, new AbortController().signal, () => {}, {} as never);
     record(
-      "games/stardew/tools/game-tools.ts:renderPlainWorldState",
+      "extensions/stardew/tools/game-tools.ts:renderPlainWorldState",
       answer.content[0]?.type === "text" ? answer.content[0].text : "",
     );
   };
@@ -433,9 +433,9 @@ test("a_prompt_states_an_older_world_than_it_knows: every composer site states t
       "event-pump.ts:takeBatch",
       "event-pump.ts:takeSteerableOnly",
       // THE PATH IS THE SOURCE'S, not the one this list remembered: the composer moved to
-      // `games/stardew/tools/game-tools.ts` (`9429c32d1`) and the scan below has been reading it there ever since, so the
+      // `extensions/stardew/tools/game-tools.ts` (`9429c32d1`) and the scan below has been reading it there ever since, so the
       // literal named a file that no longer holds it. The scan is the authority; this list is what it must equal.
-      "games/stardew/tools/game-tools.ts:renderPlainWorldState",
+      "extensions/stardew/tools/game-tools.ts:renderPlainWorldState",
     ],
     "a NEW place composes a world-state block for a prompt; measure it here before it ships",
   );

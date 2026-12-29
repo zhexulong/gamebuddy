@@ -3,7 +3,7 @@ import test from "node:test";
 
 import { CompanionEventPump, FACT_PRODUCER, type PendingBatch, type WorldFact } from "./event-pump.js";
 import { composeFactBrief } from "./fact-brief.js";
-import type { Snapshot } from "./games/stardew/bridge/protocol.js";
+import type { Snapshot } from "./extensions/stardew/bridge/protocol.js";
 import {
   createObservationCompressor,
   MAX_CROSS_MAP_WAYPOINTS,

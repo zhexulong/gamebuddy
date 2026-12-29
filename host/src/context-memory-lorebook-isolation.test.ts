@@ -7,8 +7,8 @@ import { candidateToIdentityProfile, previewStCard } from "./st-card-import.js";
 import {
   MAX_GAME_SNAPSHOT_PROJECTION_BYTES,
   projectGameSnapshotContext,
-} from "./games/stardew/bridge/snapshot-projection.js";
-import type { Snapshot } from "./games/stardew/bridge/protocol.js";
+} from "./extensions/stardew/bridge/snapshot-projection.js";
+import type { Snapshot } from "./extensions/stardew/bridge/protocol.js";
 
 test("reviewed ST-card scenario and WorldBook remain candidates and cannot cross into profile or Chat/Game prompts", () => {
   const scenarioMarker = "CARD_SCENARIO_MUST_STAY_CANDIDATE_ONLY";

@@ -7,7 +7,7 @@ import {
   newEnvelope,
   type Scope,
   validateBridgeMessage,
-} from "./games/stardew/bridge/protocol.js";
+} from "./extensions/stardew/bridge/protocol.js";
 
 /**
  * A REFUSED HANDSHAKE NAMES THE MEMBER THAT DRIFTED, NOT ONLY THE FRAME.

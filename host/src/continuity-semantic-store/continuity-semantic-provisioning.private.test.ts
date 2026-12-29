@@ -527,34 +527,41 @@ test("an unreadable authority position fails closed instead of deciding provisio
 });
 
 /**
- * The four names in `PRODUCTION_AUTHORITY_RECORD_NAMES` are the only hand-kept copies between the
- * Host and the Desktop: the Host derives its mount from all four, the Desktop writes the identity
- * record and the staging marker. A rename on one side is invisible to every compiler and fatal at
- * launch - the launcher would leave a marker the Host never looks at, or the Host would open a root
- * it cannot classify - so this holds the two sides together and names the key that drifted.
+ * The authority-root record names are single-sourced against their current owners: the Rust desktop
+ * launcher (`desktop-tauri/src/companion_switch.rs`) owns the authority directory, marker and
+ * deployment identity record literals, while the Host packaging owns the first-run staging marker.
+ * A rename on either side is invisible to every compiler and fatal at launch, so this holds the
+ * owners together and names the key that drifted.
  */
-test("every authority-root record name the Host reads is the name the Desktop writes", () => {
+test("every authority-root record name the Host reads is the name its owner declares", () => {
   const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
-  const desktopSources = ["ProductionAuthority.cs", "DeploymentIdentity.cs", "FirstRunStaging.cs"].map((file) =>
-    readFileSync(resolve(repositoryRoot, "desktop", "GameBuddy.Desktop", file), "utf8"),
+  const rustLauncherSource = readFileSync(
+    resolve(repositoryRoot, "desktop-tauri", "src", "companion_switch.rs"),
+    "utf8",
+  );
+  const hostProvisioningSource = readFileSync(
+    resolve(repositoryRoot, "host", "src", "continuity-semantic-store", "continuity-semantic-provisioning.internal.ts"),
+    "utf8",
   );
   const names = Object.entries(PRODUCTION_AUTHORITY_RECORD_NAMES);
   // An empty population would pass silently, and this gate exists for names that have no other authority
   // than this table. The count is not asserted against a literal: the table's key set is the declared
   // authority (a missing key is a type error, a new one is a type change), so what is checked here is that
-  // every name it carries is a distinct literal a Desktop source declares.
+  // every name it carries is a distinct literal a current owner declares.
   assert.ok(
     names.length > 0,
-    "the Host names no authority-root record, so this gate examined nothing and cannot hold the two sides together",
+    "the Host names no authority-root record, so this gate examined nothing and cannot hold the owners together",
   );
   assert.deepEqual(
     names.map(([, name]) => name),
     [...new Set(names.map(([, name]) => name))],
     "two concepts in the mount table name the same record, so one of them reads a file the other owns",
   );
-  for (const [key, name] of names)
+  for (const [key, name] of names) {
+    const owner = key === "firstRunStagingMarker" ? hostProvisioningSource : rustLauncherSource;
     assert.ok(
-      desktopSources.some((source) => source.includes(`"${name}"`)),
-      `the Host reads ${key} as "${name}" and no Desktop source declares that literal: a rename landed on one side only`,
+      owner.includes(`"${name}"`),
+      `the Host reads ${key} as "${name}" and its current owner declares no such literal: a rename landed on one side only`,
     );
+  }
 });

@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { diagnoseBridgeMessage, newEnvelope, type Scope, type Snapshot } from "./games/stardew/bridge/protocol.js";
+import { diagnoseBridgeMessage, newEnvelope, type Scope, type Snapshot } from "./extensions/stardew/bridge/protocol.js";
 import {
   isMineEntranceTargetFact,
   isToolSlotFact,
   isWorldObjectTargetFact,
-} from "./games/stardew/bridge/protocol-target-facts.js";
+} from "./extensions/stardew/bridge/protocol-target-facts.js";
 
 /** One world-object row, spelled the way the Mod's `BridgeWorldObjectTarget` writes it. */
 function row(overrides: Record<string, unknown> = {}): Record<string, unknown> {

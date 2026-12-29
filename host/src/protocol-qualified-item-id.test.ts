@@ -3,8 +3,8 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { validateBridgeMessage } from "./games/stardew/bridge/protocol.js";
-import * as targetFacts from "./games/stardew/bridge/protocol-target-facts.js";
+import { validateBridgeMessage } from "./extensions/stardew/bridge/protocol.js";
+import * as targetFacts from "./extensions/stardew/bridge/protocol-target-facts.js";
 
 /**
  * ONE GRAMMAR FOR A QUALIFIED ITEM ID, AND IT IS THE ENGINE'S.
@@ -154,7 +154,7 @@ function schemaValidators(): readonly Validator[] {
  * rather than heuristic, and a tool argument added tomorrow is covered without touching this file.
  */
 function toolSchemaValidators(): readonly Validator[] {
-  const source = readFileSync(join(ROOT, "host", "src", "games", "stardew", "tools", "game-tools.ts"), "utf8");
+  const source = readFileSync(join(ROOT, "host", "src", "extensions", "stardew", "tools", "game-tools.ts"), "utf8");
   const found: Validator[] = [];
   for (const declaration of source.matchAll(/(\w*qualifieditemid\w*)\s*:\s*Type\.String\(\{([^}]*)\}\)/giu)) {
     const [, property, body] = declaration;

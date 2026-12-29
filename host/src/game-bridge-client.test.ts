@@ -9,8 +9,8 @@ import {
   newEnvelope,
   type Scope,
   validateBridgeMessage,
-} from "./games/stardew/bridge/protocol.js";
-import { STARDEW_GAME_INTEGRATION_ADAPTER } from "./games/stardew/stardew-game-integration-adapter.js";
+} from "./extensions/stardew/bridge/protocol.js";
+import { STARDEW_GAME_INTEGRATION_ADAPTER } from "./extensions/stardew/stardew-game-integration-adapter.js";
 
 const scope: Scope = {
   integrationId: "stardew",

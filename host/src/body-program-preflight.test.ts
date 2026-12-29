@@ -8,9 +8,9 @@ import {
   type BodyProgramNodeCatalogue,
   bodyProgramPreflightRefusal,
   NODE_REFUSAL_DELTAS,
-} from "./games/stardew/tools/body-program-preflight.js";
-import { planActionsFromRegistrations } from "./games/stardew/tools/body-program-script.js";
-import type { ActionRegistration } from "./games/stardew/bridge/protocol.js";
+} from "./extensions/stardew/tools/body-program-preflight.js";
+import { planActionsFromRegistrations } from "./extensions/stardew/tools/body-program-script.js";
+import type { ActionRegistration } from "./extensions/stardew/bridge/protocol.js";
 
 /**
  * The first gate every plan passes, driven by the published surface.
@@ -37,7 +37,7 @@ const SURFACE_PATH = resolve(
 );
 const MATERIALIZER_PATH = resolve(
   hostRoot,
-  "src/composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts",
+  "src/extensions/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts",
 );
 
 type SurfaceAction = Readonly<{

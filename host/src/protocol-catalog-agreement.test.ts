@@ -41,18 +41,18 @@ import { fileURLToPath } from "node:url";
  * file.
  * </p>
  */
-import { STARDEW_ACTION_ADAPTERS } from "./games/stardew/tools/action-registry.js";
-import { DECLARED_ACTION_TOOL_DESCRIPTIONS } from "./games/stardew/tools/game-tools.js";
+import { STARDEW_ACTION_ADAPTERS } from "./extensions/stardew/tools/action-registry.js";
+import { DECLARED_ACTION_TOOL_DESCRIPTIONS } from "./extensions/stardew/tools/game-tools.js";
 import {
   EXECUTION_REQUEST_ARGUMENT_RULES,
   type Snapshot,
   validateExecutionRequest,
-} from "./games/stardew/bridge/protocol.js";
+} from "./extensions/stardew/bridge/protocol.js";
 
 /**
  * The repository root, found by walking up to the directory that holds `integrations`.
  *
- * Not `new URL("./games/stardew/bridge/protocol.ts", import.meta.url)`: this file is compiled into `dist-test/`, so a relative URL resolves to
+ * Not `new URL("./extensions/stardew/bridge/protocol.ts", import.meta.url)`: this file is compiled into `dist-test/`, so a relative URL resolves to
  * `dist-test/protocol.ts` - a file that does not exist. The gate reads SOURCE, so it has to find the source tree rather
  * than its own build output. Measured 2026-10-31: `ENOENT ... dist-test/protocol.ts`.
  */

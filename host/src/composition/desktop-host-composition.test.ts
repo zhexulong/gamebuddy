@@ -83,7 +83,7 @@ test("desktop product composition wires the semantic authority, Chat runtime, an
   assert.match(source, /createPlayerLaunchedGamePresentation\(/);
   assert.match(
     source,
-    /await mountedFacade\.startMountedChatRuntime\(\);[\s\S]*?const target = createPlayerLaunchedCompanionTarget/s,
+    /await mountedFacade\.startMountedChatRuntime\(\);[\s\S]*?const target = extension\.createPlayerLaunchedCompanionTarget/s,
   );
   // The composed reference-game admission still derives the artifact root in place
   // (5086882f fixed the same two-levels-up derivation for the hoisted local the
@@ -115,6 +115,7 @@ test("desktop product composition wires the semantic authority, Chat runtime, an
   assert.doesNotMatch(source, /createStardewProductionLifecycleCoordinator\(/);
   assert.doesNotMatch(source, /createDesktopGuardianGameRuntimePlatform\(session\)/);
   assert.doesNotMatch(source, /games\/stardew\//);
+  assert.doesNotMatch(source, /extensions\/stardew\//);
   // The bootstrap mode and principal come only from the Host-owned manifest
   // input; the composition never derives them from root layout/bootstrap facts.
   assert.doesNotMatch(source, /process\.env/);
@@ -247,9 +248,9 @@ function runCompositionDrainFixture(scenario: CompositionDrainFixtureScenario): 
 
 test("desktop product composition drains the Chat child and shared owner when construction fails", async () => {
   // The real composition entry runs in a hermetic fixture worker with the
-  // registered stardew provider (and the Chat/shared imports) mocked to fail;
-  // a construction failure must drain every already-succeeded child and
-  // propagate the original error unchanged.
+  // shared authority and Chat imports mocked to fail and an injected extension
+  // binding; a construction failure must drain every already-succeeded child
+  // and propagate the original error unchanged.
   for (const scenario of ["coordinator-failure", "mount-failure"] as const) {
     const result = await runCompositionDrainFixture(scenario);
     assert.equal(result.outcome, "original_failure_propagated");

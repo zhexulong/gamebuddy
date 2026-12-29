@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import test from "node:test";
 
-import { newEnvelope, serializeBounded, type Scope } from "./games/stardew/bridge/protocol.js";
+import { newEnvelope, serializeBounded, type Scope } from "./extensions/stardew/bridge/protocol.js";
 
 const scope: Scope = {
   integrationId: "stardew",

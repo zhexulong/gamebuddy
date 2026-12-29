@@ -4,8 +4,8 @@ import { dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { STARDEW_DESCRIPTOR_DERIVED_ACTION_IDS } from "./games/stardew/tools/action-registry.js";
-import { buildCandidateToolSchema, createStardewActionTools } from "./games/stardew/tools/game-tools.js";
+import { STARDEW_DESCRIPTOR_DERIVED_ACTION_IDS } from "./extensions/stardew/tools/action-registry.js";
+import { buildCandidateToolSchema, createStardewActionTools } from "./extensions/stardew/tools/game-tools.js";
 
 /**
  * EVERY action the Host mounts must produce a tool-parameter schema.
@@ -22,7 +22,7 @@ import { buildCandidateToolSchema, createStardewActionTools } from "./games/star
  */
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, "..", "..");
-const GAME_TOOLS = readFileSync(join(ROOT, "host", "src", "games", "stardew", "tools", "game-tools.ts"), "utf8");
+const GAME_TOOLS = readFileSync(join(ROOT, "host", "src", "extensions", "stardew", "tools", "game-tools.ts"), "utf8");
 const CATALOG = readFileSync(
   join(ROOT, "integrations", "stardew", "src", "Core", "Policy", "FarmhandActionDefinitions.cs"),
   "utf8",

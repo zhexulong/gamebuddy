@@ -5,9 +5,14 @@ import {
   type CompiledPlan,
   compilePlanScript,
   planActionsFromRegistrations,
-} from "./games/stardew/tools/body-program-script.js";
+} from "./extensions/stardew/tools/body-program-script.js";
 import { retainTileRead, retainTileReads, type StardewTileRead, type StardewTileWorkspace } from "./game-connection.js";
-import type { ActionRegistration, Snapshot, TileAreaResult, TileAreaRow } from "./games/stardew/bridge/protocol.js";
+import type {
+  ActionRegistration,
+  Snapshot,
+  TileAreaResult,
+  TileAreaRow,
+} from "./extensions/stardew/bridge/protocol.js";
 
 /**
  * AN OBSERVATION BELONGS TO THE MAP IT WAS READ ON.

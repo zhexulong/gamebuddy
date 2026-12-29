@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { ExecutionCorrelationLedger, TERMINAL_EXECUTION_STATES } from "./execution-correlation-ledger.js";
-import { EXECUTION_STATES, type ExecutionReceipt, type ExecutionState } from "./games/stardew/bridge/protocol.js";
+import { EXECUTION_STATES, type ExecutionReceipt, type ExecutionState } from "./extensions/stardew/bridge/protocol.js";
 
 const receipt = (state: ExecutionState = "accepted") => ({
   requestId: "request_1",

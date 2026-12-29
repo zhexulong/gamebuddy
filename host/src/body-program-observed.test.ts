@@ -9,9 +9,9 @@ import {
   planActionsFromRegistrations,
   planWorkDescription,
   PLAN_READS_A_SNAPSHOT_THE_SCRIPT_CHANGES,
-} from "./games/stardew/tools/body-program-script.js";
+} from "./extensions/stardew/tools/body-program-script.js";
 import { retainTileRead, retainTileReads, type StardewTileRead, type StardewTileWorkspace } from "./game-connection.js";
-import type { ActionRegistration, Snapshot, TileAreaRow } from "./games/stardew/bridge/protocol.js";
+import type { ActionRegistration, Snapshot, TileAreaRow } from "./extensions/stardew/bridge/protocol.js";
 
 type SurfaceArg = Readonly<{
   type: string;

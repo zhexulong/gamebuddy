@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import {
   STARDEW_DESCRIPTOR_DERIVED_ACTION_IDS,
   isDescriptorDerivedActionId,
-} from "./games/stardew/tools/action-registry.js";
+} from "./extensions/stardew/tools/action-registry.js";
 
 /**
  * The two ways a mounted action can be MOUNTED BUT UNUSABLE - neither of which a native-local runner can see, because
@@ -28,7 +28,7 @@ import {
  */
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, "..", "..");
-const GAME_TOOLS = readFileSync(join(ROOT, "host", "src", "games", "stardew", "tools", "game-tools.ts"), "utf8");
+const GAME_TOOLS = readFileSync(join(ROOT, "host", "src", "extensions", "stardew", "tools", "game-tools.ts"), "utf8");
 const CATALOG = readFileSync(
   join(ROOT, "integrations", "stardew", "src", "Core", "Policy", "FarmhandActionDefinitions.cs"),
   "utf8",

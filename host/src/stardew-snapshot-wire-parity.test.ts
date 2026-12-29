@@ -10,7 +10,7 @@ import {
   newEnvelope,
   validateBridgeMessage,
   type Scope,
-} from "./games/stardew/bridge/protocol.js";
+} from "./extensions/stardew/bridge/protocol.js";
 import { parseStrictBridgeJson } from "./strict-bridge-json.js";
 
 const scope: Scope = {

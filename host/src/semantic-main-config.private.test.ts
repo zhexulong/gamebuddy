@@ -39,8 +39,9 @@ test("main is the operational-gate child and the CLI-only recovery tool, with no
     assert.equal(source.includes(forbidden), false, `forbidden main ingress: ${forbidden}`);
   }
   assert.match(source, /parseSemanticMainCommand\(process\.argv\.slice\(2\)\)/);
-  assert.match(source, /installStardewActionPolicyCatalogue\(\);/);
-  assert.match(source, /createPlayerLaunchedOperationalGate\(\{/);
+  assert.match(source, /requireGameExtensionHostBinding\(/);
+  assert.match(source, /extension\.installActionPolicyCatalogue\(\);/);
+  assert.match(source, /extension\.createPlayerLaunchedOperationalGate\(\{/);
   assert.match(source, /await gate\.awaitOperationalLease\(waitAbort\.signal\)/);
   assert.match(source, /lease\.activateCommittedIngress\(\);/);
   assert.match(source, /createProductionGameTaskIngressController\(\{\s*nonceSha256: operationalNonceSha256,/);

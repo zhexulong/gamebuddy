@@ -3,12 +3,12 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import type { ActionRegistration, Snapshot } from "./games/stardew/bridge/protocol.js";
+import type { ActionRegistration, Snapshot } from "./extensions/stardew/bridge/protocol.js";
 import {
   compilePlanScript,
   planActionsFromRegistrations,
   type CompiledPlan,
-} from "./games/stardew/tools/body-program-script.js";
+} from "./extensions/stardew/tools/body-program-script.js";
 
 const hostRoot = join(fileURLToPath(new URL("..", import.meta.url)));
 const surface = JSON.parse(

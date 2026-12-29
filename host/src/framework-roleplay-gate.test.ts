@@ -13,7 +13,7 @@ import {
 } from "./companion-prompt-assembly.js";
 import { buildGameCompanionSystemPrompt, GAME_SURFACE_INPUT_HEADER } from "./game-surface-prompt-floor.js";
 import { DEFAULT_IDENTITY_PROFILE, type IdentityProfile, identityProfileMacros } from "./identity-profile.js";
-import { DEFAULT_COMPANION_PRESET } from "./tavern/default-companion-preset.js";
+import { STARDEW_AMBER_COMPANION_PRESET } from "./extensions/stardew/default-companion-preset.js";
 import { renderMacros } from "./tavern/macro-engine.js";
 
 /**
@@ -355,7 +355,7 @@ export function unexplainedBlockLines(block: string, profile: IdentityProfile, l
 test("the identity block is the declared templates and the card's fields, and nothing else", () => {
   let examined = 0;
   const findings: string[] = [];
-  for (const profile of [DEFAULT_IDENTITY_PROFILE, DEFAULT_COMPANION_PRESET.profile])
+  for (const profile of [DEFAULT_IDENTITY_PROFILE, STARDEW_AMBER_COMPANION_PRESET.profile])
     for (const locale of ["zh-CN", "en-US"]) {
       const block = renderIdentityProfile(profile, locale);
       examined += block.split("\n").filter((line) => line.length > 0).length;
@@ -370,7 +370,7 @@ test("the block reading reds an invented line, and passes the card's own text in
   // THE FALSIFIER: same reading, a block the product does not render. A sentence appended after the identity block has to
   // red - and the SAME sentence placed inside a field's slot must not, because that is the card's text, in the card's
   // field, and the template is what makes the difference rather than the words.
-  const profile = DEFAULT_COMPANION_PRESET.profile;
+  const profile = STARDEW_AMBER_COMPANION_PRESET.profile;
   const base = renderIdentityProfile(profile, "zh-CN");
   const invented = "Remember to be kind, and never break character.";
   assert.deepEqual(
@@ -527,8 +527,8 @@ test("the framework emits no input sentence - every string it writes is a field 
   // is what makes that a move rather than a deletion - the card's block still reaches both assembled prompts, still
   // delimited, with no sentence after it.
   for (const [surface, prompt] of [
-    ["chat", buildChatCompanionSystemPrompt(DEFAULT_COMPANION_PRESET.profile, "zh-CN")],
-    ["game", buildGameCompanionSystemPrompt(DEFAULT_COMPANION_PRESET.profile, "zh-CN", "收完土豆再去矿洞。")],
+    ["chat", buildChatCompanionSystemPrompt(STARDEW_AMBER_COMPANION_PRESET.profile, "zh-CN")],
+    ["game", buildGameCompanionSystemPrompt(STARDEW_AMBER_COMPANION_PRESET.profile, "zh-CN", "收完土豆再去矿洞。")],
   ] as const) {
     assert.equal(
       prompt.split("<<<CARD DIRECTIVES").length - 1,
@@ -789,7 +789,7 @@ function hostHeadLines(prompt: string, profile: IdentityProfile, locale: string)
 /** Both profiles a session can mount: the placeholder, and the shipped card. */
 const CARD_PROFILES: readonly Readonly<{ label: string; profile: IdentityProfile }>[] = Object.freeze([
   Object.freeze({ label: "DEFAULT_IDENTITY_PROFILE", profile: DEFAULT_IDENTITY_PROFILE }),
-  Object.freeze({ label: "DEFAULT_COMPANION_PRESET.profile", profile: DEFAULT_COMPANION_PRESET.profile }),
+  Object.freeze({ label: "STARDEW_AMBER_COMPANION_PRESET.profile", profile: STARDEW_AMBER_COMPANION_PRESET.profile }),
 ]);
 
 /**
@@ -836,7 +836,7 @@ export function retiredRestatementGaps(input: RestatementInput): readonly string
 }
 
 test("every fact the head stopped restating is still stated by the card that owns it", () => {
-  const profile = DEFAULT_COMPANION_PRESET.profile;
+  const profile = STARDEW_AMBER_COMPANION_PRESET.profile;
   const prompt = buildGameCompanionSystemPrompt(profile, LANGUAGE);
   const input = Object.freeze({ prompt, directive: profile.characterVoice?.text ?? "", name: profile.identity.name });
   process.stdout.write(`retired restatements examined ${String(RETIRED_CARD_RESTATEMENTS.length)}\n`);
@@ -904,7 +904,7 @@ test("the Host's head restates no fact the card already carries", () => {
 
 test("the classifier reds a restated card fact of every claim, and blocks when the card states none", () => {
   // THE FALSIFIER. Same classifier, text the product does not carry.
-  const profile = DEFAULT_COMPANION_PRESET.profile;
+  const profile = STARDEW_AMBER_COMPANION_PRESET.profile;
   const facts = cardFacts(profile);
   const claimsOf = (lines: readonly string[]): readonly string[] =>
     cardRestatementFindings(lines, facts).map((finding) => finding.claim);
@@ -949,7 +949,7 @@ test("the shipped card is the profile's single authority for the facts the head 
   const card = JSON.parse(readFileSync(join(REPOSITORY_ROOT, DEFAULT_CARD), "utf8")) as {
     data?: Record<string, unknown>;
   };
-  const shipped = DEFAULT_COMPANION_PRESET.profile;
+  const shipped = STARDEW_AMBER_COMPANION_PRESET.profile;
   assert.equal(card.data?.name, shipped.identity.name, "the profile's name must be the card's `data.name`");
   assert.equal(
     card.data?.system_prompt,

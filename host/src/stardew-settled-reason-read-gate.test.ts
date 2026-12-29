@@ -4,7 +4,7 @@ import { dirname, join, relative } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { STARDEW_COMPLETION_CONTRACTS } from "./games/stardew/stardew-completion-contracts.js";
+import { STARDEW_COMPLETION_CONTRACTS } from "./extensions/stardew/stardew-completion-contracts.js";
 
 /**
  * `every_settled_reason_the_mod_mints_is_read_by_the_host_contract:<code>` - every settled terminal the Mod can answer is
@@ -57,8 +57,8 @@ import { STARDEW_COMPLETION_CONTRACTS } from "./games/stardew/stardew-completion
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const MOD_ROOT = join(ROOT, "integrations", "stardew");
-const CONTRACTS_FILE = join(ROOT, "host", "src", "games", "stardew", "stardew-completion-contracts.ts");
-const TREE_CONTRACTS_FILE = join(ROOT, "host", "src", "games", "stardew", "stardew-completion-tree-contracts.ts");
+const CONTRACTS_FILE = join(ROOT, "host", "src", "extensions", "stardew", "stardew-completion-contracts.ts");
+const TREE_CONTRACTS_FILE = join(ROOT, "host", "src", "extensions", "stardew", "stardew-completion-tree-contracts.ts");
 const SURFACE_FILE = join(MOD_ROOT, "action-development", "contracts", "generated", "action-surface.v1.json");
 
 /** One settlement the Mod can mint, with the facts the Host row must read back. */

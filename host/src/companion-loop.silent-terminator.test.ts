@@ -41,7 +41,7 @@ const SNAPSHOT_PAYLOAD = Object.freeze({
 });
 
 /** The line she writes when nothing ends her turn - round78's own most common shape, a bracketed stage direction. */
-const NARRATION = "（往北出农场）";
+const NARRATION = "往北出农场";
 
 type Emit = (event: unknown) => void;
 

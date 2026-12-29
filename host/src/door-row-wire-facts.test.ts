@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { diagnoseBridgeMessage, newEnvelope, type Scope, type Snapshot } from "./games/stardew/bridge/protocol.js";
+import { diagnoseBridgeMessage, newEnvelope, type Scope, type Snapshot } from "./extensions/stardew/bridge/protocol.js";
 
 /**
  * A DOOR ROW MAY CARRY WHOSE DOOR IT IS AND WHETHER IT OPENS - AND A WARP ROW MAY NOT.

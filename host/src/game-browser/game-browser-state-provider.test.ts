@@ -12,15 +12,15 @@ import { createGameEventStream } from "./game-event-stream.js";
 import type {
   GameSurfaceRoleLifecycleReader,
   GameSurfaceRoleLifecycleView,
-  StardewGameSurfaceActionAuthorityReader,
-  StardewGameSurfaceActionAuthorityView,
-  StardewGameSurfaceAttachmentCabinView,
-  StardewGameSurfaceAttachmentReader,
-  StardewGameSurfaceAttachmentView,
-  StardewGameSurfaceCapabilityReader,
-  StardewGameSurfaceCapabilityView,
-  StardewGameSurfaceLaunchReadinessReader,
-  StardewGameSurfaceLaunchReadinessView,
+  GameSurfaceActionAuthorityReader,
+  GameSurfaceActionAuthorityView,
+  GameSurfaceAttachmentSlotView,
+  GameSurfaceAttachmentReader,
+  GameSurfaceAttachmentView,
+  GameSurfaceCapabilityReader,
+  GameSurfaceCapabilityView,
+  GameSurfaceLaunchReadinessReader,
+  GameSurfaceLaunchReadinessView,
 } from "./game-surface-reader-types.js";
 
 const context = {
@@ -34,37 +34,39 @@ function profile() {
     releaseTier: "game_preview",
     operationIds: ["game.state.read"],
     navigationItemIds: ["game"],
+    gameTitle: "Stardew Valley",
+    detectedGame: "Stardew Valley",
   });
 }
 
 function attachment(
-  view: StardewGameSurfaceAttachmentView = Object.freeze({ status: "none", generation: 0, connectionStatus: "none" }),
-  cabin: StardewGameSurfaceAttachmentCabinView | null = null,
-): StardewGameSurfaceAttachmentReader {
-  return Object.freeze({ readAttachmentView: () => view, readAttachmentCabinView: () => cabin });
+  view: GameSurfaceAttachmentView = Object.freeze({ status: "none", generation: 0, connectionStatus: "none" }),
+  cabin: GameSurfaceAttachmentSlotView | null = null,
+): GameSurfaceAttachmentReader {
+  return Object.freeze({ readAttachmentView: () => view, readAttachmentSlotView: () => cabin });
 }
 
 function launchReadiness(
-  view: StardewGameSurfaceLaunchReadinessView = Object.freeze({
+  view: GameSurfaceLaunchReadinessView = Object.freeze({
     generation: 0,
     status: "none",
     playerHostExitCode: null,
   }),
-): StardewGameSurfaceLaunchReadinessReader {
+): GameSurfaceLaunchReadinessReader {
   return Object.freeze({ readLaunchReadinessView: () => view });
 }
 
 function actionAuthority(
-  status: StardewGameSurfaceActionAuthorityView["status"] = "unavailable",
-): StardewGameSurfaceActionAuthorityReader {
+  status: GameSurfaceActionAuthorityView["status"] = "unavailable",
+): GameSurfaceActionAuthorityReader {
   return Object.freeze({ readActionAuthorityView: () => Object.freeze({ status }) });
 }
 
-function capability(view: StardewGameSurfaceCapabilityView): StardewGameSurfaceCapabilityReader {
+function capability(view: GameSurfaceCapabilityView): GameSurfaceCapabilityReader {
   return Object.freeze({ readCapabilityView: () => view });
 }
 
-function attachedSurface(): StardewGameSurfaceAttachmentReader {
+function attachedSurface(): GameSurfaceAttachmentReader {
   return attachment(Object.freeze({ status: "attached", generation: 1, connectionStatus: "connected_idle" }));
 }
 
@@ -323,7 +325,7 @@ test("compatibility mapping is explicit and does not attest attachment readiness
  * up, because a name taken from the list of offers would point at a different cabin after the next bind.
  */
 test("provider publishes the bound cabin's word, and states null when the binding named none", async () => {
-  const read = (cabin: StardewGameSurfaceAttachmentCabinView | null): Promise<GameBrowserStateV1> =>
+  const read = (cabin: GameSurfaceAttachmentSlotView | null): Promise<GameBrowserStateV1> =>
     createGameBrowserStateProvider(
       profile(),
       lifecycle(authenticatedView("verified")),
@@ -332,7 +334,7 @@ test("provider publishes the bound cabin's word, and states null when the bindin
       actionAuthority("active"),
     ).readState(context);
 
-  const named = await read(Object.freeze({ cabinId: "cabin-second", label: "Cabin 2" }));
+  const named = await read(Object.freeze({ slotId: "cabin-second", label: "Cabin 2" }));
   assert.deepEqual(named.game.attachment, { status: "attached", generation: 2, cabinLabel: "Cabin 2" });
   assert.equal(GameBrowserValidatorsV1.GameBrowserStateV1Schema.Check(named), true);
 
@@ -369,7 +371,7 @@ test("provider projects only Host-owned attachment generation and connection sta
  * whatever the runtime said - the review's finding, and the reason the number is now read from a reader.
  */
 test("capability_summary: a published count reaches the browser, and an unmeasured reading carries no count", async () => {
-  const read = (view: StardewGameSurfaceCapabilityView): Promise<GameBrowserStateV1> =>
+  const read = (view: GameSurfaceCapabilityView): Promise<GameBrowserStateV1> =>
     createGameBrowserStateProvider(
       profile(),
       lifecycle(authenticatedView("verified")),
@@ -661,29 +663,22 @@ test("a mount that holds no stream publishes no checkpoint rather than an empty 
   assert.equal(GameBrowserValidatorsV1.GameBrowserStateV1Schema.Check(state), true);
 });
 
-test("game-browser modules import no stardew game or composition module", () => {
-  const currentDirectory = fileURLToPath(new URL(".", import.meta.url));
-  const localTs = readdirSync(currentDirectory)
-    .filter((name) => name.endsWith(".ts"))
+test("game-browser production modules import no stardew module and name no game identity", () => {
+  const directory = fileURLToPath(new URL("../../src/game-browser/", import.meta.url));
+  const files = readdirSync(directory)
+    .filter((name) => name.endsWith(".ts") && !name.endsWith(".test.ts") && !name.endsWith(".test-support.ts"))
     .sort();
-  const directory =
-    localTs.length > 0 ? currentDirectory : fileURLToPath(new URL("../../src/game-browser/", import.meta.url));
-  const files =
-    localTs.length > 0
-      ? localTs
-      : readdirSync(directory)
-          .filter((name) => name.endsWith(".ts"))
-          .sort();
-  assert.ok(files.length > 0, "game-browser directory has no TypeScript modules to inspect");
+  assert.ok(files.length > 0, "game-browser directory has no production TypeScript modules to inspect");
   for (const file of files) {
     const source = readFileSync(`${directory}${file}`, "utf8");
     const specifiers = [...source.matchAll(/(?:from|import)\s*(?:\(\s*)?["']([^"']+)["']/gu)].map((match) => match[1]);
     for (const specifier of specifiers) {
       assert.equal(
-        /(?:games|composition)\/stardew/u.test(specifier ?? ""),
+        /(?:games|composition|extensions)\/stardew/u.test(specifier ?? ""),
         false,
         `${file} imports stardew module ${specifier}`,
       );
     }
+    assert.equal(/stardew/iu.test(source), false, `${file} names a stardew game identity`);
   }
 });

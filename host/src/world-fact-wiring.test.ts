@@ -4,7 +4,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { composeFactBrief } from "./fact-brief.js";
-import { STARDEW_REFUSAL_VOCABULARY } from "./games/stardew/stardew-action-remedy.js";
+import { STARDEW_REFUSAL_VOCABULARY } from "./extensions/stardew/stardew-action-remedy.js";
 
 /**
  * THE TWO FACTS THE MOD PUBLISHED AND NOBODY READ, RENDERED.

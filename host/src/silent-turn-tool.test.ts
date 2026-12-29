@@ -37,7 +37,7 @@ import {
   SILENT_TURN_CLOSED,
   SILENT_TURN_OWES_THE_PLAYER,
   createStardewObservationTools,
-} from "./games/stardew/tools/game-tools.js";
+} from "./extensions/stardew/tools/game-tools.js";
 
 const TOOL_NAME = "stardew_yield_turn";
 

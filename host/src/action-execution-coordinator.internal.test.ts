@@ -9,11 +9,11 @@ import {
   HostNodeAdmissionService,
 } from "./action-execution-coordinator.internal.js";
 import { ExecutionCorrelationLedger } from "./execution-correlation-ledger.js";
-import { StardewLogicalActionRecoveryJournal } from "./games/stardew/stardew-logical-action-recovery-journal.js";
-import type { BodyNodeAdmissionChallenge } from "./games/stardew/bridge/protocol.js";
+import { StardewLogicalActionRecoveryJournal } from "./extensions/stardew/stardew-logical-action-recovery-journal.js";
+import type { BodyNodeAdmissionChallenge } from "./extensions/stardew/bridge/protocol.js";
 import { createIntegrationActionCatalog, type GameIntegrationAdapter } from "./game-integration-adapter.js";
 import type { GameConnection } from "./game-connection.js";
-import type { ExecutionReceipt, ExecutionState } from "./games/stardew/bridge/protocol.js";
+import type { ExecutionReceipt, ExecutionState } from "./extensions/stardew/bridge/protocol.js";
 import { RUN_SPAN_NAMES, createRunTrace, type RunTrace } from "./run-trace.js";
 
 function receipt(overrides: Partial<ExecutionReceipt> = {}): ExecutionReceipt {

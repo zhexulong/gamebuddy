@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 
-import { isMachineTargetFact } from "./games/stardew/bridge/protocol-target-facts.js";
+import { isMachineTargetFact } from "./extensions/stardew/bridge/protocol-target-facts.js";
 
 import {
   MAX_BODY_PROGRAM_NODES,
@@ -18,7 +18,7 @@ import {
   validateBridgeMessage,
   validateEnvelope,
   validateExecutionRequest,
-} from "./games/stardew/bridge/protocol.js";
+} from "./extensions/stardew/bridge/protocol.js";
 
 const scope: Scope = {
   integrationId: "stardew",

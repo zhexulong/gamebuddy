@@ -15,7 +15,7 @@ import { GAME_SURFACE_PROMPT_FLOOR } from "./game-surface-prompt-floor.test-supp
 import { buildGameCompanionSystemPrompt } from "./game-surface-prompt-floor.js";
 import { identityProfileMacros } from "./identity-profile.js";
 import { buildGameSurfaceAuthoredCatalog } from "./tavern/catalog-service.js";
-import { DEFAULT_COMPANION_PRESET } from "./tavern/default-companion-preset.js";
+import { STARDEW_AMBER_COMPANION_PRESET } from "./extensions/stardew/default-companion-preset.js";
 import { renderMacros } from "./tavern/macro-engine.js";
 import { validateWorldBook } from "./worldbook.js";
 
@@ -32,7 +32,7 @@ import { validateWorldBook } from "./worldbook.js";
  * </p>
  *
  * <p>
- * Two sources of the same book are measured and required to agree: `DEFAULT_COMPANION_PRESET`,
+ * Two sources of the same book are measured and required to agree: `STARDEW_AMBER_COMPANION_PRESET`,
  * which is the form that actually ships (the raw card must not), and the committed
  * `assets/tavern/presets/default-companion/worldbook.json` it is generated from. Reading only the
  * preset would let it drift from the asset; reading only the asset would measure something the
@@ -170,23 +170,23 @@ function materializeBook(rawBook: unknown) {
       book,
       metadata: { worldBookId: book.worldBookId, revision: book.revision, canonicalHash: "b".repeat(64) },
     } as never,
-    { char: DEFAULT_COMPANION_PRESET.profile.identity.name },
+    { char: STARDEW_AMBER_COMPANION_PRESET.profile.identity.name },
     {
       scenarioId: "scenario-default-companion",
       revision: 1,
       canonicalHash: "c".repeat(64),
-      text: DEFAULT_COMPANION_PRESET.scenario ?? "",
+      text: STARDEW_AMBER_COMPANION_PRESET.scenario ?? "",
     },
   );
 }
 
 /** The shipped reading: the shipped preset's own book and scenario. */
 function shippedReading() {
-  return measureGameSurfaceAuthoredContextBudget(materializeBook(DEFAULT_COMPANION_PRESET.worldBook));
+  return measureGameSurfaceAuthoredContextBudget(materializeBook(STARDEW_AMBER_COMPANION_PRESET.worldBook));
 }
 
 test("the shipped book is measured from the asset that ships, and the committed asset agrees", () => {
-  // `DEFAULT_COMPANION_PRESET.worldBook` is the shipped artifact; the asset is its source. Both go
+  // `STARDEW_AMBER_COMPANION_PRESET.worldBook` is the shipped artifact; the asset is its source. Both go
   // through the SAME product builder, so a disagreement is about the book, not about rendering.
   const shipped = shippedReading();
   const committed = measureGameSurfaceAuthoredContextBudget(materializeBook(committedWorldBook()));
@@ -217,7 +217,7 @@ test("the companion's persona is counted ONCE, inside the floor, never as author
   // `identity-profile.test.ts` owns the rendering contract; `authored-context-budget-gate.test.ts`
   // owns it for every field the preset declares. This test owns only that the floor carries the
   // persona and the authored reading does not.
-  const profile = DEFAULT_COMPANION_PRESET.profile;
+  const profile = STARDEW_AMBER_COMPANION_PRESET.profile;
   const prompt = buildGameCompanionSystemPrompt(profile, "zh-CN");
   const persona = profile.persona;
   assert.ok(persona !== undefined, "the shipped profile lost its persona, so this premise is void");

@@ -58,8 +58,8 @@ import {
   TARGET_FAMILY_LABELS,
   TARGET_FAMILY_PLACES,
 } from "./game-world-vocabulary.js";
-import type { Snapshot } from "./games/stardew/bridge/protocol.js";
-import { DEFAULT_COMPANION_PRESET } from "./tavern/default-companion-preset.js";
+import type { Snapshot } from "./extensions/stardew/bridge/protocol.js";
+import { STARDEW_AMBER_COMPANION_PRESET } from "./extensions/stardew/default-companion-preset.js";
 
 const FROZEN_FALLBACK_LOCATION_KEYS: readonly string[] = Object.freeze([
   "Farm",
@@ -355,7 +355,7 @@ test("a_place_word_is_a_key_only_where_a_name_is_asked_for: every word the produ
   const keys = [...rowLabelWords(), ...standingPlaceWords(), ...queries];
   const speech = [
     ...speechWords(GAME_SURFACE_INPUT_HEADER, queries),
-    ...speechWords(wordsOf(DEFAULT_COMPANION_PRESET), []),
+    ...speechWords(wordsOf(STARDEW_AMBER_COMPANION_PRESET), []),
   ];
   const examined = [...keys, ...speech];
   const findable = keys.filter((key) => namesAPlace(key.word));
@@ -391,7 +391,9 @@ test("a_place_word_is_a_key_only_where_a_name_is_asked_for: an instruction that 
   // AND SPEECH IS NOT READ AS A KEY: the world book says where the mine is in her own words and asks the search for
   // nothing, and the gate reads only what a text hands the search. The floor's own `矿洞第 10 层` sentence left with the
   // conduct rule that carried it (2026-11-24), so the prose population here is the book the Game surface mounts.
-  const mineEntry = (DEFAULT_COMPANION_PRESET.worldBook?.entries ?? []).find((entry) => entry.content.includes("矿洞"));
+  const mineEntry = (STARDEW_AMBER_COMPANION_PRESET.worldBook?.entries ?? []).find((entry) =>
+    entry.content.includes("矿洞"),
+  );
   assert.ok(
     mineEntry !== undefined,
     "blocked: the shipped world book names no mine, so the speech half of this reading examined nothing",

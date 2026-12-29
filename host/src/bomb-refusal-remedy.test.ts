@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { remedyForRefusal } from "./games/stardew/stardew-action-remedy.js";
+import { remedyForRefusal } from "./extensions/stardew/stardew-action-remedy.js";
 
 test("a bomb refused for having no escape path says the bomb was not lit and names a next step", () => {
   const remedy = remedyForRefusal("bomb_no_escape_path", null);

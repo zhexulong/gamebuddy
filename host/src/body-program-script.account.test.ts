@@ -4,12 +4,12 @@ import { resolve } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-import type { Snapshot } from "./games/stardew/bridge/protocol.js";
+import type { Snapshot } from "./extensions/stardew/bridge/protocol.js";
 import {
   type CompiledPlan,
   compilePlanScript,
   planActionsFromRegistrations,
-} from "./games/stardew/tools/body-program-script.js";
+} from "./extensions/stardew/tools/body-program-script.js";
 
 /**
  * WHAT BECAME OF EVERY CALL SHE WROTE, ADDRESSED THE WAY A RECEIPT ADDRESSES A STEP.

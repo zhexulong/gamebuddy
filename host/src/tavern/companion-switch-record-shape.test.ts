@@ -10,7 +10,7 @@ import { COMPANION_SWITCH_REQUEST_KEYS, createCompanionSwitchRequest } from "./c
  * One record, two languages, and a refusal on the launcher side when they disagree.
  *
  * The player's choice of companion is written by this Host (`companion-switch-request.ts`) and read
- * by the desktop launcher (`desktop/GameBuddy.Desktop/CompanionSwitch.cs`), which requires the
+ * by the desktop launcher (`desktop-tauri/src/companion_switch.rs`), which requires the
  * record's key set EXACTLY: an extra key there is a refusal of every record, and so is a key the
  * writer never writes. `companion-switch-request.ts` states that this file is the gate for that
  * fact, and until now no such file existed - the two mirrors were kept in step by hand.
@@ -30,7 +30,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
  */
 function launcherReaderSource(): string {
   for (let directory = HERE; ; directory = dirname(directory)) {
-    const candidate = join(directory, "desktop", "GameBuddy.Desktop", "CompanionSwitch.cs");
+    const candidate = join(directory, "desktop-tauri", "src", "companion_switch.rs");
     if (existsSync(candidate)) return readFileSync(candidate, "utf8");
     if (dirname(directory) === directory)
       throw new Error(`companion_switch_reader_source_missing: walked up from ${HERE}`);
@@ -38,43 +38,37 @@ function launcherReaderSource(): string {
 }
 
 /**
- * The keys the launcher requires, read from the exact-property list its request reader enforces.
+ * The keys the launcher requires, read from the Rust request reader's REQUEST_KEYS table.
  *
- * The list is located by the record's IDENTITY rather than by any of its keys: the reader checks
- * the record's `schemaVersion` against `RequestSchema`, and the shape it enforces is the last
- * exact-property check before that comparison. Anchoring on a key would make the most likely
- * drift - a key the reader dropped - unreadable as a drift, because the check would then find no
- * shape at all and blame the file instead of the key.
+ * The table is located by its declaration and the exact-key check that consumes it, so a drift
+ * in either the table or the exactness check fails here instead of silently reading the wrong array.
  */
 function launcherReadKeys(source: string): readonly string[] {
-  const anchor = source.indexOf(SchemaAnchor);
+  const anchor = source.indexOf(KeysAnchor);
   assert.ok(
     anchor >= 0,
-    `companion_switch_reader_shape_count: CompanionSwitch.cs never compares the record it reads to RequestSchema (${SchemaAnchor})`,
+    `companion_switch_reader_shape_count: companion_switch.rs declares no REQUEST_KEYS table (${KeysAnchor})`,
   );
-
-  const shapes = [...source.slice(0, anchor).matchAll(ExactPropertiesCall)];
-  const call = shapes.at(-1);
+  const check = source.indexOf("exact_key_set(&entries, &REQUEST_KEYS)");
   assert.ok(
-    call !== undefined,
-    "companion_switch_reader_shape_count: CompanionSwitch.cs enforces no exact-property shape before RequestSchema",
+    check >= 0,
+    "companion_switch_reader_shape_count: companion_switch.rs enforces no exact-key check over REQUEST_KEYS",
   );
-
-  const list = call.groups?.keys;
-  assert.ok(list !== undefined, "companion_switch_reader_shape_count: the enforced shape carries no key list");
-  return [...list.matchAll(KeyLiteral)].flatMap((literal) => {
-    const key = literal.groups?.key;
+  const end = source.indexOf("];", anchor);
+  assert.ok(end > anchor, "companion_switch_reader_shape_count: REQUEST_KEYS table has no closing bracket");
+  const list = source.slice(anchor + KeysAnchor.length, end);
+  const keys = [...list.matchAll(KeyLiteral)].flatMap((literal) => {
+    const key = literal[1];
     return key === undefined ? [] : [key];
   });
+  assert.ok(keys.length > 0, "companion_switch_reader_shape_count: REQUEST_KEYS carries no key literal");
+  return keys;
 }
 
-/** The one place the launcher's request reader asserts which record it is reading. */
-const SchemaAnchor = 'StringEquals(value.GetProperty("schemaVersion"), RequestSchema)';
+/** The one place the launcher's request reader declares the record key table. */
+const KeysAnchor = "const REQUEST_KEYS: [&str; 6] = [";
 
-/** The launcher's exact-property check over the record it is about to read, and its key literals. */
-const ExactPropertiesCall = /!ExactProperties\(value, \[(?<keys>[^\]]*)\]\)/gu;
-
-const KeyLiteral = /"(?<key>[A-Za-z][A-Za-z0-9]*)"/gu;
+const KeyLiteral = /"([A-Za-z][A-Za-z0-9]*)"/gu;
 
 function keysOnly(side: string, keys: readonly string[], reading: string) {
   assert.ok(

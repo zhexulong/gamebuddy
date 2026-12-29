@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import {
   STARDEW_COMPLETION_CONTRACTS,
   STARDEW_UNFINISHED_SUCCESSES,
-} from "./games/stardew/stardew-completion-contracts.js";
+} from "./extensions/stardew/stardew-completion-contracts.js";
 
 /**
  * `every_succeeded_verdict_the_mod_can_mint_is_read_or_a_named_not_yet:<action>:<code>` - the two-arm success is
@@ -58,8 +58,8 @@ type Declarations = Readonly<Record<string, Readonly<Record<string, unknown>> | 
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const MOD_ROOT = join(ROOT, "integrations", "stardew");
-const CONTRACTS_FILE = join(ROOT, "host", "src", "games", "stardew", "stardew-completion-contracts.ts");
-const TREE_CONTRACTS_FILE = join(ROOT, "host", "src", "games", "stardew", "stardew-completion-tree-contracts.ts");
+const CONTRACTS_FILE = join(ROOT, "host", "src", "extensions", "stardew", "stardew-completion-contracts.ts");
+const TREE_CONTRACTS_FILE = join(ROOT, "host", "src", "extensions", "stardew", "stardew-completion-tree-contracts.ts");
 
 /** The contract's text without `//`-comments: a shape a row mentions only in prose is not a requirement. */
 function withoutLineComments(text: string): string {

@@ -14,7 +14,7 @@ import { createChatThreadStore } from "./tavern/chat-thread-store.js";
 import { companionAvatarPath } from "./tavern/companion-avatar/index.js";
 import { type CompanionCardRecords, exportCompanionCard } from "./tavern/companion-card-export.js";
 import { createCompanionCardExportService } from "./tavern/companion-card-export-service.js";
-import { DEFAULT_COMPANION_PRESET } from "./tavern/default-companion-preset.js";
+import { STARDEW_AMBER_COMPANION_PRESET } from "./extensions/stardew/default-companion-preset.js";
 import { provisionNewCompanion } from "./tavern/new-companion-service.js";
 import { writeCompanionCardPng } from "./tavern/png-card-writer.js";
 import { StCardImportService } from "./tavern/st-card-import-service.js";
@@ -476,12 +476,12 @@ test("a staged card that is abandoned leaves nothing in any companion's own root
 
 /**
  * Her records as the export builder takes them: the shipped companion's own profile, opening set,
- * scenario and world book (`DEFAULT_COMPANION_PRESET`, so the population grows with her), one entry
+ * scenario and world book (`STARDEW_AMBER_COMPANION_PRESET`, so the population grows with her), one entry
  * that carries EVERY optional world-book key the card format has, and the author fields this product
  * keeps without interpreting.
  */
 function shippedCompanionRecords(): CompanionCardRecords {
-  const preset = DEFAULT_COMPANION_PRESET;
+  const preset = STARDEW_AMBER_COMPANION_PRESET;
   return {
     name: preset.profile.identity.name,
     ...(preset.profile.persona === undefined ? {} : { persona: preset.profile.persona }),

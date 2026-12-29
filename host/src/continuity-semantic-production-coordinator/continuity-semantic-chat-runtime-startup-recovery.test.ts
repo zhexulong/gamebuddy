@@ -17,8 +17,8 @@ import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
-import type { WindowsOwnerDeathOutcome } from "../composition/stardew/continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.windows-owner-death.internal.js";
-import { createTestWindowsOwnerDeathVerification } from "../composition/stardew/continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.windows-owner-death.test-support.js";
+import type { WindowsOwnerDeathOutcome } from "../extensions/stardew/continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.windows-owner-death.internal.js";
+import { createTestWindowsOwnerDeathVerification } from "../extensions/stardew/continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.windows-owner-death.test-support.js";
 import { canonicalTestRootSync } from "../test-support/canonical-test-root.test-support.js";
 import {
   openProductionContinuityStore,
