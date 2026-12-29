@@ -1,5 +1,6 @@
 import { readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
+import { hostDiagnosticErrorFields, recordHostDiagnostic } from "../bootstrap/wire/desktop-diagnostic-log.internal.js";
 import { atomicWriteFile, withPathLock } from "../path-lock.js";
 import { readStrictJsonFile } from "../strict-json-reader.js";
 import type {
@@ -244,6 +245,13 @@ export class VoiceProviderStore implements VoiceProviderService {
       return validateDocument(await readStrictJsonFile(this.providersPath));
     } catch (error) {
       if (isNotFound(error)) return DEFAULT_DOCUMENT;
+      recordHostDiagnostic({
+        level: "error",
+        component: "voice_provider_store",
+        event: "load_failed",
+        code: "invalid_voice_provider_store",
+        ...hostDiagnosticErrorFields(error),
+      });
       throw new Error("invalid_voice_provider_store");
     }
   }
@@ -264,6 +272,13 @@ export class VoiceProviderStore implements VoiceProviderService {
       return Object.freeze(keys);
     } catch (error) {
       if (isNotFound(error)) return Object.freeze({});
+      recordHostDiagnostic({
+        level: "error",
+        component: "voice_provider_store",
+        event: "load_keys_failed",
+        code: "invalid_voice_provider_keys",
+        ...hostDiagnosticErrorFields(error),
+      });
       throw error;
     }
   }
@@ -651,6 +666,17 @@ async function snapshotFile(path: string): Promise<FileSnapshot> {
 }
 
 async function restoreFile(path: string, snapshot: FileSnapshot): Promise<void> {
-  if (snapshot.existed) await atomicWriteFile(path, snapshot.content);
-  else await rm(path, { force: true });
+  try {
+    if (snapshot.existed) await atomicWriteFile(path, snapshot.content);
+    else await rm(path, { force: true });
+  } catch (error) {
+    recordHostDiagnostic({
+      level: "error",
+      component: "voice_provider_store",
+      event: "rollback_failed",
+      code: "rollback_failed",
+      ...hostDiagnosticErrorFields(error),
+    });
+    throw error;
+  }
 }

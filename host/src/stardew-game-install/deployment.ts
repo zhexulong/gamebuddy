@@ -6,6 +6,7 @@ import { readPublishedStardewModPackageContract, verifyPublishedStardewModPackag
 import { readStrictJsonFile } from "../strict-json-reader.js";
 import { createPublishedWindowsReparseInspector } from "../windows-reparse-inspector/index.js";
 import { probeStardewGameRoot } from "./discovery.js";
+import { hostDiagnosticErrorFields, recordHostDiagnostic } from "../bootstrap/wire/desktop-diagnostic-log.internal.js";
 
 const STARDEW_MODS_DIRECTORY = "Mods";
 const STARDEW_COMPANION_MOD_DIRECTORY = "GameBuddy";
@@ -174,13 +175,26 @@ async function readInstalledIdentity(
 ): Promise<Readonly<{ uniqueId: string; version: string }> | undefined> {
   try {
     const value = await readStrictJsonFile(win32.join(modDirectory, MOD_MANIFEST_FILE), MOD_MANIFEST_MAX_BYTES);
-    if (!isRecord(value)) return undefined;
+    if (!isRecord(value)) {
+      recordModDeploymentDiagnostic("manifest_parse_failed", "installed_mod_manifest_unreadable", "manifest_parse");
+      return undefined;
+    }
     const uniqueId = value.UniqueID;
     const version = value.Version;
-    if (typeof uniqueId !== "string" || uniqueId.length === 0 || typeof version !== "string" || version.length === 0)
+    if (typeof uniqueId !== "string" || uniqueId.length === 0 || typeof version !== "string" || version.length === 0) {
+      recordModDeploymentDiagnostic("manifest_parse_failed", "installed_mod_manifest_unreadable", "manifest_parse");
       return undefined;
+    }
     return Object.freeze({ uniqueId, version });
-  } catch {
+  } catch (error) {
+    if (!isNodeErrorWithCode(error, ["ENOENT"])) {
+      recordModDeploymentDiagnostic(
+        "manifest_parse_failed",
+        "installed_mod_manifest_unreadable",
+        "manifest_parse",
+        error,
+      );
+    }
     return undefined;
   }
 }
@@ -200,7 +214,10 @@ async function installedContentMatches(modDirectory: string, mod: StardewCompani
           .digest("hex") !== expected
       )
         return false;
-    } catch {
+    } catch (error) {
+      if (!isNodeErrorWithCode(error, ["ENOENT"])) {
+        recordModDeploymentDiagnostic("lstat_failed", "mod_deployment_incomplete", "lstat_mod_entry", error);
+      }
       return false;
     }
   }
@@ -216,6 +233,7 @@ async function readTargetState(
     if (!state.isDirectory() || state.isSymbolicLink()) return Object.freeze({ kind: "unreadable" as const });
   } catch (error) {
     if (isNodeErrorWithCode(error, ["ENOENT"])) return Object.freeze({ kind: "absent" as const });
+    recordModDeploymentDiagnostic("lstat_failed", "installed_mod_manifest_unreadable", "lstat_mod_directory", error);
     return Object.freeze({ kind: "unreadable" as const });
   }
   const identity = await readInstalledIdentity(modDirectory);
@@ -228,10 +246,30 @@ async function readTargetState(
   });
 }
 
-function writeFailureFor(error: unknown): StardewCompanionModDeploymentFailure {
-  if (isNodeErrorWithCode(error, ["EACCES", "EPERM", "EROFS", "EBUSY"])) return "mods_directory_not_writable";
-  if (isNodeErrorWithCode(error, ["ENOENT", "ENOTDIR"])) return "mods_directory_missing";
-  return "mod_deployment_incomplete";
+function recordModDeploymentDiagnostic(event: string, code: string, step: string, error?: unknown): void {
+  recordHostDiagnostic({
+    level: "error",
+    component: "stardew_mod_deployment",
+    event,
+    code,
+    ...hostDiagnosticErrorFields(error),
+    detail: `step=${step}`,
+  });
+}
+
+function writeFailureFor(error: unknown, step: string): StardewCompanionModDeploymentFailure {
+  const failure: StardewCompanionModDeploymentFailure = isNodeErrorWithCode(error, [
+    "EACCES",
+    "EPERM",
+    "EROFS",
+    "EBUSY",
+  ])
+    ? "mods_directory_not_writable"
+    : isNodeErrorWithCode(error, ["ENOENT", "ENOTDIR"])
+      ? "mods_directory_missing"
+      : "mod_deployment_incomplete";
+  recordModDeploymentDiagnostic("deployment_step_failed", failure, step, error);
+  return failure;
 }
 
 /**
@@ -249,7 +287,7 @@ export async function writeStardewCompanionModPackage(
   try {
     await mkdir(directory, { recursive: true });
   } catch (error) {
-    return writeFailureFor(error);
+    return writeFailureFor(error, "mkdir_package_directory");
   }
   const orderedEntries = mod.entries.filter((entry) => entry !== MOD_MANIFEST_FILE);
   if (mod.entries.includes(MOD_MANIFEST_FILE)) orderedEntries.push(MOD_MANIFEST_FILE);
@@ -269,7 +307,7 @@ export async function writeStardewCompanionModPackage(
       await rename(temporary, join(directory, entry));
     } catch (error) {
       await rm(temporary, { force: true }).catch(() => undefined);
-      return writeFailureFor(error);
+      return writeFailureFor(error, "write_package_entry");
     }
   }
   return (await installedContentMatches(directory, mod)) ? undefined : "mod_deployment_incomplete";
@@ -306,7 +344,10 @@ export async function deployStardewCompanionMod(
   let modsState: Awaited<ReturnType<typeof lstat>> | undefined;
   try {
     modsState = await lstat(modsDirectory);
-  } catch {
+  } catch (error) {
+    if (!isNodeErrorWithCode(error, ["ENOENT"])) {
+      recordModDeploymentDiagnostic("lstat_failed", "lstat_failed", "lstat_mods_directory", error);
+    }
     // Not there, or not readable. Absence is the ordinary case this branch creates; an unreadable path fails the
     // `mkdir` below and is refused there.
     modsState = undefined;
@@ -316,7 +357,8 @@ export async function deployStardewCompanionMod(
     // launch. The player has nothing to fix here, so the folder is created rather than the install refused.
     try {
       await mkdir(modsDirectory, { recursive: true });
-    } catch {
+    } catch (error) {
+      recordModDeploymentDiagnostic("mkdir_mods_failed", "mods_directory_missing", "mkdir_mods_directory", error);
       return failed("mods_directory_missing");
     }
   } else if (!modsState.isDirectory() || modsState.isSymbolicLink()) {
@@ -354,7 +396,7 @@ export async function deployStardewCompanionMod(
       await rename(stagingDirectory, modDirectory);
     } catch (error) {
       await rm(stagingDirectory, { recursive: true, force: true }).catch(() => undefined);
-      return failed(writeFailureFor(error));
+      return failed(writeFailureFor(error, "install_rename"));
     }
     return Object.freeze({ kind: "installed" as const, version: mod.version });
   }
@@ -367,7 +409,7 @@ export async function deployStardewCompanionMod(
     await rename(modDirectory, backupDirectory);
   } catch (error) {
     await rm(stagingDirectory, { recursive: true, force: true }).catch(() => undefined);
-    return failed(writeFailureFor(error));
+    return failed(writeFailureFor(error, "backup_rename"));
   }
   try {
     await rename(stagingDirectory, modDirectory);
@@ -375,10 +417,11 @@ export async function deployStardewCompanionMod(
     await rm(stagingDirectory, { recursive: true, force: true }).catch(() => undefined);
     try {
       await rename(backupDirectory, modDirectory);
-    } catch {
+    } catch (rollbackError) {
+      recordModDeploymentDiagnostic("mod_rollback_failed", "mod_rollback_failed", "rollback_rename", rollbackError);
       return failed("mod_deployment_incomplete");
     }
-    return failed(writeFailureFor(error));
+    return failed(writeFailureFor(error, "update_rename"));
   }
   await rm(backupDirectory, { recursive: true, force: true }).catch(() => undefined);
   return Object.freeze({

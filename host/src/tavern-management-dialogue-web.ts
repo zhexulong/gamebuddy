@@ -25,6 +25,7 @@ import {
   type PlayerPreferenceVoiceInputUpdate,
 } from "./settings/player-preference-store.js";
 import { VoiceProviderRevisionConflict, type VoiceProviderService } from "./settings/voice-provider-store.js";
+import { hostDiagnosticErrorFields, recordHostDiagnostic } from "./bootstrap/wire/desktop-diagnostic-log.internal.js";
 import {
   CHAT_EXPORT_JSONL_MAX_LENGTH,
   type ChatListQueryV1,
@@ -2100,6 +2101,7 @@ export function createTavernManagementDialogueWebRequestHandler(
       return sendProblem(response, 421, "invalid_request");
     if (closed) return sendProblem(response, 503, "runtime_unavailable");
     const url = new URL(request.url ?? "/", origin);
+    responseOperationPaths.set(response, url.pathname);
     if (
       request.method !== "GET" &&
       url.pathname !== "/api/tavern/v1/bootstrap" &&
@@ -3445,7 +3447,7 @@ export function createTavernManagementDialogueWebRequestHandler(
       if (!response.writableEnded && !response.destroyed) {
         if (status === 413) {
           response.setHeader("Connection", "close");
-          sendProblem(response, status, code);
+          sendProblem(response, status, code, error);
           // The connection is closed only once the refusal is on the wire, and it is closed rather than reset.
           // `destroy()` here was both: it could run before the response was flushed, and a reset takes back
           // bytes the client has not read yet - an oversized body then looked like a server that died instead
@@ -3462,7 +3464,7 @@ export function createTavernManagementDialogueWebRequestHandler(
           }
           return;
         }
-        return sendProblem(response, status, code);
+        return sendProblem(response, status, code, error);
       }
     }
   };
@@ -4609,13 +4611,35 @@ function sendVoicePlaybackRefusal(response: ServerResponse, refusal: Readonly<{ 
       : refusal.code;
   sendProblem(response, refusal.status, code as ProblemCode);
 }
-function sendProblem(response: ServerResponse, status: number, code: ProblemCode): void {
+const responseOperationPaths = new WeakMap<ServerResponse, string>();
+function reportHttpProblem(
+  response: ServerResponse,
+  status: number,
+  code: ProblemCode,
+  requestId: string,
+  failure?: unknown,
+): void {
+  const op = responseOperationPaths.get(response);
+  recordHostDiagnostic({
+    level: status >= 500 ? "error" : "warn",
+    component: "management_http",
+    event: "request_failed",
+    code,
+    requestId,
+    ...(op === undefined ? {} : { op }),
+    httpStatus: status,
+    ...hostDiagnosticErrorFields(failure),
+  });
+}
+function sendProblem(response: ServerResponse, status: number, code: ProblemCode, failure?: unknown): void {
+  const requestId = randomToken();
+  reportHttpProblem(response, status, code, requestId, failure);
   const problem = {
     type: `urn:gamebuddy:tavern:${code}`,
     title: code.replaceAll("_", " "),
     status,
     code,
-    requestId: randomToken(),
+    requestId,
     retryable: code === "storage_unavailable" || code === "runtime_unavailable",
   };
   if (code !== "payload_too_large" && !TavernBrowserValidatorsV1.TavernProblemV1Schema.Check(problem))
@@ -4623,6 +4647,7 @@ function sendProblem(response: ServerResponse, status: number, code: ProblemCode
   response.writeHead(status, {
     "Content-Type": "application/problem+json; charset=utf-8",
     "Cache-Control": "no-store",
+    "x-request-id": requestId,
     ...(status === 413 ? { Connection: "close" } : {}),
   });
   response.end(JSON.stringify(problem));

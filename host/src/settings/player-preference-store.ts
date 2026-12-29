@@ -10,6 +10,7 @@ import { atomicWriteFile, withPathLock } from "../path-lock.js";
 import { readStrictJsonFile } from "../strict-json-reader.js";
 import { MAX_GAME_PROMPT_ADDITION_CHARS } from "../tavern/browser-contract/index.js";
 import { join, resolve } from "node:path";
+import { hostDiagnosticErrorFields, recordHostDiagnostic } from "../bootstrap/wire/desktop-diagnostic-log.internal.js";
 
 /**
  * Host-owned player preference record. One path, one revision, seven field
@@ -431,7 +432,14 @@ function notifyPlayerPreferenceRevisions(path: string, preference: PlayerPrefere
   for (const listener of [...listeners]) {
     try {
       listener(preference);
-    } catch {
+    } catch (error) {
+      recordHostDiagnostic({
+        level: "warn",
+        component: "player_preference_store",
+        event: "preference_listener_failed",
+        code: "preference_listener_failed",
+        ...hostDiagnosticErrorFields(error),
+      });
       // A subscriber cannot make a committed write look failed.
     }
   }
@@ -475,6 +483,13 @@ export class PlayerPreferenceStore {
       return validateStored(await readStrictJsonFile(this.path));
     } catch (error) {
       if (isNotFound(error)) return DEFAULT_PLAYER_PREFERENCE;
+      recordHostDiagnostic({
+        level: "error",
+        component: "player_preference_store",
+        event: "load_failed",
+        code: "invalid_player_preference_store",
+        ...hostDiagnosticErrorFields(error),
+      });
       throw new Error("invalid_player_preference_store");
     }
   }

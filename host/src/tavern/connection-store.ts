@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
+import { hostDiagnosticErrorFields, recordHostDiagnostic } from "../bootstrap/wire/desktop-diagnostic-log.internal.js";
 import { atomicWriteFile, withPathLock } from "../path-lock.js";
 import { readStrictJsonFile } from "../strict-json-reader.js";
 import type { CompanionThinkingLevel } from "../model-thinking-levels.generated.js";
@@ -573,6 +574,13 @@ export class TavernConnectionStore {
       return value as Record<string, unknown>;
     } catch (error) {
       if (isNotFound(error)) return {};
+      recordHostDiagnostic({
+        level: "error",
+        component: "tavern_connection_store",
+        event: "keys_load_failed",
+        code: "invalid_tavern_connection_keys",
+        ...hostDiagnosticErrorFields(error),
+      });
       throw new Error("invalid_tavern_connection_keys");
     }
   }
@@ -586,6 +594,13 @@ export class TavernConnectionStore {
       return value as Record<string, unknown>;
     } catch (error) {
       if (isNotFound(error)) return {};
+      recordHostDiagnostic({
+        level: "error",
+        component: "tavern_connection_store",
+        event: "auth_load_failed",
+        code: "invalid_tavern_auth_store",
+        ...hostDiagnosticErrorFields(error),
+      });
       throw new Error("invalid_tavern_auth_store");
     }
   }
@@ -595,6 +610,13 @@ export class TavernConnectionStore {
       return validateDocument(await readStrictJsonFile(this.documentPath));
     } catch (error) {
       if (isNotFound(error)) return EMPTY_DOCUMENT;
+      recordHostDiagnostic({
+        level: "error",
+        component: "tavern_connection_store",
+        event: "load_failed",
+        code: "invalid_tavern_connection_store",
+        ...hostDiagnosticErrorFields(error),
+      });
       throw new Error("invalid_tavern_connection_store");
     }
   }
@@ -829,8 +851,19 @@ async function snapshotFile(path: string): Promise<FileSnapshot> {
 }
 
 async function restoreFile(path: string, snapshot: FileSnapshot): Promise<void> {
-  if (snapshot.existed) await writeAtomically(path, snapshot.content);
-  else await rm(path, { force: true });
+  try {
+    if (snapshot.existed) await writeAtomically(path, snapshot.content);
+    else await rm(path, { force: true });
+  } catch (error) {
+    recordHostDiagnostic({
+      level: "error",
+      component: "tavern_connection_store",
+      event: "rollback_failed",
+      code: "rollback_failed",
+      ...hostDiagnosticErrorFields(error),
+    });
+    throw error;
+  }
 }
 
 function providerSlotMatchesOwnCredential(slot: unknown, ownKey: unknown): boolean {
