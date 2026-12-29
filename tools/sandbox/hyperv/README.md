@@ -17,8 +17,12 @@ It never modifies Smart App Control or any CI/registry policy.
 | Clean checkpoint | `clean-sac-off` |
 | Legacy checkpoint | `legacy-dotnet-with-draft` |
 
-The helper fails closed with bilingual (Chinese/English) diagnostics when PowerShell is not elevated, when
-`Microsoft-Hyper-V-All` / `Get-VM` is unavailable, or when `-Action Create` has a missing/invalid `-IsoPath`.
+The helper fails closed with bilingual (Chinese/English) diagnostics when the shell is neither elevated nor a
+member of `BUILTIN\Hyper-V Administrators`, when `Microsoft-Hyper-V-All` / `Get-VM` is unavailable, or when
+`-Action Create` has a missing/invalid `-IsoPath`. Members of `BUILTIN\Hyper-V Administrators` can run `Status`,
+the checkpoint/restore actions and `RunDirect` without UAC elevation; a non-elevated shell skips the
+`Get-WindowsOptionalFeature` query gracefully because that cmdlet itself requires elevation, and still verifies the
+Hyper-V PowerShell cmdlets are present. Smart App Control is never modified.
 
 ## 1. Enable Hyper-V (Administrator PowerShell, then reboot)
 
@@ -99,20 +103,59 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools/sandbox/hyperv/manage-
 powershell -NoProfile -ExecutionPolicy Bypass -File tools/sandbox/hyperv/manage-gamebuddy-vm.ps1 -Action RestoreLegacy
 ```
 
-Stage and run `sandbox-verify.cmd` inside the running VM via PowerShell Direct (the guest credential is the
+Stage and run the clean-machine verifier inside the running VM via PowerShell Direct (the guest credential is the
 local administrator account created in step 3):
 
 ```powershell
+# legacy .NET 34-check sandbox-verify.cmd parity
 powershell -NoProfile -ExecutionPolicy Bypass -File tools/sandbox/hyperv/manage-gamebuddy-vm.ps1 `
-  -Action RunDirect `
-  -SetupPath "desktop\dist\setup\GameBuddy.Setup.exe" `
+  -Action RunDirect -Shell dotnet `
+  -SetupPath "desktop\dist\release-dotnet\GameBuddy.Setup.exe" `
+  -GuestCredential (Get-Credential GameBuddy)
+
+# clean Tauri + setup-rs matrix (install, shortcuts, Session 2 GUI, HTTP 200, close-X hide to tray,
+# secondary intent open, --uninstall keeps data/EBWebView, reinstall + --uninstall --purge)
+powershell -NoProfile -ExecutionPolicy Bypass -File tools/sandbox/hyperv/manage-gamebuddy-vm.ps1 `
+  -Action RunDirect -Shell tauri -Scenario clean `
+  -SetupPath "desktop\dist\release-tauri\GameBuddy.Setup.exe" `
+  -GuestCredential (Get-Credential GameBuddy)
+
+# legacy .NET -> Tauri in-place upgrade over the legacy-dotnet-with-draft checkpoint
+powershell -NoProfile -ExecutionPolicy Bypass -File tools/sandbox/hyperv/manage-gamebuddy-vm.ps1 `
+  -Action RunDirect -Shell tauri -Scenario upgrade `
+  -SetupPath "desktop\dist\release-tauri\GameBuddy.Setup.exe" `
   -GuestCredential (Get-Credential GameBuddy)
 ```
 
-RunDirect compiles `url-capture.cs`, copies `sandbox-verify.cmd`, the installer and the capture exe into
-`C:\gamebuddy-share` in the VM, executes the gate, and copies `sandbox-result.json`, `sandbox-result.txt` and
-`verify-console.log` back under `F:\HyperV\GameBuddyTest\runs\direct-<timestamp>\`. It fails closed on a missing
-installer, a stopped VM, missing guest credentials, or a non-passing verdict.
+RunDirect compiles `url-capture.cs` for the legacy path, stages the verifier, installer (and session-2 probe for
+Tauri) into `C:\gamebuddy-share` in the VM, executes the gate, and copies `sandbox-result.json`, `sandbox-result.txt`,
+`verify-console.log` and `session2-result.json` back under `F:\HyperV\GameBuddyTest\runs\direct-<timestamp>\`. It
+fails closed on a missing installer, a stopped VM, missing guest credentials, or a non-passing verdict. The Tauri
+matrix additionally asserts `GameBuddy.lnk` on Desktop and Start Menu, `%LOCALAPPDATA%\GameBuddy\data\EBWebView`
+preservation on `--uninstall` versus removal on `--uninstall --purge`, zero `com.gamebuddy.tauri-spike` orphan, a
+Session 2 interactive Tauri GUI with Host `node.exe`, `gamebuddy-win-helper.exe`, WebView2 using the durable
+EBWebView profile, `host-discovery.json` HTTP 200, zero `host-exit` crash records, Close-X -> HideToTray with Host
+alive, and Secondary Intent Open.
+
+## 7. Prepare the legacy checkpoint
+
+With the clean checkpoint restored and the VM running, run:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File tools/sandbox/hyperv/manage-gamebuddy-vm.ps1 `
+  -Action PrepareLegacyCheckpoint -Shell dotnet `
+  -SetupPath "desktop\dist\release-dotnet\GameBuddy.Setup.exe" `
+  -GuestCredential (Get-Credential GameBuddy)
+```
+
+This installs the legacy .NET baseline with `--version 0.0.99-legacy.1`, verifies the legacy layout, desktop
+`星露谷AI伴侣.lnk` and HKCU ARP, seeds durable user state (`context.db`, unsent draft, profile/memory,
+`deployment-identity.json`, `deployment-manifest.json`) plus the legacy ARP duplicate fixture, shuts the guest down,
+and creates or replaces the `legacy-dotnet-with-draft` checkpoint. `RestoreLegacy` then restores that checkpoint for
+the `-Shell tauri -Scenario upgrade` run, which verifies preservation of the seeded state and cleanup of the old
+.NET launcher, legacy shortcut and duplicate ARP entry while the new Tauri Host serves HTTP 200 with zero crash
+records. The `clean-win11-base` snapshot is the parent clean baseline; `clean-sac-off` is the matching documented
+alias and can be restored with `-Action RestoreClean`.
 
 Always restore the appropriate checkpoint before each run.
 

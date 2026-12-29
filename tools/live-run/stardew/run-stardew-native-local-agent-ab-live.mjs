@@ -632,13 +632,11 @@ function failureDumpEvidence(thrown) {
 // placeholder assigned at the point its value becomes knowable. None of it is derived from anything that runs later, so
 // declaring it first changes no behaviour.
 
-// Three values that cannot exist before the Mod config is read and the bridge is connected. Declared here and ASSIGNED
-// where they used to be declared - the pattern `capture`, `runtimeRoot` and `gameSessionId` above already use for this
-// same reason: the dump path reads them, and null is the name of "this run never got that far" instead of an exception
-// that destroys the artifact.
+// Four values assigned once Mod config & bridge connect (nullable so failure dumps never hit TDZ):
 let identity = null;
 let client = null;
 let bodyProgramJournal = null;
+let interactionValue = null;
 // The constants the dump's readers consult. \`buildRunResult\` calls \`readToolTiming\`/\`toolTimingCategory\` and
 // \`writeRunBundle\` reads \`PROGRAM_EVENTS_PAGE_SIZE\`'s readers, so these are part of the record the dump needs even
 // though they never change: a \`const\` declared below the hooks is still in its dead zone when one of them runs.
@@ -5203,7 +5201,7 @@ try {
   // whose companion said four lines in twenty-five minutes has to be able to say both things at once, and it must not be
   // able to read as a success either. A record that could not be bound is reported with its reason, never substituted
   // with a neighbour's numbers.
-  const interactionValue = assessInteractionValue({
+  interactionValue = assessInteractionValue({
     timelineFacts: factLog,
     sessionPath: sessionSearch.path ?? null,
     sessionUnboundReason: sessionSearch.reason ?? null,
@@ -6164,7 +6162,7 @@ async function buildRunResult({
   // for a multi-day run is almost entirely the fact log. The flat trace held one of `round99`'s 136 rows.
   const bodyClaimReading = await measureOrNotMeasured("body_claims", () =>
     readBodyClaims({
-      utterances: interactionValue.measurements.lines.map((line) => ({ atMs: line.atMs, text: line.text })),
+      utterances: interactionValue?.measurements?.lines?.map((line) => ({ atMs: line.atMs, text: line.text })) ?? [],
       receipts: factLog.map((entry) => ({
         atMs: entry.atMs,
         reasonCode: entry.reasonCode ?? null,

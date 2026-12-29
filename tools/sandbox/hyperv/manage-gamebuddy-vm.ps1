@@ -10,7 +10,12 @@
       CheckpointLegacy  Create the legacy-dotnet-with-draft checkpoint.
       RestoreClean      Restore clean-sac-off and start the VM.
       RestoreLegacy     Restore legacy-dotnet-with-draft and start the VM.
-      RunDirect         Stage and run tools/sandbox/sandbox-verify.cmd inside the running VM via PowerShell Direct.
+      RunDirect         Stage and run the clean-machine verifier inside the running VM via PowerShell Direct.
+                        -Shell dotnet runs the legacy 34-check sandbox-verify.cmd; -Shell tauri runs the
+                        setup-rs + Tauri clean matrix (-Scenario clean) or legacy->Tauri upgrade matrix
+                        (-Scenario upgrade).
+      PrepareLegacyCheckpoint  Install the legacy .NET baseline in a clean VM, seed user data, shut the guest
+                        down and create or replace the legacy-dotnet-with-draft checkpoint.
 
     Smart App Control is never modified by this script. Configure SAC normally once inside the VM
     through Windows Security settings before taking the clean-sac-off and legacy-dotnet-with-draft
@@ -19,13 +24,18 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $true)]
-    [ValidateSet('Status', 'Create', 'CheckpointClean', 'CheckpointLegacy', 'RestoreClean', 'RestoreLegacy', 'RunDirect')]
+    [ValidateSet('Status', 'Create', 'CheckpointClean', 'CheckpointLegacy', 'RestoreClean', 'RestoreLegacy', 'RunDirect', 'PrepareLegacyCheckpoint')]
     [string]$Action,
 
     [string]$VmRoot = 'F:\HyperV\GameBuddyTest',
     [string]$VmName = 'GameBuddy-Win11-Acceptance',
     [string]$IsoPath,
     [string]$SetupPath,
+    [ValidateSet('dotnet', 'tauri')]
+    [string]$Shell = 'dotnet',
+    [ValidateSet('clean', 'upgrade')]
+    [string]$Scenario = 'clean',
+    [string]$Version,
     [System.Management.Automation.PSCredential]$GuestCredential
 )
 
@@ -48,11 +58,30 @@ function Fail {
     exit 1
 }
 
-function Assert-Prerequisites {
+function Test-IsElevatedAdministrator {
     $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
     $principal = New-Object Security.Principal.WindowsPrincipal($identity)
-    if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
-        Fail 'not_elevated' '需要管理员权限：请以管理员身份打开 PowerShell 后重试。' 'Elevation required: open PowerShell as Administrator and retry.'
+    return $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+}
+
+function Test-IsHyperVAdministrator {
+    $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+    foreach ($group in $identity.Groups) {
+        if ($group.Value -eq 'S-1-5-32-578') { return $true }
+        try {
+            if ($group.Translate([Security.Principal.NTAccount]).Value -ieq 'BUILTIN\Hyper-V Administrators') { return $true }
+        } catch {
+            continue
+        }
+    }
+    return $false
+}
+
+function Assert-Prerequisites {
+    $isElevated = Test-IsElevatedAdministrator
+    $isHyperVAdmin = Test-IsHyperVAdministrator
+    if (-not $isElevated -and -not $isHyperVAdmin) {
+        Fail 'not_elevated' '需要管理员权限或 BUILTIN\Hyper-V Administrators 组成员身份：请以管理员身份打开 PowerShell，或将当前用户加入 Hyper-V Administrators 组后重试。' 'Elevation or BUILTIN\Hyper-V Administrators membership required: open PowerShell as Administrator, or add the current user to Hyper-V Administrators and retry.'
     }
 
     Import-Module Hyper-V -ErrorAction SilentlyContinue
@@ -60,12 +89,17 @@ function Assert-Prerequisites {
         Fail 'hyperv_module_missing' '未检测到 Hyper-V PowerShell 模块（Get-VM）。请先启用 Microsoft-Hyper-V-All 并重启。' 'Hyper-V PowerShell module (Get-VM) is not installed. Enable Microsoft-Hyper-V-All and reboot.'
     }
 
+    $featureState = 'unknown'
     try {
         $feature = Get-WindowsOptionalFeature -Online -FeatureName 'Microsoft-Hyper-V-All' -ErrorAction Stop
+        $featureState = [string]$feature.State
     } catch {
-        Fail 'hyperv_feature_unavailable' ('无法查询 Windows 功能 Microsoft-Hyper-V-All：' + $_.Exception.Message) ('Cannot query Windows feature Microsoft-Hyper-V-All: ' + $_.Exception.Message)
+        if ($isElevated) {
+            Fail 'hyperv_feature_unavailable' ('无法查询 Windows 功能 Microsoft-Hyper-V-All：' + $_.Exception.Message) ('Cannot query Windows feature Microsoft-Hyper-V-All: ' + $_.Exception.Message)
+        }
+        Write-Host ('note:non_elevated_feature_query_skipped:' + $_.Exception.Message) -ForegroundColor Yellow
     }
-    if ([string]$feature.State -ne 'Enabled') {
+    if ($featureState -ne 'unknown' -and $featureState -ne 'Enabled') {
         Fail 'hyperv_feature_disabled' 'Windows 功能 Microsoft-Hyper-V-All 未启用。' 'Windows feature Microsoft-Hyper-V-All is not enabled.'
     }
 
@@ -206,40 +240,114 @@ function Restore-ManagedCheckpoint {
     Write-Host ("checkpoint_restored:" + $SnapshotName)
 }
 
-function Invoke-DirectAcceptance {
-    $vm = Get-ManagedVm
-    if ($vm.State -ne 'Running') {
-        Fail 'vm_not_running' '虚拟机未运行。请先执行 -Action RestoreClean（或 Start-VM），再运行 RunDirect。' 'The VM is not running. Run -Action RestoreClean (or Start-VM) before RunDirect.'
-    }
-    if ($null -eq $GuestCredential) {
-        Fail 'guest_credential_required' 'RunDirect 需要 -GuestCredential：VM 内本地管理员账号凭据，例如 -GuestCredential (Get-Credential GameBuddy)。' 'RunDirect requires -GuestCredential for a local administrator inside the VM, for example -GuestCredential (Get-Credential GameBuddy).'
-    }
-
-    $repoRoot = $null
+function Get-RepositoryRoot {
     try {
-        $repoRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\..\..') -ErrorAction Stop).Path
+        return (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\..\..') -ErrorAction Stop).Path
     } catch {
-        $repoRoot = $null
+        return $null
     }
-    if ([string]::IsNullOrWhiteSpace($SetupPath)) {
-        if ($null -eq $repoRoot) {
-            Fail 'repo_root_unresolved' '无法定位仓库根目录，且未提供 -SetupPath。' 'Cannot resolve the repository root and -SetupPath was not provided.'
-        }
-        $SetupPath = Join-Path $repoRoot 'desktop\dist\setup\GameBuddy.Setup.exe'
+}
+
+function Resolve-SetupExecutable {
+    param(
+        [Parameter(Mandatory = $true)][string]$RepoRoot,
+        [Parameter(Mandatory = $true)][string]$DefaultRelativePath
+    )
+    $candidate = $SetupPath
+    if ([string]::IsNullOrWhiteSpace($candidate)) {
+        $candidate = Join-Path $RepoRoot $DefaultRelativePath
     }
     $setupFull = $null
     try {
-        $setupFull = (Resolve-Path -LiteralPath $SetupPath -ErrorAction Stop).Path
+        $setupFull = (Resolve-Path -LiteralPath $candidate -ErrorAction Stop).Path
     } catch {
         $setupFull = $null
     }
     if ($null -eq $setupFull -or -not (Test-Path -LiteralPath $setupFull -PathType Leaf)) {
-        Fail 'setup_missing' ('未找到安装包：' + $SetupPath + '。请通过 -SetupPath 指定 GameBuddy.Setup.exe。') ('Installer not found: ' + $SetupPath + '. Pass -SetupPath <GameBuddy.Setup.exe>.')
+        Fail 'setup_missing' ('未找到安装包：' + $candidate + '。请通过 -SetupPath 指定 GameBuddy.Setup.exe。') ('Installer not found: ' + $candidate + '. Pass -SetupPath <GameBuddy.Setup.exe>.')
     }
+    return $setupFull
+}
+
+function Get-FileSha256 {
+    param([Parameter(Mandatory = $true)][string]$Path)
+    $sha = [System.Security.Cryptography.SHA256]::Create()
+    try {
+        $stream = [System.IO.File]::OpenRead($Path)
+        try {
+            $bytes = $sha.ComputeHash($stream)
+        } finally {
+            $stream.Dispose()
+        }
+    } finally {
+        $sha.Dispose()
+    }
+    return ([System.BitConverter]::ToString($bytes) -replace '-', '').ToLowerInvariant()
+}
+
+function Prepare-GuestShare {
+    param(
+        [Parameter(Mandatory = $true)]$Session,
+        [Parameter(Mandatory = $true)][string]$Share,
+        [Parameter(Mandatory = $true)][string[]]$StaleNames
+    )
+    Invoke-Command -Session $Session -ScriptBlock {
+        param($SharePath, $Stale)
+        New-Item -ItemType Directory -Force -Path $SharePath | Out-Null
+        foreach ($name in $Stale) {
+            $path = Join-Path $SharePath $name
+            if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue }
+        }
+    } -ArgumentList $Share, $StaleNames -ErrorAction Stop
+}
+
+function Copy-GuestArtifacts {
+    param(
+        [Parameter(Mandatory = $true)]$Session,
+        [Parameter(Mandatory = $true)][string]$RunDir,
+        [Parameter(Mandatory = $true)][string[]]$Names
+    )
+    foreach ($name in $Names) {
+        $guestPath = 'C:\gamebuddy-share\' + $name
+        $hostPath = Join-Path $RunDir $name
+        $guestExists = Invoke-Command -Session $Session -ScriptBlock {
+            param($Path)
+            Test-Path -LiteralPath $Path
+        } -ArgumentList $guestPath -ErrorAction Stop
+        if ($guestExists) {
+            Copy-Item -FromSession $Session -LiteralPath $guestPath -Destination $hostPath -Force -ErrorAction Stop
+        }
+    }
+}
+
+function Assert-DirectResult {
+    param(
+        [Parameter(Mandatory = $true)][string]$RunDir,
+        [Parameter(Mandatory = $true)][int]$ExitCode
+    )
+    $resultJson = Join-Path $RunDir 'sandbox-result.json'
+    $consoleLog = Join-Path $RunDir 'verify-console.log'
+    Write-Host ('direct_run_dir:' + $RunDir)
+    Write-Host ('direct_exit_code:' + $ExitCode)
+    if (-not (Test-Path -LiteralPath $resultJson -PathType Leaf)) {
+        Fail 'direct_result_missing' ('验收未生成 sandbox-result.json。日志：' + $consoleLog) ('Acceptance did not produce sandbox-result.json. Console log: ' + $consoleLog)
+    }
+    $summary = Get-Content -Raw -LiteralPath $resultJson | ConvertFrom-Json
+    Write-Host ('productChecks=' + $summary.productChecks + ' failingCount=' + $summary.failingCount + ' ok=' + $summary.ok)
+    if ($summary.ok -ne $true) {
+        $failing = @($summary.failing)
+        Write-Host ('failing: ' + ($failing -join '; '))
+        exit 1
+    }
+    Write-Host 'direct_acceptance_passed'
+}
+
+function Invoke-LegacyDirectAcceptance {
+    $repoRoot = Get-RepositoryRoot
     if ($null -eq $repoRoot) {
         Fail 'repo_root_unresolved' '无法定位仓库根目录（tools/sandbox）。' 'Cannot resolve the repository root (tools/sandbox).'
     }
-
+    $setupFull = Resolve-SetupExecutable -RepoRoot $repoRoot -DefaultRelativePath 'desktop\dist\setup\GameBuddy.Setup.exe'
     $gateSource = Join-Path $repoRoot 'tools\sandbox\sandbox-verify.cmd'
     $captureSource = Join-Path $repoRoot 'tools\sandbox\url-capture.cs'
     foreach ($requiredSource in @($gateSource, $captureSource)) {
@@ -270,15 +378,7 @@ function Invoke-DirectAcceptance {
     try {
         $session = New-PSSession -VMName $VmName -Credential $GuestCredential -ErrorAction Stop
         $guestShare = 'C:\gamebuddy-share'
-        Invoke-Command -Session $session -ScriptBlock {
-            param($Share)
-            New-Item -ItemType Directory -Force -Path $Share | Out-Null
-            foreach ($stale in @('sandbox-result.txt', 'sandbox-result.json', 'verify-console.log')) {
-                $path = Join-Path $Share $stale
-                if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue }
-            }
-        } -ArgumentList $guestShare -ErrorAction Stop
-
+        Prepare-GuestShare -Session $session -Share $guestShare -StaleNames @('sandbox-result.txt', 'sandbox-result.json', 'verify-console.log', 'session2-result.json')
         Copy-Item -LiteralPath $stagedGate -Destination ($guestShare + '\sandbox-verify.cmd') -ToSession $session -Force -ErrorAction Stop
         Copy-Item -LiteralPath $stagedSetup -Destination ($guestShare + '\GameBuddy.Setup.exe') -ToSession $session -Force -ErrorAction Stop
         Copy-Item -LiteralPath $captureExe -Destination ($guestShare + '\url-capture.exe') -ToSession $session -Force -ErrorAction Stop
@@ -290,41 +390,171 @@ function Invoke-DirectAcceptance {
             return $code
         } -ErrorAction Stop
 
-        $resultJson = Join-Path $runDir 'sandbox-result.json'
-        $resultTxt = Join-Path $runDir 'sandbox-result.txt'
-        $consoleLog = Join-Path $runDir 'verify-console.log'
-        foreach ($artifact in @(
-            @{ Guest = 'C:\gamebuddy-share\sandbox-result.json'; HostPath = $resultJson },
-            @{ Guest = 'C:\gamebuddy-share\sandbox-result.txt'; HostPath = $resultTxt },
-            @{ Guest = 'C:\gamebuddy-share\verify-console.log'; HostPath = $consoleLog }
-        )) {
-            $guestExists = Invoke-Command -Session $session -ScriptBlock {
-                param($Path)
-                Test-Path -LiteralPath $Path
-            } -ArgumentList $artifact.Guest -ErrorAction Stop
-            if ($guestExists) {
-                Copy-Item -FromSession $session -LiteralPath $artifact.Guest -Destination $artifact.HostPath -Force -ErrorAction Stop
-            }
-        }
-
-        Write-Host ("direct_run_dir:" + $runDir)
-        Write-Host ("direct_exit_code:" + $exitCode)
-        if (-not (Test-Path -LiteralPath $resultJson -PathType Leaf)) {
-            Fail 'direct_result_missing' ('验收未生成 sandbox-result.json。日志：' + $consoleLog) ('Acceptance did not produce sandbox-result.json. Console log: ' + $consoleLog)
-        }
-        $summary = Get-Content -Raw -LiteralPath $resultJson | ConvertFrom-Json
-        Write-Host ("productChecks=" + $summary.productChecks + " failingCount=" + $summary.failingCount + " ok=" + $summary.ok)
-        if ($summary.ok -ne $true) {
-            $failing = @($summary.failing)
-            Write-Host ("failing: " + ($failing -join '; '))
-            exit 1
-        }
-        Write-Host 'direct_acceptance_passed'
+        Copy-GuestArtifacts -Session $session -RunDir $runDir -Names @('sandbox-result.json', 'sandbox-result.txt', 'verify-console.log')
+        Assert-DirectResult -RunDir $runDir -ExitCode $exitCode
     } finally {
         if ($null -ne $session) {
             Remove-PSSession -Session $session -ErrorAction SilentlyContinue
         }
     }
+}
+
+function Invoke-TauriDirectAcceptance {
+    $repoRoot = Get-RepositoryRoot
+    if ($null -eq $repoRoot) {
+        Fail 'repo_root_unresolved' '无法定位仓库根目录（tools/sandbox）。' 'Cannot resolve the repository root (tools/sandbox).'
+    }
+    $setupFull = Resolve-SetupExecutable -RepoRoot $repoRoot -DefaultRelativePath 'desktop\dist\release-tauri\GameBuddy.Setup.exe'
+    $verifierName = if ($Scenario -eq 'upgrade') { 'verify-gamebuddy-upgrade.ps1' } else { 'verify-gamebuddy-tauri.ps1' }
+    $verifierSource = Join-Path $repoRoot ('tools\sandbox\hyperv\' + $verifierName)
+    $probeSource = Join-Path $repoRoot 'tools\sandbox\hyperv\tauri-session2-probe.ps1'
+    foreach ($requiredSource in @($verifierSource, $probeSource)) {
+        if (-not (Test-Path -LiteralPath $requiredSource -PathType Leaf)) {
+            Fail 'staging_source_missing' ('缺少 Tauri 验收脚本：' + $requiredSource) ('Tauri acceptance script missing: ' + $requiredSource)
+        }
+    }
+
+    $expectedLauncherSha256 = ''
+    $expectedLauncherSize = 0
+    foreach ($candidate in @((Join-Path $repoRoot 'desktop\dist\launcher\GameBuddy.Desktop.exe'), (Join-Path $repoRoot 'desktop-tauri\target\x86_64-pc-windows-msvc\release\gamebuddy-tauri-spike.exe'))) {
+        if (Test-Path -LiteralPath $candidate -PathType Leaf) {
+            $expectedLauncherSha256 = Get-FileSha256 -Path $candidate
+            $expectedLauncherSize = (Get-Item -LiteralPath $candidate).Length
+            break
+        }
+    }
+
+    $runStamp = Get-Date -Format 'yyyyMMdd-HHmmss'
+    $runDir = Join-Path $VmRoot ('runs\direct-' + $runStamp)
+    New-Item -ItemType Directory -Force -Path $runDir -ErrorAction Stop | Out-Null
+    $stagedSetup = Join-Path $runDir 'GameBuddy.Setup.exe'
+    $stagedVerifier = Join-Path $runDir $verifierName
+    $stagedProbe = Join-Path $runDir 'tauri-session2-probe.ps1'
+    Copy-Item -LiteralPath $setupFull -Destination $stagedSetup -Force -ErrorAction Stop
+    Copy-Item -LiteralPath $verifierSource -Destination $stagedVerifier -Force -ErrorAction Stop
+    Copy-Item -LiteralPath $probeSource -Destination $stagedProbe -Force -ErrorAction Stop
+
+    $session = $null
+    try {
+        $session = New-PSSession -VMName $VmName -Credential $GuestCredential -ErrorAction Stop
+        $guestShare = 'C:\gamebuddy-share'
+        Prepare-GuestShare -Session $session -Share $guestShare -StaleNames @('sandbox-result.txt', 'sandbox-result.json', 'verify-console.log', 'session2-result.json', $verifierName, 'tauri-session2-probe.ps1')
+        Copy-Item -LiteralPath $stagedSetup -Destination ($guestShare + '\GameBuddy.Setup.exe') -ToSession $session -Force -ErrorAction Stop
+        Copy-Item -LiteralPath $stagedVerifier -Destination ($guestShare + '\' + $verifierName) -ToSession $session -Force -ErrorAction Stop
+        Copy-Item -LiteralPath $stagedProbe -Destination ($guestShare + '\tauri-session2-probe.ps1') -ToSession $session -Force -ErrorAction Stop
+
+        $exitCode = Invoke-Command -Session $session -ScriptBlock {
+            param($VerifierName, $DisplayVersion, $LauncherSha256, $LauncherSize)
+            $scriptPath = 'C:\gamebuddy-share\' + $VerifierName
+            $arguments = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $scriptPath, '-Share', 'C:\gamebuddy-share', '-SetupPath', 'C:\gamebuddy-share\GameBuddy.Setup.exe', '-Session2Probe', 'C:\gamebuddy-share\tauri-session2-probe.ps1')
+            if (-not [string]::IsNullOrWhiteSpace($DisplayVersion)) { $arguments += @('-Version', $DisplayVersion) }
+            if (-not [string]::IsNullOrWhiteSpace($LauncherSha256)) { $arguments += @('-ExpectedLauncherSha256', $LauncherSha256, '-ExpectedLauncherSize', [string]$LauncherSize) }
+            & powershell.exe @arguments *> 'C:\gamebuddy-share\verify-console.log'
+            $code = $LASTEXITCODE
+            if ($null -eq $code) { return 0 }
+            return $code
+        } -ArgumentList $verifierName, $Version, $expectedLauncherSha256, $expectedLauncherSize -ErrorAction Stop
+
+        Copy-GuestArtifacts -Session $session -RunDir $runDir -Names @('sandbox-result.json', 'sandbox-result.txt', 'verify-console.log', 'session2-result.json')
+        Assert-DirectResult -RunDir $runDir -ExitCode $exitCode
+    } finally {
+        if ($null -ne $session) {
+            Remove-PSSession -Session $session -ErrorAction SilentlyContinue
+        }
+    }
+}
+
+function Invoke-DirectAcceptance {
+    $vm = Get-ManagedVm
+    if ($vm.State -ne 'Running') {
+        Fail 'vm_not_running' '虚拟机未运行。请先执行 -Action RestoreClean（或 Start-VM），再运行 RunDirect。' 'The VM is not running. Run -Action RestoreClean (or Start-VM) before RunDirect.'
+    }
+    if ($null -eq $GuestCredential) {
+        Fail 'guest_credential_required' 'RunDirect 需要 -GuestCredential：VM 内本地管理员账号凭据，例如 -GuestCredential (Get-Credential GameBuddy)。' 'RunDirect requires -GuestCredential for a local administrator inside the VM, for example -GuestCredential (Get-Credential GameBuddy).'
+    }
+    if ($Shell -eq 'tauri') {
+        Invoke-TauriDirectAcceptance
+    } else {
+        Invoke-LegacyDirectAcceptance
+    }
+}
+
+function Invoke-PrepareLegacyCheckpoint {
+    $vm = Get-ManagedVm
+    if ($vm.State -ne 'Running') {
+        Fail 'vm_not_running' '虚拟机未运行。请先执行 -Action RestoreClean（或 Start-VM），再运行 PrepareLegacyCheckpoint。' 'The VM is not running. Run -Action RestoreClean (or Start-VM) before PrepareLegacyCheckpoint.'
+    }
+    if ($null -eq $GuestCredential) {
+        Fail 'guest_credential_required' 'PrepareLegacyCheckpoint 需要 -GuestCredential（VM 内本地账号凭据）。' 'PrepareLegacyCheckpoint requires -GuestCredential for the local guest account.'
+    }
+    $repoRoot = Get-RepositoryRoot
+    if ($null -eq $repoRoot) {
+        Fail 'repo_root_unresolved' '无法定位仓库根目录（tools/sandbox）。' 'Cannot resolve the repository root (tools/sandbox).'
+    }
+    $setupFull = Resolve-SetupExecutable -RepoRoot $repoRoot -DefaultRelativePath 'desktop\dist\release-dotnet\GameBuddy.Setup.exe'
+    $prepareSource = Join-Path $repoRoot 'tools\sandbox\hyperv\prepare-gamebuddy-legacy.ps1'
+    if (-not (Test-Path -LiteralPath $prepareSource -PathType Leaf)) {
+        Fail 'staging_source_missing' ('缺少 legacy 验收脚本：' + $prepareSource) ('Legacy preparation script missing: ' + $prepareSource)
+    }
+    $legacyVersion = $Version
+    if ([string]::IsNullOrWhiteSpace($legacyVersion)) { $legacyVersion = '0.0.99-legacy.1' }
+    $runStamp = Get-Date -Format 'yyyyMMdd-HHmmss'
+    $runDir = Join-Path $VmRoot ('runs\legacy-' + $runStamp)
+    New-Item -ItemType Directory -Force -Path $runDir -ErrorAction Stop | Out-Null
+    $stagedSetup = Join-Path $runDir 'GameBuddy.Setup.exe'
+    $stagedPrepare = Join-Path $runDir 'prepare-gamebuddy-legacy.ps1'
+    Copy-Item -LiteralPath $setupFull -Destination $stagedSetup -Force -ErrorAction Stop
+    Copy-Item -LiteralPath $prepareSource -Destination $stagedPrepare -Force -ErrorAction Stop
+
+    $session = $null
+    try {
+        $session = New-PSSession -VMName $VmName -Credential $GuestCredential -ErrorAction Stop
+        $guestShare = 'C:\gamebuddy-share'
+        Prepare-GuestShare -Session $session -Share $guestShare -StaleNames @('sandbox-result.txt', 'sandbox-result.json', 'verify-console.log', 'session2-result.json', 'prepare-gamebuddy-legacy.ps1')
+        Copy-Item -LiteralPath $stagedSetup -Destination ($guestShare + '\GameBuddy.Setup.exe') -ToSession $session -Force -ErrorAction Stop
+        Copy-Item -LiteralPath $stagedPrepare -Destination ($guestShare + '\prepare-gamebuddy-legacy.ps1') -ToSession $session -Force -ErrorAction Stop
+        $exitCode = Invoke-Command -Session $session -ScriptBlock {
+            param($DisplayVersion)
+            & powershell.exe -NoProfile -ExecutionPolicy Bypass -File 'C:\gamebuddy-share\prepare-gamebuddy-legacy.ps1' -Share 'C:\gamebuddy-share' -SetupPath 'C:\gamebuddy-share\GameBuddy.Setup.exe' -Version $DisplayVersion *> 'C:\gamebuddy-share\verify-console.log'
+            $code = $LASTEXITCODE
+            if ($null -eq $code) { return 0 }
+            return $code
+        } -ArgumentList $legacyVersion -ErrorAction Stop
+        Copy-GuestArtifacts -Session $session -RunDir $runDir -Names @('sandbox-result.json', 'sandbox-result.txt', 'verify-console.log')
+    } finally {
+        if ($null -ne $session) {
+            Remove-PSSession -Session $session -ErrorAction SilentlyContinue
+        }
+    }
+    Assert-DirectResult -RunDir $runDir -ExitCode $exitCode
+
+    try {
+        $shutdownSession = New-PSSession -VMName $VmName -Credential $GuestCredential -ErrorAction Stop
+        try {
+            Invoke-Command -Session $shutdownSession -ScriptBlock { shutdown.exe /s /t 0 /f } -ErrorAction Stop | Out-Null
+        } finally {
+            Remove-PSSession -Session $shutdownSession -ErrorAction SilentlyContinue
+        }
+    } catch {
+        Write-Host ('guest_shutdown_request_ended_session:' + $_.Exception.Message)
+    }
+    $vmOff = $false
+    for ($attempt = 0; $attempt -lt 60; $attempt += 1) {
+        $current = Get-VM -Name $VmName -ErrorAction Stop
+        if ($current.State -eq 'Off') { $vmOff = $true; break }
+        Start-Sleep -Seconds 2
+    }
+    if (-not $vmOff) {
+        Fail 'guest_shutdown_timeout' 'VM 未在 120 秒内关机，无法创建检查点。' 'The VM did not reach Off within 120 seconds; cannot create the checkpoint.'
+    }
+    $existing = @(Get-VMSnapshot -VMName $VmName -ErrorAction SilentlyContinue | Where-Object { $_.Name -eq $LegacyCheckpoint })
+    if ($existing.Count -gt 0) {
+        Remove-VMSnapshot -VMName $VmName -Name $LegacyCheckpoint -Confirm:$false -ErrorAction Stop
+        Write-Host ('checkpoint_replaced:' + $LegacyCheckpoint)
+    }
+    Checkpoint-VM -Name $VmName -SnapshotName $LegacyCheckpoint -ErrorAction Stop
+    Write-Host ('checkpoint_created:' + $LegacyCheckpoint)
+    Write-Host 'legacy_checkpoint_prepared'
 }
 
 try {
@@ -337,6 +567,7 @@ try {
         'RestoreClean' { Restore-ManagedCheckpoint -SnapshotName $CleanCheckpoint }
         'RestoreLegacy' { Restore-ManagedCheckpoint -SnapshotName $LegacyCheckpoint }
         'RunDirect' { Invoke-DirectAcceptance }
+        'PrepareLegacyCheckpoint' { Invoke-PrepareLegacyCheckpoint }
     }
 } catch {
     Fail 'unexpected_error' ('执行失败：' + $_.Exception.Message) ('Operation failed: ' + $_.Exception.Message)

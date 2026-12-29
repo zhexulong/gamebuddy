@@ -34,8 +34,8 @@ pub struct ExtractionLimits {
 impl Default for ExtractionLimits {
     fn default() -> Self {
         Self {
-            max_entries: 16_384,
-            max_total_uncompressed_bytes: 1_073_741_824,
+            max_entries: 65_534,
+            max_total_uncompressed_bytes: 2_147_483_648,
             max_entry_uncompressed_bytes: 536_870_912,
         }
     }

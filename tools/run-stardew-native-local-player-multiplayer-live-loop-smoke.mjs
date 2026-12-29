@@ -353,8 +353,15 @@ export async function runMultiplayerLiveLoop(client, receipts, config, options) 
   );
   const largestRepeatedRecordBytes = repeatedRecords.reduce((max, [, bytes]) => Math.max(max, bytes), 0);
   const largestRecordBytes = [...traceBytes.byRecord.values()].reduce((max, value) => Math.max(max, value), 0);
+  const endedAtMs = now();
+  // How long the run went at the end without a single usable observation. A large value means the tail measured
+  // nothing, whatever the verdict says.
+  const unobservedTailMs =
+    lastSuccessfulObservationMs === null
+      ? endedAtMs - startedAtMs
+      : endedAtMs - startedAtMs - lastSuccessfulObservationMs;
   const runReport = Object.freeze({
-    durationSeconds: (now() - startedAtMs) / 1_000,
+    durationSeconds: (endedAtMs - startedAtMs) / 1_000,
     observationCycles,
     observationFailures,
     unobservedTailMs,
@@ -373,13 +380,6 @@ export async function runMultiplayerLiveLoop(client, receipts, config, options) 
     hostLogPath !== null || aiLogPath !== null
       ? archiveGameLogs({ hostLogPath, aiLogPath, targetDir: join(traceDir, "smapi") })
       : [];
-  const endedAtMs = now();
-  // How long the run went at the end without a single usable observation. A large value means the tail measured
-  // nothing, whatever the verdict says.
-  const unobservedTailMs =
-    lastSuccessfulObservationMs === null
-      ? endedAtMs - startedAtMs
-      : endedAtMs - startedAtMs - lastSuccessfulObservationMs;
   return Object.freeze({
     durationSeconds: (endedAtMs - startedAtMs) / 1_000,
     observationCycles,

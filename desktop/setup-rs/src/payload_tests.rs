@@ -389,6 +389,25 @@ fn extract_archive_enforces_entry_count_and_uncompressed_budget() {
 }
 
 #[test]
+fn extract_archive_default_limits_handle_production_scale_entry_count() {
+    let temp = TempDir::new("payload-production-scale");
+    let destination = temp.path().join("out");
+    fs::create_dir(&destination).expect("dest");
+    let mut entries = Vec::with_capacity(22_000);
+    for index in 0..22_000usize {
+        entries.push(ZipFixtureEntry::stored(
+            &format!("closure/file-{index}.txt"),
+            b"x",
+        ));
+    }
+    let archive = build_zip(&entries);
+    let summary = extract_archive(&archive, &destination, &ExtractionLimits::default())
+        .expect("default limits must accommodate production closure entry count");
+    assert_eq!(summary.files, 22_000);
+    assert!(destination.join("closure/file-21999.txt").is_file());
+}
+
+#[test]
 fn extract_archive_rejects_lying_header_size_and_crc_mismatch() {
     let temp = TempDir::new("payload-lying");
     let destination = temp.path().join("out");

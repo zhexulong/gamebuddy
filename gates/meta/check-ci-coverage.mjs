@@ -245,23 +245,18 @@ const REGISTER = Object.freeze([
     script: "check:text-hygiene",
     reason: "debt",
     detail:
-      "measured red at HEAD on 2026-11-14: 201 violations over 3519 files - 148 missing final newline, 40 mixed EOL, 7 trailing whitespace, 4 UTF-8 BOM, 2 invalid UTF-8 - so a CI step would be a standing red for a whole commit of mechanical edits; expires when the gate exits 0 and this row is deleted with it",
+      "measured red on 2026-12-28 on this worktree: 192 violations over 5336 files - missing final newline, mixed EOL, trailing whitespace, UTF-8 BOM, invalid UTF-8 and embedded NUL - so a CI step would be a standing red for a whole commit of mechanical edits; expires when the gate exits 0 and this row is deleted with it",
   },
   {
     script: "check:source-shape-readers",
-    reason: "debt",
+    reason: "installed",
     detail:
-      "measured red at HEAD on 2026-11-14: `every_match_reads_the_normalised_shape` failed - 2 of 136 matches read the raw bytes of host/src/bootstrap entry tests - so adopting it in the `gates` job needs the fix, not the wiring; it is registered here so the derived set does not run a standing red on every push, and tools/check-local-ci-parity.mjs carries the same member as a `debt` row",
+      "needs the installed workspace: its AST scan resolves `typescript` through `createRequire(host/package.json)`; measured 2026-12-28 on this worktree `matches examined 136 · through the shape reader 136 · through raw text 0 · reads 664 · files 582 · exit 0`, so it runs in the prelive L0 rung rather than the installed-workspace-derived gates job",
   },
   {
     script: "check:tools-boundaries",
     reason: "debt",
     detail: "measured 37 dependency violations (25 errors) over tools/ at HEAD",
-  },
-  {
-    script: "check:scope-references",
-    reason: "debt",
-    detail: "measured 4 findings (3 out_of_scope_reference, 1 read_before_declaration) over 731 files at HEAD",
   },
   {
     script: "check:sandbox-acceptance",

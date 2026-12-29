@@ -441,22 +441,22 @@ function trackedByGit(relativePath) {
 }
 
 /** The document side of the reconciliation: the facts the panel's claims are checked against, and the names it carries. */
-function documentSide(document, relativePath, tracked) {
-  const identifiers = document.prompts
+function documentSide(presetDocument, relativePath, tracked) {
+  const identifiers = presetDocument.prompts
     .map((prompt) => (prompt !== null && typeof prompt === "object" ? prompt.identifier : null))
     .filter((identifier) => typeof identifier === "string" && identifier.length > 0);
-  const topLevelKeys = Object.keys(document);
+  const topLevelKeys = Object.keys(presetDocument);
   return {
     path: relativePath,
     tracked,
-    name: typeof document.name === "string" ? document.name : null,
-    prompts: document.prompts.length,
-    promptOrder: Array.isArray(document.prompt_order) ? document.prompt_order.length : null,
+    name: typeof presetDocument.name === "string" ? presetDocument.name : null,
+    prompts: presetDocument.prompts.length,
+    promptOrder: Array.isArray(presetDocument.prompt_order) ? presetDocument.prompt_order.length : null,
     identifiers,
     topLevelKeys,
     // A marker is a prompt identifier or a top-level document key: the two places a name can be carried.
     carried: new Set([...identifiers, ...topLevelKeys]),
-    samplingKeys: topLevelKeys.filter((key) => typeof document[key] === "number"),
+    samplingKeys: topLevelKeys.filter((key) => typeof presetDocument[key] === "number"),
   };
 }
 

@@ -39,8 +39,18 @@ test("fixture has four concise real-format say-cadence windows with required bea
       ["fishing_follow_to_lake", "partner_follow"],
     ],
   );
+  const expectedStepIdsByWindow = {
+    mine_return_to_partner: ["mid_mine_mining", "mine_exit_climb", "farm_arrival_beside_partner"],
+    mine_return_low_hp: ["mid_mine_low_hp", "mine_exit_low_hp", "farm_arrival_low_hp"],
+    solo_watering_burst: ["watering_progress_2_of_10", "watering_progress_3_of_10", "watering_progress_4_of_10"],
+    fishing_follow_to_lake: ["leave_farm_east", "arrive_mountain_lake_followed", "lakeside_ready_to_cast"],
+  };
   for (const window of fixture.windows) {
-    assert.equal(window.steps.length, 3, `step count: ${window.id}`);
+    assert.deepEqual(
+      window.steps.map((step) => step.id),
+      expectedStepIdsByWindow[window.id],
+      `step ids: ${window.id}`,
+    );
   }
 
   const mine = fixture.windows[0];
@@ -101,7 +111,9 @@ test("loadCadenceCheckpoint resumes matching SHA records and rejects mismatched 
       JSON.stringify({ ...meta, records: [{ sample: 1, arm: "A", windowId: "mine_return_to_partner", steps: [] }] }),
       "utf8",
     );
-    assert.equal(loadCadenceCheckpoint(ckpt, meta).length, 1);
+    assert.deepEqual(loadCadenceCheckpoint(ckpt, meta), [
+      { sample: 1, arm: "A", windowId: "mine_return_to_partner", steps: [] },
+    ]);
     assert.throws(() => loadCadenceCheckpoint(ckpt, { ...meta, armBSha256: "b2" }), /checkpoint_mismatch:armBSha256/u);
   } finally {
     rmSync(dir, { recursive: true, force: true });
