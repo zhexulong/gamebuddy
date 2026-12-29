@@ -797,21 +797,6 @@ jobs:
         run: pnpm run test:conformance:desktop -- --binary desktop-tauri/target/x86_64-pc-windows-msvc/release/gamebuddy-desktop.exe
         timeout-minutes: 20
         continue-on-error: true
-      - name: Supply-chain and license check (cargo-deny)
-        uses: EmbarkStudios/cargo-deny-action@v2
-        with:
-          arguments: --config deny.toml --all-features check
-          manifest-path: desktop-tauri/Cargo.toml
-      - name: Supply-chain and license check (desktop/setup-rs)
-        uses: EmbarkStudios/cargo-deny-action@v2
-        with:
-          arguments: --config deny.toml --all-features check
-          manifest-path: desktop/setup-rs/Cargo.toml
-      - name: Supply-chain and license check (gamebuddy-win-helper)
-        uses: EmbarkStudios/cargo-deny-action@v2
-        with:
-          arguments: --config deny.toml --all-features check
-          manifest-path: host/native-rs/gamebuddy-win-helper/Cargo.toml
       - name: Check release executables for VC++ runtime dependencies
         shell: pwsh
         run: |
@@ -855,3 +840,24 @@ jobs:
             }
           }
           if ($failed) { exit 1 }
+
+  rust-cargo-deny:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Supply-chain and license check (desktop-tauri)
+        uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          arguments: --config deny.toml --all-features check
+          manifest-path: desktop-tauri/Cargo.toml
+      - name: Supply-chain and license check (desktop/setup-rs)
+        uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          arguments: --config deny.toml --all-features check
+          manifest-path: desktop/setup-rs/Cargo.toml
+      - name: Supply-chain and license check (gamebuddy-win-helper)
+        uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          arguments: --config deny.toml --all-features check
+          manifest-path: host/native-rs/gamebuddy-win-helper/Cargo.toml

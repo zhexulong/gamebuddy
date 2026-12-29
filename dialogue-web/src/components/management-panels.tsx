@@ -777,6 +777,7 @@ export function ConnectionSettingsPanel({
                         type="button"
                         className="small-button"
                         data-connection-local-preset={preset.id}
+                        data-draft-revealer
                         disabled={connectionView.pending}
                         onClick={() => {
                           providerId.type(escapeHatch.providerId);
@@ -793,6 +794,7 @@ export function ConnectionSettingsPanel({
                       type="button"
                       className="small-button"
                       data-connection-local-preset="custom"
+                      data-draft-revealer
                       disabled={connectionView.pending}
                       onClick={() => {
                         if (providerId.value !== escapeHatch.providerId) setApiKey("");

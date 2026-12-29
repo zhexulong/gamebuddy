@@ -177,4 +177,5 @@ test("no game session and an idle model hide both status badges", async ({ page 
 
   await expect(gameBadge(page), "no game session renders no permanent badge noise").toHaveCount(0);
   await expect(modelBadge(page), "an idle model renders no permanent badge noise").toHaveCount(0);
+  await expect(page.getByTestId("chat-surface")).toHaveAttribute("data-surface", "chat");
 });

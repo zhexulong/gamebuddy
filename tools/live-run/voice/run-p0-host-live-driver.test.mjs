@@ -9,7 +9,6 @@ import {
   CHECK_IDS,
   CHECK_NONEMPTY_DRAFT_PRESERVATION,
   CHECK_SIX_SEGMENT_TIMELINE,
-  DEFAULT_OPERATOR_GATEWAY_BASE_URL,
   EXIT_NOT_MEASURED,
   EXIT_PASSED,
   LIVE_PREREQUISITE_REASONS,
@@ -187,15 +186,15 @@ test("live prerequisites return named not_measured reasons without touching clou
         GROQ_API_KEY: "groq_key_value_123456",
         MIMO_API_KEY: "mimo_key_value_123456",
         CPA_OAI_API_KEY: "test-key",
-        GAMEBUDDY_OPERATOR_GATEWAY_BASE_URL: "http://127.0.0.1:8317/v1",
+        GAMEBUDDY_OPERATOR_GATEWAY_BASE_URL: "https://gateway.example/v1",
       },
     }),
     { ready: true, reasonCode: null },
   );
 });
 
-test("operator gateway base URL defaults and rejects malformed values", () => {
-  assert.equal(resolveOperatorGatewayBaseUrl({}), DEFAULT_OPERATOR_GATEWAY_BASE_URL);
+test("operator gateway base URL requires configuration and rejects malformed values", () => {
+  assert.throws(() => resolveOperatorGatewayBaseUrl({}), /operator_gateway_base_url_unset/);
   assert.equal(
     resolveOperatorGatewayBaseUrl({ GAMEBUDDY_OPERATOR_GATEWAY_BASE_URL: "https://gateway.example/v1/" }),
     "https://gateway.example/v1",

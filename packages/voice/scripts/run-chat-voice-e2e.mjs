@@ -28,10 +28,15 @@ const { hostRoot } = resolveGamebuddyHostRoot();
 const bundleEntry = resolve(voiceGatewayRoot, ".dist", "entry", "voice-gateway-entry.mjs");
 const artifactPath = resolve(voiceGatewayRoot, "scripts", "pipeline-chat-voice-e2e.json");
 
-const API_BASE = process.env.CPA_OAI_BASE_URL || "http://127.0.0.1:8317/v1";
+const API_BASE = process.env.CPA_OAI_BASE_URL?.trim() || "";
 const API_KEY = process.env.CPA_OAI_API_KEY || "cpa";
 const MODEL = process.env.CPA_OAI_MODEL || "deepseek-v4-flash";
 const persona = process.env.GAMEBUDDY_MIMO_PERSONA ?? "soft_maid";
+
+if (API_BASE === "") {
+  console.error("chat_voice_e2e_missing_cpa_oai_base_url");
+  process.exit(2);
+}
 
 const record = {
   schema: "gamebuddy-chat-voice-e2e/v1",

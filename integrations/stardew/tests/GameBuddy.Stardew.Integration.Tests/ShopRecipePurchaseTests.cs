@@ -31,6 +31,7 @@ namespace GameBuddy.Stardew.Integration.Tests;
 /// removed from `forSale`, and the retry leaked the `ShopMenu`.
 /// </para>
 /// </summary>
+// MIXED SHAPE AND BEHAVIOUR: 10 headless ShopMenu behaviour tests verify real recipe purchase receipts and inventory effects, alongside 2 source-shape pins guarding the purchase classification branch.
 [Collection(HeadlessGameWorld.Collection)]
 public sealed class ShopRecipePurchaseTests : IDisposable
 {

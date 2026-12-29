@@ -11,10 +11,6 @@
       "title": "a profile store the Host cannot serve reads the same way, because the player's next step is the same"
     },
     {
-      "file": "dialogue-web/tests/first-screen.spec.ts",
-      "title": "every control and data hook the connection group had is still there"
-    },
-    {
       "file": "dialogue-web/tests/ui-hygiene-runtime.spec.ts",
       "title": "gate 3: the stop control and the card-import trigger are not transparent"
     },

@@ -470,7 +470,10 @@ export const CONTROL_EXEMPTIONS: Readonly<Record<string, string>> = {
  * Every entry is asserted against what the gate really pressed, so an exemption that stops being
  * needed fails the run instead of quietly protecting nothing.
  */
-export const OPENER_EXEMPTIONS: Readonly<Record<string, string>> = {};
+export const OPENER_EXEMPTIONS: Readonly<Record<string, string>> = {
+  'button[data-testid="chat-search-toggle"]':
+    "opens an ephemeral in-chat search filter input that does not edit durable state and is cleared when closed",
+};
 
 /**
  * Surfaces this gate does not walk, with the reason.

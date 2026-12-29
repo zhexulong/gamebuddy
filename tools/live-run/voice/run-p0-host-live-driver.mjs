@@ -49,7 +49,6 @@ export const CHECK_IDS = Object.freeze([
   CHECK_SIX_SEGMENT_TIMELINE,
 ]);
 
-export const DEFAULT_OPERATOR_GATEWAY_BASE_URL = "http://127.0.0.1:8317/v1";
 export const OPERATOR_GATEWAY_BASE_URL_ENV = "GAMEBUDDY_OPERATOR_GATEWAY_BASE_URL";
 export const CHECK_EVIDENCE_LEVEL = "L1_deterministic_fake_pipeline";
 export const LIVE_EVIDENCE_LEVEL = "L4_real_environment";
@@ -504,7 +503,8 @@ export function resolveOperatorGatewayBaseUrl(env = process.env) {
   const source = isRecord(env) ? env : {};
   const configured =
     typeof source[OPERATOR_GATEWAY_BASE_URL_ENV] === "string" ? source[OPERATOR_GATEWAY_BASE_URL_ENV].trim() : "";
-  const base = configured === "" ? DEFAULT_OPERATOR_GATEWAY_BASE_URL : configured;
+  if (configured === "") throw new Error("operator_gateway_base_url_unset");
+  const base = configured;
   let parsed;
   try {
     parsed = new URL(base);

@@ -47,7 +47,7 @@
       },
       {
         "name": "gamebuddy:generator-input-lockfile-sha256",
-        "value": "08b9b1cc627dc6c992786f59e370873d0ea59b7df315846a831660b4f53baec2"
+        "value": "dbde23890eda7296d38bdce5d12264c02b20cbd26e89f5509de13a7aee5a4a52"
       }
     ]
   },
@@ -878,7 +878,7 @@
     {
       "type": "library",
       "name": "@esbuild/win32-x64",
-      "version": "0.28.2",
+      "version": "0.27.7,0.28.2",
       "licenses": [
         {
           "license": {
@@ -1018,19 +1018,6 @@
           "url": "https://github.com/eslint/rewrite/tree/main/packages/plugin-kit#readme"
         }
       ]
-    },
-    {
-      "type": "library",
-      "name": "@gamebuddy/voice-protocol",
-      "version": "",
-      "licenses": [
-        {
-          "license": {
-            "id": "Unknown"
-          }
-        }
-      ],
-      "externalReferences": []
     },
     {
       "type": "library",
@@ -3635,7 +3622,7 @@
     {
       "type": "library",
       "name": "esbuild",
-      "version": "0.28.2",
+      "version": "0.27.7,0.28.2",
       "licenses": [
         {
           "license": {

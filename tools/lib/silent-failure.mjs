@@ -808,6 +808,57 @@ const DECLARED = Object.freeze([
     witness: "// Disposal failures are represented by the cleanup result, not hidden.",
     sites: 1,
   }),
+  Object.freeze({
+    kind: "silent-catch",
+    path: "dialogue-web/src/components/use-voice-runtime.ts",
+    symbol: "dispose",
+    reason:
+      "unmount disposal disables the controller and closes playback with no mounted panel left to report close errors; registered capture tracks are still stopped",
+    witness: "// Unmount cleanup still stops every registered capture resource below.",
+    sites: 2,
+  }),
+  Object.freeze({
+    kind: "silent-catch",
+    path: "dialogue-web/src/voice-runtime-registry.ts",
+    symbol: "closeVoiceAudioContextSafe",
+    reason: "closing an already-closed AudioContext throws InvalidStateError and is a deliberate teardown no-op",
+    witness: "// Closing an already-closed context is a no-op.",
+    sites: 1,
+  }),
+  Object.freeze({
+    kind: "silent-catch",
+    path: "tools/conformance/desktop/world.mjs",
+    symbol: "dispose",
+    reason:
+      "teardown deletes the test registry key and temp program tree; an absent key is desired and any held handle is caught by the next run's registration guard",
+    witness: "// A registration already gone is the state this teardown wanted.",
+    sites: 2,
+  }),
+  Object.freeze({
+    kind: "silent-catch",
+    path: "tools/conformance/desktop/world.mjs",
+    symbol: "teardownRecords",
+    reason: "an unreadable teardown JSON is returned as record: null so the caller diagnoses the corrupt record",
+    witness: "return { name, record: null };",
+    sites: 1,
+  }),
+  Object.freeze({
+    kind: "silent-catch",
+    path: "tools/live-run/voice/run-p0-host-live-driver.mjs",
+    symbol: "probeLivePrerequisites",
+    reason:
+      "an invalid gateway base URL is returned as { ready: false, reasonCode: LIVE_PREREQUISITE_REASONS.gatewayBaseUrl }",
+    witness: "return { ready: false, reasonCode: LIVE_PREREQUISITE_REASONS.gatewayBaseUrl };",
+    sites: 1,
+  }),
+  Object.freeze({
+    kind: "silent-catch",
+    path: "tools/live-run/voice/webview2-calibration-browser.mjs",
+    symbol: "close",
+    reason: "best-effort CDP WebSocket close during teardown when the socket may already be closed",
+    witness: "socket.close();",
+    sites: 1,
+  }),
 ]);
 
 function declarationProblems(declared) {

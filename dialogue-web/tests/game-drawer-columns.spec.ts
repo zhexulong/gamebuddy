@@ -367,5 +367,6 @@ test("unregistered and unconnected game hides duplicate next-step and empty plac
   await expect(page.locator("#game-group-session")).toBeHidden();
   await expect(page.locator("#game-group-connection")).toBeHidden();
   await expect(page.locator(".game-installation-panel")).toBeVisible();
+  await expect(page.locator(".game-installation-panel")).toHaveAttribute("data-state", "unregistered");
   await expect(page.locator(".game-capability-board")).toHaveCount(0);
 });
