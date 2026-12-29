@@ -1,6 +1,6 @@
 {
   "schema": "gamebuddy-test-quality-ledger/v1",
-  "dated": "2026-12-27",
+  "dated": "2026-12-29",
   "note": "Host test cases whose claim is weaker than their title, measured at this commit. A record of debt, not an acceptance of it: delete an entry by strengthening the case, never by recording more.",
   "reasons": {
     "host_test_bare_catch": "the catch either needs a named reason it is swallowed or needs the assertion its `try` was written for",
@@ -139,6 +139,8 @@
     "host_test_skip_recorded::host/src/desktop-bootstrap-renewal.internal.test.ts::real named pipe renewal refuses cleanly when token issuance throws or rate limits, and refreshes discovery::\"Windows named pipe renewal\"",
     "host_test_skip_recorded::host/src/desktop-bootstrap-renewal.internal.test.ts::real named pipe renewal round trip accepts fresh tokens with the exact discovery schema::\"Windows named pipe renewal\"",
     "host_test_skip_recorded::host/src/desktop-bootstrap-renewal.internal.test.ts::renewal start fails closed without writing discovery when process creation time is unavailable::\"Windows native helper contract\"",
+    "host_test_skip_recorded::host/src/desktop-ptt-control-pipe.internal.test.ts::real Windows named pipe rejects malformed frames and oversized partial frames by closing the socket::\"Windows named pipe ptt control\"",
+    "host_test_skip_recorded::host/src/desktop-ptt-control-pipe.internal.test.ts::real Windows named pipe round trip drives start, overlap, stop, typing_state and closes cleanly::\"Windows named pipe ptt control\"",
     "host_test_skip_recorded::host/src/event-pump.lookahead.test.ts::a_wake_that_cannot_beat_a_think_time_is_not_a_wake::\"the rule cannot open a turn; retired pending a bell\"",
     "host_test_skip_recorded::host/src/game-prompt-harness-isolation.private.test.ts::`after one real ${surface} turn the assembled prompt carries no Magic Context section and no developer frame`::\"requires CPA_OAI_API_KEY: this case reads the prompt a real turn was sent\"",
     "host_test_skip_recorded::host/src/identity-profile.test.ts::IdentityProfile writes reject a replaced symlink target without touching the outside sentinel::\"symlink fixture creation is unsupported\"",
@@ -219,6 +221,7 @@
     "host_test_skip_recorded::host/src/tavern/reference-pipeline-state.test.ts::reference state fails closed when the durable greeting set is corrupt::\"the case mounts the real Windows production coordinator, which a POSIX host cannot construct; CI's windows-latest `pnpm test` job is where it runs.\"",
     "host_test_skip_recorded::host/src/tavern/reference-pipeline-state.test.ts::reference state maps every durable ledger state through one opaque turn handle::\"the case mounts the real Windows production coordinator, which a POSIX host cannot construct; CI's windows-latest `pnpm test` job is where it runs.\"",
     "host_test_skip_recorded::host/src/tavern/reference-pipeline-state.test.ts::reference state reopens identically, fails closed on corrupt durable state, and rejects revoked leases with no partial state::\"the case mounts the real Windows production coordinator, which a POSIX host cannot construct; CI's windows-latest `pnpm test` job is where it runs.\"",
+    "host_test_skip_recorded::host/src/tavern/reference-pipeline-state.test.ts::the voice surface forwards every transient state and fails closed on an unknown one::\"the case mounts the real Windows production coordinator, which a POSIX host cannot construct; CI's windows-latest `pnpm test` job is where it runs.\"",
     "host_test_skip_recorded::host/src/tavern/static-artifact/index.private.test.ts::Windows directory junctions fail verification before static server construction::'not measured on a POSIX host: the case creates a real Windows directory junction (fs.symlink with \"junction\") inside the artifact root, which only an NTFS volume does; CI\\'s windows-latest `pnpm test` job is where it runs.'",
     "host_test_skip_recorded::host/src/tavern/world-info-management/world-info-management.test.ts::managed World Info refuses revision junctions and leaves an external sentinel untouched::\"Windows junction fixture creation is unsupported\"",
     "host_test_skip_recorded::host/src/windows-named-mutex-broker.test.ts::acquired mutex remains held until explicit release::\"not measured on a POSIX host: the broker holds and re-reads a real Windows named mutex across processes, which no POSIX host provides; CI's windows-latest `pnpm test` job is where it runs.\"",

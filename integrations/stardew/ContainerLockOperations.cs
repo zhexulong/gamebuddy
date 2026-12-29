@@ -209,61 +209,66 @@ internal static class ContainerLockOperations
         }
 
         string baseEvidence = DescribeTargetsEvidence(location, targets);
+        List<ContainerMutexWaitState> waitStates = CreateWaitStates(mutexes);
+        string? immediateReason = null;
+        string? immediateEvidence = null;
+
         if (ContentionEvidence(mutexes) is string contentionEvidence)
         {
-            CancelAttempt(CreateWaitStates(mutexes));
-            return rememberTerminal(requestId, executionId, ExecutionState.Rejected, ExecutionManager.ContainerInUse, $"{baseEvidence};{contentionEvidence}");
+            immediateReason = ExecutionManager.ContainerInUse;
+            immediateEvidence = $"{baseEvidence};{contentionEvidence}";
         }
-
-        List<ContainerMutexWaitState> waitStates = CreateWaitStates(mutexes);
-        for (int index = 0; index < mutexes.Count; index++)
+        else
         {
-            NetMutex mutex = mutexes[index];
-            ContainerMutexWaitState state = waitStates[index];
-            if (mutex.IsLockHeld())
+            for (int index = 0; index < mutexes.Count; index++)
             {
-                state.Granted = true;
-                continue;
-            }
-            state.Requested = true;
-            mutex.RequestLock(
-                () =>
+                NetMutex mutex = mutexes[index];
+                ContainerMutexWaitState state = waitStates[index];
+                if (mutex.IsLockHeld())
                 {
-                    if (state.Cancelled)
-                    {
-                        if (mutex.IsLockHeld())
-                            mutex.ReleaseLock();
-                        return;
-                    }
                     state.Granted = true;
-                },
-                () => state.Failed = true);
-            if (!state.Granted && !state.Failed)
-                mutex.Update(location!);
-            if (mutex.IsLockHeld())
-                state.Granted = true;
+                    continue;
+                }
+                state.Requested = true;
+                mutex.RequestLock(
+                    () =>
+                    {
+                        if (state.Cancelled)
+                        {
+                            if (mutex.IsLockHeld())
+                                mutex.ReleaseLock();
+                            return;
+                        }
+                        state.Granted = true;
+                    },
+                    () => state.Failed = true);
+                if (!state.Granted && !state.Failed)
+                    mutex.Update(location!);
+                if (mutex.IsLockHeld())
+                    state.Granted = true;
+            }
+
+            if (ContentionEvidence(mutexes) is string racedContention)
+            {
+                immediateReason = ExecutionManager.ContainerInUse;
+                immediateEvidence = $"{baseEvidence};{racedContention}";
+            }
+            else if (AllGranted(waitStates, mutexes))
+            {
+                lease = new ContainerLockLease(mutexes);
+                return null;
+            }
+            else if (waitStates.Exists(state => state.Failed) || !Game1.IsClient)
+            {
+                immediateReason = ExecutionManager.ContainerLockNotGranted;
+                immediateEvidence = $"{baseEvidence};lock=not_granted";
+            }
         }
 
-        if (ContentionEvidence(mutexes) is string racedContention)
+        if (immediateReason is not null)
         {
             CancelAttempt(waitStates);
-            return rememberTerminal(requestId, executionId, ExecutionState.Rejected, ExecutionManager.ContainerInUse, $"{baseEvidence};{racedContention}");
-        }
-        if (AllGranted(waitStates, mutexes))
-        {
-            lease = new ContainerLockLease(mutexes);
-            return null;
-        }
-        if (waitStates.Exists(state => state.Failed))
-        {
-            CancelAttempt(waitStates);
-            return rememberTerminal(requestId, executionId, ExecutionState.Rejected, ExecutionManager.ContainerLockNotGranted, $"{baseEvidence};lock=not_granted");
-        }
-
-        if (!Game1.IsClient)
-        {
-            CancelAttempt(waitStates);
-            return rememberTerminal(requestId, executionId, ExecutionState.Rejected, ExecutionManager.ContainerLockNotGranted, $"{baseEvidence};lock=not_granted");
+            return rememberTerminal(requestId, executionId, ExecutionState.Rejected, immediateReason, immediateEvidence);
         }
 
         LocalContainerLockSpec spec = new(

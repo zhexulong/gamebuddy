@@ -93,9 +93,21 @@ function createDraftTarget(
 
 async function listen(handler: (socket: Socket) => void): Promise<Server> {
   const server = createServer(handler);
-  await new Promise<void>((resolvePromise, reject) =>
-    server.listen(0, "127.0.0.1", resolvePromise).once("error", reject),
-  );
+  await new Promise<void>((resolvePromise, reject) => {
+    const timer = setTimeout(() => {
+      server.close();
+      reject(new Error("test_server_listen_timeout"));
+    }, 5_000);
+    server
+      .listen(0, "127.0.0.1", () => {
+        clearTimeout(timer);
+        resolvePromise();
+      })
+      .once("error", (error) => {
+        clearTimeout(timer);
+        reject(error);
+      });
+  });
   return server;
 }
 
