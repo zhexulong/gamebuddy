@@ -18,18 +18,9 @@ export type { VoicePlaybackTerminalStatus };
 export const VOICE_PLAYBACK_SAMPLE_RATE = 16_000;
 export const VOICE_PLAYBACK_CHANNELS = 1;
 export const VOICE_PLAYBACK_ENCODING = "pcm_s16le";
-export const VOICE_PLAYBACK_FORMAT = Object.freeze({
-  sampleRate: VOICE_PLAYBACK_SAMPLE_RATE,
-  channels: VOICE_PLAYBACK_CHANNELS,
-  encoding: VOICE_PLAYBACK_ENCODING,
-} as const);
-export const VOICE_PLAYBACK_BYTES_PER_SECOND = 32_000;
 export const VOICE_PLAYBACK_MAX_QUEUED_BYTES = 64_000;
-export const VOICE_PLAYBACK_MAX_QUEUED_DURATION_MS = 2_000;
-export const VOICE_PLAYBACK_FRAME_PAYLOAD_BYTES = 640;
 export const VOICE_PLAYBACK_FRAME_MAGIC = "GBPB";
 export const VOICE_PLAYBACK_FRAME_VERSION = 1;
-export const VOICE_PLAYBACK_MAX_OBSERVATION_TEXT_LENGTH = 4_000;
 export const VOICE_PLAYBACK_STREAM_ID_HEADER = "x-gamebuddy-playback-stream";
 export const VOICE_PLAYBACK_STREAM_ID_PATTERN = /^[A-Za-z0-9_-]{22,128}$/u;
 export const VOICE_PLAYBACK_WORKLET_PROCESSOR_NAME = "gamebuddy-voice-playback";
@@ -38,7 +29,6 @@ export const VOICE_PLAYBACK_OPERATIONS = Object.freeze({
   stream: "voice.playback.stream",
   observe: "voice.playback.observe",
 } as const);
-export const VOICE_PLAYBACK_NO_STORE_HEADERS = Object.freeze({ "Cache-Control": "no-store" } as const);
 
 export type VoicePlaybackFrame = Readonly<{
   magic: typeof VOICE_PLAYBACK_FRAME_MAGIC;

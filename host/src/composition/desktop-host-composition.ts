@@ -1,34 +1,26 @@
 import { randomBytes } from "node:crypto";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-
 import {
-  buildDesktopHostExitReason,
-  runDesktopHostReclamation,
-  type DesktopHostExitReason,
-  type DesktopHostReclamationOperation,
-  type DesktopHostReclamationStep,
-} from "./desktop-host-reclamation.js";
-import {
-  createChatSemanticFacadeFromSharedAuthority,
   type ConstructedUnmountedChatSemanticFacade,
+  createChatSemanticFacadeFromSharedAuthority,
 } from "../continuity-semantic-deployment-composition/continuity-semantic-chat-facade.internal.js";
 import {
   abortMountedTurnThroughCancelSeam,
   createSharedSemanticProductionAuthorityFromDeploymentManifest,
 } from "../continuity-semantic-production-coordinator/continuity-semantic-production-coordinator.js";
 import type { HostDeploymentManifest } from "../deployment-manifest.js";
-import { optionalGameExtensionHostBinding, type GameExtensionHostBinding } from "../extension-host.js";
+import { type GameExtensionHostBinding, optionalGameExtensionHostBinding } from "../extension-host.js";
+import {
+  playerLaunchedDiscoveryPath,
+  startPlayerLaunchedCompanionPipeServer,
+} from "../player-launched-companion-pipe-server.js";
+import { PlayerLaunchedCompanionSessionService } from "../player-launched-companion-session.js";
+import { resolveRuntimePaths } from "../runtime-identity.js";
+import type { TavernVoiceInputDeviceV1 } from "../tavern/browser-contract/index.js";
 import { createChatEventStream } from "../tavern/chat-event-stream.js";
 import { DEFAULT_COMPANION_PRESET } from "../tavern/default-companion-preset.js";
 import type { VoiceSurfaceReader } from "../tavern/reference-pipeline-state.js";
-import type { TavernVoiceInputDeviceV1 } from "../tavern/browser-contract/index.js";
-import {
-  startChatOnlyPresentationAdmission,
-  startDesktopPresentationAdmission,
-  startTavernManagementPresentationAdmission,
-  type DesktopPresentationAdmission,
-} from "./desktop-presentation-admission-owner.js";
 import type { ChatVoiceSpeechPublisher } from "../voice.js";
 import type { DesktopVoiceIngress } from "../voice-ingress.js";
 import {
@@ -39,12 +31,19 @@ import {
   createCompanionSessionReflectionChild,
   runPendingCompanionReflectionBesideShell,
 } from "./companion-session-reflection.js";
-import { resolveRuntimePaths } from "../runtime-identity.js";
-import { PlayerLaunchedCompanionSessionService } from "../player-launched-companion-session.js";
 import {
-  playerLaunchedDiscoveryPath,
-  startPlayerLaunchedCompanionPipeServer,
-} from "../player-launched-companion-pipe-server.js";
+  buildDesktopHostExitReason,
+  type DesktopHostExitReason,
+  type DesktopHostReclamationOperation,
+  type DesktopHostReclamationStep,
+  runDesktopHostReclamation,
+} from "./desktop-host-reclamation.js";
+import {
+  type DesktopPresentationAdmission,
+  startChatOnlyPresentationAdmission,
+  startDesktopPresentationAdmission,
+  startTavernManagementPresentationAdmission,
+} from "./desktop-presentation-admission-owner.js";
 
 declare const desktopRootLayoutCapabilityBrand: unique symbol;
 /** Opaque capability minted only after bootstrap root/layout validation. */
@@ -338,6 +337,7 @@ export async function createDesktopProductComposition(
         input,
         hostArtifactRoot,
         diagnosticsOption,
+        voiceAdmissionOptions,
         mountedLease,
         shared,
       );
@@ -476,6 +476,7 @@ async function startNeutralCoreChatAdmission(
   input: DesktopHostAssemblyInput,
   hostArtifactRoot: string,
   diagnosticsOption: Readonly<{ diagnosticsDir?: string }>,
+  voiceAdmissionOptions: ReturnType<typeof voicePresentationAdmissionOptions>,
   mountedLease: Awaited<ReturnType<ConstructedUnmountedChatSemanticFacade["startMountedChatRuntime"]>>,
   shared: Awaited<ReturnType<typeof createSharedSemanticProductionAuthorityFromDeploymentManifest>>,
 ): Promise<DesktopPresentationAdmission> {
@@ -488,9 +489,7 @@ async function startNeutralCoreChatAdmission(
     chatSelection: shared.chat,
     chatCatalog: shared.catalog,
     ...diagnosticsOption,
-    ...(input.voiceSurface === undefined ? {} : { voiceSurface: input.voiceSurface }),
-    ...(input.speechSink === undefined ? {} : { speechSink: input.speechSink }),
-    ...(input.listVoiceOutputDevices === undefined ? {} : { listVoiceOutputDevices: input.listVoiceOutputDevices }),
+    ...voiceAdmissionOptions,
   });
   input.publishLaunchUrl?.(admission.launchUrl);
   publishPresentationAdmissionRenewal(input, admission);

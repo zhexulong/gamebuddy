@@ -6,7 +6,6 @@ import {
   assertWebPlaybackBridgeMode,
   createWebPlaybackBridgeMixer,
   WEB_PLAYBACK_BRIDGE_PLAYBACK_MODE,
-  WEB_PLAYBACK_BRIDGE_MIXER_FORMAT,
   WEB_PLAYBACK_FORMAT,
   WINMM_PLAYBACK_MODE,
   type WebPlaybackBridgeBinding,
@@ -73,7 +72,6 @@ function pcm(samples: readonly number[]): Uint8Array {
 
 test("web playback mixer declares the frozen 16 kHz mono PCM16LE format and rejects WinMM AEC claims", () => {
   assert.deepEqual(WEB_PLAYBACK_FORMAT, { sampleRate: 16_000, channels: 1, encoding: "pcm_s16le" });
-  assert.deepEqual(WEB_PLAYBACK_BRIDGE_MIXER_FORMAT, WEB_PLAYBACK_FORMAT);
   assert.equal(WEB_PLAYBACK_BRIDGE_PLAYBACK_MODE, "webview2_same_origin_audiocontext");
   assert.equal(WINMM_PLAYBACK_MODE, "winmm");
 

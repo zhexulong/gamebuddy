@@ -24,7 +24,6 @@ export const WEB_PLAYBACK_FORMAT = Object.freeze({
   channels: WEB_PLAYBACK_CHANNELS,
   encoding: WEB_PLAYBACK_ENCODING,
 } as const);
-export const WEB_PLAYBACK_BRIDGE_MIXER_FORMAT = WEB_PLAYBACK_FORMAT;
 export const WEB_PLAYBACK_BRIDGE_PLAYBACK_MODE = "webview2_same_origin_audiocontext" as const;
 export const WINMM_PLAYBACK_MODE = "winmm" as const;
 

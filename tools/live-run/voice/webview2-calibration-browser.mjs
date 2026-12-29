@@ -7,18 +7,11 @@ import { join, resolve } from "node:path";
 import process from "node:process";
 
 import {
-  CALIBRATION_CSP,
   buildCalibrationPageHtml,
   buildCalibrationPageScript,
   buildCalibrationWorkletSource,
+  CALIBRATION_CSP,
 } from "./webview2-calibration-page.mjs";
-
-export const CALIBRATION_SERVER_HEADER_NAMES = Object.freeze([
-  "Content-Security-Policy",
-  "X-Content-Type-Options",
-  "Cache-Control",
-  "Cross-Origin-Resource-Policy",
-]);
 
 export const CALIBRATION_BROWSER_ENV = "GAMEBUDDY_CALIBRATION_BROWSER";
 export const CALIBRATION_BROWSER_CANDIDATES = Object.freeze([
@@ -228,7 +221,7 @@ export async function startCalibrationServer({
       if (req.method === "GET" && path.startsWith(audioPrefix)) {
         if (!requireToken()) return;
         const utteranceId = decodeURIComponent(path.slice(audioPrefix.length));
-        if (!isSafeId(utteranceId) || !audio.has(utteranceId)) {
+        if (!(isSafeId(utteranceId) && audio.has(utteranceId))) {
           sendJson(res, 404, { ok: false, code: "calibration_audio_unknown" });
           return;
         }
@@ -495,7 +488,7 @@ export async function launchHeadlessCalibrationBrowser({
     return { ok: false, reasonCode: "webview2_calibration_browser_startup_timeout", diagnostics };
   }
   let target = null;
-  let cdpDeadline = Date.now() + timeoutMs;
+  const cdpDeadline = Date.now() + timeoutMs;
   while (Date.now() < cdpDeadline) {
     try {
       const targets = await fetchJson(fetchImpl, `http://127.0.0.1:${devtoolsPort}/json/list`);

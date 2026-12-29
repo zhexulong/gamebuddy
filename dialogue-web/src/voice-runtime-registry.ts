@@ -71,11 +71,6 @@ export function registerVoiceAudioContext(kind: VoiceAudioContextKind, context: 
   };
 }
 
-export function unregisterVoiceAudioContext(kind: VoiceAudioContextKind, context: VoiceAudioContextLike): void {
-  const set = kind === "capture" ? captureContexts : playbackContexts;
-  set.delete(context);
-}
-
 export function registerOpenMicDisarm(handler: () => void): () => void {
   openMicDisarmHandlers.add(handler);
   return () => {

@@ -1,4 +1,3 @@
-import * as workletAssetModule from "./voice-playback-worklet.ts?worker&url";
 import { TavernProtocolError } from "./reference-pipeline-api";
 import {
   createVoicePlaybackTransport,
@@ -10,25 +9,19 @@ import {
   type VoicePlaybackTransport,
 } from "./voice-playback-api";
 import {
-  VOICE_PLAYBACK_OPERATIONS,
-  VOICE_PLAYBACK_SAMPLE_RATE,
-  VOICE_PLAYBACK_TERMINAL_STATUSES,
-  VOICE_PLAYBACK_WORKLET_PROCESSOR_NAME,
-  VoicePlaybackFrameDecoder,
   decodePcm16LeToFloat32,
   decodeVoicePlaybackFrame,
   encodeVoicePlaybackFrame,
   isVoicePlaybackOpaqueId,
   isVoicePlaybackTerminalStatus,
-  type VoicePlaybackFrame,
-  type VoicePlaybackFrameDecoderPushResult,
-  type VoicePlaybackFrameExpectation,
-  type VoicePlaybackFrameInput,
-  type VoicePlaybackFrameParseResult,
+  VOICE_PLAYBACK_OPERATIONS,
+  VOICE_PLAYBACK_SAMPLE_RATE,
+  VOICE_PLAYBACK_WORKLET_PROCESSOR_NAME,
+  VoicePlaybackFrameDecoder,
   type VoicePlaybackFrameRejection,
-  type VoicePlaybackFrameType,
   type VoicePlaybackTerminalStatus,
 } from "./voice-playback-protocol";
+import * as workletAssetModule from "./voice-playback-worklet.ts?worker&url";
 import {
   closeVoiceAudioContextSafe,
   registerOpenMicDisarm,
@@ -39,7 +32,6 @@ import {
 export {
   VOICE_PLAYBACK_OPERATIONS,
   VOICE_PLAYBACK_SAMPLE_RATE,
-  VOICE_PLAYBACK_TERMINAL_STATUSES,
   VOICE_PLAYBACK_WORKLET_PROCESSOR_NAME,
   VoicePlaybackFrameDecoder,
   decodePcm16LeToFloat32,
@@ -54,13 +46,7 @@ export type {
   TavernVoicePlaybackOpenCommandV1,
   TavernVoicePlaybackOpenV1,
   TavernVoicePlaybackTextFrameSliceV1,
-  VoicePlaybackFrame,
-  VoicePlaybackFrameDecoderPushResult,
-  VoicePlaybackFrameExpectation,
-  VoicePlaybackFrameInput,
-  VoicePlaybackFrameParseResult,
   VoicePlaybackFrameRejection,
-  VoicePlaybackFrameType,
   VoicePlaybackTerminalStatus,
   VoicePlaybackTransport,
 };
@@ -221,8 +207,7 @@ export class VoicePlaybackClient {
   async playSpeech(input: VoicePlaybackPlayInput): Promise<TavernVoicePlaybackObservationV1> {
     if (this.#sessions.size > 0) throw new Error("voice_playback_session_in_use");
     if (
-      !isVoicePlaybackOpaqueId(input.speechJobId) ||
-      !Number.isSafeInteger(input.playbackEpoch) ||
+      !(isVoicePlaybackOpaqueId(input.speechJobId) && Number.isSafeInteger(input.playbackEpoch)) ||
       input.playbackEpoch < 0
     ) {
       throw new TavernProtocolError();
