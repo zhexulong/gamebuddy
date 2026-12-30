@@ -809,9 +809,9 @@ export const EXEMPTIONS = Object.freeze([
   {
     path: "gates/data/check-live-run-report-consistency.mjs",
     reason:
-      "arguments: reads a finished run's own artefacts - the verdict in \`trace/paired-report.json\` and the gate records and receipts in " +
-      "\`trace/timeline.jsonl\` - which a prelive rung does not have; the paired runner calls it per finished run, its own test drives " +
-      "the contradicting and the consistent report, and \`multiplayer-loop-b7aa8017\` is its red proof",
+      "arguments: reads a finished run's own artefacts - the verdict in `trace/paired-report.json` and the gate records and receipts in " +
+      "`trace/timeline.jsonl` - which a prelive rung does not have; the paired runner calls it per finished run, its own test drives " +
+      "the contradicting and the consistent report, and `multiplayer-loop-b7aa8017` is its red proof",
     runsIn: "pnpm check:live-run-report-consistency",
   },
   {
@@ -1234,12 +1234,20 @@ export const EXEMPTIONS = Object.freeze([
   {
     path: "gates/product/check-model-tool-text-efficiency.mjs",
     reason:
-      "elsewhere: the gate exits 0 on this tree - all four of its AST defect classes (unbounded list output, repeated row " +
-      "envelope keys, description budget, and a tool superseded by a mounted higher-level tool) are clean now that " +
-      "`stardew_submit_action_program` is retired - and it runs on every push through its own falsifier suite " +
+      "elsewhere: the gate exits 0 on this tree - all five of its AST defect classes (unbounded list output, repeated row " +
+      "envelope keys, description budget, a tool superseded by a mounted higher-level tool, and planReadingsNote per-node " +
+      "reading repetition) are clean - and it runs on every push through its own falsifier suite " +
       "(`pnpm test:model-tool-text-efficiency`), a `test:*` script the tool-test corpus runs in the CI gates job, so " +
       "prelive would be a second copy of a gate that already has a home",
     runsIn: "suite:test:model-tool-text-efficiency",
+  },
+  {
+    path: "gates/product/check-world-facts-population.mjs",
+    reason:
+      "elsewhere: a product contract over the compiled Host fact-brief composer, asserting O(1) growth per failure cause " +
+      "and per counted success family while preserving distinct refusal causes and all tiles - runs on every push " +
+      "through its own falsifier suite (`pnpm test:world-facts-population`)",
+    runsIn: "suite:test:world-facts-population",
   },
   {
     path: "gates/product/check-observation-entity-fragmentation.mjs",

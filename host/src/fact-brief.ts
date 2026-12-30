@@ -60,6 +60,7 @@ import {
   type PlayerInput,
   type WorldFact,
 } from "./event-pump-contracts.js";
+import type { ExecutionState, Snapshot } from "./extensions/stardew/bridge/protocol.js";
 import { ADAPTER_OBSERVATION_SEMANTIC_KIND } from "./game-adapter-host/observation-admission.js";
 import { formatLandmarkTopology } from "./game-landmark-topology.js";
 import { isStaticCarriedGear, prioritizeActionableInventoryRows } from "./game-lookup.js";
@@ -84,10 +85,9 @@ import {
   TARGET_FAMILY_LABELS,
   type TargetFreshness,
   toolRecallCuesFromQualifiedId,
-  weatherRecallCues,
   WORLD_STATE_EMPTY_SUMMARY_FAMILIES,
+  weatherRecallCues,
 } from "./game-world-vocabulary.js";
-import type { ExecutionState, Snapshot } from "./extensions/stardew/bridge/protocol.js";
 import { boundedField, MAX_WORLD_FACT_LINES } from "./model-field-budget.js";
 import type { ObservationEdge } from "./observation-compressor.js";
 import type { InFlightProgrammeReading } from "./program-status-wait.js";
@@ -1669,7 +1669,11 @@ function countedFamilyStatement(group: readonly WorldFactEntry[]): WorldFactStat
   if (first === undefined) return { narration: group[0]?.rendering.narration ?? "", members: group };
   const words = receiptStateWords(first.state);
   const said = words === "" ? "" : ` ${words}`;
-  return { narration: `- ${familyClock(group)}${first.action}${said} ×${String(group.length)}`, members: group };
+  const remedy = first.guidance === null || first.guidance === "" ? "" : `。${first.guidance}`;
+  return {
+    narration: `- ${familyClock(group)}${first.action}${said} ×${String(group.length)}${remedy}`,
+    members: group,
+  };
 }
 
 /**
@@ -1868,6 +1872,8 @@ type FactRendering = Readonly<{
     detail: string;
     /** The tile the receipt's own evidence names, or null when this receipt names none. */
     tile: string | null;
+    /** The remedy sentence this receipt owes, repeated once when its family is folded. */
+    guidance: string | null;
     /**
      * The family this receipt may be COUNTED with, or null when it must be stated on its own line.
      *
@@ -1920,6 +1926,79 @@ const COUNTED_SUCCESS_STATE: ExecutionState = "succeeded";
 const MOVED_ITEM_ID = /\((?!T\))[A-Z]{1,3}\)[A-Za-z0-9_]+/u;
 
 /**
+ * The evidence fields that name an item the step moved into or out of the pack.
+ *
+ * `qualified_item_id=` is NOT one of them: `cut_weeds`, `break_rock` and artifact-spot receipts publish the TARGET
+ * kind on that field (`qualified_item_id=(O)784` is the weed kind, not an item that entered the inventory), and
+ * treating it as a moved item kept every succeeded `cut_weeds` receipt expanded.
+ */
+const MOVED_ITEM_FIELDS: ReadonlySet<string> = new Set([
+  "harvested_item",
+  "item",
+  "drop",
+  "drops",
+  "caught_qualified_item_id",
+  "junk_qualified_item_id",
+  "held_qualified_item_id",
+]);
+
+/** Whether one receipt's evidence names an item this step moved, on one of the fields that carry it. */
+function carriesMovedItem(detail: string): boolean {
+  for (const segment of detail.split(";")) {
+    const at = segment.indexOf("=");
+    if (at <= 0) continue;
+    if (!MOVED_ITEM_FIELDS.has(segment.slice(0, at))) continue;
+    if (MOVED_ITEM_ID.test(segment.slice(at + 1))) return true;
+  }
+  return false;
+}
+
+/** The blocker fields whose exact tuple is the identity of a non-succeeded receipt's cause. */
+const BLOCKER_CAUSE_FIELDS = Object.freeze([
+  "clear_step",
+  "blocker_occupant",
+  "blocker_target",
+  "clears_with",
+  "blocker",
+  "chore",
+] as const);
+
+/** One evidence detail's field value, or null when that field is absent. */
+function evidenceFieldOf(detail: string, name: string): string | null {
+  for (const segment of detail.split(";")) {
+    const at = segment.indexOf("=");
+    if (at > 0 && segment.slice(0, at) === name) return segment.slice(at + 1);
+  }
+  return null;
+}
+
+/** The reason code without the trailing tile coordinates the Mod appends (`no_reachable_approach:63:24`). */
+function baseReasonCodeOf(reasonCode: string): string {
+  return reasonCode.replace(/:-?\d+:-?\d+$/u, "");
+}
+
+/** One evidence detail with ONLY coordinate fields (`target=`/`tile=`/`named_tile=`) stripped. */
+function withoutCoordinateFields(detail: string): string {
+  const kept: string[] = [];
+  for (const segment of detail.split(";")) {
+    if (/^(?:target|tile|named_tile)=-?\d+,-?\d+$/u.test(segment)) continue;
+    const cleaned = segment
+      .replace(/(?:^|,)(?:target|tile|named_tile)=-?\d+,-?\d+(?=,|$)/gu, "")
+      .replace(/^,+|,+$/gu, "");
+    kept.push(cleaned);
+  }
+  return kept.join(";");
+}
+
+/** The exact cause shared by non-succeeded receipts of one action, result state and base refusal code. */
+function causeSignatureOf(detail: string): string {
+  const hasBlockers = BLOCKER_CAUSE_FIELDS.some((name) => evidenceFieldOf(detail, name) !== null);
+  if (hasBlockers)
+    return `blockers|${BLOCKER_CAUSE_FIELDS.map((name) => `${name}=${evidenceFieldOf(detail, name) ?? ""}`).join("|")}`;
+  return `detail|${withoutCoordinateFields(detail)}`;
+}
+
+/**
  * THE DERIVATION: which receipts a batch states ONCE for the whole family, and which it lists.
  *
  * <p>
@@ -1942,6 +2021,15 @@ const MOVED_ITEM_ID = /\((?!T\))[A-Z]{1,3}\)[A-Za-z0-9_]+/u;
  * </p>
  *
  * <p>
+ * A NON-SUCCEEDED RECEIPT ALSO COUNTS WHEN IT IS THE SAME CAUSE: same action, same state, same base reason code (the
+ * trailing `:x:y` tile stripped) and same cause signature (the blocker tuple when any blocker field exists, otherwise
+ * the detail with ONLY coordinate fields stripped), and naming a tile. That is what folds twelve
+ * `no_reachable_approach` refusals blocked by the same `stone@46,9` into one statement instead of twelve copies of the
+ * same 487-character English paragraph. Two different refusal codes, two different blockers or two different non-tile
+ * details remain separate statements.
+ * </p>
+ *
+ * <p>
  * WHY AN OMITTED CLOCK. The clock is not part of the identity - the measured 54 `till_soil` receipts of one pass span
  * forty in-game minutes - so including it would split precisely the family the block has to count. The stretch the
  * family covers is stated once, as its first and last clock (`familyClock`), which is the same fact in one line.
@@ -1950,11 +2038,18 @@ const MOVED_ITEM_ID = /\((?!T\))[A-Z]{1,3}\)[A-Za-z0-9_]+/u;
 function receiptFamilyOf(
   action: string,
   state: string,
-  carries: Readonly<{ owesRemedy: boolean; movedItems: boolean }>,
+  reasonCode: string | null,
+  detail: string,
+  carries: Readonly<{ owesRemedy: boolean; movedItems: boolean; tile: string | null }>,
 ): string | null {
-  if (state !== COUNTED_SUCCESS_STATE) return null;
-  if (carries.owesRemedy || carries.movedItems) return null;
-  return `${action}|${state}`;
+  if (carries.movedItems) return null;
+  if (state === COUNTED_SUCCESS_STATE) {
+    if (carries.owesRemedy) return null;
+    return `${action}|${state}`;
+  }
+  if (reasonCode === null || reasonCode === "" || carries.tile === null) return null;
+  const baseReasonCode = baseReasonCodeOf(reasonCode);
+  return `failure|${action}|${state}|${baseReasonCode}|${causeSignatureOf(detail)}`;
 }
 
 /**
@@ -1978,6 +2073,7 @@ function receiptLine(fact: WorldFact, at: string, vocabulary: RefusalVocabulary)
   const detail = evidenceDetail(fact.payload);
   const remedy = vocabulary.describeRemedy(reasonCode, fact.payload.evidence);
   const said = words === "" ? "" : ` ${words}`;
+  const tile = tileNamedBy(detail);
   return {
     narration: `- ${at}${action}${said}${remedy === null ? "" : `。${remedy.guidance}`}`,
     address: addressOf(`${at}${action}`, reasonCode, detail),
@@ -1988,8 +2084,13 @@ function receiptLine(fact: WorldFact, at: string, vocabulary: RefusalVocabulary)
       label: `${at}${action}`,
       reasonCode,
       detail,
-      tile: tileNamedBy(detail),
-      family: receiptFamilyOf(action, state, { owesRemedy: remedy !== null, movedItems: MOVED_ITEM_ID.test(detail) }),
+      tile,
+      guidance: remedy === null ? null : remedy.guidance,
+      family: receiptFamilyOf(action, state, reasonCode, detail, {
+        owesRemedy: remedy !== null,
+        movedItems: carriesMovedItem(detail),
+        tile,
+      }),
     },
   };
 }
@@ -2016,7 +2117,7 @@ function evidenceDetail(payload: Readonly<Record<string, unknown>>): string {
  * `multiplayer-loop-86c8e618`: every `break_rock`/`cut_weeds` step's evidence carries its tile that way. The boundary is
  * therefore `;` or `,`, and a `target=` whose value is not a coordinate (`target=rock_source_<id>`) still matches nothing.
  */
-const EVIDENCE_TILE = /(?:^|[;,])(?:target|tile)=(-?\d+,-?\d+)(?=[;,]|$)/u;
+const EVIDENCE_TILE = /(?:^|[;,])(?:target|tile|named_tile)=(-?\d+,-?\d+)(?=[;,]|$)/u;
 
 function tileNamedBy(evidence: string): string | null {
   return EVIDENCE_TILE.exec(evidence)?.[1] ?? null;

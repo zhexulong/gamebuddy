@@ -673,6 +673,7 @@
     "test:workflow-step-shape": "node --test gates/meta/check-workflow-step-shape.test.mjs",
     "test:worktree-line-endings": "node --test gates/arch/check-worktree-line-endings.test.mjs",
     "test:world-fact-consumption": "node --test gates/data/check-world-fact-consumption.test.mjs",
+    "test:world-facts-population": "node --test gates/product/check-world-facts-population.test.mjs",
     "typecheck": "pnpm --filter @gamebuddy/voice run typecheck:all && pnpm --filter @gamebuddy/companion-host typecheck && pnpm --filter @gamebuddy/dialogue-web typecheck",
     "typecheck:voice-protocol": "pnpm --filter @gamebuddy/voice-protocol typecheck",
     "vendor:link": "node tools/vendor-link.mjs",

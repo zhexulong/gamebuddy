@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import type { WorldFact } from "./event-pump.js";
-import { ADDRESSABLE_FACTS_HEAD, composeFactBrief } from "./fact-brief.js";
 import type { Snapshot } from "./extensions/stardew/bridge/protocol.js";
 import { STARDEW_REFUSAL_VOCABULARY } from "./extensions/stardew/stardew-action-remedy.js";
+import { ADDRESSABLE_FACTS_HEAD, composeFactBrief } from "./fact-brief.js";
 
 /**
  * A BATCH STATES EACH FAMILY OF SUCCESSFUL STEPS ONCE, AND EVERY ANOMALY VERBATIM.
