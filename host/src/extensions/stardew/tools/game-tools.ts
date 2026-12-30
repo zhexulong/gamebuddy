@@ -32,6 +32,7 @@ import {
   type SelectionAxis,
   type SelectionPredicate,
   type SelectionRectangle,
+  SELECTION_UNCOVERED_TILES_HINT,
   selectionDisagreements,
   selectionGateReport,
   selectionRectangle,
@@ -982,6 +983,12 @@ function selectionPredicateRectangles(
   return boxes;
 }
 
+type AugmentedTileReadFailure = Readonly<{
+  code: string;
+  hint: string;
+  detail: string | null;
+}>;
+
 async function augmentUnreadableRowsSelection(
   integration: StardewBridgeConnection & Partial<NavigationReadIntegration>,
   selection: ObservationSelection,
@@ -989,30 +996,46 @@ async function augmentUnreadableRowsSelection(
   observed: Snapshot,
   limit: number,
   rowDisagreements: readonly string[],
-): Promise<Readonly<{ answer: SelectionAnswer; disagreements: readonly string[] }>> {
+): Promise<
+  Readonly<{
+    answer: SelectionAnswer;
+    disagreements: readonly string[];
+    failures: readonly AugmentedTileReadFailure[];
+  }>
+> {
   const boxes =
     fromRows.tiles !== null &&
     fromRows.tiles.unreadable > 0 &&
     typeof (integration as Partial<TileAreaReadIntegration>).tileArea === "function"
       ? selectionPredicateRectangles(selection)
       : [];
-  if (boxes.length === 0) return { answer: fromRows, disagreements: rowDisagreements };
+  if (boxes.length === 0) return { answer: fromRows, disagreements: rowDisagreements, failures: [] };
   const tileTexts: string[] = [];
   const disagreements = [...rowDisagreements];
+  const failures: AugmentedTileReadFailure[] = [];
   for (const box of boxes) {
     const augmented = await readRectangle(integration, box.rectangle);
-    if (!augmented.ok) continue;
+    if (!augmented.ok) {
+      failures.push({ code: augmented.code, hint: augmented.hint, detail: augmented.detail });
+      continue;
+    }
     const fromTiles = selectTileAreaRows(augmented.result, box.unfiltered, limit, observed.tile, observed);
     tileTexts.push(fromTiles.text);
     disagreements.push(...tileSelectionDisagreements(augmented.result, fromTiles));
   }
-  if (tileTexts.length === 0) return { answer: fromRows, disagreements: rowDisagreements };
+  if (tileTexts.length === 0) return { answer: fromRows, disagreements: rowDisagreements, failures };
+  const baseText = fromRows.text.replace(`\n${SELECTION_UNCOVERED_TILES_HINT}`, "");
+  const failureNote =
+    failures.length === 0
+      ? ""
+      : `\n\n部分范围逐格读取被拒：${failures.map((item) => `${item.code}。${item.hint}`).join("；")}`;
   return {
     answer: Object.freeze({
       ...fromRows,
-      text: `${fromRows.text}\n\n逐格实测补充（已写入 snapshot.observed）：\n${tileTexts.join("\n\n")}`,
+      text: `${baseText}\n\n逐格实测补充（已写入 snapshot.observed）：\n${tileTexts.join("\n\n")}${failureNote}`,
     }),
     disagreements,
+    failures,
   };
 }
 
@@ -1050,6 +1073,17 @@ async function answerSelection(
       limit,
       selectionDisagreements(observed, selection, fromRows),
     );
+    if (merged.failures.length > 0 && merged.answer === fromRows) {
+      const first = merged.failures[0]!;
+      return {
+        ok: false,
+        reasonCode: first.code,
+        text: merged.failures.map((item) => `${item.code}。${item.hint}`).join("\n"),
+        selection: fromRows,
+        gate: selectionGateReport(),
+        refusal: first.detail,
+      };
+    }
     answer = merged.answer;
     disagreements = merged.disagreements;
   } else {

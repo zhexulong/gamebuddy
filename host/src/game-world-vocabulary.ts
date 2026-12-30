@@ -3433,6 +3433,9 @@ function selectionSpelling(selection: ObservationSelection, namedTileCount: numb
  * family the request put in scope is accounted for: rows it picked, or the "nothing here" line, or `未测`, or the
  * extent sentence. A family that printed nothing would be the one omission this block cannot have.
  */
+export const SELECTION_UNCOVERED_TILES_HINT =
+  "未覆盖的格这次没有看过，不等于空：去掉 kinds 重问这块（矩形只给 x、y，Mod 会逐格重读；要单独几格就写在 `stardew_observe` 的顶层 `tiles` 参数里，不是 `select` 的条件里）。";
+
 function renderSelectionAnswer(
   answer: FamilySelectionAnswer,
   revision: number,
@@ -3462,7 +3465,7 @@ function renderSelectionAnswer(
       // THE TWO WAYS ARE NAMED AT THE LEVEL THEY LIVE AT: a rectangle is a `select` condition (`x` + `y`), while a point
       // set is the TOP-LEVEL `tiles` argument - writing coordinates into a condition is refused, so a sentence that says
       // only "列表 `tiles`" leaves the reader to guess which level it belongs to.
-      "未覆盖的格这次没有看过，不等于空：去掉 kinds 重问这块（矩形只给 x、y，Mod 会逐格重读；要单独几格就写在 `stardew_observe` 的顶层 `tiles` 参数里，不是 `select` 的条件里）。",
+      SELECTION_UNCOVERED_TILES_HINT,
     );
   const measured = answer.kinds.filter((kind) => kind.count > 0);
   const totalRows = measured.reduce((total, kind) => total + kind.count, 0);

@@ -946,3 +946,52 @@ test("planNextStep reads reasonDetail when a rejected BodyProgram node omits evi
     "must never claim nothing clears the tile when refusalDetail names clears_with=chop_tree",
   );
 });
+
+test("settled planWorkAnswer attaches bounded worldState when post-plan snapshot advances and never exceeds 4096 bytes", () => {
+  const before = world({
+    revision: 230,
+    tile: { x: 64, y: 37 },
+    stamina: 138,
+    timeOfDay: 1110,
+    enabledActionIds: ["move_to_tile"],
+  });
+  const after = world({
+    revision: 269,
+    tile: { x: 75, y: 17 },
+    stamina: 120,
+    timeOfDay: 1120,
+    money: 2000,
+    enabledActionIds: ["move_to_tile"],
+  });
+  const compiled = compilePlanScript(
+    { script: "builder.move_to_tile({ x: 75, y: 17 });" },
+    { snapshot: before, actions: PLAN_ACTIONS },
+  );
+  if (compiled.status === "refused") assert.fail(`unexpected refusal: ${compiled.reasonCode}`);
+  const nodeId = compiled.program.nodes[0]!.nodeId;
+  const answer = planWorkAnswer({
+    compiled: compiled as Extract<typeof compiled, { status: "compiled" | "partial" }>,
+    programId: "plan_230_8ee2eeca3a4f11ac",
+    submitted: "accepted",
+    accepted: true,
+    answer: planBatchAnswer(compiled.program.nodes, {
+      programId: "plan_230_8ee2eeca3a4f11ac",
+      state: "succeeded",
+      catalogRevision: 1,
+      settled: true,
+      timedOut: false,
+      waitBound: "until_settled",
+      nodes: [{ nodeId, state: "succeeded", nodeAttempt: 1, admissionAttempt: 1 }],
+    }),
+    beside: { waited: false },
+    world: { before, after },
+  });
+  assert.equal(typeof answer.worldState, "string", "settled planWorkAnswer must include updated worldState");
+  assert.match(String(answer.worldState), /<world-state>/u);
+  assert.match(String(answer.worldState), /revision 269/u);
+  assert.match(String(answer.worldState), /75, ?17/u);
+  assert.ok(
+    Buffer.byteLength(JSON.stringify(answer), "utf8") <= 4096,
+    "settled planWorkAnswer with worldState must obey MAX_GAME_SNAPSHOT_PROJECTION_BYTES",
+  );
+});

@@ -2903,7 +2903,44 @@ test("stardew_observe rectangle query with kinds augments unreadable off-radius 
   );
   assert.match(text, /Keg \(Ready: Coffee\)|62[,，]22/u, `real off-radius occupant must appear in answer: ${text}`);
   assert.match(text, /逐格实测补充/u, `tileArea augmentation note must appear in answer: ${text}`);
+  assert.doesNotMatch(
+    text,
+    /去掉 kinds/u,
+    `augmented answer already read the tiles and must not tell the model to retry without kinds: ${text}`,
+  );
   assert.ok(details.selection !== null && details.selection !== undefined);
+
+  // When tileArea refuses (e.g. off_map or answer_too_large), propagate the exact refusal and map bounds instead of swallowing it.
+  const refusedKindsTools = createStardewObservationTools({
+    state: { connected: true, snapshot, latestReasonCode: null, latestReceipt: null },
+    observe: async () => {},
+    tileArea: async (request: TileAreaQuery): Promise<TileAreaResult> => {
+      if ("tiles" in request || "cursor" in request) throw new Error("expected rectangle read");
+      return {
+        status: "off_map",
+        detail: "inspect_tiles_off_map:(36,0):map=3..77,2..64",
+        location: "Farm",
+        revision: 383,
+        areaLimit: 4096,
+        x: request.x,
+        y: request.y,
+        w: request.w,
+        h: request.h,
+        rows: [],
+        omitted: 0,
+      };
+    },
+  } as never);
+  const refusedKinds = await selectionExecute(refusedKindsTools, {
+    select: [{ x: { from: 36, to: 72 }, y: { from: 0, to: 26 }, kinds: ["soilTiles"] }],
+  });
+  assert.equal(refusedKinds.details.reasonCode, "observation_rectangle_refused:off_map:999:4096");
+  assert.match(refusedKinds.text, /3\.\.77,2\.\.64/u, `off_map bounds must reach the model: ${refusedKinds.text}`);
+  assert.doesNotMatch(
+    refusedKinds.text,
+    /去掉 kinds/u,
+    `refused tileArea must not mislead with retry-without-kinds: ${refusedKinds.text}`,
+  );
 
   // Multi-predicate select (crops + machines) with unreadable off-radius tiles augments EVERY box in turn.
   reads.length = 0;

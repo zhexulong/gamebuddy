@@ -30,6 +30,7 @@ import {
 } from "../../../environment-facts-record.js";
 import { FACT_PRODUCER, type FactProducer, type WorldFact } from "../../../event-pump.js";
 import type { ExpressionTurnGate } from "../../../expression-turn-gate.js";
+import { composeWorldState } from "../../../fact-brief.js";
 import type { GameConnection, StardewBridgeConnection, StardewTileWorkspace } from "../../../game-connection.js";
 import type {
   GameIntegrationAdapter,
@@ -138,7 +139,9 @@ import {
   refusalBlockerClass,
   STARDEW_REFUSAL_VOCABULARY,
 } from "../stardew-action-remedy.js";
+import { MAX_GAME_SNAPSHOT_PROJECTION_BYTES } from "../bridge/snapshot-projection.js";
 import { createMaterializerExperienceBridge } from "../stardew-experience-summary.js";
+import { boundObservedSnapshot } from "../stardew-observation-budget.js";
 import { materializeAuthenticatedStardewLaunchPorts } from "../stardew-integration-launcher-body-program.internal.js";
 import { StardewLogicalActionRecoveryJournal } from "../stardew-logical-action-recovery-journal.js";
 import {
@@ -820,7 +823,10 @@ function createBodyProgramTools(
                     );
               // The model is being handed this settlement in the result of this call, so the pump owes no fact for it.
               // A wait that gave up claims nothing and the watch delivers the plan when it does settle.
-              if (settled.waited.terminality === "terminal") delivery.answerInTool();
+              if (settled.waited.terminality === "terminal") {
+                delivery.answerInTool();
+                await refreshPostSettlementSnapshot(connection, before);
+              }
               const detachedForInterruption = "detached" in settled.waited && settled.waited.detached === true;
               const extras = await settleWaitExtras(consumer, programId, effectivePriority, settled.waited);
               const settledAnswer = planBatchAnswer(
@@ -1062,6 +1068,19 @@ function readCatalogRegistrations(connection: GameConnection): readonly ActionRe
 function readLiveSnapshot(connection: GameConnection): Snapshot | null {
   const state = (connection as { state?: { snapshot?: Snapshot | null } }).state;
   return state?.snapshot ?? null;
+}
+
+/** Refreshes the cached snapshot after a plan settles when the Mod has not pushed a newer revision yet. */
+async function refreshPostSettlementSnapshot(connection: GameConnection, before: Snapshot | null): Promise<void> {
+  const refreshWorld = (connection as StardewBridgeConnection).observe;
+  if (typeof refreshWorld !== "function") return;
+  const currentAfter = readLiveSnapshot(connection);
+  if (currentAfter !== null && before !== null && currentAfter.revision > before.revision) return;
+  try {
+    await refreshWorld.call(connection, OBSERVATION_LOOK.full, "model");
+  } catch {
+    // Best-effort post-settlement refresh; never drop the settled program receipt on transient refresh failure.
+  }
 }
 
 /**
@@ -1402,7 +1421,7 @@ export function planWorkAnswer(input: PlanWorkAnswerInput): Readonly<Record<stri
     input.world === undefined
       ? null
       : planStateDiff(input.world.before, input.world.after, planAddressedTiles(answer.nodes.map((node) => node.tile)));
-  return Object.freeze({
+  const baseAnswer = Object.freeze({
     accepted,
     submitted,
     // THE STATE OF THE COMPILE, beside the Mod's code for the submission: `planStatus` says whether every call she wrote
@@ -1462,6 +1481,45 @@ export function planWorkAnswer(input: PlanWorkAnswerInput): Readonly<Record<stri
     ...partialHintNote(compiled),
     ...input.beside,
   });
+  return withSettledPlanWorldState(baseAnswer, input.world, answer.settled);
+}
+
+function compactWorldStateSummary(fullWorldState: string): string | null {
+  const lines = fullWorldState.split("\n");
+  if (lines.length < 3 || lines[0] !== "<world-state>") return null;
+  const headerAndSummary = lines.slice(0, 3).join("\n");
+  return `${headerAndSummary}\n</world-state>`;
+}
+
+function withSettledPlanWorldState(
+  baseAnswer: Readonly<Record<string, unknown>>,
+  world: PlanWorkAnswerInput["world"],
+  settled: boolean,
+): Readonly<Record<string, unknown>> {
+  const after = world?.after ?? null;
+  const before = world?.before ?? null;
+  if (after === null || typeof after.revision !== "number") return baseAnswer;
+  if (!settled && (before === null || after.revision === before.revision)) return baseAnswer;
+  const bounded = boundObservedSnapshot(after, after.catalogRevision).snapshot;
+  const fullWorldState = composeWorldState({
+    snapshot: bounded as unknown as Snapshot,
+    revision: after.revision,
+    ageTurns: 0,
+    ageMs: 0,
+    contentAgeMs: 0,
+  });
+  const candidateFull = Object.freeze({ ...baseAnswer, worldState: fullWorldState });
+  if (Buffer.byteLength(JSON.stringify(candidateFull), "utf8") <= MAX_GAME_SNAPSHOT_PROJECTION_BYTES) {
+    return candidateFull;
+  }
+  const compactWorldState = compactWorldStateSummary(fullWorldState);
+  if (compactWorldState !== null) {
+    const candidateCompact = Object.freeze({ ...baseAnswer, worldState: compactWorldState });
+    if (Buffer.byteLength(JSON.stringify(candidateCompact), "utf8") <= MAX_GAME_SNAPSHOT_PROJECTION_BYTES) {
+      return candidateCompact;
+    }
+  }
+  return baseAnswer;
 }
 
 function partialHintNote(
