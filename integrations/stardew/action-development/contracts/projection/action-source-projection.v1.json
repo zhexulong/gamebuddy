@@ -73,15 +73,20 @@
             },
             "clearPathWeeds": {
               "type": "boolean",
-              "description": "Optional veto. Absent: the walk clears the tiles it stands beside when the path-clear policy says the swing is free and non-destructive, and refuses clear_step_blocked for anything that costs stamina, destroys what the player put there or has no declared clearer. False: this walk clears nothing and keeps the non-destructive refusal.",
+              "description": "Optional veto. Absent: the walk auto-clears safe bounded non-destructive debris (default weed, stone, twig; see clearPathKinds) within the stamina safeguards and refuses clear_step_blocked for anything else. False: this walk clears nothing.",
               "resolvedAtExecution": true
             },
             "maxPathClears": {
               "type": "integer",
-              "description": "Optional ceiling on how many tiles ONE walk may cut; absent means the policy's own ceiling. Every cut is its own cut_weeds receipt, and a chain longer than the ceiling stops and asks.",
+              "description": "Optional ceiling on how many tiles ONE walk may clear; absent means the policy's own ceiling. Every clear is its own action receipt, and a chain longer than the ceiling stops and asks.",
               "resolvedAtExecution": true,
               "minimum": 1,
               "maximum": 16
+            },
+            "clearPathKinds": {
+              "type": "string",
+              "description": "Optional session override of auto-clearable occupant kinds: comma-separated canonical kinds from weed,stone,twig,grass, or none/empty to disable. Unknown or unclearable kinds (crop, bush, building) are refused invalid_args.",
+              "resolvedAtExecution": true
             }
           },
           "outputFacts": {},

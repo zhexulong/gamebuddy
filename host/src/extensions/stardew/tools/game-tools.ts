@@ -2543,23 +2543,26 @@ export function createStardewActionTools(
         "A tile that holds an object (crop, weed, chest, machine) is approached from a standable neighbouring tile: the receipt then reports target_reached with adjacent_arrival=true and names the requested tile. " +
         "If the actor is already at the destination (or already within the approach ring of a substituted one), the receipt reports target_reached with already_at_target=true — nothing moved because nothing needed to. " +
         "A refusal (no_native_path) names the cause: blocked_by=<item>@x,y, target_standable, and probe_says_reachable. " +
-        "A walk that was allowed to clear weeds reports clear_chain=weed@x,y,... nearest first from where she stands: the head of " +
-        "that list is the only tile the next swing can reach, so work it in chain order rather than re-planning the far end. " +
-        "Anything else standing in the way stops the walk with clear_step_blocked and the same chain.",
+        "A walk that clears its own route reports clear_chain=<kind>@x,y,... nearest first from where she stands: the head of " +
+        "that list is the tile the next clear reaches, so work it in chain order. Safe bounded auto-clear covers default non-destructive " +
+        "debris (weed, stone, twig) within stamina safeguards; clear_step_blocked names the blocker, clearer and required tool otherwise.",
       parameters: Type.Object({
         x: TILE_COORDINATE_SCHEMA,
         y: TILE_COORDINATE_SCHEMA,
-        // THE WALK MAY NOT CLEAR ANYTHING UNLESS ASKED. Both names are declared by the descriptor (and so optional at
-        // execution); omitting them is today's behaviour, and the only occupant either can authorise is the weed its own
-        // clearing row names - PathClearancePolicy reads that from cut_weeds' declaration, not from here.
+        // Both names are declared by the descriptor (and so optional at execution).
         clearPathWeeds: Type.Optional(
           Type.Boolean({
             description:
-              "Set true when the way in is blocked by weeds and the walk should scythe them itself. Without it every blocker " +
-              "stops the walk with clear_step_blocked, whose chain names the tiles and the action that clears them.",
+              "Set false to veto all auto-clearing on this walk. Absent keeps the bounded safe default auto-clear.",
           }),
         ),
         maxPathClears: Type.Optional(declaredIntegerArgument("move_to_tile", "maxPathClears")),
+        clearPathKinds: Type.Optional(
+          Type.String({
+            description:
+              "Optional session allowlist override of auto-clearable occupants: comma-separated weed,stone,twig,grass, or none/empty to disable. Unknown or unclearable kinds are refused invalid_args.",
+          }),
+        ),
         requestId: CALLER_REQUEST_SCHEMA,
         idempotencyKey: CALLER_REQUEST_SCHEMA,
       }),
@@ -2572,6 +2575,7 @@ export function createStardewActionTools(
         y: params.y,
         clearPathWeeds: params.clearPathWeeds,
         maxPathClears: params.maxPathClears,
+        clearPathKinds: params.clearPathKinds,
       }),
     }),
   );

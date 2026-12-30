@@ -75,9 +75,49 @@ internal sealed partial class ExecutionManager
         int Budget,
         string? CutRequestId = null,
         PathClearStep? Cut = null,
-        LocalApproachSpec? Approach = null);
+        LocalApproachSpec? Approach = null,
+        int ChargedStaminaSpent = 0);
 
     private PathClearLeg? pendingPathClear;
+    private PathClearanceSettings pathClearanceSettings = PathClearancePolicy.DefaultSettings;
+
+    /// <summary>The active session path-clear policy, including any runtime `clearPathKinds` override.</summary>
+    internal PathClearanceSettings PathClearanceSessionSettings => this.pathClearanceSettings;
+
+    /// <summary>
+    /// Parses and applies one `clearPathKinds` override to this session. Unknown/unclearable tokens fail closed with
+    /// `invalid_args` and leave the active session allowlist unchanged.
+    /// </summary>
+    internal bool TryApplyPathClearanceAllowedOccupants(string? specification, out string reasonCode, out string? evidence)
+    {
+        if (!PathClearancePolicy.TryParseAllowedOccupants(specification, out IReadOnlyList<string>? occupants, out string? refusedToken))
+        {
+            reasonCode = "invalid_args";
+            evidence = $"clearPathKinds={specification ?? "null"};refused_occupant={refusedToken ?? "none"};supported={string.Join(",", PathClearancePolicy.SupportedOccupants)}";
+            return false;
+        }
+
+        this.pathClearanceSettings = this.pathClearanceSettings.WithAllowedOccupants(occupants!);
+        reasonCode = "accepted";
+        evidence = $"path_clear_allowed={string.Join(",", occupants!)};path_clear_supported={string.Join(",", PathClearancePolicy.SupportedOccupants)}";
+        return true;
+    }
+
+    private void ResetPathClearanceSettings()
+    {
+        this.pathClearanceSettings = PathClearancePolicy.DefaultSettings;
+        this.pendingPathClear = null;
+    }
+
+    private StardewBodyController.PathClearance? ResolvePathClearanceFor(Vector2 target, int chargedStaminaSpent) =>
+        this.controller.ResolvePathClearance(
+            Game1.player,
+            target,
+            actionAdvertised: false,
+            settings: this.pathClearanceSettings,
+            chargedStaminaSpent: chargedStaminaSpent,
+            actionAdvertisedFor: this.PathClearActionAdvertised,
+            toolAvailableFor: actionId => ResolveDeclaredTool(Game1.player.Items, actionId).RefusalCode is null);
 
     /// <summary>The evidence word for a leg, so the receipt and the refusal spell it the one way.</summary>
     private static string PathClearLegWord(PathClearLegKind kind) => kind == PathClearLegKind.Approach ? "approach" : "walk";
@@ -95,7 +135,7 @@ internal sealed partial class ExecutionManager
         evidence = null;
         if (budget <= 0)
             return false;
-        if (this.controller.ResolvePathClearance(Game1.player, specification.TargetTile, this.PathClearAdvertised()) is not { } clearance)
+        if (this.ResolvePathClearanceFor(specification.TargetTile, chargedStaminaSpent: 0) is not { } clearance)
             return false;
         this.pendingPathClear = new PathClearLeg(specification, kind, CutsSoFar: 0, Budget: budget);
         evidence = $"path_clear=body;path_clear_leg={PathClearLegWord(kind)};clear_chain_steps={clearance.Chain.Count};clear_chain_permitted={clearance.Chain.Count(step => step.Decision.Permitted)};max_path_clears={budget}"
@@ -103,9 +143,9 @@ internal sealed partial class ExecutionManager
         return true;
     }
 
-    /// <summary>Whether this session can dispatch the one action a path clear is allowed to use.</summary>
-    private bool PathClearAdvertised() =>
-        this.capabilityPublicationProvider().CapabilitySet.AllowsExecutionAction(PathClearancePolicy.Action);
+    /// <summary>Whether this session can dispatch the clearing action a resolved step names.</summary>
+    private bool PathClearActionAdvertised(string actionId) =>
+        this.capabilityPublicationProvider().CapabilitySet.AllowsExecutionAction(actionId);
 
     /// <summary>
     /// The refusal a continuation reports when the thing it was continuing from is no longer the thing the search priced.
@@ -172,7 +212,7 @@ internal sealed partial class ExecutionManager
             return true;
         }
 
-        if (this.controller.ResolvePathClearance(Game1.player, leg.Walk.TargetTile, this.PathClearAdvertised()) is not { } clearance)
+        if (this.ResolvePathClearanceFor(leg.Walk.TargetTile, leg.ChargedStaminaSpent) is not { } clearance)
         {
             // No search at all means nothing priced this route, so the walk's own refusal is the whole answer.
             this.pendingPathClear = null;
@@ -182,11 +222,22 @@ internal sealed partial class ExecutionManager
         PathClearancePolicy.PathClearanceWalk plan = PathClearancePolicy.PlanChain(clearance.Chain, leg.Budget - leg.CutsSoFar);
         if (plan.Clears.Count == 0)
         {
-            // A PRICE. The head tile is one this body may not clear - stamina, an occupant the path-clear action does not
-            // declare, a destructive swing, or a withdrawn capability - and the arrival's refusal already names it with the
-            // action and charge that would pay for it.
-            this.pendingPathClear = null;
-            return false;
+            // A PRICE. The head tile is one this body may not clear - an occupant outside the allowlist, a destructive
+            // swing without explicit opt-in, stamina above the cap or below the floor, a multi-hit blocker, a missing
+            // tool or a withdrawn capability. The refusal names the clearer and tool so the caller knows what to supply.
+            if (plan.StoppedAt is not { } stopped)
+            {
+                this.pendingPathClear = null;
+                return false;
+            }
+            this.AbandonPathClearLeg(leg);
+            string refusedEvidence = (evidence ?? string.Empty)
+                + (string.IsNullOrEmpty(evidence) ? string.Empty : ";")
+                + PathClearancePolicy.DescribeRefusal(stopped)
+                + $";blocker={stopped.Describe()};path_clear_leg={PathClearLegWord(leg.Kind)};path_clear_cuts={leg.CutsSoFar.ToString(CultureInfo.InvariantCulture)};path_clear_budget={leg.Budget.ToString(CultureInfo.InvariantCulture)};charged_stamina_spent={leg.ChargedStaminaSpent.ToString(CultureInfo.InvariantCulture)}";
+            string? refusedHint = leg.Kind == PathClearLegKind.Walk ? ClearingEvidence.DescribeRouteHint(refusedEvidence) : null;
+            this.RememberTerminal(leg.Walk.RequestId, leg.Walk.ExecutionId, ExecutionState.Failed, reasonCode, refusedEvidence, hint: refusedHint);
+            return true;
         }
 
         PathClearStep step = plan.Clears[0];
@@ -210,23 +261,45 @@ internal sealed partial class ExecutionManager
 
         int hop = leg.CutsSoFar + 1;
         string cutRequestId = $"{leg.Walk.RequestId}~pathclear{hop.ToString(CultureInfo.InvariantCulture)}";
-        LocalExecutionReceipt cut = this.RequestLocalCutWeeds(
-            cutRequestId,
-            Game1.player.CurrentToolIndex,
-            step.X,
-            step.Y,
-            string.Empty,
-            specification.DeadlineMs);
+        LocalExecutionReceipt? cut = step.Decision.ClearerAction switch
+        {
+            "cut_weeds" => this.RequestLocalCutWeeds(cutRequestId, Game1.player.CurrentToolIndex, step.X, step.Y, string.Empty, specification.DeadlineMs),
+            "break_rock" => this.RequestLocalBreakRockSource(cutRequestId, Game1.player.CurrentToolIndex, step.X, step.Y, string.Empty, specification.DeadlineMs),
+            "clear_twig" => this.RequestLocalClearTwig(cutRequestId, step.X, step.Y, string.Empty, specification.DeadlineMs),
+            "cut_grass" => this.RequestLocalCutGrass(cutRequestId, Game1.player.CurrentToolIndex, step.X, step.Y, string.Empty, specification.DeadlineMs),
+            _ => null,
+        };
+        if (cut is null)
+        {
+            this.AbandonPathClearLeg(leg);
+            this.RememberTerminal(
+                leg.Walk.RequestId,
+                leg.Walk.ExecutionId,
+                ExecutionState.Failed,
+                reasonCode,
+                $"{(string.IsNullOrEmpty(evidence) ? string.Empty : evidence + ";")}path_clear_refusal=unsupported_clearer_action;clearer={step.Decision.ClearerAction ?? "none"};blocker={step.Describe()};path_clear_leg={PathClearLegWord(leg.Kind)}");
+            return true;
+        }
         if (cut.State == ExecutionState.Accepted)
         {
-            this.pendingPathClear = leg with { CutsSoFar = hop, CutRequestId = cutRequestId, Cut = step };
+            this.pendingPathClear = leg with
+            {
+                CutsSoFar = hop,
+                CutRequestId = cutRequestId,
+                Cut = step,
+                ChargedStaminaSpent = leg.ChargedStaminaSpent + step.Decision.StaminaCharge,
+            };
             return true;
         }
         if (cut.State == ExecutionState.Succeeded)
         {
-            // The tile's own outcome already held - it was bare before the swing - so the route is that much more open and
+            // The tile's own outcome already held or landed synchronously - so the route is that much more open and
             // the walk continues on this tick.
-            this.ResumePathClearWalk(leg with { CutsSoFar = hop }, step, cutRequestId, evidence);
+            this.ResumePathClearWalk(
+                leg with { CutsSoFar = hop, ChargedStaminaSpent = leg.ChargedStaminaSpent + step.Decision.StaminaCharge },
+                step,
+                cutRequestId,
+                evidence);
             return true;
         }
 
@@ -236,7 +309,7 @@ internal sealed partial class ExecutionManager
             leg.Walk.ExecutionId,
             ExecutionState.Failed,
             PathClearRefusalCode(cut.ReasonCode),
-            $"path_clear_cut={cut.State.ToWireValue()}:{cut.ReasonCode};path_clear_leg={PathClearLegWord(leg.Kind)};blocker={step.Describe()};cut_request={cutRequestId};hop={hop.ToString(CultureInfo.InvariantCulture)};{cut.Evidence};route={evidence}");
+            $"path_clear_cut={cut.State.ToWireValue()}:{cut.ReasonCode};path_clear_leg={PathClearLegWord(leg.Kind)};blocker={step.Describe()};clearer={step.Decision.ClearerAction};cut_request={cutRequestId};hop={hop.ToString(CultureInfo.InvariantCulture)};{cut.Evidence};route={evidence}");
         return true;
     }
 

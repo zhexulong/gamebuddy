@@ -906,6 +906,7 @@ public static partial class BridgeProtocol
     private static bool IsValidBodyProgramCandidate(BridgeBodyProgramCandidate? candidate) => candidate is not null
         && BodyProgramValidation.IsIdentifier(candidate.ProgramId)
         && (candidate.Priority is null || IsBodyProgramPriority(candidate.Priority))
+        && (candidate.ClearPathKinds is null || PathClearancePolicy.TryParseAllowedOccupants(candidate.ClearPathKinds, out _, out _))
         && candidate.Nodes is { Count: >= 1 and <= BodyProgramValidation.MaximumNodes }
         && candidate.Nodes.All(node => node is not null
             && BodyProgramValidation.IsIdentifier(node.NodeId)
@@ -1264,7 +1265,7 @@ private static bool IsValidBodyProgramEvent(BridgeBodyProgramEvent? @event) => @
         new(candidate.ProgramId, candidate.Nodes.Select(node => new BridgeBodyProgramCandidateNode(
             node.NodeId, node.ActionId, node.Arguments, node.DependsOn,
             node.Bindings.ToDictionary(pair => pair.Key, pair => new BridgeBodyProgramBinding(pair.Value.ProducerNodeId, pair.Value.FactName), StringComparer.Ordinal))).ToArray(),
-            candidate.Priority == BodyProgramPriority.Normal ? null : ToWireValue(candidate.Priority));
+            candidate.Priority == BodyProgramPriority.Normal ? null : ToWireValue(candidate.Priority), candidate.ClearPathKinds);
 
     private static string ToWireValue(this BodyProgramPriority priority) => priority switch
     {
@@ -1373,9 +1374,10 @@ private static bool IsValidBodyProgramEvent(BridgeBodyProgramEvent? @event) => @
     private static bool TryReadBodyProgramCandidate(JsonElement value, out ActionProgramCandidate? candidate)
     {
         candidate = null;
-        if (value.ValueKind != JsonValueKind.Object || !HasExactPropertiesOrOptional(value, new[] { "programId", "nodes" }, new[] { "priority" })
+        if (value.ValueKind != JsonValueKind.Object || !HasExactPropertiesOrOptional(value, new[] { "programId", "nodes" }, new[] { "priority", "clearPathKinds" })
             || value.GetProperty("programId").ValueKind != JsonValueKind.String
             || !IsOpaqueId(value.GetProperty("programId").GetString())
+            || !TryReadOptionalClearPathKinds(value, out string? clearPathKinds)
             || !TryParseBodyProgramPriority(value, out BodyProgramPriority priority)
             || value.GetProperty("nodes").ValueKind != JsonValueKind.Array
             || value.GetProperty("nodes").GetArrayLength() is < 1 or > BodyProgramValidation.MaximumNodes)
@@ -1395,10 +1397,7 @@ private static bool IsValidBodyProgramEvent(BridgeBodyProgramEvent? @event) => @
                 return false;
             nodes.Add(new ActionProgramCandidateNode(nodeId!, actionId!, arguments!, dependsOn!, bindings!) { OrderedAfter = orderedAfter });
         }
-        candidate = new ActionProgramCandidate(value.GetProperty("programId").GetString()!, Array.AsReadOnly(nodes.ToArray()))
-        {
-            Priority = priority,
-        };
+        candidate = new ActionProgramCandidate(value.GetProperty("programId").GetString()!, Array.AsReadOnly(nodes.ToArray())) { Priority = priority, ClearPathKinds = clearPathKinds };
         return true;
     }
 

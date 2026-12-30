@@ -822,8 +822,7 @@ test("the real tree is measured, and every red it reports is named", { skip: DEC
   // reads it now - so the list itself is the reading.
   assert.deepEqual(report.consumption.withoutConsumer, [
     "ArtifactSpotFarmSourceCount", "PresentationLocale", "CurrentToolSlotItem", "FixedInteractionPointsOmitted",
-    "SoilTilesOmitted", "DiscoveryExclusions", "DiscoveryExclusionsOmitted", "SeedSupplyTargetsOmitted",
-    "WorldObjectTargetsOmitted",
+    "SoilTilesOmitted", "DiscoveryExclusions", "DiscoveryExclusionsOmitted", "SeedSupplyTargetsOmitted", "WorldObjectTargetsOmitted", "LocationId",
   ]);
   assert.deepEqual(report.consumption.unclassified, []);
 
@@ -848,7 +847,7 @@ test("the real tree is measured, and every red it reports is named", { skip: DEC
   // population fell by two because the snapshot publishes two fewer families, not because a published family stopped
   // being classified: the four buckets are every row the `record` declares, which is asserted below.
   assert.deepEqual(report.quadrant.counts, {
-    local: 43, mapFixed: 19, actorOwned: 18, undeclared: 0, mapFixedUntargeted: 8,
+    local: 45, mapFixed: 19, actorOwned: 16, undeclared: 0, mapFixedUntargeted: 8,
     red: 0, baselined: 0, ungranted: 0,
   });
   assert.equal(report.quadrant.population, 80);
@@ -1874,9 +1873,9 @@ test("the field-level section on the real tree: every decision read is a row fie
   // A READ OF THE ROW'S OWN SUBJECT IS CARRIED BY THE ROW'S EXISTENCE, so `crop` on a crop row is the row's subject, and
   // the object rows' `probe`/`target` are theirs. What remains baselined is three reads: those two, and `water_crop`'s
   // `needsWatering`, whose answer `watered` already publishes under another spelling.
-  assert.deepEqual(report.fieldLevel.counts, { readMembers: 16, carried: 13, absent: 3, red: 0, baselined: 3 });
+  assert.deepEqual(report.fieldLevel.counts, { readMembers: 17, carried: 13, absent: 4, red: 0, baselined: 4 });
   assert.equal(report.fieldLevel.handlers, report.postconditionMutations.handlers);
-  assert.equal(report.fieldLevel.handlersWithReads, 9);
+  assert.equal(report.fieldLevel.handlersWithReads, 10);
   assert.equal(report.fieldLevel.unparsed.length, 93);
   assert.ok(report.fieldLevel.unparsed.every((entry) => entry.reason.length > 0));
   assert.ok(
@@ -1899,6 +1898,7 @@ test("the field-level section on the real tree: every decision read is a row fie
   assert.deepEqual(readings, {
     break_container: [["probe", null]],
     clear_hoedirt: [["crop", "crop"]],
+    clear_twig: [["target", null]],
     cut_weeds: [["IsWeeds", "isWeeds"]],
     fertilize_tile: [["CanApplyFertilizer", "canApplyFertilizer"]],
     machine_inspect: [["GetMachineData", "machineData"]],

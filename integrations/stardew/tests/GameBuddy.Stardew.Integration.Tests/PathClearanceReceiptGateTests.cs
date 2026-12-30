@@ -49,8 +49,8 @@ public sealed class PathClearanceReceiptGateTests
             .GetProperty("IsWorldReady", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static)!
             .GetGetMethod()!.GetMethodBody()!.GetILAsByteArray()!, 1))!;
 
-    /// <summary>Every occupant the whitelist names, so a chain built here is a chain production would accept.</summary>
-    private static string WhitelistedOccupant => PathClearancePolicy.Whitelist()[0];
+    /// <summary>The default allowed occupant, so a chain built here is a chain production would accept.</summary>
+    private static string WhitelistedOccupant => PathClearancePolicy.DefaultAllowedOccupants[0];
 
     private static PathClearStep Permitted(int x, int y, string kind) =>
         new(x, y, kind, new PathClearanceDecision(true, "permitted"));
@@ -199,40 +199,41 @@ public sealed class PathClearanceReceiptGateTests
     }
 
     /// <summary>
-    /// The one place a walk can take an occupant out of the world is a `cut_weeds` REQUEST, and it is asked only after the
-    /// search has been re-run over the world the body is standing in: the hop below names that request and nothing else, so
-    /// the receipt count and the cleared count are one number.
+    /// The one place a walk can take an occupant out of the world dispatches the resolved clearer action's own local
+    /// request (which mints the receipt), never editing the world directly. Its tile is the fresh search's head, resolved
+    /// over the live world on the tick the body stands beside it - not a position in a chain computed before the walk.
     /// </summary>
     [Fact]
-    public void TheOnlySiteAWalkCanClearFromIsTheCutWeedsRequest()
+    public void TheOnlySiteAWalkCanClearFromDispatchesTheResolvedClearerRequests()
     {
         string source = File.ReadAllText(RepositorySourcePath(
             Path.Combine("integrations", "stardew", "farmhandexecutioncontroller.pathclear.cs")));
-        // source-invariant: the path-clear hop is the only site in this file that dispatches a clearing action, and it
-        // dispatches `cut_weeds` through the action's own request (which mints the receipt), never by editing the world.
-        // Its tile is the FRESH search's head, resolved over the live world on the tick the body stands beside it - not a
-        // position in a chain computed before the walk started.
-        // source-expiry: revisit if the hop is moved out of `TryContinuePathClear` or if another clearing action is added to
-        // the walk's whitelist (`PathClearancePolicy.Action` is the one name it may dispatch).
+        // source-invariant: the path-clear hop is the only site that dispatches a clearing action, and it dispatches
+        // only the four locally supported clearer requests resolved by PathClearancePolicy.
+        // source-expiry: revisit if the hop is moved out of `TryContinuePathClear` or if the supported clearer map grows.
         int hop = source.IndexOf("private bool TryContinuePathClear(", StringComparison.Ordinal);
         hop.Should().BeGreaterThanOrEqualTo(0);
         int end = source.IndexOf("private void ContinuePathClearAfterCut(", hop, StringComparison.Ordinal);
         end.Should().BeGreaterThan(hop);
         string body = source[hop..end];
 
-        body.Should().Contain("RequestLocalCutWeeds(",
-            "the cut is the action's own request, which is what mints the receipt the caller reads");
-        body.Should().Contain("ResolvePathClearance(",
-            "and the tile it cuts is asked of the live world at that moment, never read off a list built before the walk");
+        foreach (string request in new[]
+                 {
+                     "RequestLocalCutWeeds(", "RequestLocalBreakRockSource(", "RequestLocalClearTwig(", "RequestLocalCutGrass(",
+                 })
+        {
+            CountOccurrences(body, request).Should().Be(
+                1,
+                $"the hop dispatches `{request}` exactly once for the resolved clearer action, so every cleared tile has a receipt");
+        }
+        body.Should().Contain("ResolvePathClearanceFor(",
+            "the tile it clears is asked of the live world at that moment, never read off a list built before the walk");
         body.Should().Contain("PathClearancePolicy.PlanChain(",
             "the number of tiles this walk may cut is the conservation's answer, not a second count kept beside it");
         foreach (string forbidden in new[] { "objects.Remove", "terrainFeatures.Remove", "resourceClumps.Remove", ".Clear();" })
             body.Should().NotContain(
                 forbidden,
-                $"`{forbidden}` would edit the world without a cut_weeds receipt: a cleared tile with no receipt is a silent edit");
-        CountOccurrences(body, "RequestLocalCutWeeds(").Should().Be(
-            1,
-            "one tile, one request: the hop asks for exactly one cut per tile it counts, so K tiles are K receipts");
+                $"`{forbidden}` would edit the world without an action receipt: a cleared tile with no receipt is a silent edit");
     }
 
     /// <summary>`move_to_tile` through the real manager over a real corridor, answered with the receipt's own evidence.</summary>
@@ -249,7 +250,7 @@ public sealed class PathClearanceReceiptGateTests
         try
         {
             var publication = FarmhandCapabilityPublication.Initial(
-                new HashSet<string>(StringComparer.Ordinal) { "move_to_tile", PathClearancePolicy.Action });
+                new HashSet<string>(StringComparer.Ordinal) { "move_to_tile", "cut_weeds" });
             var executions = new ExecutionManager(new DummyMonitor(), () => publication, executionScope: null);
             LocalExecutionReceipt receipt = executions.RequestLocalMove(
                 $"req_path_clear_{clearPathWeeds}_{maxPathClears}",

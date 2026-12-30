@@ -960,7 +960,6 @@ string? bodyProgramUnavailableReason = null,
         return true;
     }
 
-
     /// <summary>
     /// Authenticated durable accept/reject of one Body Program candidate. The
     /// Mod-owned journal authority is the only admission: success means the
@@ -973,6 +972,7 @@ string? bodyProgramUnavailableReason = null,
         if (!IsAuthenticated(generation, out reasonCode) || !IsValidEnvelope(envelope, "program_submit", out reasonCode)) return false;
         if (!this.actionRouter.IsOnOwnerThread) { reasonCode = "game_thread_required"; return false; }
         if (this.bodyProgramAuthority is null) { reasonCode = this.bodyProgramUnavailableReason ?? "body_program_unavailable"; return false; }
+        if (envelope!.Payload.ClearPathKinds is { } clearPathKinds && !this.executions.TryApplyPathClearanceAllowedOccupants(clearPathKinds, out reasonCode, out _)) return false;
         BodyProgramSubmitResult result = this.bodyProgramAuthority.Submit(envelope!.Payload, this.EnabledBodyProgramActionIds());
         response = Reply("program_submit_result", envelope.CorrelationId,
             new BridgeBodyProgramSubmitResult(ToWire(result.Code), ToBridgeVerification(result.Verification), ToBridgeSnapshot(result.Snapshot)));

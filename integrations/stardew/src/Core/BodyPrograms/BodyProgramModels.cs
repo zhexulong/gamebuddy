@@ -91,7 +91,8 @@ public enum BodyProgramPriority
 public sealed record ActionProgramCandidate(
     string ProgramId,
     IReadOnlyList<ActionProgramCandidateNode> Nodes,
-    BodyProgramPriority Priority = BodyProgramPriority.Normal);
+    BodyProgramPriority Priority = BodyProgramPriority.Normal,
+    string? ClearPathKinds = null);
 public sealed record ActionProgramCandidateNode(string NodeId, string ActionId, IReadOnlyDictionary<string, BodyProgramRuntimeValue> Arguments,
     IReadOnlyList<string> DependsOn, IReadOnlyDictionary<string, ActionProgramBinding> Bindings)
 {

@@ -171,6 +171,7 @@ public sealed class ActionSurfaceDeterministicMatrixTests
             "choice" => "confirm",
             "expectedSkill" or "expectedLevel" => 1,
             "clearPathWeeds" => false,
+            "clearPathKinds" => "weed",
             "destination" => new BridgeNavigationDestinationSelector("label", "Farm", null),
             _ => argument.Type switch
             {

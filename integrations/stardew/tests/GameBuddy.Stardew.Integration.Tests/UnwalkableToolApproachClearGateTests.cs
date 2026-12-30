@@ -36,7 +36,7 @@ public sealed class UnwalkableToolApproachClearGateTests
         world.PlaceWeed(FirstWeedX, Row);
         world.PlaceWeed(SecondWeedX, Row);
         world.StandAt(ActorX, Row);
-        ExecutionManager manager = world.NewExecutionManager(actionId, PathClearancePolicy.Action);
+        ExecutionManager manager = world.NewExecutionManager(actionId, "cut_weeds");
         using ToolSwingProcessScope swingScope = ToolSwingProcessScope.Create();
         string requestId = $"req_unwalkable_{actionId}_{suffix}";
 
@@ -88,15 +88,16 @@ public sealed class UnwalkableToolApproachClearGateTests
     }
 
     [Fact]
-    public void AnUnwalkableToolTargetStopsAtANonCutWeedsBlockerWithoutClearingIt()
+    public void AnUnwalkableToolTargetBehindAOneHitStoneClearsItViaBreakRockAndReachesItsGoal()
     {
-        using ToolApproachClearStepTests.CorridorWorld corridor = ToolApproachClearStepTests.CorridorWorld.Create();
+        using PathClearanceContentCorridor corridor = PathClearanceContentCorridor.Create(Row);
         TargetFamilyWorld world = corridor.World;
         PrepareTarget(world, "refill_watering_can", TargetX, Row);
+        world.PutToolInPackSlot(2, typeof(Pickaxe), "(T)Pickaxe", upgradeLevel: 0);
         world.PlaceRock(FirstWeedX, Row, durability: 1);
         world.StandAt(ActorX, Row);
-        ExecutionManager manager = world.NewExecutionManager("refill_watering_can", PathClearancePolicy.Action);
-        using ToolSwingProcessScope swingScope = ToolSwingProcessScope.Create();
+        ExecutionManager manager = corridor.Manager("refill_watering_can", "break_rock");
+        using ToolSwingProcessScope swingScope = ToolSwingProcessScope.Create(preserveContent: true);
         const string requestId = "req_unwalkable_refill_stone";
 
         LocalExecutionReceipt accepted = Request(manager, "refill_watering_can", requestId, TargetX, Row);
@@ -104,13 +105,134 @@ public sealed class UnwalkableToolApproachClearGateTests
         Field(accepted.Evidence!, "clear_step").Should().Be($"rock@{FirstWeedX},{Row}");
 
         ArriveAt(world, manager, FirstWeedX - 1, Row);
-        LocalExecutionReceipt settled = Receipt(manager, requestId);
-        settled.State.Should().Be(ExecutionState.Failed, settled.Evidence);
-        settled.ReasonCode.Should().Be(StardewBodyController.ClearStepBlockedReasonCode);
-        settled.Evidence.Should().Contain($"blocker_occupant=stone@{FirstWeedX},{Row}");
-        manager.TryGetReceipt(CutId(requestId, 1), out _).Should().BeFalse(
-            "the approach path-clear only cuts the action the clear surface permits");
-        world.Farm.objects.ContainsKey(new Vector2(FirstWeedX, Row)).Should().BeTrue();
+        LocalExecutionReceipt cut = Cut(manager, requestId, 1);
+        cut.State.Should().Be(ExecutionState.Succeeded, cut.Evidence);
+        cut.ReasonCode.Should().Be("rock_source_broken", cut.Evidence);
+        cut.Evidence.Should().Contain("tool=pickaxe");
+        world.Farm.objects.ContainsKey(new Vector2(FirstWeedX, Row)).Should().BeFalse("break_rock removed the stone");
+        LocalExecutionReceipt resumed = Receipt(manager, requestId);
+        resumed.State.Should().Be(ExecutionState.Accepted, resumed.Evidence);
+        Field(resumed.Evidence!, "cut").Should().Be($"stone@{FirstWeedX},{Row}");
+        Field(resumed.Evidence!, "path_clear_leg").Should().Be("approach");
+        Field(resumed.Evidence!, "resumed").Should().Be("true");
+
+        StandOn(world, GoalTileX, Row);
+        manager.Update();
+        LocalExecutionReceipt finalReceipt = Receipt(manager, requestId);
+        finalReceipt.State.Should().Be(ExecutionState.Accepted, finalReceipt.Evidence);
+        finalReceipt.ReasonCode.Should().NotBe(StardewBodyController.ClearStepBlockedReasonCode);
+        finalReceipt.ReasonCode.Should().NotStartWith("no_reachable_approach");
+        ((int)world.Actor.Tile.X, (int)world.Actor.Tile.Y).Should().Be((GoalTileX, Row));
+    }
+
+    [Fact]
+    public void AnUnwalkableToolTargetBehindAOneHitTwigClearsItViaClearTwigAndReachesItsGoal()
+    {
+        using PathClearanceContentCorridor corridor = PathClearanceContentCorridor.Create(Row);
+        TargetFamilyWorld world = corridor.World;
+        PrepareTarget(world, "refill_watering_can", TargetX, Row);
+        world.PutToolInPackSlot(2, typeof(Axe), "(T)Axe", upgradeLevel: 0);
+        StardewValley.Object twig = world.PlaceObjectAt(FirstWeedX, Row, "(O)294", name: "Twig", category: -999);
+        twig.Type = "Crafting";
+        world.StandAt(ActorX, Row);
+        ExecutionManager manager = corridor.Manager("refill_watering_can", "clear_twig");
+        using ToolSwingProcessScope swingScope = ToolSwingProcessScope.Create(preserveContent: true);
+        const string requestId = "req_unwalkable_refill_twig";
+
+        LocalExecutionReceipt accepted = Request(manager, "refill_watering_can", requestId, TargetX, Row);
+        accepted.State.Should().Be(ExecutionState.Accepted, accepted.Evidence);
+        Field(accepted.Evidence!, "clear_step").Should().Be($"twig@{FirstWeedX},{Row}");
+
+        ArriveAt(world, manager, FirstWeedX - 1, Row);
+        LocalExecutionReceipt cut = Cut(manager, requestId, 1);
+        cut.State.Should().Be(ExecutionState.Succeeded, cut.Evidence);
+        cut.ReasonCode.Should().Be("placed_item_removed", cut.Evidence);
+        cut.Evidence.Should().Contain("tool_kind=axe");
+        world.Farm.objects.ContainsKey(new Vector2(FirstWeedX, Row)).Should().BeFalse("clear_twig removed the twig");
+        LocalExecutionReceipt resumed = Receipt(manager, requestId);
+        resumed.State.Should().Be(ExecutionState.Accepted, resumed.Evidence);
+        Field(resumed.Evidence!, "cut").Should().Be($"twig@{FirstWeedX},{Row}");
+        Field(resumed.Evidence!, "path_clear_leg").Should().Be("approach");
+        Field(resumed.Evidence!, "resumed").Should().Be("true");
+
+        StandOn(world, GoalTileX, Row);
+        manager.Update();
+        LocalExecutionReceipt finalReceipt = Receipt(manager, requestId);
+        finalReceipt.State.Should().Be(ExecutionState.Accepted, finalReceipt.Evidence);
+        finalReceipt.ReasonCode.Should().NotBe(StardewBodyController.ClearStepBlockedReasonCode);
+        finalReceipt.ReasonCode.Should().NotStartWith("no_reachable_approach");
+        ((int)world.Actor.Tile.X, (int)world.Actor.Tile.Y).Should().Be((GoalTileX, Row));
+    }
+
+    [Fact]
+    public void AnUnwalkableToolTargetBehindAMultiHitStoneOrLowStaminaBlockerStopsCleanlyAtClearStepBlocked()
+    {
+        using (ToolApproachClearStepTests.CorridorWorld corridor = ToolApproachClearStepTests.CorridorWorld.Create())
+        {
+            TargetFamilyWorld world = corridor.World;
+            PrepareTarget(world, "refill_watering_can", TargetX, Row);
+            world.PutToolInPackSlot(2, typeof(Pickaxe), "(T)Pickaxe", upgradeLevel: 0);
+            world.PlaceRock(FirstWeedX, Row, durability: 2);
+            world.StandAt(ActorX, Row);
+            ExecutionManager manager = world.NewExecutionManager("refill_watering_can", "break_rock");
+            const string requestId = "req_unwalkable_refill_multihit";
+            LocalExecutionReceipt accepted = Request(manager, "refill_watering_can", requestId, TargetX, Row);
+            accepted.Evidence.Should().Contain("clear_step_approach=true", $"accepted was {accepted.State}/{accepted.ReasonCode} {accepted.Evidence}");
+
+            ArriveAt(world, manager, FirstWeedX - 1, Row);
+            LocalExecutionReceipt settled = Receipt(manager, requestId);
+            settled.State.Should().Be(ExecutionState.Failed, settled.Evidence);
+            settled.ReasonCode.Should().Be(StardewBodyController.ClearStepBlockedReasonCode);
+            settled.Evidence.Should().Contain($"blocker_occupant=stone@{FirstWeedX},{Row}");
+            settled.Evidence.Should().Contain($"path_clear_refusal={PathClearancePolicy.MultiHitNotPermitted}");
+            settled.Evidence.Should().Contain("clearer=break_rock;required_tool=pickaxe");
+            manager.TryGetReceipt(CutId(requestId, 1), out _).Should().BeFalse("multi-hit stones are refused by default");
+            world.Farm.objects.ContainsKey(new Vector2(FirstWeedX, Row)).Should().BeTrue();
+        }
+
+        using (ToolApproachClearStepTests.CorridorWorld corridor = ToolApproachClearStepTests.CorridorWorld.Create())
+        {
+            TargetFamilyWorld world = corridor.World;
+            PrepareTarget(world, "refill_watering_can", TargetX, Row);
+            world.PutToolInPackSlot(2, typeof(Pickaxe), "(T)Pickaxe", upgradeLevel: 0);
+            world.PlaceRock(FirstWeedX, Row, durability: 1);
+            world.Actor.Stamina = 32f;
+            world.StandAt(ActorX, Row);
+            ExecutionManager manager = world.NewExecutionManager("refill_watering_can", "break_rock");
+            const string requestId = "req_unwalkable_refill_low_stamina";
+            Request(manager, "refill_watering_can", requestId, TargetX, Row).State.Should().Be(ExecutionState.Accepted);
+
+            ArriveAt(world, manager, FirstWeedX - 1, Row);
+            LocalExecutionReceipt settled = Receipt(manager, requestId);
+            settled.State.Should().Be(ExecutionState.Failed, settled.Evidence);
+            settled.ReasonCode.Should().Be(StardewBodyController.ClearStepBlockedReasonCode);
+            settled.Evidence.Should().Contain($"path_clear_refusal={PathClearancePolicy.BelowStaminaFloor}");
+            settled.Evidence.Should().Contain("clearer=break_rock;required_tool=pickaxe");
+            manager.TryGetReceipt(CutId(requestId, 1), out _).Should().BeFalse("the hard stamina floor refuses before any swing");
+            world.Farm.objects.ContainsKey(new Vector2(FirstWeedX, Row)).Should().BeTrue();
+        }
+
+        using (ToolApproachClearStepTests.CorridorWorld corridor = ToolApproachClearStepTests.CorridorWorld.Create())
+        {
+            TargetFamilyWorld world = corridor.World;
+            PrepareTarget(world, "refill_watering_can", TargetX, Row);
+            world.MakeWall(FirstWeedX, Row);
+            world.PlaceGrass(FirstWeedX, Row);
+            world.StandAt(ActorX, Row);
+            ExecutionManager manager = world.NewExecutionManager("refill_watering_can", "cut_grass");
+            const string requestId = "req_unwalkable_refill_grass_default";
+            Request(manager, "refill_watering_can", requestId, TargetX, Row).State.Should().Be(ExecutionState.Accepted);
+
+            ArriveAt(world, manager, FirstWeedX - 1, Row);
+            LocalExecutionReceipt settled = Receipt(manager, requestId);
+            settled.State.Should().Be(ExecutionState.Failed, settled.Evidence);
+            settled.ReasonCode.Should().Be(StardewBodyController.ClearStepBlockedReasonCode);
+            settled.Evidence.Should().Contain($"blocker_occupant=grass@{FirstWeedX},{Row}");
+            settled.Evidence.Should().Contain($"path_clear_refusal={PathClearancePolicy.ActionDestructive}");
+            settled.Evidence.Should().Contain("clearer=cut_grass;required_tool=scythe");
+            manager.TryGetReceipt(CutId(requestId, 1), out _).Should().BeFalse("grass is destructive and not opted in by default");
+            world.Farm.terrainFeatures.ContainsKey(new Vector2(FirstWeedX, Row)).Should().BeTrue();
+        }
     }
 
     private static void PrepareTarget(TargetFamilyWorld world, string actionId, int x, int y)

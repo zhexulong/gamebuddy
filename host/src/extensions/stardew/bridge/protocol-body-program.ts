@@ -4,10 +4,11 @@
  * `BodyProgramValidationRules` so no circular dependency exists.
  */
 
-import { readDestinationSelector } from "./protocol-observe-navigation.js";
 import type { BodyProgramPriority } from "../../../bridge-protocol/program-node-vocabulary.js";
+import { readDestinationSelector } from "./protocol-observe-navigation.js";
 
 export type { BodyProgramPriority };
+
 import {
   hasExactKeys,
   hasExactKeysOrOptional,
@@ -37,7 +38,22 @@ export type BodyProgramCandidateRequest = Readonly<{
   programId: string;
   nodes: readonly BodyProgramNode[];
   priority?: BodyProgramPriority;
+  clearPathKinds?: string;
 }>;
+
+export const CLEAR_PATH_KIND_TOKENS: readonly string[] = Object.freeze(["weed", "stone", "twig", "grass"]);
+
+/** Whether `clearPathKinds` is a supported comma-separated allowlist (or empty/`none` to disable auto-clearing). */
+export function isValidClearPathKindsSpec(value: unknown): boolean {
+  if (typeof value !== "string" || value.length > 128) return false;
+  const trimmed = value.trim();
+  if (trimmed.length === 0 || trimmed === "none") return true;
+  for (const raw of trimmed.split(",")) {
+    const token = raw.trim();
+    if (token.length === 0 || token === "none" || !CLEAR_PATH_KIND_TOKENS.includes(token)) return false;
+  }
+  return true;
+}
 export type BodyProgramStatusRequest = Readonly<{ programId?: string }>;
 export type BodyProgramStopRequest = Readonly<{ programId: string; stopEpoch: number }>;
 export type BodyProgramReprioritizeRequest = Readonly<{ programId: string; priority: BodyProgramPriority }>;
@@ -167,13 +183,17 @@ export function validateBodyProgramCandidate(
   rules: Pick<BodyProgramValidationRules, "maxNodes" | "maxBindingsPerNode">,
 ): string | null {
   if (
-    !(hasExactKeysOrOptional(value, ["programId", "nodes"], ["priority"]) && isOpaqueId(value.programId)) ||
+    !(
+      hasExactKeysOrOptional(value, ["programId", "nodes"], ["priority", "clearPathKinds"]) &&
+      isOpaqueId(value.programId)
+    ) ||
     (value.priority !== undefined && !isBodyProgramPriority(value.priority)) ||
     !Array.isArray(value.nodes) ||
     value.nodes.length < 1 ||
     value.nodes.length > rules.maxNodes
   )
     return "invalid_body_program_request";
+  if (value.clearPathKinds !== undefined && !isValidClearPathKindsSpec(value.clearPathKinds)) return "invalid_args";
   return value.nodes.every((node) => isBodyProgramNode(node, rules.maxBindingsPerNode))
     ? null
     : "invalid_body_program_request";

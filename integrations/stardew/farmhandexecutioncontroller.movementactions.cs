@@ -61,10 +61,23 @@ internal sealed partial class ExecutionManager
         $"reached={(actor == requested ? "requested" : "adjacent")};requested={requested.X},{requested.Y};"
         + $"actor={actor.X},{actor.Y};within_range_of_request={(withinRangeOfRequest ? "true" : "false")}";
 
-    public LocalExecutionReceipt RequestLocalMove(string requestId, Vector2 targetTile, long? requestedDeadlineMs = null, bool allowAdjacentArrival = false, bool? clearPathWeeds = null, int? maxPathClears = null)
+    public LocalExecutionReceipt RequestLocalMove(string requestId, Vector2 targetTile, long? requestedDeadlineMs = null, bool allowAdjacentArrival = false, bool? clearPathWeeds = null, int? maxPathClears = null, string? clearPathKinds = null)
     {
         if (this.receiptsByRequestId.TryGetValue(requestId, out LocalExecutionReceipt? existing))
             return existing;
+
+        PathClearanceSettings? requestedPathClearance = null;
+        if (clearPathKinds is not null)
+        {
+            if (!PathClearancePolicy.TryParseAllowedOccupants(clearPathKinds, out IReadOnlyList<string>? parsedKinds, out string? refusedToken))
+                return this.RememberTerminal(
+                    requestId,
+                    Guid.NewGuid().ToString("N"),
+                    ExecutionState.Rejected,
+                    "invalid_args",
+                    $"clearPathKinds={clearPathKinds};refused_occupant={refusedToken ?? "none"};supported={string.Join(",", PathClearancePolicy.SupportedOccupants)}");
+            requestedPathClearance = this.pathClearanceSettings.WithAllowedOccupants(parsedKinds!);
+        }
 
         this.revision++;
         if (!this.TryGetBoundActor(out Farmer? boundActor, out string scopeReason) || boundActor is null)
@@ -97,6 +110,8 @@ internal sealed partial class ExecutionManager
         string executionId = Guid.NewGuid().ToString("N");
         if (Game1.player.currentLocation is not { } moveLocation)
             return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, "location_unavailable", null);
+        if (requestedPathClearance is not null)
+            this.pathClearanceSettings = requestedPathClearance;
         // A COORDINATE ON ANOTHER MAP IS NOT A WALK. `move_to_tile(64,14)` from `FarmHouse(3,11)` named the farmhouse's
         // own door as the FARM spells it, and the answer was `target_not_addressable;target_on_map=false` - true, and
         // silent about where the number came from (round82). The map that declares the tile as its door leading back

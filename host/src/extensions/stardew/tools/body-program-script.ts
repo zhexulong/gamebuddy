@@ -30,11 +30,6 @@ import {
 import { planNearestOrder, planPathLength, planShortestOrder } from "./body-program-path-order.js";
 import { planSecondSowRefusal } from "./body-program-planting.js";
 import {
-  planWaterActionPopulation,
-  planWaterProviderNode,
-  WATERING_CAN_CLAIM_CATEGORY,
-} from "./body-program-water-dependency.js";
-import {
   MAX_REPORTED_PLAN_CALLS,
   type PlanAcceptedStep,
   type PlanCallAccount,
@@ -60,6 +55,11 @@ import {
   planSelectedReadRefusal,
   recordPlanSnapshotRead,
 } from "./body-program-script-reads.js";
+import {
+  planWaterActionPopulation,
+  planWaterProviderNode,
+  WATERING_CAN_CLAIM_CATEGORY,
+} from "./body-program-water-dependency.js";
 import { type PlanRefusalAnswer, planRefusalAnswer } from "./plan-refusal-shape.js";
 import { planWaterBudget as readWaterBudget } from "./plan-water-budget.js";
 
@@ -1579,7 +1579,7 @@ function planExampleCharge(action: "till_soil" | "water_crop"): string {
  * became a 283-character input header, then 6,555 after the 2026-12-24 plan-work description ablation moved the
  * frozen-snapshot detail to the accepted plan answer and the status/per-tile lists to their owning tools.
  */
-export const GAME_PROSE_PAIR_BUDGET_CHARS = 6555;
+export const GAME_PROSE_PAIR_BUDGET_CHARS = 6571;
 
 /*
  * THE TWO NUMBERS A HELD `stardew_plan_work` TURN IS BOUNDED BY: `PLAN_SELF_WAIT_BUDGET_MS` is the SILENCE window (one

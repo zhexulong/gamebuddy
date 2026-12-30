@@ -1668,6 +1668,9 @@ public sealed class BridgeExecutionArgs
     /// </summary>
     public int? MaxPathClears { get; init; }
 
+    /// <summary>Optional runtime override of auto-clearable occupant kinds (`weed,stone,twig,grass`, or `none`/empty).</summary>
+    public string? ClearPathKinds { get; init; }
+
     [JsonExtensionData]
     public Dictionary<string, JsonElement>? AdditionalProperties { get; init; }
 }
@@ -2113,7 +2116,8 @@ public sealed record BridgeWorldMapEntry(
 public sealed record BridgeBodyProgramCandidate(
     string ProgramId,
     IReadOnlyList<BridgeBodyProgramCandidateNode> Nodes,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Priority = null
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Priority = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ClearPathKinds = null
 );
 
 public sealed record BridgeBodyProgramCandidateNode(

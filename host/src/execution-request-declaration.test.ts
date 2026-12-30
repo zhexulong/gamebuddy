@@ -129,7 +129,7 @@ const VALID_ARGS: Readonly<Record<ExecutionRequest["action"], Readonly<Record<st
   // The walk's two authorisation names are part of the action's declared argument set (`ResolvedAtExecution`), so the
   // fixture names them: a fixture that carried only the coordinates is how the set silently shrank (MEASURED 2026-12-07,
   // `b5b76d486`).
-  move_to_tile: { ...TILE, clearPathWeeds: true, maxPathClears: 2 },
+  move_to_tile: { ...TILE, clearPathWeeds: true, maxPathClears: 2, clearPathKinds: "weed,stone" },
   navigate_to_destination: { destination: { kind: "label", label: "Farm" } },
   equip_tool: { tool: "axe" },
   travel: TILE,

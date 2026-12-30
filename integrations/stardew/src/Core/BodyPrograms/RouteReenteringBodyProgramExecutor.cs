@@ -231,6 +231,7 @@ public sealed class RouteReenteringBodyProgramExecutor : IBodyProgramNodeExecuto
         BridgeNavigationDestinationSelector? destination = null;
         bool? clearPathWeeds = null;
         int? maxPathClears = null;
+        string? clearPathKinds = null;
         // Admission validates the KIND of every canonical value, not that an integer fits the wire's
         // int32 members, and an argument that silently fails to project is not a refusal: the handler
         // reads `?? 0` and acts on slot 0. So an out-of-range integer fails the whole projection closed
@@ -282,6 +283,9 @@ public sealed class RouteReenteringBodyProgramExecutor : IBodyProgramNodeExecuto
                     break;
                 case "clearPathWeeds" when value.Kind == BodyProgramArgumentKind.Boolean && bool.TryParse(value.CanonicalValue, out bool parsedClearPathWeeds):
                     clearPathWeeds = parsedClearPathWeeds;
+                    break;
+                case "clearPathKinds" when value.Kind == BodyProgramArgumentKind.String:
+                    clearPathKinds = value.CanonicalValue;
                     break;
                 case "expectedSkill" when value.Kind == BodyProgramArgumentKind.Integer && long.TryParse(value.CanonicalValue, out long parsedExpectedSkill):
                     expectedSkill = (int)parsedExpectedSkill;
@@ -360,6 +364,13 @@ public sealed class RouteReenteringBodyProgramExecutor : IBodyProgramNodeExecuto
             return false;
         }
 
+        if (clearPathKinds is null && canonicalArguments.ContainsKey("clearPathKinds"))
+        {
+            request = null;
+            reasonCode = "invalid_clear_path_kinds";
+            return false;
+        }
+
         request = new BridgeExecutionRequest(
             requestId,
             idempotencyKey,
@@ -376,6 +387,7 @@ public sealed class RouteReenteringBodyProgramExecutor : IBodyProgramNodeExecuto
                 Charge = charge,
                 ClearPathWeeds = clearPathWeeds,
                 MaxPathClears = maxPathClears,
+                ClearPathKinds = clearPathKinds,
                 ExpectedSkill = expectedSkill,
                 ExpectedLevel = expectedLevel,
                 Tool = tool,

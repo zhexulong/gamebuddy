@@ -1690,7 +1690,14 @@ public static class ActionProgramCandidateCodec
         {
             using JsonDocument document = JsonDocument.Parse(json, new JsonDocumentOptions { MaxDepth = 16 });
             JsonElement root = document.RootElement;
-            if (!NoDuplicateKeys(root, 0) || !ExactOrOptional(root, new[] { "programId", "nodes" }, new[] { "priority" }) || root.GetProperty("programId").ValueKind != JsonValueKind.String || root.GetProperty("nodes").ValueKind != JsonValueKind.Array || root.GetProperty("nodes").GetArrayLength() is < 1 or > BodyProgramValidation.MaximumNodes) return false;
+            if (!NoDuplicateKeys(root, 0) || !ExactOrOptional(root, new[] { "programId", "nodes" }, new[] { "priority", "clearPathKinds" }) || root.GetProperty("programId").ValueKind != JsonValueKind.String || root.GetProperty("nodes").ValueKind != JsonValueKind.Array || root.GetProperty("nodes").GetArrayLength() is < 1 or > BodyProgramValidation.MaximumNodes) return false;
+            string? clearPathKinds = null;
+            if (root.TryGetProperty("clearPathKinds", out JsonElement clearPathKindsEl) && clearPathKindsEl.ValueKind != JsonValueKind.Null)
+            {
+                if (clearPathKindsEl.ValueKind != JsonValueKind.String) return false;
+                clearPathKinds = clearPathKindsEl.GetString();
+                if (clearPathKinds is null || !PathClearancePolicy.TryParseAllowedOccupants(clearPathKinds, out _, out _)) return false;
+            }
             BodyProgramPriority priority = BodyProgramPriority.Normal;
             if (root.TryGetProperty("priority", out JsonElement priorityEl))
             {
@@ -1726,6 +1733,7 @@ public static class ActionProgramCandidateCodec
             candidate = new ActionProgramCandidate(root.GetProperty("programId").GetString()!, Array.AsReadOnly(nodes.ToArray()))
             {
                 Priority = priority,
+                ClearPathKinds = clearPathKinds,
             };
             return true;
         }

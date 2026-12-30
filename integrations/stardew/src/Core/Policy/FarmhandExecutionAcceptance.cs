@@ -202,6 +202,11 @@ public static class FarmhandExecutionAcceptance
             // A boolean admits both of its values: what the caller decided is `true` or `false`, and neither is out of
             // range. Presence - not value - is the fact this argument carries, which `Carries` states above.
             ["clearPathWeeds"] = new(args => args.ClearPathWeeds.HasValue, (_, _, _, _) => true),
+            // The runtime allowlist override. The token grammar and supported set live on `PathClearancePolicy`, so the
+            // action surface, the wire validator and the session policy cannot disagree about what may be auto-cleared.
+            ["clearPathKinds"] = new(
+                args => args.ClearPathKinds is not null,
+                (_, _, args, _) => PathClearancePolicy.TryParseAllowedOccupants(args.ClearPathKinds, out _, out _)),
             // A container id is the published opaque identity `BuildContainerTargetId` mints. It is checked
             // with the same grammar as every other opaque id: a caller cannot address a container by naming a
             // tile instead, and the live re-resolution is what decides whether that id still names one.

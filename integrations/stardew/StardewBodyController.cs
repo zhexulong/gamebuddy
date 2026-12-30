@@ -230,7 +230,14 @@ internal sealed partial class StardewBodyController
     /// stopped it and why, in the words of the declaration that refused.
     /// </para>
     /// </summary>
-    internal PathClearance? ResolvePathClearance(Farmer localPlayer, Vector2 target, bool actionAdvertised)
+    internal PathClearance? ResolvePathClearance(
+        Farmer localPlayer,
+        Vector2 target,
+        bool actionAdvertised,
+        PathClearanceSettings? settings = null,
+        int chargedStaminaSpent = 0,
+        Func<string, bool>? actionAdvertisedFor = null,
+        Func<string, bool>? toolAvailableFor = null)
     {
         try
         {
@@ -252,14 +259,32 @@ internal sealed partial class StardewBodyController
                     : null;
                 string occupant = occupancy?.Occupant ?? kind;
                 IReadOnlyList<FarmhandClearingOffer> clearers = ClearingActionSurface.ClearersOf(occupant, FarmhandActionCatalog.Registrations);
+                string? clearerAction = PathClearancePolicy.ClearerActionFor(occupant);
+                bool advertised = clearerAction is null
+                    ? actionAdvertised
+                    : (actionAdvertisedFor ?? (_ => actionAdvertised))(clearerAction);
+                bool toolAvailable = clearerAction is null || (toolAvailableFor ?? (_ => true))(clearerAction);
                 chain.Add(new PathClearStep(
                     x,
                     y,
                     occupant,
-                    PathClearancePolicy.Decide(occupant, occupancy?.StaminaCharge, actionAdvertised, clearers: clearers)));
+                    PathClearancePolicy.Decide(
+                        occupant,
+                        occupancy?.StaminaCharge,
+                        advertised,
+                        clearers: clearers,
+                        settings: settings,
+                        playerStamina: (int)Math.Floor(localPlayer.Stamina),
+                        chargedStaminaSpent: chargedStaminaSpent,
+                        occupantHits: occupancy?.Hits ?? 1,
+                        toolAvailable: toolAvailable)));
             }
 
-            return new PathClearance(chain, ClearingEvidence.DescribeClearChain(plan, resolution.KindAt));
+            string? evidence = ClearingEvidence.DescribeClearChain(plan, resolution.KindAt);
+            PathClearStep? blocked = chain.FirstOrDefault(step => !step.Decision.Permitted);
+            if (blocked is not null)
+                evidence = $"{evidence};{PathClearancePolicy.DescribeRefusal(blocked)}";
+            return new PathClearance(chain, evidence);
         }
         catch
         {
@@ -2279,7 +2304,10 @@ internal sealed partial class StardewBodyController
             // A twig is AXE work (`Object.cs:1182`) and an axe charges foraging, the way a clump's stump does.
             if (Price(objectKind, toolPower, detail == TileOccupantKind.Twig ? foraging : mining) is not { } objectPrice)
                 return null;
-            return new Occupancy(objectKind, objectPrice.Cost, detail, objectPrice.Stamina);
+            // The rock clearer spends exactly ONE swing per request, so a stone's remaining durability is the number
+            // of dispatches a walk would owe for it. Every other local clearer finishes its own occupant in one request.
+            int hits = detail == TileOccupantKind.Stone ? Math.Max(1, item.MinutesUntilReady) : 1;
+            return new Occupancy(objectKind, objectPrice.Cost, detail, objectPrice.Stamina, hits);
         }
 
         if (location.terrainFeatures.TryGetValue(tile, out StardewValley.TerrainFeatures.TerrainFeature? feature)
@@ -2341,7 +2369,7 @@ internal sealed partial class StardewBodyController
     /// twig `remove_placed_item` clears), so a twig blocker answered as if no target existed.
     /// </para>
     /// </summary>
-    internal sealed record Occupancy(string Kind, int? ClearCost, string Occupant, int? StaminaCharge);
+    internal sealed record Occupancy(string Kind, int? ClearCost, string Occupant, int? StaminaCharge, int Hits = 1);
 
     /// <summary>
     /// The walkability probe every reachability claim about a WALK is asked with, and the ONE spelling of it: the

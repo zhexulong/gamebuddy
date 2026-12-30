@@ -3,10 +3,6 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { retainTileRead, retainTileReads, type StardewTileRead, type StardewTileWorkspace } from "./game-connection.js";
-import { GAME_SURFACE_INPUT_HEADER } from "./game-surface-prompt-floor.js";
-import { GAME_SURFACE_PROMPT_FLOOR as READING } from "./game-surface-prompt-floor.test-support.js";
-import { nearbyTargetFamilies } from "./game-world-vocabulary.js";
 import {
   type ActionRegistration,
   type Snapshot,
@@ -45,6 +41,10 @@ import {
   planWorkDescription,
   TRANSITION_SOURCE_PLAN_ACTION_IDS,
 } from "./extensions/stardew/tools/body-program-script.js";
+import { retainTileRead, retainTileReads, type StardewTileRead, type StardewTileWorkspace } from "./game-connection.js";
+import { GAME_SURFACE_INPUT_HEADER } from "./game-surface-prompt-floor.js";
+import { GAME_SURFACE_PROMPT_FLOOR as READING } from "./game-surface-prompt-floor.test-support.js";
+import { nearbyTargetFamilies } from "./game-world-vocabulary.js";
 
 /**
  * The published surface is the authority for the builder's vocabulary, so this suite feeds the generator from
@@ -2456,7 +2456,7 @@ test("a builder method generated from the published surface rejects a wrong, mis
   // value is published - see the argument-surface gates below.
   assert.equal(
     refusalOf(compile("builder.move_to_tile({ x: 10, y: 10, expectedTargetId: 'nope' });")),
-    "plan_script_unknown_argument:move_to_tile.expectedTargetId:allowed:x,y,clearPathWeeds,maxPathClears:declared_by:ride_minecart,select_mine_elevator_floor,mount_transport:resend_without:expectedTargetId",
+    "plan_script_unknown_argument:move_to_tile.expectedTargetId:allowed:x,y,clearPathWeeds,maxPathClears,clearPathKinds:declared_by:ride_minecart,select_mine_elevator_floor,mount_transport:resend_without:expectedTargetId",
   );
   assert.equal(
     refusalOf(compile("builder.move_to_tile({ x: 10 });")),
@@ -3011,18 +3011,18 @@ test("a value of the wrong kind names the argument, its expectation, its source 
       // THE TWO FORMS, and neither may answer with the other's sentence: a body-minted argument that named a literal
       // would send her to supply a value the body computes, and a literal that named an omission would send her to drop
       // an intention nobody else can answer for.
-      if (!argument.required) {
+      if (argument.required) {
+        if (!expects.includes(argument.type) && argument.type !== "destination_selector")
+          faults.push(`${subject}: ${expects} does not name the declared type ${argument.type}`);
+        if (!(NAMED_SOURCES.includes(from) || snapshotPublishes(snapshot(SOURCE_SNAPSHOT), from)))
+          faults.push(`${subject}: ${from} is neither a resolvable snapshot path nor a named source`);
+      } else {
         bodyMinted += 1;
         if (`${expects}:${from}` !== "resolvedAtExecution:omit_this_argument")
           faults.push(
             `${subject}: the body mints this at execution, so the answer must be ` +
               `resolvedAtExecution:omit_this_argument, received ${expects}:${from}`,
           );
-      } else {
-        if (!expects.includes(argument.type) && argument.type !== "destination_selector")
-          faults.push(`${subject}: ${expects} does not name the declared type ${argument.type}`);
-        if (!(NAMED_SOURCES.includes(from) || snapshotPublishes(snapshot(SOURCE_SNAPSHOT), from)))
-          faults.push(`${subject}: ${from} is neither a resolvable snapshot path nor a named source`);
       }
       const got = code.slice(code.lastIndexOf(":got:") + ":got:".length);
       if (got !== wrong.received) faults.push(`${subject}: expected got:${wrong.received}, received got:${got}`);
@@ -3218,12 +3218,12 @@ builder.move_to_tile({ x: 11, y: 10 });
       call: 1,
       actionId: "move_to_tile",
       reasonCode:
-        "plan_script_unknown_argument:move_to_tile.unexpected:allowed:x,y,clearPathWeeds,maxPathClears:declared_by:none:resend_without:unexpected",
+        "plan_script_unknown_argument:move_to_tile.unexpected:allowed:x,y,clearPathWeeds,maxPathClears,clearPathKinds:declared_by:none:resend_without:unexpected",
       tile: "10,10",
     },
   ]);
   assert.deepEqual(accountOf(swallowed).dropped, [
-    "n01:move_to_tile@10,10:plan_script_unknown_argument:move_to_tile.unexpected:allowed:x,y,clearPathWeeds,maxPathClears:declared_by:none:resend_without:unexpected",
+    "n01:move_to_tile@10,10:plan_script_unknown_argument:move_to_tile.unexpected:allowed:x,y,clearPathWeeds,maxPathClears,clearPathKinds:declared_by:none:resend_without:unexpected",
   ]);
   assert.deepEqual(accountOf(swallowed).acceptedSteps, ["n02:move_to_tile@11,10"], "the second walk did compile");
   assert.equal(refusalOf(compile("throw new TypeError('nope');")), "plan_script_threw:TypeError");

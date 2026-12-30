@@ -3,16 +3,23 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-
-import { EXPRESSION_ONLY_ACTION_IDS, STARDEW_ACTION_TOOL_NAMES } from "./extensions/stardew/tools/action-registry.js";
-import { planWorkDescription, planActionsFromRegistrations } from "./extensions/stardew/tools/body-program-script.js";
 import { ExecutionCorrelationLedger } from "./execution-correlation-ledger.js";
 import {
-  buildCandidateToolSchema,
-  createStardewActionTools,
-  type MoveCapableIntegration,
-} from "./extensions/stardew/tools/game-tools.js";
+  type ActionRegistration,
+  type ActionRegistrationDescriptor,
+  EXECUTION_REQUEST_ARGUMENT_RULES,
+  type ExecutionReceipt,
+  type ExecutionRequest,
+  executionRequestIntegerBounds,
+  type Scope,
+  type Snapshot,
+  validateExecutionRequest,
+} from "./extensions/stardew/bridge/protocol.js";
 import {
+  isOpaqueId,
+  isTileCoordinate,
+  isToolSlot,
+  isWarpSourceCoordinate,
   OPAQUE_ID_MAXIMUM_LENGTH,
   OPAQUE_ID_MINIMUM_LENGTH,
   TILE_COORDINATE_MAXIMUM,
@@ -20,23 +27,15 @@ import {
   TOOL_SLOT_MAXIMUM,
   TOOL_SLOT_MINIMUM,
   WARP_SOURCE_COORDINATE_MINIMUM,
-  isOpaqueId,
-  isTileCoordinate,
-  isToolSlot,
-  isWarpSourceCoordinate,
 } from "./extensions/stardew/bridge/protocol-target-facts.js";
-import {
-  type ActionRegistration,
-  type ActionRegistrationDescriptor,
-  EXECUTION_REQUEST_ARGUMENT_RULES,
-  type ExecutionReceipt,
-  type ExecutionRequest,
-  type Scope,
-  type Snapshot,
-  executionRequestIntegerBounds,
-  validateExecutionRequest,
-} from "./extensions/stardew/bridge/protocol.js";
 import { STARDEW_GAME_INTEGRATION_ADAPTER } from "./extensions/stardew/stardew-game-integration-adapter.js";
+import { EXPRESSION_ONLY_ACTION_IDS, STARDEW_ACTION_TOOL_NAMES } from "./extensions/stardew/tools/action-registry.js";
+import { planActionsFromRegistrations, planWorkDescription } from "./extensions/stardew/tools/body-program-script.js";
+import {
+  buildCandidateToolSchema,
+  createStardewActionTools,
+  type MoveCapableIntegration,
+} from "./extensions/stardew/tools/game-tools.js";
 
 /**
  * A Game Action tool states its wire arguments in three places, written by three authoring acts: the
@@ -322,6 +321,7 @@ function valueFor(node: JsonObject, name: string, action: string): unknown {
   const pattern = typeof node.pattern === "string" ? node.pattern : "";
   if (pattern.includes("sr1_")) return SCENE_REF;
   if (name === "expectedTargetId") return action === "ride_minecart" ? MINECART_TARGET_ID : TARGET_ID;
+  if (name === "clearPathKinds") return "weed,stone";
   // The item's wire identity is the engine's qualified form; a schema that accepts any string still reaches a
   // protocol row that reads this one as `(prefix)id`, and the probe must not fail on a value IT invented.
   if (name === "expectedQualifiedItemId") return QUALIFIED_ITEM_ID;
@@ -536,7 +536,7 @@ test("every tooled action's schema declares exactly the argument set the protoco
     // schema mark `move_to_tile`'s two authorisation switches required - while `protocol.ts` accepts a request that says
     // nothing ("a request that says nothing carries exactly the two coordinates it always did").
     const resolvable = new Set(pinnedRow?.resolvableArguments ?? []);
-    const optional = pinnedKeys.filter((key) => !required.has(key) && !resolvable.has(key));
+    const optional = pinnedKeys.filter((key) => !(required.has(key) || resolvable.has(key)));
     if (optional.length > 0)
       offenders.push(
         `${tool.name} (${action}): the schema makes [${optional.join(", ")}] optional, but the protocol refuses the request that omits them`,

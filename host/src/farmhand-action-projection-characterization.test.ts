@@ -1,16 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-
+import type { ExecutionReceipt, ExecutionRequest, Scope } from "./extensions/stardew/bridge/protocol.js";
+import { EXECUTION_REQUEST_ARGUMENT_RULES } from "./extensions/stardew/bridge/protocol.js";
+import { STARDEW_GAME_INTEGRATION_ADAPTER } from "./extensions/stardew/stardew-game-integration-adapter.js";
+import { TEST_MOD_REGISTRATIONS } from "./extensions/stardew/stardew-test-fixtures.js";
 import { DEFAULT_ACTION_POLICY, STARDEW_ACTION_TOOL_NAMES } from "./extensions/stardew/tools/action-registry.js";
 import {
   createStardewActionTools,
   createStardewObservationTools,
   type MoveCapableIntegration,
 } from "./extensions/stardew/tools/game-tools.js";
-import type { ExecutionReceipt, ExecutionRequest, Scope } from "./extensions/stardew/bridge/protocol.js";
-import { EXECUTION_REQUEST_ARGUMENT_RULES } from "./extensions/stardew/bridge/protocol.js";
-import { STARDEW_GAME_INTEGRATION_ADAPTER } from "./extensions/stardew/stardew-game-integration-adapter.js";
-import { TEST_MOD_REGISTRATIONS } from "./extensions/stardew/stardew-test-fixtures.js";
 
 const scope: Scope = {
   integrationId: "stardew",
@@ -327,7 +326,7 @@ function wireArgumentNames(actionId: ExecutionRequest["action"]): readonly strin
 
 test("every materialized published Farmhand tool routes its exact action-specific fixture through executeAction", async () => {
   const fixtures: Readonly<Record<string, Readonly<Record<string, unknown>>>> = {
-    move_to_tile: { x: 11, y: 12, clearPathWeeds: true, maxPathClears: 2 },
+    move_to_tile: { x: 11, y: 12, clearPathWeeds: true, maxPathClears: 2, clearPathKinds: "weed,stone" },
     equip_tool: { tool: "axe" },
     enter_exit: { x: 15, y: 16 },
     // The wire pins the hoe as `{x, y, charge}`: no target id, and the protocol has no optional argument.

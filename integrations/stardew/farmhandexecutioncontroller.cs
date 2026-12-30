@@ -1019,7 +1019,7 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
 
     public void InvalidateForLifecycle(string reasonCode)
     {
-        this.admission.Close();
+        this.ResetPathClearanceSettings(); this.admission.Close();
         this.InvalidatePendingLevelUp(reasonCode);
         this.InvalidateWoodFenceResult();
         this.InvalidateCrabPotResult();

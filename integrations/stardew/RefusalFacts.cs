@@ -70,6 +70,7 @@ internal static class RefusalFacts
         Row(MoveToTile, "invalid_target_tile", "the coordinates are not a finite whole-number tile"),
         Row(MoveToTile, "deadline_expired", "the deadline had already passed when the request arrived"),
         Row(MoveToTile, "invalid_deadline", "the deadline was further ahead than this action accepts"),
+        Row(MoveToTile, "invalid_args", "the clearPathKinds override named an occupant kind this action cannot auto-clear"),
         Row(MoveToTile, "body_release_unavailable", "the body was still held after the previous execution was cancelled"),
         Row(MoveToTile, "location_unavailable", "the actor's current location could not be read"),
         Row(MoveToTile, "native_controller_owned", "the actor's own movement is driven by a native path controller"),

@@ -23,7 +23,8 @@ internal sealed class MovementActionHandler : IFarmhandActionHandler
                 new Vector2(request.Args.X ?? 0, request.Args.Y ?? 0),
                 request.DeadlineMs,
                 clearPathWeeds: request.Args.ClearPathWeeds,
-                maxPathClears: request.Args.MaxPathClears),
+                maxPathClears: request.Args.MaxPathClears,
+                clearPathKinds: request.Args.ClearPathKinds),
 
             // ride_minecart is its own action: x,y is the minecart STATION tile
             // and the declared expectedTargetId names one advertised ride.

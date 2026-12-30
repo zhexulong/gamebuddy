@@ -71,7 +71,7 @@ public sealed class PathClearChainContinuationTests
         TargetFamilyWorld world = corridor.World;
         world.PlaceCollidingWeedChain(FirstWeedX, Row, count: 2);
         world.StandAt(ActorX, Row);
-        ExecutionManager manager = world.NewExecutionManager("move_to_tile", PathClearancePolicy.Action);
+        ExecutionManager manager = world.NewExecutionManager("move_to_tile", "cut_weeds");
         using ToolSwingProcessScope swingScope = ToolSwingProcessScope.Create();
 
         LocalExecutionReceipt accepted = manager.RequestLocalMove(MoveRequest, new Vector2(TargetX, Row), Deadline());
@@ -147,11 +147,11 @@ public sealed class PathClearChainContinuationTests
         world.PlaceWeed(ApproachBlockerX, Row);
         world.PlaceWeed(ApproachTargetX, Row);
         world.StandAt(ActorX, Row);
-        ExecutionManager manager = world.NewExecutionManager(PathClearancePolicy.Action);
+        ExecutionManager manager = world.NewExecutionManager("cut_weeds");
         using ToolSwingProcessScope swingScope = ToolSwingProcessScope.Create();
 
         LocalExecutionReceipt accepted = ToolApproachClearStepTests.Request(
-            manager, ApproachRequest, PathClearancePolicy.Action, ApproachTargetX, Row, corridor.WeedTargetId());
+            manager, ApproachRequest, "cut_weeds", ApproachTargetX, Row, corridor.WeedTargetId());
         this.output.WriteLine($"approach accepted: {accepted.State}/{accepted.ReasonCode} {accepted.Evidence}");
         accepted.State.Should().Be(ExecutionState.Accepted, accepted.Evidence);
         Field(accepted.Evidence!, "approach").Should().Be("clear_step", "this is the approach leg, not a plain walk");
@@ -214,11 +214,11 @@ public sealed class PathClearChainContinuationTests
         world.PlaceCollidingWeedChain(ApproachBlockerX, Row, count: 2);
         world.PlaceWeed(ApproachTargetX, Row);
         world.StandAt(ActorX, Row);
-        ExecutionManager manager = world.NewExecutionManager(PathClearancePolicy.Action);
+        ExecutionManager manager = world.NewExecutionManager("cut_weeds");
         using ToolSwingProcessScope swingScope = ToolSwingProcessScope.Create();
 
         LocalExecutionReceipt accepted = ToolApproachClearStepTests.Request(
-            manager, ApproachRequest, PathClearancePolicy.Action, ApproachTargetX, Row, corridor.WeedTargetId());
+            manager, ApproachRequest, "cut_weeds", ApproachTargetX, Row, corridor.WeedTargetId());
         this.output.WriteLine($"two-deep approach accepted: {accepted.State}/{accepted.ReasonCode} {accepted.Evidence}");
         Field(accepted.Evidence!, "remaining_clears").Should().Be("2", "both corridor blockers, without counting the action's own target tile");
 
@@ -257,7 +257,7 @@ public sealed class PathClearChainContinuationTests
         TargetFamilyWorld world = corridor.World;
         world.PlaceCollidingWeedChain(FirstWeedX, Row, count: 2);
         world.StandAt(ActorX, Row);
-        ExecutionManager manager = world.NewExecutionManager("move_to_tile", PathClearancePolicy.Action);
+        ExecutionManager manager = world.NewExecutionManager("move_to_tile", "cut_weeds");
 
         manager.RequestLocalMove(MoveRequest, new Vector2(TargetX, Row), Deadline(), clearPathWeeds: false)
             .State.Should().Be(ExecutionState.Accepted);
@@ -273,18 +273,19 @@ public sealed class PathClearChainContinuationTests
     }
 
     /// <summary>
-    /// A RESOURCE TRADE-OFF IS STILL THE CALLER'S. A stone in the corridor is not a weed: `cut_weeds` is the one action
-    /// a walk may dispatch, and its own declaration does not name stone, so the body stops and names the price and the
-    /// action that would pay it. Clearing a stone costs a pickaxe and stamina - a decision, not a step.
+    /// A BLOCKER THIS SESSION CANNOT DISPATCH IS NOT CLEARED. The rock is a one-hit stone and the pack holds a pickaxe,
+    /// but `break_rock` is not advertised by this manager, so the walk refuses at `clear_step_blocked` and names the
+    /// clearer and its required tool instead of dispatching an unadvertised action.
     /// </summary>
     [Fact]
-    public void ABlockerThePathClearDoesNotCoverStopsTheWalkWithItsPrice()
+    public void ABlockerWhoseClearerIsNotAdvertisedStopsTheWalkWithItsPrice()
     {
         using ToolApproachClearStepTests.CorridorWorld corridor = ToolApproachClearStepTests.CorridorWorld.Create();
         TargetFamilyWorld world = corridor.World;
         world.PlaceRock(FirstWeedX, Row, durability: 1);
+        world.PutToolInPackSlot(1, typeof(StardewValley.Tools.Pickaxe), "(T)Pickaxe", upgradeLevel: 0);
         world.StandAt(ActorX, Row);
-        ExecutionManager manager = world.NewExecutionManager("move_to_tile", PathClearancePolicy.Action);
+        ExecutionManager manager = world.NewExecutionManager("move_to_tile", "cut_weeds");
 
         manager.RequestLocalMove(MoveRequest, new Vector2(TargetX, Row), Deadline()).State.Should().Be(ExecutionState.Accepted);
         ArriveAt(world, manager, FirstWeedX - 1, Row);
@@ -295,8 +296,10 @@ public sealed class PathClearChainContinuationTests
         settled.ReasonCode.Should().Be(StardewBodyController.ClearStepBlockedReasonCode);
         settled.Evidence.Should().Contain($"blocker_occupant=stone@{FirstWeedX},{Row}");
         settled.Evidence.Should().Contain("clears_with=break_rock(", "the action that DOES clear it, with its own price");
+        settled.Evidence.Should().Contain($"path_clear_refusal={PathClearancePolicy.CapabilityUnavailable}");
+        settled.Evidence.Should().Contain("clearer=break_rock;required_tool=pickaxe");
         manager.TryGetReceipt(Cut(1), out _).Should().BeFalse(
-            "a swing the path-clear whitelist does not cover is the caller's decision, not the body's");
+            "a clearer this session has not advertised is not dispatched by the walk");
     }
 
     /// <summary>
@@ -310,7 +313,7 @@ public sealed class PathClearChainContinuationTests
         TargetFamilyWorld world = corridor.World;
         world.PlaceCollidingWeedChain(FirstWeedX, Row, count: 2);
         world.StandAt(ActorX, Row);
-        ExecutionManager manager = world.NewExecutionManager("move_to_tile", PathClearancePolicy.Action);
+        ExecutionManager manager = world.NewExecutionManager("move_to_tile", "cut_weeds");
         using ToolSwingProcessScope swingScope = ToolSwingProcessScope.Create();
 
         manager.RequestLocalMove(MoveRequest, new Vector2(TargetX, Row), Deadline(), maxPathClears: 1).State
@@ -334,9 +337,9 @@ public sealed class PathClearChainContinuationTests
     }
 
     /// <summary>
-    /// A CUT THE BODY CANNOT MAKE LEAVES THE REFUSAL STANDING. No scythe in the pack is not a route question: the cut
-    /// request is refused by the action's own tool check, the walk keeps `clear_step_blocked`, and the refusal carries
-    /// the action's own word for why - never a silent hop to the next tile.
+    /// A CUT THE BODY CANNOT MAKE LEAVES THE REFUSAL STANDING. No scythe in the pack is not a route question: the path
+    /// clear policy refuses before dispatch, the walk keeps `clear_step_blocked`, and the refusal names the clearer and
+    /// required tool - never a silent hop to the next tile.
     /// </summary>
     [Fact]
     public void ACutTheBodyCannotMakeLeavesTheRefusalStandingAndNamesWhy()
@@ -346,21 +349,204 @@ public sealed class PathClearChainContinuationTests
         world.PlaceCollidingWeedChain(FirstWeedX, Row, count: 2);
         world.StandAt(ActorX, Row);
         Game1.player.Items[0] = null!;
-        ExecutionManager manager = world.NewExecutionManager("move_to_tile", PathClearancePolicy.Action);
+        ExecutionManager manager = world.NewExecutionManager("move_to_tile", "cut_weeds");
 
         manager.RequestLocalMove(MoveRequest, new Vector2(TargetX, Row), Deadline()).State.Should().Be(ExecutionState.Accepted);
         ArriveAt(world, manager, FirstWeedX - 1, Row);
 
         LocalExecutionReceipt settled = Receipt(manager, MoveRequest);
         this.output.WriteLine($"no scythe: {settled.State}/{settled.ReasonCode} {settled.Evidence}");
-        manager.TryGetReceipt(Cut(1), out LocalExecutionReceipt cut).Should().BeTrue(
-            "the body asked its own action rather than deciding for it");
-        cut.State.Should().Be(ExecutionState.Rejected);
+        manager.TryGetReceipt(Cut(1), out _).Should().BeFalse(
+            "a missing tool refuses before a doomed request is minted");
         settled.State.Should().Be(ExecutionState.Failed);
         settled.ReasonCode.Should().Be(StardewBodyController.ClearStepBlockedReasonCode);
-        settled.Evidence.Should().Contain(
-            $"path_clear_cut=rejected:{cut.ReasonCode}",
-            "the walk's refusal names the action's own reason, so a missing tool reads as a missing tool");
+        settled.Evidence.Should().Contain($"path_clear_refusal={PathClearancePolicy.ToolUnavailable}");
+        settled.Evidence.Should().Contain("clearer=cut_weeds;required_tool=scythe");
+    }
+
+    /// <summary>
+    /// A ONE-HIT STONE ON THE ROUTE IS CLEARED BY THE WALK ITSELF through the real `break_rock` execution receipt.
+    /// </summary>
+    [Fact]
+    public void AOneHitStoneOnTheRouteIsBrokenByTheWalkAndTheWalkReachesItsTarget()
+    {
+        using PathClearanceContentCorridor corridor = PathClearanceContentCorridor.Create(Row);
+        TargetFamilyWorld world = corridor.World;
+        world.PlaceRock(FirstWeedX, Row, durability: 1);
+        world.PutToolInPackSlot(1, typeof(StardewValley.Tools.Pickaxe), "(T)Pickaxe", upgradeLevel: 0);
+        world.StandAt(ActorX, Row);
+        ExecutionManager manager = corridor.Manager("move_to_tile", "break_rock");
+
+        manager.RequestLocalMove(MoveRequest, new Vector2(TargetX, Row), Deadline()).State.Should().Be(ExecutionState.Accepted);
+        ArriveAt(world, manager, FirstWeedX - 1, Row);
+
+        manager.TryGetReceipt(Cut(1), out LocalExecutionReceipt cut).Should().BeTrue(
+            $"the one-hit stone is cleared by the walk: {Receipt(manager, MoveRequest).Evidence}");
+        cut.State.Should().Be(ExecutionState.Succeeded, cut.Evidence);
+        cut.ReasonCode.Should().Be("rock_source_broken", cut.Evidence);
+        cut.Evidence.Should().Contain("tool=pickaxe");
+        cut.Evidence.Should().Contain("durability_before=1");
+        cut.Evidence.Should().Contain("removed=true");
+        world.Farm.objects.ContainsKey(new Vector2(FirstWeedX, Row)).Should().BeFalse("the engine's own swing removed the stone");
+        LocalExecutionReceipt resumed = Receipt(manager, MoveRequest);
+        resumed.State.Should().Be(ExecutionState.Accepted, resumed.Evidence);
+        Field(resumed.Evidence!, "cut").Should().Be($"stone@{FirstWeedX},{Row}");
+        Field(resumed.Evidence!, "resumed").Should().Be("true");
+
+        StandOn(world, TargetX, Row);
+        manager.Update();
+        Receipt(manager, MoveRequest).State.Should().Be(ExecutionState.Succeeded, Receipt(manager, MoveRequest).Evidence);
+        Receipt(manager, MoveRequest).ReasonCode.Should().Be("target_reached");
+    }
+
+    /// <summary>
+    /// A ONE-HIT TWIG ON THE ROUTE IS CLEARED BY THE WALK ITSELF through the real `clear_twig` execution receipt, with
+    /// its empty `expectedTargetId` minted from the live twig.
+    /// </summary>
+    [Fact]
+    public void AOneHitTwigOnTheRouteIsClearedByTheWalkAndTheWalkReachesItsTarget()
+    {
+        using PathClearanceContentCorridor corridor = PathClearanceContentCorridor.Create(Row);
+        TargetFamilyWorld world = corridor.World;
+        StardewValley.Object twig = world.PlaceObjectAt(FirstWeedX, Row, "(O)294", name: "Twig", category: -999);
+        twig.Type = "Crafting";
+        world.PutToolInPackSlot(1, typeof(StardewValley.Tools.Axe), "(T)Axe", upgradeLevel: 0);
+        world.StandAt(ActorX, Row);
+        ExecutionManager manager = corridor.Manager("move_to_tile", "clear_twig");
+
+        manager.RequestLocalMove(MoveRequest, new Vector2(TargetX, Row), Deadline()).State.Should().Be(ExecutionState.Accepted);
+        ArriveAt(world, manager, FirstWeedX - 1, Row);
+
+        manager.TryGetReceipt(Cut(1), out LocalExecutionReceipt cut).Should().BeTrue(
+            $"the one-hit twig is cleared by the walk: {Receipt(manager, MoveRequest).Evidence}");
+        cut.State.Should().Be(ExecutionState.Succeeded, cut.Evidence);
+        cut.ReasonCode.Should().Be("placed_item_removed", cut.Evidence);
+        cut.Evidence.Should().Contain("tool_kind=axe");
+        cut.Evidence.Should().Contain("removed=true");
+        world.Farm.objects.ContainsKey(new Vector2(FirstWeedX, Row)).Should().BeFalse("the axe swing removed the twig");
+        LocalExecutionReceipt resumed = Receipt(manager, MoveRequest);
+        resumed.State.Should().Be(ExecutionState.Accepted, resumed.Evidence);
+        Field(resumed.Evidence!, "cut").Should().Be($"twig@{FirstWeedX},{Row}");
+        Field(resumed.Evidence!, "resumed").Should().Be("true");
+
+        StandOn(world, TargetX, Row);
+        manager.Update();
+        Receipt(manager, MoveRequest).State.Should().Be(ExecutionState.Succeeded, Receipt(manager, MoveRequest).Evidence);
+        Receipt(manager, MoveRequest).ReasonCode.Should().Be("target_reached");
+    }
+
+    /// <summary>High-cost/multi-hit, low-stamina and missing-tool blockers all stop cleanly at `clear_step_blocked`.</summary>
+    [Fact]
+    public void HighCostLowStaminaAndMissingToolBlockersStopCleanlyAtClearStepBlocked()
+    {
+        using (ToolApproachClearStepTests.CorridorWorld corridor = ToolApproachClearStepTests.CorridorWorld.Create())
+        {
+            TargetFamilyWorld world = corridor.World;
+            world.PlaceRock(FirstWeedX, Row, durability: 2);
+            world.PutToolInPackSlot(1, typeof(StardewValley.Tools.Pickaxe), "(T)Pickaxe", upgradeLevel: 0);
+            world.StandAt(ActorX, Row);
+            ExecutionManager manager = world.NewExecutionManager("move_to_tile", "break_rock");
+            manager.RequestLocalMove("req_multihit", new Vector2(TargetX, Row), Deadline()).State.Should().Be(ExecutionState.Accepted);
+            ArriveAt(world, manager, FirstWeedX - 1, Row);
+            LocalExecutionReceipt multiHit = Receipt(manager, "req_multihit");
+            multiHit.State.Should().Be(ExecutionState.Failed, multiHit.Evidence);
+            multiHit.ReasonCode.Should().Be(StardewBodyController.ClearStepBlockedReasonCode);
+            multiHit.Evidence.Should().Contain($"path_clear_refusal={PathClearancePolicy.MultiHitNotPermitted}");
+            multiHit.Evidence.Should().Contain("clearer=break_rock;required_tool=pickaxe");
+            manager.TryGetReceipt("req_multihit~pathclear1", out _).Should().BeFalse();
+            world.Farm.objects.ContainsKey(new Vector2(FirstWeedX, Row)).Should().BeTrue();
+        }
+
+        using (ToolApproachClearStepTests.CorridorWorld corridor = ToolApproachClearStepTests.CorridorWorld.Create())
+        {
+            TargetFamilyWorld world = corridor.World;
+            world.PlaceRock(FirstWeedX, Row, durability: 1);
+            world.PutToolInPackSlot(1, typeof(StardewValley.Tools.Pickaxe), "(T)Pickaxe", upgradeLevel: 0);
+            world.Actor.Stamina = 32f;
+            world.StandAt(ActorX, Row);
+            ExecutionManager manager = world.NewExecutionManager("move_to_tile", "break_rock");
+            manager.RequestLocalMove("req_lowstamina", new Vector2(TargetX, Row), Deadline()).State.Should().Be(ExecutionState.Accepted);
+            ArriveAt(world, manager, FirstWeedX - 1, Row);
+            LocalExecutionReceipt lowStamina = Receipt(manager, "req_lowstamina");
+            lowStamina.State.Should().Be(ExecutionState.Failed, lowStamina.Evidence);
+            lowStamina.ReasonCode.Should().Be(StardewBodyController.ClearStepBlockedReasonCode);
+            lowStamina.Evidence.Should().Contain($"path_clear_refusal={PathClearancePolicy.BelowStaminaFloor}");
+            manager.TryGetReceipt("req_lowstamina~pathclear1", out _).Should().BeFalse();
+            world.Farm.objects.ContainsKey(new Vector2(FirstWeedX, Row)).Should().BeTrue();
+        }
+
+        using (ToolApproachClearStepTests.CorridorWorld corridor = ToolApproachClearStepTests.CorridorWorld.Create())
+        {
+            TargetFamilyWorld world = corridor.World;
+            world.PlaceRock(FirstWeedX, Row, durability: 1);
+            world.StandAt(ActorX, Row);
+            ExecutionManager manager = world.NewExecutionManager("move_to_tile", "break_rock");
+            manager.RequestLocalMove("req_notool", new Vector2(TargetX, Row), Deadline()).State.Should().Be(ExecutionState.Accepted);
+            ArriveAt(world, manager, FirstWeedX - 1, Row);
+            LocalExecutionReceipt noTool = Receipt(manager, "req_notool");
+            noTool.State.Should().Be(ExecutionState.Failed, noTool.Evidence);
+            noTool.ReasonCode.Should().Be(StardewBodyController.ClearStepBlockedReasonCode);
+            noTool.Evidence.Should().Contain($"path_clear_refusal={PathClearancePolicy.ToolUnavailable}");
+            noTool.Evidence.Should().Contain("clearer=break_rock;required_tool=pickaxe");
+            manager.TryGetReceipt("req_notool~pathclear1", out _).Should().BeFalse();
+            world.Farm.objects.ContainsKey(new Vector2(FirstWeedX, Row)).Should().BeTrue();
+        }
+    }
+
+    /// <summary>
+    /// THE RUNTIME ALLOWLIST. Grass is refused until the session explicitly opts into it; `clearPathKinds` is validated
+    /// fail-closed and persists across requests until changed again or the session unloads.
+    /// </summary>
+    [Fact]
+    public void RuntimeClearPathKindsOptInClearsGrassAndPersistsUntilChangedOrUnloaded()
+    {
+        using PathClearanceContentCorridor corridor = PathClearanceContentCorridor.Create(Row);
+        TargetFamilyWorld world = corridor.World;
+        world.MakeWall(FirstWeedX, Row);
+        world.Farm.terrainFeatures[new Vector2(FirstWeedX, Row)] = new StardewValley.TerrainFeatures.Grass(2, 4);
+        world.StandAt(ActorX, Row);
+        ExecutionManager manager = corridor.Manager("move_to_tile", "cut_grass");
+        manager.PathClearanceSessionSettings.AllowedOccupants.Should().Equal(
+            new[] { "weed", "stone", "twig" }, "a fresh session starts from the safe defaults");
+
+        manager.RequestLocalMove("req_grass_default", new Vector2(TargetX, Row), Deadline()).State.Should().Be(ExecutionState.Accepted);
+        ArriveAt(world, manager, FirstWeedX - 1, Row);
+        LocalExecutionReceipt defaultGrass = Receipt(manager, "req_grass_default");
+        defaultGrass.State.Should().Be(ExecutionState.Failed, defaultGrass.Evidence);
+        defaultGrass.ReasonCode.Should().Be(StardewBodyController.ClearStepBlockedReasonCode);
+        defaultGrass.Evidence.Should().Contain($"path_clear_refusal={PathClearancePolicy.ActionDestructive}");
+        defaultGrass.Evidence.Should().Contain("clearer=cut_grass");
+        manager.TryGetReceipt("req_grass_default~pathclear1", out _).Should().BeFalse();
+
+        LocalExecutionReceipt badOverride = manager.RequestLocalMove(
+            "req_grass_bad", new Vector2(TargetX, Row), Deadline(), clearPathKinds: "weed,crop");
+        badOverride.State.Should().Be(ExecutionState.Rejected, badOverride.Evidence);
+        badOverride.ReasonCode.Should().Be("invalid_args");
+        badOverride.Evidence.Should().Contain("refused_occupant=crop");
+        manager.PathClearanceSessionSettings.AllowedOccupants.Should().Equal(
+            new[] { "weed", "stone", "twig" }, "a refused override leaves the active session allowlist unchanged");
+
+        world.StandAt(ActorX, Row);
+        LocalExecutionReceipt grassOverride = manager.RequestLocalMove(
+            "req_grass_optin", new Vector2(TargetX, Row), Deadline(), clearPathKinds: "weed,stone,twig,grass");
+        grassOverride.State.Should().Be(ExecutionState.Accepted, grassOverride.Evidence);
+        manager.PathClearanceSessionSettings.AllowedOccupants.Should().Equal(
+            new[] { "weed", "stone", "twig", "grass" });
+        ArriveAt(world, manager, FirstWeedX - 1, Row);
+        manager.TryGetReceipt("req_grass_optin~pathclear1", out LocalExecutionReceipt grassCut).Should().BeTrue(
+            $"grass explicitly opted in is cleared by the walk: {Receipt(manager, "req_grass_optin").Evidence}");
+        grassCut.State.Should().Be(ExecutionState.Succeeded, grassCut.Evidence);
+        grassCut.ReasonCode.Should().Be("grass_cut", grassCut.Evidence);
+        world.Farm.terrainFeatures.ContainsKey(new Vector2(FirstWeedX, Row)).Should().BeFalse("the scythe cut the grass tuft");
+
+        world.StandAt(ActorX, Row);
+        manager.RequestLocalMove("req_disable", new Vector2(ActorX + 1, Row), Deadline(), clearPathKinds: "none")
+            .State.Should().Be(ExecutionState.Accepted);
+        manager.PathClearanceSessionSettings.AllowedOccupants.Should().BeEmpty("none disables all automatic clearing for the session");
+
+        manager.InvalidateForLifecycle("returned_to_title");
+        manager.PathClearanceSessionSettings.AllowedOccupants.Should().Equal(
+            new[] { "weed", "stone", "twig" }, "game unload resets the session allowlist to the safe defaults");
     }
 
     /// <summary>
@@ -408,7 +594,7 @@ public sealed class PathClearChainContinuationTests
         world.MakeWall(weedX, Row - 1);
         world.MakeWall(weedX, Row + 1);
         world.StandAt(ActorX, Row);
-        ExecutionManager manager = world.NewExecutionManager("move_to_tile", PathClearancePolicy.Action);
+        ExecutionManager manager = world.NewExecutionManager("move_to_tile", "cut_weeds");
 
         // The walk's own clearing search cannot price an approach to the weed either, so the move keeps the refusal it has
         // always given rather than promising a step.
@@ -456,7 +642,9 @@ public sealed class PathClearChainContinuationTests
         return receipt;
     }
 
-    /// <summary>The tick the walk reaches the tile it was sent to, which is where every clear step is decided.</summary>
+    /// <summary>
+    /// The tick the walk reaches the tile it was sent to, which is where every clear step is decided.
+    /// </summary>
     private static void ArriveAt(TargetFamilyWorld world, ExecutionManager manager, int x, int y)
     {
         world.StandAt(x, y);

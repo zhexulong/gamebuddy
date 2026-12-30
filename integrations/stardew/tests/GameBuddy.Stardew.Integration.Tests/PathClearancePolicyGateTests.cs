@@ -11,25 +11,14 @@ using Xunit.Abstractions;
 namespace GameBuddy.Stardew.Integration.Tests;
 
 /// <summary>
-/// Gate 4A: a walk may clear ONLY the occupant its own declared action removes, and it may not clear it destructively,
-/// for stamina, or with a capability this session has withdrawn.
+/// Gate 4A: a walk may auto-clear ONLY safe bounded non-destructive debris, within the single-swing stamina cap,
+/// remaining-stamina floor, charged-walk budget, single-hit default, tool availability and capability publication.
 ///
 /// <para>
 /// THE POPULATION IS THE SURFACE'S, NOT THIS FILE'S. Every occupant ANY published action declares its swing removes
 /// (`FarmhandActionDescriptor.Clears`) is examined, derived from <see cref="FarmhandActionCatalog.Registrations"/> on
-/// every run, so an occupant added to a row tomorrow is examined the moment the row exists - and the failure names the
-/// occupant that drifted rather than a count. The whitelist is not written here either: it is
-/// <c>cut_weeds</c>' own <c>Clears</c> row, read through <see cref="PathClearancePolicy.Whitelist"/>, which is why the
-/// cases below can prove a drifting row goes red instead of agreeing with a copy of itself.
-/// </para>
-///
-/// <para>
-/// WHY THE MUTATION HALF IS A WORLD. The policy is a predicate, and a predicate that refuses says nothing about whether
-/// anything was removed. The last two cases therefore build a real corridor with a real occupant in it, ask the real
-/// controller for the chain a walk would be authorised to cut, and count the engine's own containers before and after: a
-/// weed is on the chain and permitted, a boulder is on the chain and refused, and neither one is taken out of the world by
-/// asking. Nothing here swings - the swing is `cut_weeds`' own receipt and belongs to
-/// <c>PathClearanceReceiptGateTests</c>.
+/// every run. The supported dispatch map is checked against those same declarations so a drifting catalog row or a
+/// growing allow-list fails by name rather than silently admitting crops, chests, buildings or trees.
 /// </para>
 /// </summary>
 [Collection(HeadlessGameWorld.Collection)]
@@ -39,139 +28,227 @@ public sealed class PathClearancePolicyGateTests
 
     public PathClearancePolicyGateTests(ITestOutputHelper output) => this.output = output;
 
-    /// <summary>
-    /// The whitelist is one declaration: the occupant(s) `cut_weeds` says it removes. Anything else - a second table,
-    /// a literal "weed" in the walk, a list in this file - would be a second authority over the same fact.
-    /// </summary>
+    /// <summary>The supported local clearers are exactly the catalogue declarations they claim to be.</summary>
     [Fact]
-    public void TheWhitelistIsThePathClearActionsOwnDeclaration()
+    public void TheSupportedClearersMatchTheirCatalogDeclarations()
     {
-        FarmhandClearingDeclaration? declared = FarmhandActionCatalog.ClearsOf(PathClearancePolicy.Action);
-        declared.Should().NotBeNull($"{PathClearancePolicy.Action} must declare what its swing removes for a walk to have anything to clear");
+        var declarations = new List<string>();
+        foreach (PathClearanceClearer clearer in PathClearancePolicy.SupportedClearers)
+        {
+            FarmhandClearingDeclaration? declared = FarmhandActionCatalog.ClearsOf(clearer.ActionId);
+            declared.Should().NotBeNull(
+                $"`{clearer.ActionId}` is in the supported auto-clear dispatch map and must declare what its swing removes");
+            declared!.Occupants.Should().Equal(
+                new[] { clearer.Occupant },
+                $"`{clearer.ActionId}` and occupant `{clearer.Occupant}` are one dispatch pair");
+            declared.Destructive.Should().Be(
+                clearer.DestructiveOptIn,
+                $"`{clearer.ActionId}`'s destructive declaration and the policy's explicit-opt-in flag describe the same fact");
+            FarmhandActionCatalog.DescriptorOf(clearer.ActionId)!.ResourceTemplate
+                .Should().Contain(claim => claim.Key.StartsWith("tool:", StringComparison.Ordinal),
+                    $"`{clearer.ActionId}` must declare the tool its clearer offer names");
+            ClearingActionSurface.ClearersOf(clearer.Occupant, FarmhandActionCatalog.Registrations)
+                .Should().Contain(offer => offer.ActionId == clearer.ActionId,
+                    $"the clearing surface must offer `{clearer.ActionId}` for `{clearer.Occupant}`");
+            declarations.Add($"{clearer.Occupant}->{clearer.ActionId}(destructive_opt_in={clearer.DestructiveOptIn})");
+        }
 
-        PathClearancePolicy.Whitelist().Should().Equal(
-            declared!.Occupants,
-            "the whitelist is read from the action's own row, so the two cannot list different occupants");
-        declared.Destructive.Should().BeFalse(
-            $"{PathClearancePolicy.Action} is the ONE action a walk may dispatch on its own behalf, so its declaration must say the swing is not destructive");
-        PathClearancePolicy.Whitelist().Should().Equal(
-            new[] { "weed" },
-            $"the occupancy vocabulary names weed as {PathClearancePolicy.Action}'s subject (declared occupants={string.Join("+", declared.Occupants)}); "
-                + "a whitelist that grew beyond it is a walk that levels whatever else it is pointed at");
+        PathClearancePolicy.SupportedOccupants.Should().Equal(
+            new[] { "weed", "stone", "twig", "grass" },
+            "the runtime allowlist supports exactly the four locally dispatchable occupant kinds");
+        PathClearancePolicy.DefaultAllowedOccupants.Should().Equal(
+            new[] { "weed", "stone", "twig" },
+            "safe defaults never include grass (a destructive declaration) without explicit runtime opt-in");
+        this.output.WriteLine($"clearance-policy: examined {declarations.Count} supported clearer(s) [{string.Join(",", declarations)}]");
     }
 
     /// <summary>
-    /// Every occupant the surface declares it can remove is examined, and the ONLY one a walk may cut is the one the
-    /// path-clearing action declares. The failure names the drifting occupant.
+    /// Every declared occupant is examined: only the default non-destructive debris is permitted, and every other
+    /// occupant declared anywhere on the surface refuses closed by name.
     /// </summary>
     [Fact]
-    public void EveryDeclaredOccupantIsExaminedAndOnlyTheWhitelistMayBeWalkedThrough()
+    public void EveryDeclaredOccupantIsExaminedAndOnlySafeDefaultDebrisIsPermitted()
     {
         IReadOnlyList<string> population = PathClearancePolicy.DeclaredOccupants();
-        IReadOnlyList<string> whitelist = PathClearancePolicy.Whitelist();
+        IReadOnlyList<string> allowed = PathClearancePolicy.DefaultAllowedOccupants;
         population.Should().NotBeEmpty(
             "the population is derived from the clearing declarations, so an empty one means the surface declares no clears at all");
 
         var permitted = new List<string>();
+        var refused = new List<string>();
         foreach (string occupant in population)
         {
             PathClearanceDecision decision = PathClearancePolicy.Decide(occupant, staminaCharge: 0, actionAdvertised: true);
-            bool onWhitelist = whitelist.Contains(occupant, StringComparer.Ordinal);
+            bool expected = allowed.Contains(occupant, StringComparer.Ordinal);
             decision.Permitted.Should().Be(
-                onWhitelist,
-                $"`{occupant}` is declared by a clearing row, and a walk may only cut the occupant `{PathClearancePolicy.Action}` declares "
-                    + $"[whitelist={string.Join("+", whitelist)}] (decision={(decision.Permitted ? "permitted" : decision.Reason)})");
-            if (decision.Permitted)
-                permitted.Add(occupant);
+                expected,
+                $"`{occupant}` is declared by a clearing row and default auto-clear permits only [{string.Join("+", allowed)}] "
+                    + $"(decision={(decision.Permitted ? "permitted" : decision.Reason)})");
+            (decision.Permitted ? permitted : refused).Add(occupant);
+            if (!decision.Permitted)
+                decision.Reason.Should().NotBe("permitted");
         }
 
         this.output.WriteLine(
             $"clearance-policy: examined {population.Count} declared occupant(s) [{string.Join(",", population)}] - "
-                + $"permitted {permitted.Count} [{string.Join(",", permitted)}], refused {population.Count - permitted.Count}");
-        permitted.Should().BeEquivalentTo(whitelist, "the permitted set and the declared whitelist are one fact");
+                + $"permitted {permitted.Count} [{string.Join(",", permitted)}], refused {refused.Count} [{string.Join(",", refused)}]");
+        permitted.Should().BeEquivalentTo(allowed, "the permitted set and the safe default allowlist are one fact");
     }
 
-    /// <summary>
-    /// The destructive half, read from the rows that declare it: no occupant of a destructive clearing swing is one a walk
-    /// may cut, whatever the walking action's own row says about it.
-    /// </summary>
+    /// <summary>Destructive declarations are refused unless the policy explicitly opts that occupant in at runtime.</summary>
     [Fact]
-    public void EveryOccupantAClearingSwingCallsDestructiveIsRefused()
+    public void EveryDestructiveOccupantIsRefusedUnlessExplicitlyOptedIn()
     {
         IReadOnlyList<string> destructive = PathClearancePolicy.OccupantsWithADestructiveOwner();
         destructive.Should().NotBeEmpty(
-            "the surface declares destructive swings (a crop, grass), and a population of none would make this gate green by emptiness");
+            "the surface declares destructive swings (crop, grass), and an empty population would make this gate green by emptiness");
 
         foreach (string occupant in destructive)
         {
-            PathClearanceDecision decision = PathClearancePolicy.Decide(occupant, staminaCharge: 0, actionAdvertised: true);
-            decision.Permitted.Should().BeFalse(
-                $"`{occupant}` belongs to an action whose own declaration says its swing is destructive, so a walk may not cut it "
-                    + $"and must refuse with {PathClearancePolicy.RefusalCode} (decision={(decision.Permitted ? "permitted" : decision.Reason)})");
+            PathClearanceDecision byDefault = PathClearancePolicy.Decide(occupant, staminaCharge: 0, actionAdvertised: true);
+            byDefault.Permitted.Should().BeFalse(
+                $"`{occupant}` belongs to a destructive clearing swing and must not be auto-cleared by default "
+                    + $"(decision={(byDefault.Permitted ? "permitted" : byDefault.Reason)})");
         }
 
+        PathClearanceDecision grassDefault = PathClearancePolicy.Decide("grass", staminaCharge: 0, actionAdvertised: true);
+        grassDefault.Permitted.Should().BeFalse("grass requires an explicit runtime opt-in");
+        PathClearancePolicy.TryParseAllowedOccupants("weed,stone,twig,grass", out IReadOnlyList<string>? withGrass, out _)
+            .Should().BeTrue();
+        PathClearanceDecision grassOptIn = PathClearancePolicy.Decide(
+            "grass",
+            staminaCharge: 0,
+            actionAdvertised: true,
+            settings: PathClearancePolicy.DefaultSettings.WithAllowedOccupants(withGrass!));
+        grassOptIn.Permitted.Should().BeTrue("explicitly allowing grass is the one way cut_grass may be dispatched by a walk");
+        grassOptIn.ClearerAction.Should().Be("cut_grass");
+        grassOptIn.RequiredTool.Should().Be("scythe");
+
         this.output.WriteLine(
-            $"clearance-policy: destructive occupants refused {destructive.Count} [{string.Join(",", destructive)}]");
+            $"clearance-policy: destructive occupants refused by default {destructive.Count} [{string.Join(",", destructive)}]");
     }
 
-    /// <summary>
-    /// The same question at the owning declaration: if `cut_weeds` itself were declared destructive, the tile it names
-    /// would stop being clearable - proven by handing the policy that declaration rather than by editing the catalogue.
-    /// </summary>
+    /// <summary>If the catalogue declares a default occupant's swing destructive, the tile stops being auto-clearable.</summary>
     [Fact]
     public void AWhitelistedOccupantWhoseSwingIsDeclaredDestructiveIsRefused()
     {
-        FarmhandClearingDeclaration declared = FarmhandActionCatalog.ClearsOf(PathClearancePolicy.Action)!;
+        FarmhandClearingDeclaration declared = FarmhandActionCatalog.ClearsOf("cut_weeds")!;
         var flipped = new FarmhandClearingDeclaration(declared.Occupants, declared.Cost, Destructive: true);
 
         PathClearanceDecision decision = PathClearancePolicy.Decide("weed", staminaCharge: 0, actionAdvertised: true, declared: flipped);
 
-        decision.Permitted.Should().BeFalse("a destructive swing is not a clearing step, even at the tile the whitelist names");
+        decision.Permitted.Should().BeFalse("a destructive swing is not a clearing step, even at a default occupant");
         decision.Reason.Should().Be(PathClearancePolicy.ActionDestructive);
     }
 
-    /// <summary>
-    /// Stamina is the second currency: a tile whose swing costs the body anything is not a free step of a walk, and an
-    /// unmeasured charge is not zero.
-    /// </summary>
+    /// <summary>Stamina caps, undecided charges, remaining-stamina floor and the per-walk charged budget all refuse closed.</summary>
     [Fact]
-    public void AChargedOrUndecidedSwingIsNeverAFreeClearingStep()
+    public void OverChargeUndecidedFloorAndBudgetAllRefuseClosed()
     {
-        PathClearancePolicy.Decide("weed", staminaCharge: 4, actionAdvertised: true)
-            .Should().Be(new PathClearanceDecision(false, PathClearancePolicy.ChargeNotFree));
+        PathClearancePolicy.Decide("stone", staminaCharge: 5, actionAdvertised: true)
+            .Should().Be(new PathClearanceDecision(false, PathClearancePolicy.SwingStaminaCapExceeded, "break_rock", "pickaxe", 5, 1));
+        PathClearancePolicy.Decide("stone", staminaCharge: 4, actionAdvertised: true).Permitted
+            .Should().BeTrue("a four-stamina single swing fits the default cap when the floor and budget allow");
         PathClearancePolicy.Decide("weed", staminaCharge: null, actionAdvertised: true)
-            .Should().Be(new PathClearanceDecision(false, PathClearancePolicy.ChargeUndecided),
-                "an unmeasured charge is not a zero one: the walk would spend stamina nobody authorised");
-        PathClearancePolicy.Decide("weed", staminaCharge: 0, actionAdvertised: true)
-            .Permitted.Should().BeTrue("the whitelisted occupant costs the scythe nothing, which is the one case this permission exists for");
+            .Should().Be(new PathClearanceDecision(false, PathClearancePolicy.ChargeUndecided, "cut_weeds", "scythe", 0, 1),
+                "an unmeasured charge is not a zero one");
+
+        PathClearancePolicy.Decide("stone", staminaCharge: 4, actionAdvertised: true, playerStamina: 33)
+            .Should().Be(new PathClearanceDecision(false, PathClearancePolicy.BelowStaminaFloor, "break_rock", "pickaxe", 4, 1),
+                "33 - 4 = 29 is below the hard 30 remaining-stamina floor");
+        PathClearancePolicy.Decide("stone", staminaCharge: 4, actionAdvertised: true, playerStamina: 34).Permitted
+            .Should().BeTrue("34 - 4 = 30 meets the floor exactly");
+
+        PathClearancePolicy.Decide("stone", staminaCharge: 4, actionAdvertised: true, chargedStaminaSpent: 5)
+            .Should().Be(new PathClearanceDecision(false, PathClearancePolicy.ChargedWalkBudgetExceeded, "break_rock", "pickaxe", 4, 1),
+                "5 already spent + 4 = 9 exceeds the default 8 charged-stamina walk budget");
+        PathClearancePolicy.Decide("stone", staminaCharge: 4, actionAdvertised: true, chargedStaminaSpent: 4).Permitted
+            .Should().BeTrue("4 + 4 = 8 fits the default charged-stamina walk budget");
+
+        PathClearancePolicy.Decide("stone", staminaCharge: 4, actionAdvertised: true, occupantHits: 2)
+            .Should().Be(new PathClearanceDecision(false, PathClearancePolicy.MultiHitNotPermitted, "break_rock", "pickaxe", 4, 2),
+                "multi-hit debris is refused by the one-hit default so a walk cannot stop mid-stone silently");
     }
 
-    /// <summary>
-    /// Withdrawing `cut_weeds` withdraws the permission. The capability set, not the action row, answers what this session
-    /// can dispatch - and a walk that cut with an action it may not invoke is the same defect in a third currency.
-    /// </summary>
+    /// <summary>Capability publication and pack tool availability are both required, and refusals name clearer + tool.</summary>
     [Fact]
-    public void AWithdrawnPathClearCapabilityRefusesTheSameTile()
+    public void MissingCapabilityOrToolRefusesByName()
     {
         PathClearancePolicy.Decide("weed", staminaCharge: 0, actionAdvertised: false)
-            .Should().Be(new PathClearanceDecision(false, PathClearancePolicy.CapabilityUnavailable));
+            .Should().Be(new PathClearanceDecision(false, PathClearancePolicy.CapabilityUnavailable, "cut_weeds", "scythe", 0, 1));
+        PathClearancePolicy.Decide("stone", staminaCharge: 4, actionAdvertised: true, toolAvailable: false)
+            .Should().Be(new PathClearanceDecision(false, PathClearancePolicy.ToolUnavailable, "break_rock", "pickaxe", 4, 1),
+                "a missing pickaxe refuses cleanly naming break_rock and pickaxe instead of dispatching a doomed swing");
     }
 
-    /// <summary>
-    /// An occupant nothing declares is refused rather than guessed at.
-    /// </summary>
+    /// <summary>Occupants with no supported clearer (crop, bush, building, clumps, trees, other objects) refuse by declaration.</summary>
     [Fact]
-    public void AnOccupantNothingDeclaresIsRefusedByName()
+    public void UnclearableAndUnsupportedOccupantsAreRefusedByName()
     {
-        PathClearancePolicy.Decide("bush", staminaCharge: 0, actionAdvertised: true)
-            .Should().Be(new PathClearanceDecision(false, PathClearancePolicy.OccupantNotDeclared),
-                "a bush blocks a body and no published action opens a way through one");
+        foreach (string occupant in new[]
+                 {
+                     TileOccupantKind.Crop, TileOccupantKind.Bush, TileOccupantKind.Building, TileOccupantKind.Tree,
+                     TileOccupantKind.TreeStump, TileOccupantKind.TreeSapling, TileOccupantKind.FruitTree,
+                     TileOccupantKind.QuarryBoulder, TileOccupantKind.Boulder, TileOccupantKind.ClumpStump,
+                     TileOccupantKind.HollowLog, TileOccupantKind.Meteorite, TileOccupantKind.OtherObject,
+                 })
+        {
+            PathClearancePolicy.Decide(occupant, staminaCharge: 0, actionAdvertised: true)
+                .Should().Be(new PathClearanceDecision(false, PathClearancePolicy.OccupantNotDeclared),
+                    $"`{occupant}` is never auto-cleared without an explicit supported clearer");
+        }
     }
 
-    /// <summary>
-    /// THE WORLD'S HALF, weed: the chain a real corridor walk would be authorised to cut names the weed it really holds,
-    /// the policy permits it, and nothing was removed by asking.
-    /// </summary>
+    /// <summary>The runtime override parses supported tokens, disables on none/empty, and strictly refuses unknown tokens.</summary>
+    [Fact]
+    public void TheRuntimeAllowlistParsesSupportedKindsAndRefusesSmuggledOnes()
+    {
+        PathClearancePolicy.TryParseAllowedOccupants("weed,stone,twig", out IReadOnlyList<string>? defaults, out _)
+            .Should().BeTrue();
+        defaults.Should().Equal(new[] { "weed", "stone", "twig" });
+        PathClearancePolicy.TryParseAllowedOccupants("grass", out IReadOnlyList<string>? grass, out _).Should().BeTrue();
+        grass.Should().Equal(new[] { "grass" });
+        PathClearancePolicy.TryParseAllowedOccupants("", out IReadOnlyList<string>? empty, out _).Should().BeTrue();
+        empty.Should().BeEmpty("an empty list disables all automatic clearing");
+        PathClearancePolicy.TryParseAllowedOccupants("none", out IReadOnlyList<string>? none, out _).Should().BeTrue();
+        none.Should().BeEmpty();
+        PathClearancePolicy.TryParseAllowedOccupants(" weed , twig ", out IReadOnlyList<string>? spaced, out _).Should().BeTrue();
+        spaced.Should().Equal(new[] { "weed", "twig" });
+
+        foreach ((string spec, string token) in new[]
+                 {
+                     ("crop", "crop"), ("bush", "bush"), ("building", "building"), ("chest", "chest"),
+                     ("tree", "tree"), ("quarry_boulder", "quarry_boulder"), ("weed,crop", "crop"),
+                     ("none,weed", "none"), ("weed,,twig", "(empty)"), ("Weed", "Weed"),
+                     ("weed,all", "all"), ("", ""),
+                 })
+        {
+            if (spec.Length == 0)
+                continue;
+            PathClearancePolicy.TryParseAllowedOccupants(spec, out _, out string? refused)
+                .Should().BeFalse($"`{spec}` must be refused fail-closed");
+            refused.Should().Be(token, $"the refusal must name the drifting token in `{spec}`");
+        }
+
+        PathClearancePolicy.TryParseAllowedOccupants(new string('a', PathClearancePolicy.MaximumAllowedKindsLength + 1), out _, out string? tooLong)
+            .Should().BeFalse("an oversized spec fails closed");
+
+        PathClearanceSettings narrowed = PathClearancePolicy.DefaultSettings.WithAllowedOccupants(new[] { "weed" });
+        PathClearancePolicy.Decide("weed", staminaCharge: 0, actionAdvertised: true, settings: narrowed).Permitted
+            .Should().BeTrue();
+        PathClearancePolicy.Decide("stone", staminaCharge: 4, actionAdvertised: true, settings: narrowed)
+            .Reason.Should().Be(PathClearancePolicy.OccupantNotAllowed, "narrowing to weed refuses stone by the allowlist");
+        PathClearancePolicy.Decide("twig", staminaCharge: 2, actionAdvertised: true, settings: narrowed)
+            .Reason.Should().Be(PathClearancePolicy.OccupantNotAllowed, "narrowing to weed refuses twig by the allowlist");
+
+        PathClearanceSettings smuggled = PathClearancePolicy.DefaultSettings.WithAllowedOccupants(new[] { "weed", "crop", "bush" });
+        PathClearancePolicy.Decide("crop", staminaCharge: 0, actionAdvertised: true, settings: smuggled)
+            .Reason.Should().Be(PathClearancePolicy.OccupantNotDeclared, "even a hand-built settings object cannot smuggle a crop in");
+        PathClearancePolicy.Decide("bush", staminaCharge: 0, actionAdvertised: true, settings: smuggled)
+            .Reason.Should().Be(PathClearancePolicy.OccupantNotDeclared);
+    }
+
+    /// <summary>THE WORLD'S HALF, weed: the chain names the live weed, the policy permits it, and nothing was removed by asking.</summary>
     [Fact]
     public void AWeedOnTheRouteIsOnTheChainAndIsTheOnlyTileAWalkMayCut()
     {
@@ -188,7 +265,9 @@ public sealed class PathClearancePolicyGateTests
         step.X.Should().Be(6);
         step.Y.Should().Be(3);
         step.Kind.Should().Be("weed", "the kind is the engine's own name for the occupant, read from the live tile");
-        step.Decision.Permitted.Should().BeTrue($"a weed is {PathClearancePolicy.Action}'s declared subject and its swing is free");
+        step.Decision.Permitted.Should().BeTrue("a weed is in the default allowlist and its scythe swing is free");
+        step.Decision.ClearerAction.Should().Be("cut_weeds");
+        step.Decision.RequiredTool.Should().Be("scythe");
         clearance.Evidence.Should().Be(
             $"{PathClearancePolicy.ChainField}=weed@6,3",
             "the receipt's chain is the search's own list, in its own order");
@@ -197,9 +276,28 @@ public sealed class PathClearancePolicyGateTests
         this.output.WriteLine($"clearance-world: examined {clearance.Chain.Count} chain tile(s) [{(clearance.Evidence ?? "none")}]");
     }
 
+    /// <summary>THE WORLD'S HALF, twig: a default twig is permitted and names clear_twig/axe.</summary>
+    [Fact]
+    public void ATwigOnTheRouteIsPermittedByDefaultAndNamesItsClearer()
+    {
+        using ClearStepMoveTests.CorridorHarness harness = ClearStepMoveTests.CorridorHarness.Create();
+        harness.BuildCorridor();
+        harness.PlaceTwig(6, 3);
+
+        StardewBodyController.PathClearance? clearance = harness.BlindController()
+            .ResolvePathClearance(harness.Actor, new Vector2(9f, 3f), actionAdvertised: true);
+
+        clearance.Should().NotBeNull("a twig closes this corridor");
+        PathClearStep step = clearance!.Chain.Should().ContainSingle().Subject;
+        step.Kind.Should().Be("twig");
+        step.Decision.Permitted.Should().BeTrue("a twig is in the default allowlist");
+        step.Decision.ClearerAction.Should().Be("clear_twig");
+        step.Decision.RequiredTool.Should().Be("axe");
+    }
+
     /// <summary>
     /// THE WORLD'S HALF, everything else: a boulder that blocks the same corridor is on the chain and is REFUSED, and the
-    /// world's own clump count is unchanged - the destructive-authorisation falsifier, on a real occupant.
+    /// world's own clump count is unchanged.
     /// </summary>
     [Fact]
     public void AProtectedOccupantOnTheSameRouteIsRefusedAndNothingIsRemoved()
@@ -214,14 +312,10 @@ public sealed class PathClearancePolicyGateTests
 
         clearance.Should().NotBeNull("the boulder closes the corridor, so the route has one clear to plan");
         PathClearStep step = clearance!.Chain.Should().ContainSingle().Subject;
-        // The ENGINE's own name for the occupant, not the cost table's: the boulder in this corridor is priced as a `rock`
-        // and is called a `quarry_boulder` by the tile it stands on, and it is the second word the caller is shown.
         step.Kind.Should().Be("quarry_boulder");
-        step.Decision.Permitted.Should().BeFalse(
-            $"a boulder costs the body stamina and is not {PathClearancePolicy.Action}'s declared subject, so a walk may not cut it (decision={(step.Decision.Permitted ? "permitted" : step.Decision.Reason)})");
-        step.Decision.Reason.Should().Be(
-            PathClearancePolicy.OccupantNotDeclared,
-            "the boulder is refused by the declaration that owns the whitelist, before its price is even consulted");
+        step.Decision.Permitted.Should().BeFalse("a boulder is not in any supported allowlist");
+        step.Decision.Reason.Should().Be(PathClearancePolicy.OccupantNotDeclared);
+        clearance.Evidence.Should().Contain($"path_clear_refusal={PathClearancePolicy.OccupantNotDeclared}");
 
         harness.Location.resourceClumps.Count.Should().Be(clumpsBefore, "a refusal removes nothing from the world");
         this.output.WriteLine($"clearance-world: examined 1 protected occupant [{step.Describe()}] - refused {step.Decision.Reason}");

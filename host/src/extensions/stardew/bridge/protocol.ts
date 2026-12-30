@@ -29,6 +29,7 @@ import {
   type BodyProgramStopResult,
   type BodyProgramSubmitResult,
   type BodyProgramValidationRules,
+  isValidClearPathKindsSpec,
   validateBodyProgramCandidate,
   validateBodyProgramControlRequest,
   validateBodyProgramEvents,
@@ -2269,8 +2270,8 @@ export const EXECUTION_REQUEST_ARGUMENT_RULES = Object.freeze({
     // nothing carries exactly the two coordinates it always did and a request that asks to clear is judged on what it
     // asked. Without them here the Host refuses an argument the Mod's own parser reads.
     exactArgsExceptResolved(
-      ["x", "y", "clearPathWeeds", "maxPathClears"],
-      ["clearPathWeeds", "maxPathClears"],
+      ["x", "y", "clearPathWeeds", "maxPathClears", "clearPathKinds"],
+      ["clearPathWeeds", "maxPathClears", "clearPathKinds"],
       "invalid_args",
     ),
     tileRow("invalid_target_tile"),
@@ -2301,6 +2302,13 @@ export const EXECUTION_REQUEST_ARGUMENT_RULES = Object.freeze({
       withArg("maxPathClears", 0),
       undefined,
       Object.freeze({ argument: "maxPathClears", minimum: 1, maximum: 16 }),
+    ),
+    requirement(
+      "args.clearPathKinds",
+      "a comma-separated subset of weed,stone,twig,grass, or none/empty to disable auto-clearing",
+      "invalid_args",
+      (reading) => reading.args.clearPathKinds === undefined || isValidClearPathKindsSpec(reading.args.clearPathKinds),
+      withArg("clearPathKinds", "crop"),
     ),
   ],
   navigate_to_destination: [
@@ -3798,7 +3806,7 @@ function validateSnapshot(value: Record<string, unknown>): string | null {
   if (firstSnapshotFamilyVerdict(value) !== null) return "invalid_snapshot";
   if (acceptedDailyQuestVerdict(value) !== null) return "invalid_snapshot";
   if (mineLevelVerdict(value) !== null || deepestMineLevelVerdict(value) !== null) return "invalid_snapshot";
-  if (!isOptionalPositiveFiniteNumber(value.maxStamina) || !isOptionalPositiveFiniteNumber(value.maxHealth))
+  if (!(isOptionalPositiveFiniteNumber(value.maxStamina) && isOptionalPositiveFiniteNumber(value.maxHealth)))
     return "invalid_snapshot";
   return snapshotDecisionScalarsAccepted(value) ? null : "invalid_snapshot";
 }
