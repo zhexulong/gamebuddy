@@ -437,3 +437,4 @@ PairedCompanionAdvancedFarmSetupTests.cs	mod-assembly	PairedCompanionAdvancedFar
 PlaceOwnedObjectSprinklerAndSlotResolutionTests.cs	mod-assembly	ExecutionManager, StardewValley, Microsoft.Xna, ActionRunnerHarness, HeadlessGameWorld
 UnwalkableToolApproachClearGateTests.cs	mod-assembly	ExecutionManager, TargetFamilyWorld@TargetFamilyCompletenessTests.cs, ToolApproachClearStepTests, ToolSwingProcessScope, TileStopWindow, StardewValley, Game1, Microsoft.Xna, HeadlessGameWorld
 RecipeContainerLiftTests.cs	mod-assembly	ExecutionManager, TargetFamilyCompletenessTests, StardewValley, StardewModdingAPI, StardewValley.Objects, HeadlessGameWorld
+PathClearanceContentCorridor.cs	mod-assembly	ActionRunnerHarness, ExecutionManager, TargetFamilyWorld@TargetFamilyCompletenessTests.cs, TargetFamilyCompletenessTests, StardewValley, FloorPathData, Game1, Flooring, Microsoft.Xna, HeadlessGameWorld@HeadlessGameWorld.cs

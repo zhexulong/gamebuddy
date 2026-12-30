@@ -105,8 +105,8 @@ test("the committed tree declares every shared bound exactly once and restates n
  */
 test("a pasted bound is red even though every constant is still declared and used", () => {
   const injected = HEAD_SOURCE.replace(
-    "      parameters: Type.Object({\n        x: TILE_COORDINATE_SCHEMA,\n        y: TILE_COORDINATE_SCHEMA,\n        // THE WALK MAY NOT CLEAR ANYTHING UNLESS ASKED.",
-    "      parameters: Type.Object({\n        x: Type.Integer({ minimum: 0, maximum: 1000 }),\n        y: TILE_COORDINATE_SCHEMA,\n        // THE WALK MAY NOT CLEAR ANYTHING UNLESS ASKED.",
+    "      parameters: Type.Object({\n        x: TILE_COORDINATE_SCHEMA,\n        y: TILE_COORDINATE_SCHEMA,\n        // Both names are declared by the descriptor (and so optional at execution).",
+    "      parameters: Type.Object({\n        x: Type.Integer({ minimum: 0, maximum: 1000 }),\n        y: TILE_COORDINATE_SCHEMA,\n        // Both names are declared by the descriptor (and so optional at execution).",
   );
   assert.notEqual(injected, HEAD_SOURCE, "the fixture injection matched");
   const reading = readingOf(injected);

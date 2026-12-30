@@ -13,7 +13,8 @@
     "x": 52,
     "y": 16,
     "clearPathWeeds": true,
-    "maxPathClears": 16
+    "maxPathClears": 16,
+    "clearPathKinds": "weed,stone,twig"
   },
   "evidence": {
     "arrival": "exact",
