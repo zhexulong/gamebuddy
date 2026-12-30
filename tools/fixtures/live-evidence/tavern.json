@@ -1,8 +1,8 @@
 {
   "schema": "gamebuddy_release_live_evidence/v1",
   "surface": "tavern",
-  "capturedAt": "2026-12-29T21:04:55Z",
-  "pinnedSha": "c65a86741759ac2e4a9de98d62cd29aabcadcbf9",
+  "capturedAt": "2026-12-30T00:27:30Z",
+  "pinnedSha": "4442ce0566e3b4f80563bb051206b8758cef6350",
   "verdict": "not_measured",
   "reason": "provider_credential_absent: no report of the four Tavern gates exists anywhere on this machine, and each needs a real embedded-provider turn",
   "readings": [
