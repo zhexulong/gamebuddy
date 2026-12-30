@@ -18,8 +18,8 @@
  * SELECTION IS THE NEWEST RUN OF EACH SCENARIO. A receipt corpus must describe the producer that exists NOW: an older
  * run's shape that the Mod has since stopped minting is not a shape the Host has to read. The scenario is the run
  * directory's trailing name (`2026-11-22T13-10-47-678Z-multiday_routine` -> `multiday_routine`), and the newest
- * timestamp wins. Passing directories on the command line overrides that and harvests exactly those (plus the dialogue
- * batch, when it is mounted).
+ * timestamp wins. Passing directories on the command line (or `--only`) harvests ONLY those directories without
+ * mixing in stale mounted batch runs (pass `--with-batch` if you explicitly want both).
  *
  * The reading of a run is `tools/record-stardew-live-receipts.mjs`'s own: `timeline.jsonl`'s `execution_receipt` rows
  * for the game ladder, and `live.out.txt`'s result lines for the dialogue batch. This tool writes the corpus; that one
@@ -80,9 +80,13 @@ function modSources() {
     .map((name) => ({ path: `integrations/stardew/${name}`, source: readFileSync(join(directory, name), "utf8") }));
 }
 
-const requested = process.argv.slice(2);
+const args = process.argv.slice(2);
+const flags = new Set(args.filter((arg) => arg.startsWith("--")));
+const requested = args.filter((arg) => !arg.startsWith("--"));
+const noBatch = flags.has("--no-batch") || flags.has("--only");
+const withBatch = flags.has("--with-batch");
 const runDirectories = requested.length > 0 ? requested : newestRun();
-if (existsSync(BATCH)) runDirectories.unshift(BATCH);
+if (existsSync(BATCH) && !noBatch && (requested.length === 0 || withBatch)) runDirectories.unshift(BATCH);
 if (runDirectories.length === 0) {
   console.error(
     `no run directory to harvest: ${LADDER} holds no timeline.jsonl, and no directory was passed on the command line`,
@@ -113,9 +117,14 @@ function declaredActionIds() {
 
 const declared = declaredActionIds();
 
-/** A batch directory holds one directory per scenario; a run directory IS one run. */
+/** A batch directory holds one directory per scenario; a run directory IS one run (directly or under trace/). */
+const isRunDirectory = (directory) =>
+  existsSync(join(directory, "live.out.txt")) ||
+  existsSync(join(directory, "timeline.jsonl")) ||
+  existsSync(join(directory, "trace", "timeline.jsonl"));
+
 const scenariosOf = (directory) =>
-  existsSync(join(directory, "live.out.txt")) || existsSync(join(directory, "timeline.jsonl"))
+  isRunDirectory(directory)
     ? [directory]
     : readdirSync(directory)
         .sort()
@@ -164,7 +173,11 @@ if (selected.length !== candidates.length) {
 }
 for (const scenario of selected) {
   {
-    const entries = [...fromLiveOut(scenario), ...fromTimeline(scenario)];
+    let timelineDirectory = scenario;
+    if (!existsSync(join(scenario, "timeline.jsonl")) && existsSync(join(scenario, "trace", "timeline.jsonl"))) {
+      timelineDirectory = join(scenario, "trace");
+    }
+    const entries = [...fromLiveOut(scenario), ...fromTimeline(timelineDirectory)];
     const successes = entries.filter((entry) => entry.state === "succeeded");
     if (successes.length === 0) continue;
     runs.push({ run: basename(scenario), receipts: successes.length });

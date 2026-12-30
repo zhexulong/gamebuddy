@@ -662,6 +662,13 @@ function hasAlreadySeatedCompletionEvidence(detail: string): boolean {
   return hasOpaqueIdEvidenceValue(evidence.target) && evidence.already_seated === "true";
 }
 
+function recordUndeclaredEvidenceFields(undeclared: readonly string[]): void {
+  if (undeclared.length === 0) return;
+  if (undeclaredEvidenceInJudgement.length === 0 || undeclared.length < undeclaredEvidenceInJudgement.length) {
+    undeclaredEvidenceInJudgement = undeclared;
+  }
+}
+
 function declaredCompletionEvidence(
   detail: string,
   required: readonly string[],
@@ -674,7 +681,7 @@ function declaredCompletionEvidence(
   const declared = new Set([...required, ...optional]);
   const undeclared = Object.keys(evidence).filter((key) => !declared.has(key));
   if (undeclared.length > 0) {
-    undeclaredEvidenceInJudgement = undeclared;
+    recordUndeclaredEvidenceFields(undeclared);
     return false;
   }
   return validate(evidence);
@@ -714,7 +721,7 @@ function hasOnlyDeclaredEvidenceFields(
 ): boolean {
   const undeclared = Object.keys(evidence).filter((key) => !declared.includes(key));
   if (undeclared.length === 0) return true;
-  undeclaredEvidenceInJudgement = undeclared;
+  recordUndeclaredEvidenceFields(undeclared);
   return false;
 }
 

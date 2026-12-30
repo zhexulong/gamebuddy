@@ -38,10 +38,10 @@ export type EvidenceParser = Readonly<{
 export function hasBesidePlayerEvidence(detail: string, parser: EvidenceParser): boolean {
   const evidence = parser.evidenceFields(detail);
   if (evidence === null) return false;
+  if (!BESIDE_PLAYER_EVIDENCE_KEYS.every((key) => key in evidence)) return false;
   if (!parser.hasOnlyDeclaredEvidenceFields(evidence, [...BESIDE_PLAYER_EVIDENCE_KEYS, ...BESIDE_PLAYER_EXTRA_KEYS]))
     return false;
   return (
-    BESIDE_PLAYER_EVIDENCE_KEYS.every((key) => key in evidence) &&
     hasTileEvidenceValue(evidence.player_tile) &&
     hasTileEvidenceValue(evidence.actor_tile) &&
     hasTileEvidenceValue(evidence.requested_tile) &&
@@ -56,10 +56,10 @@ export function hasBesidePlayerEvidence(detail: string, parser: EvidenceParser):
 export function hasAlreadyBesideEvidence(detail: string, parser: EvidenceParser): boolean {
   const evidence = parser.evidenceFields(detail);
   if (evidence === null) return false;
+  if (!ALREADY_BESIDE_EVIDENCE_KEYS.every((key) => key in evidence)) return false;
   if (!parser.hasOnlyDeclaredEvidenceFields(evidence, [...ALREADY_BESIDE_EVIDENCE_KEYS, "stale_reading_accepted_by"]))
     return false;
   return (
-    ALREADY_BESIDE_EVIDENCE_KEYS.every((key) => key in evidence) &&
     hasTileEvidenceValue(evidence.player_tile) &&
     hasTileEvidenceValue(evidence.actor_tile) &&
     distanceEvidenceValue(evidence.distance_now) === 1 &&

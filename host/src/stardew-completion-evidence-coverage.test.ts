@@ -2363,6 +2363,36 @@ test("an undeclared evidence field refuses by NAME, every field on one line", ()
     );
 });
 
+test("multi-branch completion contracts preserve the tightest undeclared field name under probe", () => {
+  const walkedDetail =
+    "player_name=葡萄;player_tile=61,17;actor_tile=62,17;requested_tile=61,17;requested_player_tile=54,10;" +
+    "beside_player_before=false;beside_player_after=true;distance_now=1.00;distance_after=1.00;steps=2;folded=accepted";
+  const alreadyDetail = "player_tile=61,17;actor_tile=62,17;distance_now=1.00;already_beside=true";
+  for (const [label, detail] of [
+    ["walked", walkedDetail],
+    ["already_beside", alreadyDetail],
+  ] as const) {
+    assert.deepEqual(
+      judgeStardewCompletionEvidence("accompany_player", {
+        state: "succeeded",
+        reasonCode: "beside_player",
+        evidence: { detail },
+      }),
+      { accepted: true, refusal: null },
+      `accompany_player (${label}) should accept valid producer receipt`,
+    );
+    assert.deepEqual(
+      judgeStardewCompletionEvidence("accompany_player", {
+        state: "succeeded",
+        reasonCode: "beside_player",
+        evidence: { detail: `${detail};undeclared_probe=1` },
+      }),
+      { accepted: false, refusal: "evidence_field_undeclared:undeclared_probe" },
+      `accompany_player (${label}) must report only undeclared_probe instead of clobbering from fallback branch`,
+    );
+  }
+});
+
 /**
  * THE HARVESTED CORPUS, and the three questions it is asked.
  *
