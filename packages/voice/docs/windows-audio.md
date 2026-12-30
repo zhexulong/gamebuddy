@@ -1,25 +1,25 @@
 # Windows 音频链路
 
-网关不做任何原生编译：播放输出通过 PowerShell（WinMM）子进程完成，录音采集通过已打包的 Rust `gamebuddy-win-helper.exe voice-capture` 子进程完成。这带来两个必须显式处理的工程约束——**子进程解析**与**设备节奏**。
+网关不做任何原生编译：播放输出通过已打包的 Rust `gamebuddy-win-helper.exe voice-playback` 子进程完成，录音采集通过 `gamebuddy-win-helper.exe voice-capture` 子进程完成。这带来两个必须显式处理的工程约束——**子进程解析**与**设备节奏**。
 
-## 1. PowerShell 解析（常被忽略的生产缺陷）
+## 1. 原生 helper 解析（常被忽略的生产缺陷）
 
-`resolvePowerShellExecutable()` 从 `SystemRoot` 派生绝对路径 `%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe`。
+`windows-native-helper.ts` 解析 `gamebuddy-win-helper.exe`：发布产物位于 `native/windows-native-helper/win-x64/`（entry 相对解析），开发期回退到 workspace `target/x86_64-pc-windows-msvc/release/` 与 `.dist/win-x64/` 产物；测试/开发可用 `GAMEBUDDY_WIN_HELPER_PATH` 覆盖，但受 `NODE_ENV=test` 或 `GAMEBUDDY_ALLOW_DEV_HELPER_OVERRIDE=1` 守卫。
 
-原因：生产 Desktop supervisor 给子进程的是**最小环境**（只有 `SystemRoot` / `TEMP` / `TMP` / `LOCALAPPDATA` 等），没有 `PATH`。而 `powershell.exe` 位于 `System32\WindowsPowerShell\v1.0\`——不在 CreateProcess 的默认搜索目录内，裸名 spawn 必然失败，表现为「网关明明活着但永远 `voice unavailable`」。
+原因：生产 Desktop supervisor 给子进程的是**最小环境**（只有 `SystemRoot` / `TEMP` / `TMP` / `LOCALAPPDATA` 等），没有 `PATH`；解析必须基于固定的产物相对路径而不是 shell/`PATH` 查找，否则表现为「网关明明活着但永远 `voice unavailable`」。
 
-输出侧两个 spawn 点（streaming mixer / batch waveout）统一使用该 helper；**不**通过扩大子进程环境注入 operator `PATH` 来绕过。录音采集由 `WindowsPttCapture` 直接 spawn 已校验的 `gamebuddy-win-helper.exe`（发布产物位于 `native/windows-native-helper/win-x64/`，开发期回退到 workspace release 产物），不经 PowerShell 或 shell。
+输出侧两个 spawn 点（streaming mixer / batch waveout）与录音采集 `WindowsPttCapture` 统一复用该 helper 解析；**不**通过扩大子进程环境注入 operator `PATH` 来绕过，也不经 PowerShell 或 shell。
 
 ## 2. 输出：常驻流式渲染
 
-`windows-waveout.ps1 -Mode stream` 是唯一的现代输出路径：设备打开一次，stdin 以 `[4-byte LE length][PCM16 bytes]` 帧持续输入，零长度帧表示 EOF。
+`gamebuddy-win-helper.exe voice-playback --mode stream` 是唯一的现代输出路径：设备打开一次，stdin 以 `[4-byte LE length][PCM16 bytes]` 帧持续输入，零长度帧表示 EOF。
 
 | 参数 | 值 | 说明 |
 | :--- | :--- | :--- |
 | 设备 | `default` 或 `waveout:N` | `default` 每次打开时由 Windows 解析当前默认多媒体输出；显式端点**不**静默回退 |
 | 采样率 | 16000 Hz / mono / `pcm_s16le` | 与线缆契约一致（provider 侧重采样到 16 kHz，见 [providers.md](providers.md)） |
 | 完成通知 | `CALLBACK_EVENT` | 驱动完成 buffer 时唤醒；替代 `Sleep(2)` 轮询（实测该轮询粒度 ~15.6 ms，比 20 ms 帧还大，是卡顿第一来源） |
-| 事件句柄 | static 字段 | 局部 `AutoResetEvent` 在 >2s 播放中会被 GC 回收 SafeWaitHandle，导致 `Handle is not initialized` |
+| 事件句柄 | helper 生命周期内持有 | 事件句柄活到 `waveOutClose`；`WAVEHDR` 与 PCM buffer 固定后仅在 `waveOutUnprepareHeader` + `waveOutReset`/`waveOutClose` 清理成功后才释放 |
 | 抖动队列 | 后台线程排空 stdin | 渲染循环与 stdin 读取解耦 |
 | 预灌 | 约 320 ms（16 帧） | 播放开始前建立深队列 |
 | 补充策略 | **补满所有空闲槽** | 1:1 补充无法建立深队列，每帧都要重付 `unprepare → write → prepare` 开销（实测每帧 ~30 ms、`wallMs` 达 `audioMs` 的 1.5×） |
@@ -27,7 +27,7 @@
 
 `streaming-windows-audio.ts` 侧：
 
-- `createStreamingWindowsAudioMixer(device)` 启动子进程，先写入 10 ms 静音帧作为启动探针，等待接受或子进程退出（`STARTUP_TIMEOUT_MS = 12_000`）。启动 timer 在成功后必须清除，否则长时间播放会被误判失败。
+- `createStreamingWindowsAudioMixer(device)` 启动 `voice-playback --mode stream` 子进程，等待 helper 打开设备后输出 `stream_ready`（不发送合成探针帧），或等待子进程退出（`STARTUP_TIMEOUT_MS = 12_000`）。启动 timer 在成功后必须清除，否则长时间播放会被误判失败。
 - `play()` 单帧上限 `MAX_FRAME_BYTES = 1_920_000`、偶数长度。
 - **`stop()` 是立即打断**（取消路径）；**`close()` 是 EOF 自然排空**——让设备播完全部已入队 PCM 后再输出完整统计。两者语义不同，混用会导致统计只覆盖前几帧。
 

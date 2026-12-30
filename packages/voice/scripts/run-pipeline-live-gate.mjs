@@ -212,7 +212,7 @@ function createSentenceCommittingMixer(inner, commitEveryMs = Infinity) {
     },
     async commitMaybe() {
       // Bound each real device write to ~commitEveryMs of audio so long live
-      // transcripts never exceed the waveout PowerShell timeout.
+      // transcripts never exceed the playback helper timeout.
       if (commitEveryMs === Infinity || accumulated.byteLength / 2 / 16_000 * 1_000 < commitEveryMs) return;
       await this.commit();
     },
@@ -240,7 +240,7 @@ function synthTts() {
     ready: true,
     async *synthesize(job) {
       // Cap the synthetic utterance so a long transcript never exceeds the
-      // waveout PowerShell timeout (12s): the gate proves the pipeline, the
+      // playback helper timeout (12s): the gate proves the pipeline, the
       // real TTS provider owns production timing.
       const durationMs = Math.min(Math.max(120, job.text.length * 60), 3_000);
       yield synthSpeechLikePcm16(durationMs / 1_000, { amplitude: 4_000 });

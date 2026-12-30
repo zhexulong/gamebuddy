@@ -331,15 +331,26 @@ function defaultCaptureStreams({
   });
 }
 
-const WAVEOUT_SCRIPT_URL = new URL("../../../packages/voice/windows-waveout.ps1", import.meta.url);
+const WAVE_PLAYBACK_HELPER_ENV = "GAMEBUDDY_WIN_HELPER_PATH";
+const WAVE_PLAYBACK_HELPER_PATHS = Object.freeze([
+  "../../../host/native-rs/gamebuddy-win-helper/target/x86_64-pc-windows-msvc/release/gamebuddy-win-helper.exe",
+  "../../../host/native-rs/gamebuddy-win-helper/.dist/win-x64/gamebuddy-win-helper.exe",
+]);
 
-function resolvePowerShellExecutable(env) {
-  const systemRoot =
-    typeof env?.SystemRoot === "string" && env.SystemRoot.trim().length > 0 ? env.SystemRoot.trim() : "C:\\Windows";
-  return join(systemRoot, "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
+function resolveWavePlaybackHelperPath(env, moduleUrl) {
+  const override = typeof env?.[WAVE_PLAYBACK_HELPER_ENV] === "string" ? env[WAVE_PLAYBACK_HELPER_ENV].trim() : "";
+  if (override.length > 0) {
+    const absolute = resolve(override);
+    return fsExistsSync(absolute) ? absolute : null;
+  }
+  for (const relativePath of WAVE_PLAYBACK_HELPER_PATHS) {
+    const candidate = fileURLToPath(new URL(relativePath, moduleUrl));
+    if (fsExistsSync(candidate)) return candidate;
+  }
+  return null;
 }
 
-function defaultPlayPcm16({ pcmBytes, env, workspace, playbackName, timeoutMs }) {
+function defaultPlayPcm16({ pcmBytes, env, workspace, playbackName, timeoutMs, moduleUrl = import.meta.url }) {
   return new Promise((resolvePromise, rejectPromise) => {
     if (!(pcmBytes instanceof Uint8Array) || pcmBytes.byteLength === 0 || pcmBytes.byteLength % 2 !== 0) {
       rejectPromise(new Error("windows_waveout_pcm_invalid"));
@@ -353,27 +364,18 @@ function defaultPlayPcm16({ pcmBytes, env, workspace, playbackName, timeoutMs })
       rejectPromise(new Error("windows_waveout_scratch_write_failed"));
       return;
     }
+    const helperPath = resolveWavePlaybackHelperPath(env, moduleUrl);
+    if (helperPath === null) {
+      rejectPromise(new Error("windows_waveout_spawn_failed"));
+      return;
+    }
     const playTimeoutMs = timeoutMs ?? Math.max(10_000, Math.ceil(pcmBytes.byteLength / 32) + 5_000);
     let child;
     try {
-      child = spawn(
-        resolvePowerShellExecutable(env),
-        [
-          "-NoProfile",
-          "-NonInteractive",
-          "-ExecutionPolicy",
-          "Bypass",
-          "-File",
-          fileURLToPath(WAVEOUT_SCRIPT_URL),
-          "-Mode",
-          "play",
-          "-Device",
-          "default",
-          "-PcmPath",
-          pcmPath,
-        ],
-        { windowsHide: true, stdio: ["ignore", "pipe", "pipe"] },
-      );
+      child = spawn(helperPath, ["voice-playback", "--mode", "play", "--device", "default", "--pcm-path", pcmPath], {
+        windowsHide: true,
+        stdio: ["ignore", "pipe", "pipe"],
+      });
     } catch {
       rejectPromise(new Error("windows_waveout_spawn_failed"));
       return;

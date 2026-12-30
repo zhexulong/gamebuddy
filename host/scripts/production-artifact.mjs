@@ -142,12 +142,11 @@ const VOICE_GATEWAY = Object.freeze({
   entry: { destination: "voice-gateway/entry" },
   protocol: { destination: "voice-gateway/protocol" },
 });
-/** PowerShell playback helper the bundled entry spawns through `-File`; it is
- * staged next to the entry (voice-gateway/) so the bundle's relative
- * `../windows-waveout.ps1` URL resolves inside the immutable generation. The
- * capture helper is the verified native `gamebuddy-win-helper.exe` staged
- * under `native/windows-native-helper/win-x64/`. */
-const VOICE_GATEWAY_HELPER_SCRIPTS = Object.freeze(["windows-waveout.ps1"]);
+/** The bundled entry no longer spawns PowerShell scripts for audio; playback and
+ * capture both use the verified native `gamebuddy-win-helper.exe` staged under
+ * `native/windows-native-helper/win-x64/`. No voice helper scripts are staged
+ * next to the entry. */
+const VOICE_GATEWAY_HELPER_SCRIPTS = Object.freeze([]);
 const exactKeys = (value, keys) => value !== null && typeof value === "object" && !Array.isArray(value)
   && Object.keys(value).length === keys.length && keys.every((key) => Object.hasOwn(value, key));
 const artifactRelativeModule = (artifactRoot, importer, specifier, artifactFileSet) => {
@@ -811,12 +810,12 @@ async function collectConfiguredArtifactOrigins({ stagingRoot, config, origins, 
     for (const [path, origin] of await verifiedVoiceGatewayOrigins({ stagingRoot, descriptor: config.voiceGateway, expectedInventoryDigest })) origins.set(path, origin);
   }
 }
-/** Stages the voice gateway entry, protocol and native PowerShell helpers
- * from the fixed repository release bundle into the generation staging root
- * and returns the verified origin facts. Sources are the fixed repository
- * locations (not the caller-supplied hostRoot), so test fixtures on a
- * temporary root and production builds resolve the same files — the same
- * rule `ensureStardewModPackage` follows. Missing, multi-file, traversal or
+/** Stages the voice gateway entry and protocol from the fixed repository
+ * release bundle into the generation staging root and returns the verified
+ * origin facts. Sources are the fixed repository locations (not the
+ * caller-supplied hostRoot), so test fixtures on a temporary root and
+ * production builds resolve the same files — the same rule
+ * `ensureStardewModPackage` follows. Missing, multi-file, traversal or
  * symlinked sources fail closed through the shared fixture publisher, and
  * the read-only admission check re-verifies the staged copy before inventory
  * creation. */

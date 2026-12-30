@@ -58,7 +58,6 @@ async function voiceSources(root, { entryBytes = Buffer.from("voice gateway entr
   await mkdir(entryRoot, { recursive: true }); await mkdir(protocolRoot, { recursive: true });
   await writeFile(join(entryRoot, "voice-gateway-entry.mjs"), entryBytes);
   await writeFile(join(protocolRoot, "voice-gateway-protocol.json"), protocolBytes);
-  await writeFile(join(root, "voice-gateway", ".dist", "windows-waveout.ps1"), "waveout helper\n");
   return { entryBytes, protocolBytes };
 }
 
@@ -200,16 +199,12 @@ test("a legal voice fixture stages single-file entry and protocol bound to the p
   assert.deepEqual(entry.origin, { kind: "verified_voice_gateway", entryPath, entrySha256: testHash(entryBytes), protocolPath, protocolSha256: testHash(protocolBytes) });
   assert.deepEqual(protocol.origin, entry.origin);
   assert.ok(!inventory.entries.some((item) => item.path === VOICE_GATEWAY_ADMISSION), "admission sidecar must be excluded from the inventory");
-  // The PowerShell playback helper the bundle spawns is staged next to the
-  // entry and bound into the inventory with its own verified origin. The
-  // retired PowerShell capture script is never staged; capture uses the
-  // separately verified native helper.
-  const helperPath = "voice-gateway/windows-waveout.ps1";
-  assert.equal(await readFile(join(artifactRoot, "voice-gateway", "windows-waveout.ps1"), "utf8"), "waveout helper\n");
-  const helperEntry = inventory.entries.find((item) => item.path === helperPath);
-  assert.ok(helperEntry, "helper windows-waveout.ps1 must be in the inventory");
-  assert.equal(helperEntry.origin.kind, "verified_voice_gateway");
-  assert.equal(inventory.entries.some((item) => item.path === "voice-gateway/windows-wavein.ps1"), false);
+  // Playback and capture both use the separately verified native helper, so
+  // only the entry and protocol files are staged under voice-gateway/.
+  assert.deepEqual(
+    inventory.entries.filter((item) => item.path.startsWith("voice-gateway/")).map((item) => item.path).sort(),
+    [entryPath, protocolPath].sort(),
+  );
   await writeFile(join(artifactRoot, "voice-gateway", "entry", "voice-gateway-entry.mjs"), "tampered");
   await assert.rejects(verifyPublishedVoiceGateway({ artifactRoot, descriptor: VOICE_GATEWAY_DESCRIPTOR, expectedInventoryDigest: published.digest }), /voice_gateway_entry_mismatch/);
 }));

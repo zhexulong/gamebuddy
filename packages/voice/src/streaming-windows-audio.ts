@@ -3,19 +3,24 @@
  *
  * The reference-repo pattern (pipecat keeps the output device open and streams
  * 20ms frames in; livekit uses a fake/WebRTC stream) requires a render process
- * that opens the device once. `windows-waveout.ps1 -Mode stream` is that
- * process: it reads [4-byte LE length][PCM16 bytes] frames from stdin, plays
- * them in order, and exits on a zero-length stop frame. This mixer owns the
- * child, feeds frames from `play()`, and sends the stop frame on `stop()` —
- * so 20ms micro-chunks physically stride the device with no per-chunk spawn.
+ * that opens the device once. `gamebuddy-win-helper.exe voice-playback --mode
+ * stream` is that process: it reads [4-byte LE length][PCM16 bytes] frames from
+ * stdin, plays them in order, and exits on a zero-length stop frame. This mixer
+ * owns the child, feeds frames from `play()`, and sends the stop frame on
+ * `stop()` — so 20ms micro-chunks physically stride the device with no
+ * per-chunk spawn.
  */
 import { spawn } from "node:child_process";
-import { fileURLToPath } from "node:url";
 
 import type { Mixer } from "./gateway.js";
-import { resolvePowerShellExecutable } from "./windows-powershell.js";
+import {
+  discoverWindowsNativeHelperExecutable,
+  HELPER_EXECUTABLE_NAME,
+  parseWindowsPlaybackFailureReason,
+  resolveWindowsNativeHelperExecutable,
+} from "./windows-native-helper.js";
 
-const SCRIPT_PATH = fileURLToPath(new URL("../windows-waveout.ps1", import.meta.url));
+const PLAYBACK_SUBCOMMAND = "voice-playback";
 const MAX_FRAME_BYTES = 1_920_000;
 const STARTUP_TIMEOUT_MS = 12_000;
 
@@ -38,12 +43,17 @@ export type PlayoutStats = Readonly<{
 
 export async function createStreamingWindowsAudioMixer(
   selection: string,
-  spawnStream: typeof spawn = spawn,
+  spawnStream?: typeof spawn,
 ): Promise<StreamingWindowsAudioMixer> {
   const device = validateSelection(selection);
-  const child = spawnStream(
-    resolvePowerShellExecutable(),
-    ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", SCRIPT_PATH, "-Mode", "stream", "-Device", device],
+  const helperCommand =
+    spawnStream === undefined
+      ? resolveWindowsNativeHelperExecutable()
+      : (discoverWindowsNativeHelperExecutable() ?? HELPER_EXECUTABLE_NAME);
+  const spawnChild = spawnStream ?? spawn;
+  const child = spawnChild(
+    helperCommand,
+    [PLAYBACK_SUBCOMMAND, "--mode", "stream", "--device", device],
     { windowsHide: true, stdio: ["pipe", "pipe", "pipe"] },
   );
   let childStderr = "";
@@ -269,6 +279,5 @@ function validateSelection(value: string): "default" | `waveout:${number}` {
 }
 
 function safeReason(stderr: string): string {
-  const match = stderr.match(/(?:Exception|Error)[^\r\n]*?([a-z][a-z0-9_:-]{2,80})/i);
-  return match?.[1]?.toLowerCase() ?? "windows_audio_failed";
+  return parseWindowsPlaybackFailureReason(stderr) ?? "windows_audio_failed";
 }

@@ -102,6 +102,6 @@ L1 static → L2 deterministic → L3 integration → L4 real_environment → L5
 | :--- | :--- | :--- |
 | `check-gateway` | windows-latest | `install → build:protocol → typecheck → build → test`（134 项） |
 | `check-extension` | ubuntu-latest | fake pi API 加载扩展，断言 `/voice` 注册与 shutdown 清理 |
-| `check-release` | windows-latest | `build:release-artifact` + 断言三文件闭包（entry / protocol / waveout）存在且非空 |
+| `check-release` | windows-latest | `build:release-artifact` + 断言两文件闭包（entry / protocol）存在且非空 |
 
-gateway 测试放在 Windows 上是因为语音测试会走 WinMM / PowerShell / 原生 helper spawn 路径（通过 fake 覆盖，不需要真实设备）；扩展检查放在 Ubuntu 上以证明 pi 生态在标准 runner 上可加载。
+gateway 测试放在 Windows 上是因为语音测试会走 WinMM / 原生 helper spawn 路径（通过 fake 覆盖，不需要真实设备）；扩展检查放在 Ubuntu 上以证明 pi 生态在标准 runner 上可加载。

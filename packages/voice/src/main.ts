@@ -123,7 +123,7 @@ async function runVoiceMain(): Promise<void> {
     const shutdown = async () => {
       await gateway.close();
       // Resident-stream mixer owns a child process; stop it (stop frame) and
-      // wait for the child to exit so a closed gateway never leaks PowerShell.
+      // wait for the child to exit so a closed gateway never leaks the helper.
       await playback.close();
       const closeCapture = (capture as { close?: unknown } | undefined)?.close;
       if (typeof closeCapture === "function") {

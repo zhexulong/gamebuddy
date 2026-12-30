@@ -48,7 +48,7 @@ test("streaming mixer spawns the resident stream with the requested device and w
   const { child, records, spawnFn } = fakeSpawnRecord();
   const mixer = await createStreamingWindowsAudioMixer("default", spawnFn as never);
   assert.equal(records.length, 1);
-  assert.deepEqual(records[0]!.args.slice(-4), ["-Mode", "stream", "-Device", "default"]);
+  assert.deepEqual(records[0]!.args, ["voice-playback", "--mode", "stream", "--device", "default"]);
   assert.equal(child.stdin.writes.length, 0, "startup must not write a synthetic audio probe frame");
   assert.equal(mixer.ready, true);
   await mixer.close();

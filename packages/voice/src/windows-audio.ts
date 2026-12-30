@@ -3,14 +3,16 @@ import { randomUUID } from "node:crypto";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 
 import type { Mixer } from "./gateway.js";
-import { resolvePowerShellExecutable } from "./windows-powershell.js";
+import {
+  parseWindowsPlaybackFailureReason,
+  resolveWindowsNativeHelperExecutable,
+} from "./windows-native-helper.js";
 
 const MAX_PCM_BYTES = 1_920_000;
-const POWERSHELL_TIMEOUT_MS = 12_000;
-const SCRIPT_PATH = fileURLToPath(new URL("../windows-waveout.ps1", import.meta.url));
+const HELPER_TIMEOUT_MS = 12_000;
+const PLAYBACK_SUBCOMMAND = "voice-playback";
 
 export type WindowsOutputDevice = Readonly<{ id: string; name: string }>;
 export type WindowsOutputSelection = "default" | `waveout:${number}`;
@@ -29,10 +31,10 @@ type CommandRunner = (arguments_: readonly string[], signal: AbortSignal) => Pro
  * marks the submitted buffer complete. This does not capture microphone data.
  */
 export async function listWindowsOutputDevices(
-  run: CommandRunner = runPowerShell,
+  run: CommandRunner = runWindowsPlaybackHelper,
 ): Promise<readonly WindowsOutputDevice[]> {
   if (process.platform !== "win32") throw new Error("windows_audio_required");
-  const text = await run(["-Mode", "list"], new AbortController().signal);
+  const text = await run([PLAYBACK_SUBCOMMAND, "--mode", "list"], new AbortController().signal);
   const value: unknown = JSON.parse(text);
   const records = Array.isArray(value) ? value : value === null ? [] : [value];
   const devices = records.map(parseDevice);
@@ -43,9 +45,12 @@ export async function listWindowsOutputDevices(
 /** Opens default or selected output and submits a short silent PCM16 buffer. */
 export async function probeWindowsOutput(
   selection: WindowsOutputSelection,
-  run: CommandRunner = runPowerShell,
+  run: CommandRunner = runWindowsPlaybackHelper,
 ): Promise<void> {
-  await run(["-Mode", "probe", "-Device", validateSelection(selection)], new AbortController().signal);
+  await run(
+    [PLAYBACK_SUBCOMMAND, "--mode", "probe", "--device", validateSelection(selection)],
+    new AbortController().signal,
+  );
 }
 
 /**
@@ -55,7 +60,7 @@ export async function probeWindowsOutput(
  */
 export async function createWindowsAudioMixer(
   selection: WindowsOutputSelection,
-  run: CommandRunner = runPowerShell,
+  run: CommandRunner = runWindowsPlaybackHelper,
 ): Promise<WindowsAudioMixer> {
   const device = validateSelection(selection);
   try {
@@ -147,7 +152,10 @@ class WaveOutMixer implements WindowsAudioMixer {
     try {
       if (signal.aborted || this.#stopped) throw new Error("mixer_stopped");
       await writeFile(pcmPath, pcm16);
-      await this.run(["-Mode", "play", "-Device", this.device, "-PcmPath", pcmPath], signal);
+      await this.run(
+        [PLAYBACK_SUBCOMMAND, "--mode", "play", "--device", this.device, "--pcm-path", pcmPath],
+        signal,
+      );
     } catch (error) {
       if (!signal.aborted) this.revoke(reason(error));
       throw error;
@@ -164,19 +172,18 @@ class WaveOutMixer implements WindowsAudioMixer {
   }
 }
 
-function runPowerShell(arguments_: readonly string[], signal: AbortSignal): Promise<string> {
+function runWindowsPlaybackHelper(arguments_: readonly string[], signal: AbortSignal): Promise<string> {
   return new Promise((resolvePromise, reject) => {
-    const child = spawn(
-      resolvePowerShellExecutable(),
-      ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", SCRIPT_PATH, ...arguments_],
-      { windowsHide: true, stdio: ["ignore", "pipe", "pipe"] },
-    );
+    const child = spawn(resolveWindowsNativeHelperExecutable(), arguments_, {
+      windowsHide: true,
+      stdio: ["ignore", "pipe", "pipe"],
+    });
     let stdout = "";
     let stderr = "";
     const timer = setTimeout(() => {
       child.kill();
       reject(new Error("windows_audio_timeout"));
-    }, POWERSHELL_TIMEOUT_MS);
+    }, HELPER_TIMEOUT_MS);
     const abort = () => {
       child.kill();
       reject(new Error("windows_audio_cancelled"));
@@ -199,11 +206,7 @@ function runPowerShell(arguments_: readonly string[], signal: AbortSignal): Prom
       clearTimeout(timer);
       signal.removeEventListener("abort", abort);
       if (code === 0) resolvePromise(stdout.trim());
-      else reject(new Error(safePowerShellReason(stderr) ?? `windows_audio_exit_${code ?? -1}`));
+      else reject(new Error(parseWindowsPlaybackFailureReason(stderr) ?? `windows_audio_exit_${code ?? -1}`));
     });
   });
-}
-function safePowerShellReason(stderr: string): string | undefined {
-  const match = stderr.match(/(?:Exception|Error)[^\r\n]*?([a-z][a-z0-9_:-]{2,80})/i);
-  return match?.[1]?.toLowerCase() ?? (stderr.trim().length > 0 ? "windows_audio_failed" : undefined);
 }

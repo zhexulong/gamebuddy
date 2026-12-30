@@ -14,7 +14,7 @@ server.ts ── VoiceGatewayCore (gateway.ts)  ← 唯一状态与 epoch owner
    │            ├── TTS      (TtsProvider)          ← v1: 队列式 / v2: 流式
    │            └── mixer    (Mixer)                ← 唯一播放 owner
    ▼
-Windows: PowerShell 子进程 (waveOut 常驻渲染) / Rust helper 子进程 (voice-capture 采集)
+Windows: Rust helper 子进程 (voice-playback 常驻渲染 / voice-capture 采集)
 ```
 
 ## 2. 进程与所有权

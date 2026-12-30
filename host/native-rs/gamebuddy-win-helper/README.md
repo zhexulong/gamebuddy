@@ -14,7 +14,7 @@ cargo build --release --target x86_64-pc-windows-msvc
 
 Release artifact: `target/x86_64-pc-windows-msvc/release/gamebuddy-win-helper.exe`
 
-- Exact size: **473,088 bytes** (462.0 KiB, **0.451171875 MiB**; `< 1 MiB`).
+- Exact size: **489,472 bytes** (478 KiB, **0.466796875 MiB**; `< 1 MiB`).
 - License: `MIT OR Apache-2.0`.
 
 ## Dependencies
@@ -43,8 +43,9 @@ No external VC++ runtime DLLs (`VCRUNTIME140.dll`, `MSVCP140.dll`, or
 ## CLI contract
 
 Every invocation except `run-in-job` child relay, `job-runner` protocol modes,
-the streaming `mutex-broker` / `control-pipe` protocols, and `voice-capture`
-writes exactly one JSON line to stdout.
+the streaming `mutex-broker` / `control-pipe` protocols, `voice-capture`, and
+the streaming `voice-playback --mode stream` protocol writes exactly one JSON
+line to stdout.
 Success exits `0`. Failure exits nonzero and prints:
 
 ```json
@@ -58,7 +59,7 @@ subcommands spawn no child process.
 ### `version`
 
 ```json
-{ "ok": true, "schema": "gamebuddy-win-helper/v1", "version": "0.4.0", "target": "x86_64-pc-windows-msvc", "crtStatic": true, "commands": ["version", "inspect-reparse", "verify-pid", "find-port-owner", "lock-probe", "ensure-owner", "run-in-job", "pick-folder", "mutex-broker", "control-pipe", "reclaim-stale-lock", "af-unix-fixture", "job-runner", "reparse-inspector", "voice-capture"] }
+{ "ok": true, "schema": "gamebuddy-win-helper/v1", "version": "0.4.0", "target": "x86_64-pc-windows-msvc", "crtStatic": true, "commands": ["version", "inspect-reparse", "verify-pid", "find-port-owner", "lock-probe", "ensure-owner", "run-in-job", "pick-folder", "mutex-broker", "control-pipe", "reclaim-stale-lock", "af-unix-fixture", "job-runner", "reparse-inspector", "voice-capture", "voice-playback"] }
 ```
 
 ### `inspect-reparse --path <path>`
@@ -348,24 +349,63 @@ and exit `1`; `resident` startup failure exits `3`.
 - `stop` opens the named event with `EVENT_MODIFY_STATE`, sets it, and prints `{"state":"stopped"}`; missing events fail closed.
 - `resident --device <id>` speaks the stdin line protocol `capture|reqId|b64(pcm)|b64(ready)|b64(receipt)|maxMs`, `stop|reqId`, `cancel|reqId`, `shutdown`, and EOF, emitting NDJSON `resident_ready`, `passed`, `cancelled`, `failed`, and `resident_closed` events on stdout; clean `shutdown`/EOF exits `0`.
 
+### `voice-playback --mode <list|probe|play|stream> [--device <default|waveout:0..9999>] [--pcm-path <path>]`
+
+Pure-Rust WinMM (`winmm.dll`) PCM16 playback bridge replacing the retired
+`windows-waveout.ps1` PowerShell `Add-Type` script. Output format is 16 kHz
+mono signed 16-bit LE (`WAVEFORMATEX` PCM); `--device` defaults to `default`
+(`WAVE_MAPPER`); `--pcm-path` is required for `play` and must be an existing
+regular file.
+
+- `list` prints a JSON array of `{id,name}` records (`waveout:<index>`).
+- `probe` submits a 320-byte silent PCM16 buffer; `play` submits the PCM file
+  (nonempty, even byte length, `<= 1,920,000` bytes) and prints
+  `{"state":"passed","mode":"probe|play","device":"<device>"}` after the
+  driver marks the buffer `WHDR_DONE`.
+- `stream` opens the device once with `CALLBACK_EVENT`, prints
+  `{"state":"stream_ready","mode":"stream"}`, consumes stdin
+  `[4-byte LE length][PCM16 bytes]` frames through a bounded jitter queue
+  (100-slot device ring, 6000-frame queue), treats a zero-length frame as an
+  immediate stop/cancel (`waveOutReset`, then unprepare active headers), drains
+  queued frames on EOF, prints the playout stats line
+  `{"frames":...,"audioMs":...,"wallMs":...,"maxGapMs":...,"gapsOverStepMs":...}`
+  and `{"state":"stopped","mode":"stream","device":"<device>"}`, then exits
+  `0`.
+- Every `WAVEHDR`/PCM buffer is heap-pinned; buffers are freed only after a
+  successful `waveOutUnprepareHeader` following `waveOutReset` and before/with
+  `waveOutClose` cleanup. Unprepare failures leak the pinned buffer rather than
+  freeing memory the driver may still own.
+- Failures write one compact JSON line to stderr
+  `{"state":"failed","reason":"<code>"}`; non-stream failures exit `1`, stream
+  runtime failures exit `3`. Codes include `windows_audio_required`,
+  `invalid_windows_output_device`, `pcm_file_required`, `invalid_pcm16_audio`,
+  `waveout_open_<n>`, `waveout_prepare_<n>`, `waveout_write_<n>`,
+  `waveout_playback_timeout`, `waveout_stream_open_<n>`,
+  `waveout_stream_prepare_<n>`, `waveout_stream_write_<n>`,
+  `waveout_stream_playback_timeout`, and `waveout_get_caps_<n>`.
+- Compile-time layout asserts pin `WAVEFORMATEX` (18 bytes, align 1),
+  `WAVEHDR` (48 bytes, align 8), and `WAVEOUTCAPSW` (84 bytes, align 4).
+
 ## Tests
 
 `cargo test --target x86_64-pc-windows-msvc` passes:
-**105 passed; 0 failed; 0 ignored** across 2 binaries (67 unit + 38 CLI).
+**112 passed; 0 failed; 0 ignored** across 2 binaries (72 unit + 40 CLI).
 
-- 67 unit tests: reparse tag classification, JSON escaping, strict flag parsing,
+- 72 unit tests: reparse tag classification, JSON escaping, strict flag parsing,
   network byte-order decoding, Windows child command-line quoting, the
   reclaim request/segment/token/owner grammar plus stale-interval/depth bounds,
   and `job-runner` launch spec validation, environment rejection, FILETIME UTC
   formatting, background child kill-on-stdin-close, stdio exit-code relay,
-  failure reporting, version command listing, and `voice-capture` device
-  validation, loopback name hints, endpoint matching priority, form-factor
-  mapping, diagnostic token sanitization, buffer sizing, base64/protocol line
-  parsing, resident-safe reason handling, JSON escaping, and FFI layout asserts.
-- 38 black-box CLI integration tests driving the compiled binary:
-  - `version` contract (schema, `0.4.0`, 15-command list) and invalid
+  failure reporting, version command listing, `voice-playback` mode/device/JSON
+  parsing and FFI layout asserts, and `voice-capture` device validation,
+  loopback name hints, endpoint matching priority, form-factor mapping,
+  diagnostic token sanitization, buffer sizing, base64/protocol line parsing,
+  resident-safe reason handling, JSON escaping, and FFI layout asserts.
+- 40 black-box CLI integration tests driving the compiled binary:
+  - `version` contract (schema, `0.4.0`, 16-command list) and invalid
     command/argument errors, including fail-closed `voice-capture` argument,
-    duration, stop-event, and resident startup validation.
+    duration, stop-event, resident startup validation, and `voice-playback`
+    argument, device, PCM-path, empty/odd-PCM, and list contracts.
   - `inspect-reparse` regular file, regular directory, missing path, real
     Windows directory junction created with `FSCTL_SET_REPARSE_POINT` (cleaned
     up), and a real `AF_UNIX` socket file (supported and passed on this host).
@@ -402,6 +442,8 @@ and exit `1`; `resident` startup failure exits `3`.
     non-regular leaves, and real junction ancestors failing closed.
   - `voice-capture` `list` JSON array shape, `resident` ready/unknown-command/
     invalid-protocol/closed lifecycle with exact exit `0`, and clean EOF exit.
+  - `voice-playback` fail-closed arguments/device/PCM contracts and `list`
+    JSON array shape.
 
 ## Latency benchmark
 

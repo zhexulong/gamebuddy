@@ -71,8 +71,9 @@ test("builds, stages, and verifies the real Rust helper pair", async () => {
   assert.equal(manifest.version, "0.4.0");
   assert.equal(manifest.target, "x86_64-pc-windows-msvc");
   assert.equal(manifest.crtStatic, true);
-  assert.equal(manifest.commands.length, 15);
+  assert.equal(manifest.commands.length, 16);
   assert.ok(manifest.commands.includes("voice-capture"));
+  assert.ok(manifest.commands.includes("voice-playback"));
   assert.equal(manifest.sizeBytes, helperBytes.length);
   assert.equal(manifest.sha256, actualSha256);
   assert.ok(manifest.sizeBytes < 1_000_000, "static helper artifact must stay under 1 MB");
@@ -80,15 +81,17 @@ test("builds, stages, and verifies the real Rust helper pair", async () => {
   assert.deepEqual((await readdir(fixtureRoot)).sort(), [HELPER_FILE_NAME, MANIFEST_FILE_NAME].sort());
   assert.equal(staged.version, "0.4.0");
   assert.equal(staged.crtStatic, true);
-  assert.equal(staged.commands.length, 15);
+  assert.equal(staged.commands.length, 16);
   assert.ok(staged.commands.includes("voice-capture"));
+  assert.ok(staged.commands.includes("voice-playback"));
   assert.equal(staged.sha256, actualSha256);
 
   const verified = await verifyWindowsNativeHelperRsPair({ root: fixtureRoot });
   assert.equal(verified.version, "0.4.0");
   assert.equal(verified.crtStatic, true);
-  assert.equal(verified.commands.length, 15);
+  assert.equal(verified.commands.length, 16);
   assert.ok(verified.commands.includes("voice-capture"));
+  assert.ok(verified.commands.includes("voice-playback"));
   assert.equal(verified.sha256, actualSha256);
   assert.equal(verified.sizeBytes, helperBytes.length);
   assert.deepEqual(verified.manifest, manifest);

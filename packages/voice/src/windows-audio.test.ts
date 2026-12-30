@@ -20,8 +20,8 @@ test("Windows output selection enumerates stable endpoints and probes the curren
   assert.deepEqual(devices, [{ id: "waveout:0", name: "Speakers" }]);
   await probeWindowsOutput("default", fake.run);
   assert.deepEqual(fake.calls, [
-    ["-Mode", "list"],
-    ["-Mode", "probe", "-Device", "default"],
+    ["voice-playback", "--mode", "list"],
+    ["voice-playback", "--mode", "probe", "--device", "default"],
   ]);
 });
 
@@ -39,8 +39,8 @@ test("mixer is ready only after probe and revokes readiness when a real write fa
   assert.equal(mixer.ready, true);
   await mixer.play("job", 0, new Uint8Array([0, 0]));
   assert.deepEqual(fake.calls, [
-    ["-Mode", "probe", "-Device", "waveout:2"],
-    ["-Mode", "play", "-Device", "waveout:2", "-PcmPath", fake.calls[1]![5]!],
+    ["voice-playback", "--mode", "probe", "--device", "waveout:2"],
+    ["voice-playback", "--mode", "play", "--device", "waveout:2", "--pcm-path", fake.calls[1]![6]!],
   ]);
 
   const failing = async () => {

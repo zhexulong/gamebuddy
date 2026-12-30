@@ -20,8 +20,7 @@ env:
 #                           and registers /voice without a real pi process)
 #   check-release        (windows-latest, parallel)
 #                        └─ install → build:release-artifact → verify the
-#                           single-file bundle + protocol + playback ps1 helper
-#                           are present and non-empty
+#                           single-file bundle + protocol are present and non-empty
 #
 # All jobs are independent; on main every leg must be green. The gateway suite
 # runs on Windows because speech tests exercise WinMM helper spawn paths
@@ -110,9 +109,9 @@ jobs:
         run: pnpm run build
 
       # Production staging (GameBuddy host) consumes this single-file bundle
-      # plus the protocol bundle and the Windows PowerShell playback helper; any
-      # missing piece makes a generation unstartable, so verify them here.
-      # Microphone capture uses the Host-packaged Rust native helper.
+      # plus the protocol bundle; any missing piece makes a generation
+      # unstartable, so verify them here. Playback and microphone capture both
+      # use the Host-packaged Rust native helper.
       - name: Build release artifact
         run: pnpm run build:release-artifact
 
@@ -121,17 +120,16 @@ jobs:
         run: |
           $entry = ".dist/entry/voice-gateway-entry.mjs"
           $protocol = ".dist/protocol/voice-protocol-index.mjs"
-          $waveout = ".dist/windows-waveout.ps1"
-          $missing = @($entry, $protocol, $waveout) | Where-Object { -not (Test-Path $_) }
+          $missing = @($entry, $protocol) | Where-Object { -not (Test-Path $_) }
           if ($missing.Count -gt 0) {
             Write-Error "voice_release_bundle_missing: $($missing -join ', ')"
             exit 1
           }
-          foreach ($file in @($entry, $protocol, $waveout)) {
+          foreach ($file in @($entry, $protocol)) {
             $size = (Get-Item $file).Length
             if ($size -le 0) {
               Write-Error "voice_release_bundle_empty: $file"
               exit 1
             }
           }
-          Write-Output "voice_release_bundle_ok entry=$(Get-Item $entry | Select-Object -ExpandProperty Length) protocol=$(Get-Item $protocol | Select-Object -ExpandProperty Length) waveout=$(Get-Item $waveout | Select-Object -ExpandProperty Length)"
+          Write-Output "voice_release_bundle_ok entry=$(Get-Item $entry | Select-Object -ExpandProperty Length) protocol=$(Get-Item $protocol | Select-Object -ExpandProperty Length)"

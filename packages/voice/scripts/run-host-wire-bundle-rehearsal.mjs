@@ -43,7 +43,7 @@ const env = {
   HTTP_PROXY: process.env.HTTP_PROXY ?? "",
 };
 // Rehearsal-only: strip PATH and the rest to prove the production child-only
-// environment reaches voice ready (the absolute PowerShell path fix).
+// environment reaches voice ready (the absolute helper path fix).
 for (const name of ["PATH", "PATHEXT", "USERPROFILE", "APPDATA", "windir"]) delete env[name];
 
 const child = spawn(process.execPath, ["--use-env-proxy", bundleEntry], {

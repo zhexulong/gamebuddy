@@ -8,7 +8,7 @@
 | :--- | :--- |
 | [architecture.md](architecture.md) | 分层、进程模型、生命周期、取消与 epoch、降级策略 |
 | [protocol.md](protocol.md) | v1 存续契约与 v2 冻结契约、NDJSON framing、重放决议 |
-| [windows-audio.md](windows-audio.md) | WaveOut 常驻渲染、Rust voice-capture PTT 采集、PowerShell 解析、pacing 与 gap 断言 |
+| [windows-audio.md](windows-audio.md) | WaveOut 常驻渲染、Rust voice-playback/voice-capture、helper 解析、pacing 与 gap 断言 |
 | [providers.md](providers.md) | MiMo TTS、Groq Whisper、SenseVoice、凭据与玩家授权边界 |
 | [gates.md](gates.md) | 五级证据模型、无人测试方法、门禁脚本清单、已知问题 |
 | [integration.md](integration.md) | 作为 pi 扩展 / 作为 GameBuddy submodule 的双重契约、CI、发布策略 |

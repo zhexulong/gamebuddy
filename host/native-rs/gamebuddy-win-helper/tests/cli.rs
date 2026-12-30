@@ -975,7 +975,8 @@ fn version_contract() {
             "af-unix-fixture",
             "job-runner",
             "reparse-inspector",
-            "voice-capture"
+            "voice-capture",
+            "voice-playback"
         ]
     );
 }
@@ -2884,6 +2885,25 @@ fn invoke_voice_failure(arguments: &[&str]) -> Json {
     parsed
 }
 
+fn invoke_voice_playback_failure(arguments: &[&str]) -> Json {
+    let output = invoke_text(&args(arguments));
+    assert_eq!(
+        output.status.code(),
+        Some(1),
+        "voice-playback failure must exit 1; stderr={:?}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(
+        output.stdout.is_empty(),
+        "voice-playback failure must not write stdout; stdout={:?}",
+        String::from_utf8_lossy(&output.stdout)
+    );
+    let stderr = String::from_utf8(output.stderr).expect("stderr must be UTF-8");
+    let parsed = parse_trailing_json_line(&stderr);
+    assert_eq!(parsed.field("state").as_str(), "failed");
+    parsed
+}
+
 fn unique_voice_event(tag: &str) -> String {
     static COUNTER: AtomicU64 = AtomicU64::new(0);
     let unique = COUNTER.fetch_add(1, Ordering::Relaxed);
@@ -2905,8 +2925,9 @@ fn voice_capture_contract_and_fail_closed_arguments() {
         .iter()
         .map(|value| value.as_str())
         .collect();
-    assert_eq!(commands.len(), 15);
+    assert_eq!(commands.len(), 16);
     assert!(commands.contains(&"voice-capture"));
+    assert!(commands.contains(&"voice-playback"));
 
     for arguments in [
         vec!["voice-capture"],
@@ -3012,6 +3033,118 @@ fn voice_capture_contract_and_fail_closed_arguments() {
     let stderr = String::from_utf8(output.stderr).expect("resident stderr must be UTF-8");
     let parsed_stderr = parse_trailing_json_line(&stderr);
     assert_eq!(parsed_stderr.field("state").as_str(), "failed");
+}
+
+#[test]
+fn voice_playback_contract_and_fail_closed_arguments() {
+    let (success, json) = invoke(&args(&["version"]));
+    assert!(success);
+    let commands: Vec<&str> = json
+        .field("commands")
+        .as_array()
+        .iter()
+        .map(|value| value.as_str())
+        .collect();
+    assert_eq!(commands.len(), 16);
+    assert!(commands.contains(&"voice-playback"));
+
+    for arguments in [
+        vec!["voice-playback"],
+        vec!["voice-playback", "--mode", "bogus"],
+        vec!["voice-playback", "--mode"],
+        vec!["voice-playback", "--mode", "list", "--bogus", "x"],
+    ] {
+        let failure = invoke_voice_playback_failure(&arguments);
+        assert_eq!(failure.field("reason").as_str(), "windows_audio_failed");
+    }
+
+    for arguments in [
+        vec![
+            "voice-playback",
+            "--mode",
+            "list",
+            "--device",
+            "waveout:bad",
+        ],
+        vec!["voice-playback", "--mode", "probe", "--device", "wavein:0"],
+        vec![
+            "voice-playback",
+            "--mode",
+            "list",
+            "--device",
+            "waveout:10000",
+        ],
+    ] {
+        let failure = invoke_voice_playback_failure(&arguments);
+        assert_eq!(
+            failure.field("reason").as_str(),
+            "invalid_windows_output_device"
+        );
+    }
+
+    let failure = invoke_voice_playback_failure(&["voice-playback", "--mode", "play"]);
+    assert_eq!(failure.field("reason").as_str(), "pcm_file_required");
+
+    let temp = TempDir::new("voice-playback");
+    let missing = temp.path().join("missing.pcm");
+    let missing_text = missing.to_string_lossy().into_owned();
+    let failure = invoke_voice_playback_failure(&[
+        "voice-playback",
+        "--mode",
+        "play",
+        "--device",
+        "default",
+        "--pcm-path",
+        &missing_text,
+    ]);
+    assert_eq!(failure.field("reason").as_str(), "pcm_file_required");
+
+    let odd_file = temp.path().join("odd.pcm");
+    fs::write(&odd_file, [1u8, 2, 3]).expect("write odd pcm");
+    let odd_text = odd_file.to_string_lossy().into_owned();
+    let failure = invoke_voice_playback_failure(&[
+        "voice-playback",
+        "--mode",
+        "play",
+        "--device",
+        "default",
+        "--pcm-path",
+        &odd_text,
+    ]);
+    assert_eq!(failure.field("reason").as_str(), "invalid_pcm16_audio");
+
+    let empty_file = temp.path().join("empty.pcm");
+    fs::write(&empty_file, []).expect("write empty pcm");
+    let empty_text = empty_file.to_string_lossy().into_owned();
+    let failure = invoke_voice_playback_failure(&[
+        "voice-playback",
+        "--mode",
+        "play",
+        "--device",
+        "default",
+        "--pcm-path",
+        &empty_text,
+    ]);
+    assert_eq!(failure.field("reason").as_str(), "invalid_pcm16_audio");
+}
+
+#[test]
+fn voice_playback_list_returns_json_array() {
+    let output = invoke_text(&args(&["voice-playback", "--mode", "list"]));
+    assert_eq!(
+        output.status.code(),
+        Some(0),
+        "list must succeed; stderr={:?}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let stdout = String::from_utf8(output.stdout).expect("list stdout must be UTF-8");
+    let parsed = Parser::new(stdout.trim()).parse();
+    for item in parsed.as_array() {
+        let id = item.field("id").as_str();
+        assert!(id.starts_with("waveout:"), "unexpected list id {}", id);
+        let name = item.field("name").as_str();
+        assert!(!name.trim().is_empty() && name.len() <= 256);
+    }
 }
 
 #[test]

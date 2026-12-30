@@ -1,77 +1,30 @@
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { lstatSync } from "node:fs";
 import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { isAbsolute, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 
 import { isRecord } from "./windows-audio.js";
+import {
+  discoverWindowsNativeHelperExecutable,
+  HELPER_EXECUTABLE_NAME,
+  resolveWindowsNativeHelperExecutable,
+} from "./windows-native-helper.js";
 
 const MAX_CAPTURE_BYTES = 960_000;
 const HELPER_TIMEOUT_MS = 65_000;
 const MAX_DIAGNOSTIC_TAIL_LENGTH = 512;
 const MAX_DIAGNOSTIC_BUFFER_LENGTH = 2_048;
 const SAFE_DIAGNOSTIC_TOKEN = /^[a-z0-9_:-]{1,96}$/i;
-const HELPER_EXECUTABLE_NAME = "gamebuddy-win-helper.exe";
 const HELPER_SUBCOMMAND = "voice-capture";
-const HELPER_OVERRIDE_ENV = "GAMEBUDDY_WIN_HELPER_PATH";
-const HELPER_CANDIDATE_URLS = Object.freeze([
-  `../../native/windows-native-helper/win-x64/${HELPER_EXECUTABLE_NAME}`,
-  `../../../host/native-rs/gamebuddy-win-helper/target/x86_64-pc-windows-msvc/release/${HELPER_EXECUTABLE_NAME}`,
-  `../../../../host/native-rs/gamebuddy-win-helper/target/x86_64-pc-windows-msvc/release/${HELPER_EXECUTABLE_NAME}`,
-  `../../../host/native-rs/gamebuddy-win-helper/.dist/win-x64/${HELPER_EXECUTABLE_NAME}`,
-  `../../../../host/native-rs/gamebuddy-win-helper/.dist/win-x64/${HELPER_EXECUTABLE_NAME}`,
-]);
 
-function devHelperOverrideAllowed(environment: NodeJS.ProcessEnv): boolean {
-  return environment.NODE_ENV === "test" || environment.GAMEBUDDY_ALLOW_DEV_HELPER_OVERRIDE === "1";
-}
-
-function helperFileState(path: string): "file" | "missing" | "invalid" {
-  let stats;
-  try {
-    stats = lstatSync(path);
-  } catch (error) {
-    return isRecord(error) && error.code === "ENOENT" ? "missing" : "invalid";
-  }
-  return !stats.isSymbolicLink() && stats.isFile() ? "file" : "invalid";
-}
-
-/** Resolves the WinMM capture helper executable without a shell; the packaged
- * generation copies it under native/windows-native-helper/win-x64. */
-export function discoverVoiceCaptureHelperExecutable(
-  environment: NodeJS.ProcessEnv = process.env,
-  moduleUrl: string = import.meta.url,
-): string | undefined {
-  const configured = environment[HELPER_OVERRIDE_ENV];
-  if (configured !== undefined && devHelperOverrideAllowed(environment)) {
-    if (!isAbsolute(configured)) throw new Error("windows_capture_helper_path_invalid");
-    const state = helperFileState(configured);
-    if (state === "missing") throw new Error("windows_capture_helper_not_found");
-    if (state !== "file") throw new Error("windows_capture_helper_path_invalid");
-    return configured;
-  }
-  for (const candidateUrl of HELPER_CANDIDATE_URLS) {
-    const candidate = fileURLToPath(new URL(candidateUrl, moduleUrl));
-    if (helperFileState(candidate) === "file") return candidate;
-  }
-  return undefined;
-}
-
-export function resolveVoiceCaptureHelperExecutable(
-  environment: NodeJS.ProcessEnv = process.env,
-  moduleUrl: string = import.meta.url,
-): string {
-  const resolved = discoverVoiceCaptureHelperExecutable(environment, moduleUrl);
-  if (resolved === undefined) throw new Error("windows_capture_helper_not_found");
-  return resolved;
-}
+export const discoverVoiceCaptureHelperExecutable = discoverWindowsNativeHelperExecutable;
+export const resolveVoiceCaptureHelperExecutable = resolveWindowsNativeHelperExecutable;
 
 function helperCommandFor(spawnWorker: ResidentCaptureSpawn | undefined): string {
   return spawnWorker === undefined
-    ? resolveVoiceCaptureHelperExecutable()
-    : (discoverVoiceCaptureHelperExecutable() ?? HELPER_EXECUTABLE_NAME);
+    ? resolveWindowsNativeHelperExecutable()
+    : (discoverWindowsNativeHelperExecutable() ?? HELPER_EXECUTABLE_NAME);
 }
 
 export type WindowsInputDevice = Readonly<{
@@ -1041,8 +994,8 @@ export function runVoiceCaptureHelper(
     try {
       const executable =
         spawnProcess === undefined
-          ? resolveVoiceCaptureHelperExecutable()
-          : (discoverVoiceCaptureHelperExecutable() ?? HELPER_EXECUTABLE_NAME);
+          ? resolveWindowsNativeHelperExecutable()
+          : (discoverWindowsNativeHelperExecutable() ?? HELPER_EXECUTABLE_NAME);
       const spawnHelper = spawnProcess ?? (spawn as unknown as HelperSpawn);
       child = spawnHelper(executable, arguments_, { windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
     } catch (error) {
