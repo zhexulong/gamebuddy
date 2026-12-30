@@ -19,9 +19,10 @@ test("findFsPromisesRealpathFindings catches node:fs/promises realpath imports",
       "utf8",
     );
     const findings = findFsPromisesRealpathFindings(root, ["host/src/path-lock.ts"]);
-    assert.equal(findings.length, 1);
-    assert.equal(findings[0].code, "fs_promises_realpath_expands_8dot3");
-    assert.equal(findings[0].file, "host/src/path-lock.ts");
+    assert.deepEqual(
+      findings.map((finding) => ({ code: finding.code, file: finding.file })),
+      [{ code: "fs_promises_realpath_expands_8dot3", file: "host/src/path-lock.ts" }],
+    );
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -53,9 +54,10 @@ test("findCrossThreadDestroyFindings catches bare window.destroy() in a test and
     "}",
   ].join("\n");
   const badFindings = findCrossThreadDestroyFindings(bad);
-  assert.equal(badFindings.length, 1);
-  assert.equal(badFindings[0].code, "cross_thread_webview_destroy_in_test");
-  assert.equal(badFindings[0].line, 4);
+  assert.deepEqual(
+    badFindings.map((finding) => ({ code: finding.code, line: finding.line })),
+    [{ code: "cross_thread_webview_destroy_in_test", line: 4 }],
+  );
 
   const good = [
     "#[test]",
