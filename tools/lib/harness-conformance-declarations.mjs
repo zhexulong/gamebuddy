@@ -1696,5 +1696,8 @@ export const GATES_WITHOUT_FALSIFIER = Object.freeze([
     reason:
       "prints its reading as lines (`operation_graph examined N run step(s) across J job(s) ...`) rather than a `{gate, checks[]}` report. Its falsifier is gates/meta/check-ci-operation-redundancy.test.mjs: a synthetic workflow job repeating a node leaf -> `duplicate_operation_in_job` with both steps; a test leaf in two jobs of one workflow -> `duplicate_test_across_jobs`; two corpus members naming one suite file -> duplicate; removing one occurrence passes; no workflow or root package -> exit 2",
   },
-  { gate: "check-world-facts-population.mjs", reason: "prints line summary (`world_facts_population_passed cases=5 fixtures=46 findings=0`); falsifier is gates/product/check-world-facts-population.test.mjs injecting duplicated-cause/success composers for `world_facts_failure_cause_not_bounded` and `world_facts_counted_success_family_not_bounded`" },
+  {
+    gate: "check-world-facts-population.mjs",
+    reason: "line summary; falsifier: gates/product/check-world-facts-population.test.mjs",
+  },
 ]);
