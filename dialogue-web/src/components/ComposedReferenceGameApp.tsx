@@ -1402,6 +1402,7 @@ export function ComposedReferenceGameApp() {
             detail={view.detail}
             stepLine={problemCard.stepLine}
             action={problemCard.drawsOwnRead ? { label: labels().problemRetryRead, run: retryProblemView } : null}
+            labels={labels()}
           />
         )}
         {view.kind === "ready" && platformProblem !== null && platformCard !== null && (
@@ -1419,6 +1420,7 @@ export function ComposedReferenceGameApp() {
                 detail={platformProblem.detail}
                 stepLine={platformCard.stepLine}
                 action={{ label: labels().problemRetryRead, run: retryPlatformProblemView }}
+                labels={labels()}
               />
             </div>
           </main>
@@ -1480,6 +1482,7 @@ export function ComposedReferenceGameApp() {
                           ? { label: labels().problemRetryRead, run: retryProblemView }
                           : null
                       }
+                      labels={labels()}
                     />
                   </div>
                 </div>

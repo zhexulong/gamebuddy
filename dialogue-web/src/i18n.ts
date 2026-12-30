@@ -459,6 +459,13 @@ const en = {
   voiceProviderTestUnreachable: "Endpoint unreachable or timed out",
   voiceProviderErrorHttpsRequired: "Public endpoints must use HTTPS.",
   voiceProviderErrorLoopbackOptIn: "Enable loopback HTTP opt-in to use http://localhost or 127.0.0.1.",
+  voiceProviderTestRateLimited: "Temporary rate limit (HTTP 429).",
+  voiceFailureHintRateLimited:
+    "The voice service is temporarily rate-limited or cooling down. Wait a moment and retry, or switch to another speech or transcription provider in Voice settings.",
+  voiceFailureHintCaptureStartFailed:
+    "The microphone could not start. It may be busy, unplugged, or a Bluetooth headset negotiating its 16 kilohertz HFP input. Select a specific microphone in Voice settings, reconnect it, then try again.",
+  voiceFailureHintLoopbackRejected:
+    "A playback or Stereo Mix loopback device cannot be used as the microphone. Choose the microphone you speak into in Voice settings, then try again.",
   languageSettings: "Language",
   languageHint: "The language your companion speaks. It applies from the next time your companion starts.",
   languageChinese: "Chinese (Simplified)",
@@ -1448,6 +1455,13 @@ const en = {
   gameDiagnosticsPublished: "Read-only diagnostics for this run.",
   gameDiagnosticsJson: "The game and this run of it, as published",
   gameDiagnosticsUnavailable: "No game data is published for this profile, so there is nothing to show.",
+  clientDiagnosticsTitle: "Technical details",
+  clientDiagnosticsLogHint: "Recent client diagnostics for this page. Local log files: {{desktopLog}} and {{hostLog}}.",
+  clientDiagnosticsEmpty: "No client diagnostics have been recorded yet.",
+  clientDiagnosticsJson: "Recent client diagnostics",
+  clientDiagnosticsCopy: "Copy diagnostics",
+  clientDiagnosticsCopied: "Copied.",
+  clientDiagnosticsCopyFailed: "Could not copy automatically. Select the details above and copy them manually.",
   // The one control that holds the app bar's trailing peers on a 400 px strip.
   appBarMore: "More",
   appBarNav: "Main navigation",
@@ -1968,6 +1982,13 @@ const zh: Messages = {
   voiceProviderTestUnreachable: "端点不可达或超时",
   voiceProviderErrorHttpsRequired: "公网端点必须使用 HTTPS。",
   voiceProviderErrorLoopbackOptIn: "请先勾选允许回环 HTTP 再使用 http://localhost 或 127.0.0.1。",
+  voiceProviderTestRateLimited: "暂时触发限流（HTTP 429）。",
+  voiceFailureHintRateLimited:
+    "语音服务暂时触发限流或冷却中。请稍等片刻再重试，或在语音设置中切换到其他语音合成或语音识别引擎。",
+  voiceFailureHintCaptureStartFailed:
+    "麦克风启动失败：可能正被占用、已拔出，或蓝牙耳机正在切换到 16 千赫兹 HFP 输入。请在语音设置中选择一个具体的麦克风，重新连接后再试。",
+  voiceFailureHintLoopbackRejected:
+    "不能把播放设备或「立体声混音」这类回环设备当作麦克风。请在语音设置中选择你说话用的麦克风，然后再试。",
   languageSettings: "语言",
   languageHint: "伙伴说话使用的语言，下次伙伴启动时生效。",
   languageChinese: "简体中文",
@@ -2681,6 +2702,13 @@ const zh: Messages = {
   gameDiagnosticsPublished: "本次运行的只读诊断信息。",
   gameDiagnosticsJson: "按发布内容呈现的游戏与它这次运行",
   gameDiagnosticsUnavailable: "该档案未发布游戏数据，因此没有可显示的内容。",
+  clientDiagnosticsTitle: "查看技术详情",
+  clientDiagnosticsLogHint: "本页最近的客户端诊断信息。本地日志文件：{{desktopLog}} 和 {{hostLog}}。",
+  clientDiagnosticsEmpty: "尚未记录客户端诊断信息。",
+  clientDiagnosticsJson: "最近的客户端诊断信息",
+  clientDiagnosticsCopy: "复制诊断信息",
+  clientDiagnosticsCopied: "已复制。",
+  clientDiagnosticsCopyFailed: "无法自动复制。请手动选中上方详情复制。",
   appBarMore: "更多",
   appBarNav: "主导航",
 

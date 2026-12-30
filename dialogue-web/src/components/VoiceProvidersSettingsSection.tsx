@@ -1,5 +1,8 @@
 import { type ReactElement, useState } from "react";
+import { getClientDiagnostics, recordClientDiagnostic } from "../client-diagnostics";
 import type { messages } from "../i18n";
+import { resolveVoiceFailureHint, voiceFailureHintFromEntries } from "../voice-failure-hints";
+import { ClientDiagnosticsDisclosure } from "./ClientDiagnosticsDisclosure";
 import type {
   TavernVoiceProviderProbeOutcomeV1,
   TavernVoiceProviderStateV1,
@@ -11,7 +14,7 @@ import type {
 export type VoiceProvidersView =
   | Readonly<{ kind: "unavailable" }>
   | Readonly<{ kind: "loading" }>
-  | Readonly<{ kind: "error" }>
+  | Readonly<{ kind: "error"; failureCode?: string; failureStatus?: number }>
   | Readonly<{ kind: "ready"; state: TavernVoiceProviderStateV1; pending: boolean }>;
 
 function isLoopbackUrl(raw: string): boolean {
@@ -56,8 +59,9 @@ function outcomeLabel(outcome: TavernVoiceProviderProbeOutcomeV1, labels: Return
     case "unreachable":
     case "timeout":
       return labels.voiceProviderTestUnreachable;
-    case "not_found":
     case "rate_limited":
+      return labels.voiceProviderTestRateLimited;
+    case "not_found":
     case "endpoint_error":
     case "invalid_response":
       return `${labels.failure} (${outcome})`;
@@ -96,13 +100,25 @@ export function VoiceProvidersSettingsSection({
     apiKey?: string;
   }>({});
   const [probeStatus, setProbeStatus] = useState<string | null>(null);
+  const [probeFailure, setProbeFailure] = useState<string | null>(null);
   const [endpointError, setEndpointError] = useState<string | null>(null);
+  const diagnosticHint = voiceFailureHintFromEntries(getClientDiagnostics(), labels);
+  const errorHint =
+    providersView.kind === "error"
+      ? resolveVoiceFailureHint({ code: providersView.failureCode, status: providersView.failureStatus }, labels)
+      : null;
+  const probeHint =
+    probeFailure === null
+      ? null
+      : resolveVoiceFailureHint({ code: probeFailure, status: probeFailure === "rate_limited" ? 429 : null }, labels);
+  const voiceHint = probeHint ?? errorHint ?? diagnosticHint;
 
   if (providersView.kind === "unavailable") {
     return (
       <section className="management-settings-section voice-settings-group" data-voice-providers-group>
         <h3>{labels.voiceGroupProviders}</h3>
         <p className="management-settings-hint">{labels.voiceProvidersUnavailable}</p>
+        <ClientDiagnosticsDisclosure labels={labels} />
       </section>
     );
   }
@@ -111,6 +127,7 @@ export function VoiceProvidersSettingsSection({
       <section className="management-settings-section voice-settings-group" data-voice-providers-group>
         <h3>{labels.voiceGroupProviders}</h3>
         <p>{labels.loading}</p>
+        <ClientDiagnosticsDisclosure labels={labels} />
       </section>
     );
   }
@@ -119,6 +136,16 @@ export function VoiceProvidersSettingsSection({
       <section className="management-settings-section voice-settings-group" data-voice-providers-group>
         <h3>{labels.voiceGroupProviders}</h3>
         <p>{labels.failure}</p>
+        {voiceHint !== null && (
+          <p
+            className="management-settings-hint voice-inline-error"
+            role="alert"
+            data-testid="voice-provider-failure-hint"
+          >
+            {voiceHint}
+          </p>
+        )}
+        <ClientDiagnosticsDisclosure labels={labels} />
       </section>
     );
   }
@@ -184,8 +211,23 @@ export function VoiceProvidersSettingsSection({
   const handleTest = (): void => {
     if (onTestProvider === undefined) return;
     setProbeStatus(labels.loading);
+    setProbeFailure(null);
     void onTestProvider(activeTab).then((outcome) => {
-      setProbeStatus(outcome === null ? labels.failure : outcomeLabel(outcome, labels));
+      if (outcome === null) {
+        setProbeStatus(labels.failure);
+        return;
+      }
+      if (outcome !== "connected") {
+        recordClientDiagnostic({
+          source: "voice_providers",
+          code: `voice_provider_test_${outcome}`,
+          causeCode: outcome,
+          ...(outcome === "rate_limited" ? { status: 429 } : {}),
+          summary: `voice provider ${activeTab} test ${outcome}`,
+        });
+      }
+      setProbeFailure(outcome === "connected" ? null : outcome);
+      setProbeStatus(outcomeLabel(outcome, labels));
     });
   };
 
@@ -205,6 +247,7 @@ export function VoiceProvidersSettingsSection({
             setActiveTab("tts");
             setEndpointError(null);
             setProbeStatus(null);
+            setProbeFailure(null);
           }}
         >
           {labels.voiceProviderTabTts}
@@ -218,6 +261,7 @@ export function VoiceProvidersSettingsSection({
             setActiveTab("stt");
             setEndpointError(null);
             setProbeStatus(null);
+            setProbeFailure(null);
           }}
         >
           {labels.voiceProviderTabStt}
@@ -356,6 +400,15 @@ export function VoiceProvidersSettingsSection({
           {probeStatus}
         </p>
       )}
+      {voiceHint !== null && (
+        <p
+          className="management-settings-hint voice-inline-error"
+          role="alert"
+          data-testid="voice-provider-failure-hint"
+        >
+          {voiceHint}
+        </p>
+      )}
 
       <div className="composer-actions">
         {onSaveProviders !== undefined && (
@@ -374,6 +427,7 @@ export function VoiceProvidersSettingsSection({
           </button>
         )}
       </div>
+      <ClientDiagnosticsDisclosure labels={labels} />
     </section>
   );
 }

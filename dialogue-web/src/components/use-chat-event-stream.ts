@@ -1,4 +1,5 @@
 import { type Dispatch, type RefObject, type SetStateAction, useEffect, useState } from "react";
+import { recordClientDiagnostic } from "../client-diagnostics";
 import { readChatSnapshotPair, withChatHalf } from "../chat-snapshot-pair";
 import {
   ComposedReferenceGameProblemError,
@@ -345,6 +346,11 @@ export function startChatEventStream(input: ChatEventStreamLifecycle): () => voi
   const showVoiceFailure = (failure: VoiceAsrFailurePayloadV1): void => {
     voicePartialValue = null;
     setVoicePartial(null);
+    recordClientDiagnostic({
+      source: "voice_asr",
+      code: failure.reasonCode,
+      summary: failure.noSpeech ? "no speech detected" : "voice transcription failed",
+    });
     const next = Object.freeze({ reasonCode: failure.reasonCode, noSpeech: failure.noSpeech });
     voiceFailureValue = next;
     setVoiceFailure(next);

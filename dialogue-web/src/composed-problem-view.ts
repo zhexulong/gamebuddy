@@ -9,6 +9,7 @@ import type { Messages } from "./i18n";
 import type { TavernProblemCode } from "./reference-pipeline-api";
 import { PROBLEM_CODES, TavernProblemError, TavernProtocolError } from "./reference-pipeline-api";
 import { ReferencePipelineSessionError } from "./reference-pipeline-session";
+import { resolveVoiceFailureHint, voiceFailureInputFromUnknown } from "./voice-failure-hints";
 
 /**
  * The one place a failure becomes a player-visible chat problem.
@@ -967,7 +968,10 @@ export function declaredProblemSentence(error: unknown, labels: Messages): strin
  * concatenated into text.
  */
 export function problemTextWithCode(base: string, error: unknown, labels: Messages): string {
-  return declaredProblemSentence(error, labels) ?? base;
+  const declared = declaredProblemSentence(error, labels);
+  if (declared !== null) return declared;
+  const hint = resolveVoiceFailureHint(voiceFailureInputFromUnknown(error), labels);
+  return hint === null ? base : `${base} ${hint}`;
 }
 
 export function composedProblemView(error: unknown, labels: Messages): ProblemViewState {

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState, type RefObject } from "react";
 import { type ChatMessagesSearchHitV1, chatTranscriptRevisionKey } from "../chat-messages-search-api";
 import type { Messages } from "../i18n";
 import type { BrowserMessageV1, VoiceAsrFailurePayloadV1 } from "../reference-pipeline-api";
+import { resolveVoiceFailureHint } from "../voice-failure-hints";
 import { armedRows, awaitingFirstWord, replyHasNoModel, isTurnInFlight, type ChatUIState } from "./chat-ui-state";
 import { Composer, type ComposerDraftActions, type ComposerSettingsAction, type VoiceSurfaceStateV1 } from "./Composer";
 import { SurfaceView } from "./SurfaceView";
@@ -152,6 +153,8 @@ export function ChatSurface({
    */
   const awaitingReply = awaitingFirstWord(uiState, preview !== null);
   const olderHistory = useOlderMessages(chatHandle, transcript);
+  const voiceFailureHint =
+    voiceFailure === null ? null : resolveVoiceFailureHint({ code: voiceFailure.reasonCode }, labels);
   const transcriptRevision = chatTranscriptRevisionKey(transcript);
   const [jumpTarget, setJumpTarget] = useState<{ handle: string; order: number; nonce: number } | null>(null);
   useEffect(() => {
@@ -255,6 +258,11 @@ export function ChatSurface({
       {voiceFailure !== null && (
         <p className="reference-turn-notice" role="status" data-voice-failure-reason={voiceFailure.reasonCode}>
           {voiceFailure.noSpeech ? labels.voiceFailureNoSpeech : labels.voiceFailure}
+        </p>
+      )}
+      {voiceFailureHint !== null && (
+        <p className="reference-turn-notice" role="status" data-testid="chat-voice-failure-hint">
+          {voiceFailureHint}
         </p>
       )}
       {notice !== null && (

@@ -1,3 +1,8 @@
+import { getClientDiagnostics } from "../client-diagnostics";
+import { messages, type Messages } from "../i18n";
+import { resolveVoiceFailureHint, voiceFailureHintFromEntries } from "../voice-failure-hints";
+import { ClientDiagnosticsDisclosure } from "./ClientDiagnosticsDisclosure";
+
 export type ProblemViewAction = Readonly<{
   /** The words on the control, from the catalogue. */
   label: string;
@@ -47,40 +52,51 @@ export function ProblemView({
   stepLine,
   action,
   region = "window",
+  labels = messages("en"),
+  failureCode = null,
+  failureStatus = null,
 }: {
   title: string;
   detail: string;
   stepLine: string | null;
   action: ProblemViewAction | null;
   region?: ProblemViewRegion;
+  labels?: Messages;
+  failureCode?: string | null;
+  failureStatus?: number | null;
 }) {
+  const directHint = resolveVoiceFailureHint(
+    { code: failureCode, status: failureStatus, summary: `${title} ${detail}` },
+    labels,
+  );
+  const voiceHint = directHint ?? voiceFailureHintFromEntries(getClientDiagnostics(), labels);
   const card = (
     <section className="problem-card" role="alert">
       <h1>{title}</h1>
       <p>{detail}</p>
       {action !== null && (
-        // `.problem-card` is already a flex column with the card's own gap, so the control needs
-        // no wrapper and no new rule: it is one more row of the card.
         <button type="button" className="small-button" data-testid="problem-retry-read" onClick={action.run}>
           {action.label}
         </button>
       )}
-      {stepLine !== null && (
-        // One row of the same card, and the only thing this screen can offer when no control of
-        // its own is the step: what to do instead, in the catalogue's own words. No class - a name with
-        // no rule behind it is what `check:class-name-declarations` exists to refuse.
-        <p data-testid="problem-step">{stepLine}</p>
+      {stepLine !== null && <p data-testid="problem-step">{stepLine}</p>}
+      {voiceHint !== null && (
+        <p className="game-diagnostics-note" data-testid="problem-voice-hint">
+          {voiceHint}
+        </p>
       )}
     </section>
   );
-  // The window card is the page and owns the skip link's target. The region card is drawn inside
-  // `<main id="main-content">` by the surface it belongs to, so it must not claim that id or a
-  // second `main`; `.state-placeholder` (the region's own centred container, already in the
-  // stylesheet) is the wrapper it is handed there.
-  if (region !== "window") return card;
+  const stack = (
+    <div className="problem-stack">
+      {card}
+      <ClientDiagnosticsDisclosure labels={labels} />
+    </div>
+  );
+  if (region !== "window") return stack;
   return (
     <main className="problem-view" id="main-content" tabIndex={-1}>
-      {card}
+      {stack}
     </main>
   );
 }

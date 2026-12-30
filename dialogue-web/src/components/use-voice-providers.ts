@@ -120,7 +120,16 @@ export function useVoiceSettingsController(
           ...(failure.status === undefined ? {} : { status: failure.status }),
           ...(failure.summary === undefined ? {} : { summary: failure.summary }),
         });
-        if (active) setProvidersView({ kind: failure.unavailable ? "unavailable" : "error" });
+        if (active)
+          setProvidersView(
+            failure.unavailable
+              ? { kind: "unavailable" }
+              : {
+                  kind: "error",
+                  ...(failure.causeCode === undefined ? {} : { failureCode: failure.causeCode }),
+                  ...(failure.status === undefined ? {} : { failureStatus: failure.status }),
+                },
+          );
       });
     return () => {
       active = false;

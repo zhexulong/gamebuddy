@@ -1,4 +1,5 @@
 import { type ReactElement, useEffect, useRef, useState } from "react";
+import { getClientDiagnostics, recordClientDiagnostic } from "../client-diagnostics";
 import type { messages } from "../i18n";
 import type { PlayerPreferenceConsentState } from "../player-preference-consent-states.generated";
 import type {
@@ -6,6 +7,11 @@ import type {
   TavernVoicePreferenceConsentCommandV1,
   TavernVoiceSettingsPatchV1,
 } from "../management-pipeline-api";
+import {
+  resolveVoiceFailureHint,
+  voiceFailureHintFromEntries,
+  voiceFailureInputFromUnknown,
+} from "../voice-failure-hints";
 import { type MicCalibrationSnapshot, VoiceMicCalibrationSession } from "../voice-mic-calibration";
 import type { VoiceView } from "./management-panels";
 
@@ -73,6 +79,7 @@ function VoiceMicCalibrationControls({
   labels: ReturnType<typeof messages>;
 }>): ReactElement {
   const calibrationRef = useRef<VoiceMicCalibrationSession | null>(null);
+  const [failureHint, setFailureHint] = useState<string | null>(null);
   const [meter, setMeter] = useState<MicCalibrationSnapshot>({
     active: false,
     levelPercent: 0,
@@ -109,6 +116,7 @@ function VoiceMicCalibrationControls({
     if (micConsent !== "accepted") return;
     const selected = inputDevices.find((candidate) => candidate.id === inputDevice);
     if (selected?.isLoopback === true) return;
+    setFailureHint(null);
     const session = new VoiceMicCalibrationSession({
       inputDeviceId: inputDevice,
       isLoopbackDevice: false,
@@ -116,8 +124,16 @@ function VoiceMicCalibrationControls({
       onUpdate: setMeter,
     });
     calibrationRef.current = session;
-    void session.start(micConsent).catch(() => {
+    void session.start(micConsent).catch((error: unknown) => {
       session.stop();
+      const failure = voiceFailureInputFromUnknown(error);
+      recordClientDiagnostic({
+        source: "voice_mic",
+        code: "voice_mic_test_failed",
+        ...(failure.code === undefined ? {} : { causeCode: failure.code }),
+        ...(failure.summary === undefined ? {} : { summary: failure.summary }),
+      });
+      setFailureHint(resolveVoiceFailureHint(failure, labels));
     });
   };
 
@@ -148,6 +164,11 @@ function VoiceMicCalibrationControls({
           </button>
         )}
       </div>
+      {failureHint !== null && (
+        <p className="management-settings-hint voice-inline-error" role="alert" data-testid="voice-mic-failure-hint">
+          {failureHint}
+        </p>
+      )}
       {meter.active && (
         <div className="voice-mic-meter" data-voice-mic-meter>
           <label htmlFor="voice-mic-level-bar">
@@ -204,10 +225,20 @@ export function VoiceMicSettingsSection({
     onVoiceAction("setInputDevice", raw);
   };
   const bargeInEnabled = preference?.bargeInEnabled ?? true;
+  const voiceHint = voiceFailureHintFromEntries(getClientDiagnostics(), labels);
   return (
     <section className="management-settings-section" aria-label={labels.voiceMicSettings} data-voice-mic-settings>
       <h2>{labels.voiceMicSettings}</h2>
       <p className="management-settings-hint">{labels.voiceMicDisclosure}</p>
+      {voiceHint !== null && (
+        <p
+          className="management-settings-hint voice-inline-error"
+          role="alert"
+          data-testid="voice-mic-diagnostics-hint"
+        >
+          {voiceHint}
+        </p>
+      )}
       {voiceView.kind === "loading" && <p>{labels.loading}</p>}
       {voiceView.kind === "unavailable" && <p>{labels.voiceSettingsUnavailable}</p>}
       {voiceView.kind === "error" && <p>{labels.failure}</p>}

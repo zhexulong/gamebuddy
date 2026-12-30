@@ -1,11 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { recordClientDiagnostic } from "../client-diagnostics";
+import { voiceFailureHintKind, voiceFailureInputFromUnknown } from "../voice-failure-hints";
 import { createVoicePlaybackTransport } from "../voice-playback-api";
 import { VoicePlaybackClient } from "../voice-playback-bridge";
 import { OpenMicController, type OpenMicControllerOptions } from "../voice-open-mic";
 import { registerOpenMicDisarm, stopMicrophoneTracks } from "../voice-runtime-registry";
 import type { VoiceView } from "./management-panels";
 
-export type VoiceRuntimeLabels = Readonly<{ voiceOpenMicConsentRequired: string }>;
+export type VoiceRuntimeLabels = Readonly<{
+  voiceOpenMicConsentRequired: string;
+  voiceFailureHintRateLimited?: string;
+  voiceFailureHintCaptureStartFailed?: string;
+  voiceFailureHintLoopbackRejected?: string;
+}>;
 
 export type VoiceRuntimeNotice = Readonly<{ kind: "failure"; text: string }>;
 
@@ -119,7 +126,27 @@ export function createVoiceRuntimeBinding(options: VoiceRuntimeBindingOptions): 
     options.onOpenMicEnabledChange?.(next);
   };
 
-  const reportFailure = (): void => {
+  const reportFailure = (error?: unknown): void => {
+    if (error !== undefined) {
+      const failure = voiceFailureInputFromUnknown(error);
+      const kind = voiceFailureHintKind(failure);
+      const hint =
+        kind === "rate_limited"
+          ? labels.voiceFailureHintRateLimited
+          : kind === "loopback_rejected"
+            ? labels.voiceFailureHintLoopbackRejected
+            : kind === "capture_start_failed"
+              ? labels.voiceFailureHintCaptureStartFailed
+              : undefined;
+      recordClientDiagnostic({
+        source: "voice_capture",
+        code: "open_mic_enable_failed",
+        ...(failure.code === undefined ? {} : { causeCode: failure.code }),
+        ...(failure.summary === undefined ? {} : { summary: failure.summary }),
+      });
+      options.reportNotice?.({ kind: "failure", text: hint ?? labels.voiceOpenMicConsentRequired });
+      return;
+    }
     options.reportNotice?.({ kind: "failure", text: labels.voiceOpenMicConsentRequired });
   };
 
@@ -272,17 +299,17 @@ export function createVoiceRuntimeBinding(options: VoiceRuntimeBindingOptions): 
       let activeController: VoiceRuntimeOpenMicController;
       try {
         activeController = ensureController(voiceView);
-      } catch {
+      } catch (error) {
         pendingArmToken = null;
         notifyOpenMic(false);
-        reportFailure();
+        reportFailure(error);
         return;
       }
       try {
         activeController.setMicConsent?.("accepted");
         notifyOpenMic(true);
         await activeController.enable();
-      } catch {
+      } catch (error) {
         if (token !== armGeneration) return;
         pendingArmToken = null;
         try {
@@ -292,7 +319,7 @@ export function createVoiceRuntimeBinding(options: VoiceRuntimeBindingOptions): 
         }
         stopMicrophoneTracks();
         notifyOpenMic(false);
-        reportFailure();
+        reportFailure(error);
         return;
       }
       if (token !== armGeneration) {

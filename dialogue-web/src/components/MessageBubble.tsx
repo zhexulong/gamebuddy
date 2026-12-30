@@ -12,6 +12,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { memo, type KeyboardEvent as ReactKeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { writeTextToClipboard } from "../clipboard";
 import type { BrowserMessageV1 } from "../reference-pipeline-api";
 import { browserMessageLanguageTag } from "../reference-pipeline-api";
 import { useArmedConfirmation } from "./armed-confirmation";
@@ -46,47 +47,6 @@ const EDIT_FIELD_MAX_HEIGHT = 300;
  * row: every press restarts the window and the line then removes itself.
  */
 const COPY_NOTICE_MS = 1600;
-
-/**
- * Puts one message's words on the player's clipboard, and says whether it worked.
- *
- * The clipboard API needs a secure context: a browser that served this page over plain http, or one
- * that withholds the API, has no `navigator.clipboard` at all. A control that then did nothing would
- * look identical to one that copied, so the fallback is the legacy selection path - a temporary
- * off-screen field holding the same text, selected and copied through `document.execCommand` - and
- * only if BOTH fail does the row say so out loud (`labels.copyNoticeFailed`). Silence is never an
- * outcome here.
- */
-async function writeToClipboard(text: string): Promise<boolean> {
-  if (navigator.clipboard !== undefined) {
-    try {
-      await navigator.clipboard.writeText(text);
-      return true;
-    } catch {
-      // A refused permission is not a verdict: the selection path below may still work.
-    }
-  }
-  return copyThroughSelection(text);
-}
-
-/** The non-secure-context fallback: the same text, selected in a temporary field and copied. */
-function copyThroughSelection(text: string): boolean {
-  const field = document.createElement("textarea");
-  field.value = text;
-  field.setAttribute("readonly", "");
-  field.style.position = "fixed";
-  field.style.inset = "0 auto auto 0";
-  field.style.opacity = "0";
-  document.body.append(field);
-  field.select();
-  try {
-    return document.execCommand("copy");
-  } catch {
-    return false;
-  } finally {
-    field.remove();
-  }
-}
 
 /*
  * The opening switcher's words are the shared greeting-variant vocabulary
@@ -866,7 +826,7 @@ export const MessageBubble = memo(function MessageBubble({
    * timestamp beside it. A player who pastes her line somewhere gets her line and nothing else.
    */
   const copyMessage = (): void => {
-    void writeToClipboard(message.text).then((copied) => setCopyNotice(copied ? "copied" : "failed"));
+    void writeTextToClipboard(message.text).then((copied) => setCopyNotice(copied ? "copied" : "failed"));
   };
   /**
    * Which rows offer the copy control: exactly the ones whose words are the transcript's.
