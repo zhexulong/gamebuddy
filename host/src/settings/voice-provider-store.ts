@@ -14,8 +14,6 @@ import type {
 import { VOICE_PROVIDER_STT_MODES, type VoiceProviderSttMode } from "./voice-provider-stt-modes.generated.js";
 import { VOICE_PROVIDER_TTS_MODES, type VoiceProviderTtsMode } from "./voice-provider-tts-modes.generated.js";
 
-export type { VoiceProviderSttMode, VoiceProviderTtsMode };
-
 const SCHEMA_VERSION = 1;
 const VOICE_PROVIDERS_FILE = "settings/voice-providers.json";
 const VOICE_PROVIDER_KEYS_FILE = "settings/voice-provider-keys.json";
@@ -24,7 +22,7 @@ const MAX_API_KEY_LENGTH = 4096;
 const MAX_ENDPOINT_LENGTH = 512;
 const MAX_MODEL_LENGTH = 128;
 const MAX_VOICE_LENGTH = 128;
-const DEFAULT_PROBE_TIMEOUT_MS = 10_000;
+const DEFAULT_PROBE_TIMEOUT_MS = 10_000; // policy-anchor: contracts/policy-bounds.v1.json DEFAULT_PROBE_TIMEOUT_MS=10000
 const LOCALE_PATTERN = /^(?:auto|[A-Za-z]{2,8}(?:-[A-Za-z0-9]{2,16}){0,3})$/;
 
 export function voiceProvidersPath(runtimeRoot: string): string {

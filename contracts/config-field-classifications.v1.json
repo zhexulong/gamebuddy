@@ -298,6 +298,84 @@
       "source": "playerPreference",
       "name": "micDecidedAtMs",
       "class": "runtime_binding"
+    },
+    {
+      "source": "playerPreference",
+      "name": "pttHotkey",
+      "class": "player_setting",
+      "domain": "voice"
+    },
+    {
+      "source": "playerPreference",
+      "name": "transcriptDeliveryMode",
+      "class": "player_setting",
+      "domain": "voice"
+    },
+    {
+      "source": "playerPreference",
+      "name": "vadMode",
+      "class": "player_setting",
+      "domain": "voice"
+    },
+    {
+      "source": "playerPreference",
+      "name": "vadSensitivity",
+      "class": "player_setting",
+      "domain": "voice"
+    },
+    {
+      "source": "playerPreference",
+      "name": "vadHangoverMs",
+      "class": "player_setting",
+      "domain": "voice"
+    },
+    {
+      "source": "playerPreference",
+      "name": "bargeInEnabled",
+      "class": "player_setting",
+      "domain": "voice"
+    },
+    {
+      "source": "playerPreference",
+      "name": "bargeInSensitivity",
+      "class": "player_setting",
+      "domain": "voice"
+    },
+    {
+      "source": "playerPreference",
+      "name": "asrLocale",
+      "class": "player_setting",
+      "domain": "voice"
+    },
+    {
+      "source": "playerPreference",
+      "name": "outputVolume",
+      "class": "player_setting",
+      "domain": "voice"
+    },
+    {
+      "source": "playerPreference",
+      "name": "speechSpeed",
+      "class": "player_setting",
+      "domain": "voice"
+    },
+    {
+      "source": "playerPreference",
+      "name": "speechPitch",
+      "class": "player_setting",
+      "domain": "voice"
+    },
+    {
+      "source": "playerPreference",
+      "name": "stripActionBeats",
+      "class": "player_setting",
+      "domain": "voice"
+    },
+    {
+      "source": "playerPreference",
+      "name": "gameSurfaceTtsEnabled",
+      "class": "player_setting",
+      "domain": "voice"
     }
   ]
 }

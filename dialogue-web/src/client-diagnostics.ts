@@ -172,6 +172,7 @@ export function installGlobalErrorCapture(
         summary: location === undefined ? message : `${message} @ ${location}`,
       });
     } catch {
+      // Never throw recursively from the global error listener.
       return;
     }
   };
@@ -187,6 +188,7 @@ export function installGlobalErrorCapture(
         summary: describeErrorValue(reason) ?? "Unhandled promise rejection",
       });
     } catch {
+      // Never throw recursively from the global rejection listener.
       return;
     }
   };
@@ -196,11 +198,15 @@ export function installGlobalErrorCapture(
   try {
     win.addEventListener("error", handleError);
     errorWired = true;
-  } catch {}
+  } catch {
+    // Best-effort global listener wiring or teardown.
+  }
   try {
     win.addEventListener("unhandledrejection", handleRejection);
     rejectionWired = true;
-  } catch {}
+  } catch {
+    // Best-effort global listener wiring or teardown.
+  }
 
   return () => {
     if (!active) return;
@@ -208,12 +214,16 @@ export function installGlobalErrorCapture(
     if (errorWired) {
       try {
         win.removeEventListener("error", handleError);
-      } catch {}
+      } catch {
+        // Best-effort global listener wiring or teardown.
+      }
     }
     if (rejectionWired) {
       try {
         win.removeEventListener("unhandledrejection", handleRejection);
-      } catch {}
+      } catch {
+        // Best-effort global listener wiring or teardown.
+      }
     }
   };
 }

@@ -516,6 +516,58 @@ export const DECLARED = Object.freeze([
     sites: 1,
     reason: "best-effort handler teardown loop in stopAllVoiceRuntime so all remaining handlers still run",
   }),
+  Object.freeze({
+    kind: "silent-catch",
+    path: "dialogue-web/src/client-diagnostics.ts",
+    symbol: "handleError",
+    witness: "// Never throw recursively from the global error listener.",
+    sites: 1,
+    reason: "global window error listener must never throw recursively while recording a diagnostic",
+  }),
+  Object.freeze({
+    kind: "silent-catch",
+    path: "dialogue-web/src/client-diagnostics.ts",
+    symbol: "handleRejection",
+    witness: "// Never throw recursively from the global rejection listener.",
+    sites: 1,
+    reason: "global unhandledrejection listener must never throw recursively while recording a diagnostic",
+  }),
+  Object.freeze({
+    kind: "silent-catch",
+    path: "dialogue-web/src/client-diagnostics.ts",
+    symbol: "installGlobalErrorCapture",
+    witness: "// Best-effort global listener wiring or teardown.",
+    sites: 4,
+    reason:
+      "best-effort window addEventListener/removeEventListener guards for restricted or torn-down host environments",
+  }),
+  Object.freeze({
+    kind: "silent-catch",
+    path: "dialogue-web/src/components/use-voice-providers.ts",
+    symbol: "testProvider",
+    witness: "recordClientDiagnostic({",
+    sites: 1,
+    reason:
+      "records the structured probe failure in the client diagnostic ring buffer and returns null so the caller surfaces the failed test",
+  }),
+  Object.freeze({
+    kind: "silent-catch",
+    path: "dialogue-web/src/components/VoiceProvidersSettingsSection.tsx",
+    symbol: "isLoopbackUrl",
+    witness: "return false;",
+    sites: 1,
+    reason:
+      "URL parse guard classifies malformed input as non-loopback; validateProviderBaseUrl reports invalid_endpoint",
+  }),
+  Object.freeze({
+    kind: "silent-catch",
+    path: "dialogue-web/src/voice-mic-calibration.ts",
+    symbol: "stop",
+    witness: "// Track stop failure still clears reference.",
+    sites: 1,
+    reason:
+      "best-effort MediaStreamTrack.stop() during calibration teardown still releases references and resets detector",
+  }),
 ]);
 
 /** Every catch clause in the tree, with what it does and whether that counts as reporting. */

@@ -178,7 +178,16 @@ export function useVoiceSettingsController(
     if (providersView.kind !== "ready" || api.testVoiceProvider === undefined) return null;
     try {
       return (await api.testVoiceProvider(providersView.state.revision, target, csrfToken)).outcome;
-    } catch {
+    } catch (error) {
+      const failure = voiceProviderReadFailure(error);
+      recordClientDiagnostic({
+        source: "voice_providers",
+        code: `voice_provider_test_failed:${failure.code}`,
+        ...(failure.causeCode === undefined ? {} : { causeCode: failure.causeCode }),
+        ...(failure.requestId === undefined ? {} : { requestId: failure.requestId }),
+        ...(failure.status === undefined ? {} : { status: failure.status }),
+        ...(failure.summary === undefined ? {} : { summary: failure.summary }),
+      });
       return null;
     }
   };

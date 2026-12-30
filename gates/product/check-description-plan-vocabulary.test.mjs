@@ -178,7 +178,7 @@ test("the planner's guidance is read through the call that builds it", () => {
 
 test("a document key alone is refused with no form id beside it", () => {
   const source = read(GAME_TOOLS);
-  const anchor = "One `select` with `x` and `y` and no `kinds` reads";
+  const anchor = "`select` with `x` and `y` and no `kinds` reads";
   assert.notEqual(source.indexOf(anchor), -1, "the observation tool description anchor is gone");
   const injected = source.replace(anchor, `A condition looks like \`where: [{ x: 3 }]\`. ${anchor}`);
   const result = check({ [GAME_TOOLS]: injected });
@@ -189,7 +189,7 @@ test("a document key alone is refused with no form id beside it", () => {
 
 test("a word in prose is not a call: the position rule is what keeps English out", () => {
   const source = read(GAME_TOOLS);
-  const anchor = "One `select` with `x` and `y` and no `kinds` reads";
+  const anchor = "`select` with `x` and `y` and no `kinds` reads";
   assert.notEqual(source.indexOf(anchor), -1, "the observation tool description anchor is gone");
   const prose = source.replace(anchor, `It takes NO arguments: nothing to choose and nothing to name. ${anchor}`);
   assert.deepEqual(

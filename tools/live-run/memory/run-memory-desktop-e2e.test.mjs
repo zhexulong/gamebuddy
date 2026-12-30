@@ -1,8 +1,20 @@
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
+import { createRequire } from "node:module";
+import { dirname, join, resolve } from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 import { runMemoryDesktopRealE2E } from "./run-memory-desktop-e2e.mjs";
 
-test("D8 real desktop Memory & SharedPremises E2E drives create, edit, lock, pause, reload, archive, and backup export against real Host", async () => {
+const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
+const requireFromDialogueWeb = createRequire(join(REPO_ROOT, "dialogue-web", "package.json"));
+
+test("D8 real desktop Memory & SharedPremises E2E drives create, edit, lock, pause, reload, archive, and backup export against real Host", async (t) => {
+  const { chromium } = requireFromDialogueWeb("playwright");
+  if (!existsSync(chromium.executablePath())) {
+    t.skip("Playwright Chromium executable not installed in this environment");
+    return;
+  }
   const result = await runMemoryDesktopRealE2E();
   assert.equal(result.ok, true);
   assert.ok(result.sharedPremisesRevision >= 3);

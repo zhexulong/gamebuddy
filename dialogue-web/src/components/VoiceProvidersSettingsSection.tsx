@@ -41,6 +41,10 @@ export function validateProviderBaseUrl(baseUrl: string, allowLoopbackHttp: bool
   return "invalid_endpoint";
 }
 
+function assertNeverOutcome(value: never): never {
+  throw new Error(`unexpected_voice_probe_outcome:${String(value)}`);
+}
+
 function outcomeLabel(outcome: TavernVoiceProviderProbeOutcomeV1, labels: ReturnType<typeof messages>): string {
   switch (outcome) {
     case "connected":
@@ -52,8 +56,13 @@ function outcomeLabel(outcome: TavernVoiceProviderProbeOutcomeV1, labels: Return
     case "unreachable":
     case "timeout":
       return labels.voiceProviderTestUnreachable;
-    default:
+    case "not_found":
+    case "rate_limited":
+    case "endpoint_error":
+    case "invalid_response":
       return `${labels.failure} (${outcome})`;
+    default:
+      return assertNeverOutcome(outcome);
   }
 }
 

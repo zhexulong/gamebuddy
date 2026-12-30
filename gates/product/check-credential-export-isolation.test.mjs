@@ -335,7 +335,7 @@ test("the repository's own tree derives two credential files and no violation", 
   const result = evaluate({ root: REPOSITORY_ROOT });
   assert.deepEqual(
     result.credentials.map((entry) => entry.leaf),
-    ["auth.json", "tavern-connection-keys.json"],
+    ["settings/voice-provider-keys.json", "auth.json", "tavern-connection-keys.json"],
   );
   assert.deepEqual(result.violations, []);
   assert.equal(result.checked.assemblers > 0, true);

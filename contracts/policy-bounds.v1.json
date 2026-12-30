@@ -410,6 +410,11 @@
       "evidence": "hard ceiling clamping caller-named renewal bootstrap token TTLs in resolveRenewalBootstrapTokenTtlMs"
     },
     {
+      "key": "host/src/settings/voice-provider-store.ts::DEFAULT_PROBE_TIMEOUT_MS=10000",
+      "bucket": "safeguard_cap",
+      "evidence": "bounded HTTP probe timeout for BYOK voice provider connection checks; voice-provider-store.test.ts covers mock transport probe outcomes"
+    },
+    {
       "key": "host/src/shell-control-port.ts::UPDATE_CHECK_TIMEOUT_MS=8000",
       "bucket": "safeguard_cap",
       "evidence": "bounded HTTPS wait for GitHub Releases latest-version check; shell-control-port.test.ts proves timeout fails closed with a structured message"

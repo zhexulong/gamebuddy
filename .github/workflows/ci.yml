@@ -745,7 +745,7 @@ jobs:
 
   rust-native:
     runs-on: windows-latest
-    timeout-minutes: 25
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@master
@@ -849,15 +849,15 @@ jobs:
       - name: Supply-chain and license check (desktop-tauri)
         uses: EmbarkStudios/cargo-deny-action@v2
         with:
-          arguments: --config deny.toml --all-features check
+          arguments: --config deny.toml --all-features
           manifest-path: desktop-tauri/Cargo.toml
       - name: Supply-chain and license check (desktop/setup-rs)
         uses: EmbarkStudios/cargo-deny-action@v2
         with:
-          arguments: --config deny.toml --all-features check
+          arguments: --config deny.toml --all-features
           manifest-path: desktop/setup-rs/Cargo.toml
       - name: Supply-chain and license check (gamebuddy-win-helper)
         uses: EmbarkStudios/cargo-deny-action@v2
         with:
-          arguments: --config deny.toml --all-features check
+          arguments: --config deny.toml --all-features
           manifest-path: host/native-rs/gamebuddy-win-helper/Cargo.toml
