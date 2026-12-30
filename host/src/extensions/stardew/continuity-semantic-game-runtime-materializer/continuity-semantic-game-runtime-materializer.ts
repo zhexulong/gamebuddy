@@ -116,6 +116,7 @@ import {
   validateBodyProgramStopResult,
   validateBodyProgramSubmitResult,
 } from "../bridge/protocol.js";
+import { isValidClearPathKindsSpec } from "../bridge/protocol-body-program.js";
 import type { GameRuntimeBindingExecution } from "../continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.internal.js";
 import {
   createStableGameRuntimeBindingIdentity,
@@ -586,6 +587,7 @@ function createBodyProgramTools(
           const nodes = compiled.program.nodes;
           const programId = planProgramId(sessionToken, compiled.snapshotRevision, nodes);
           const intent = readPlanIntent(params);
+          const clearPathKinds = readPlanClearPathKinds(params);
           const preSubmitRefusal = checkPreSubmitPlanGates({
             params,
             nodes,
@@ -598,11 +600,9 @@ function createBodyProgramTools(
           try {
             if (shouldStopActivePlan(params, programId, nodes))
               await stopBodyPrograms(mountedBodyProgramPort, nextLocalProgramStopEpoch + 1);
-            const submitted = await submitProgram({
-              programId,
-              nodes,
-              ...(effectivePriority === "normal" ? {} : { priority: effectivePriority }),
-            });
+            const submitted = await submitProgram(
+              buildPlanSubmitRequest(programId, nodes, effectivePriority, clearPathKinds),
+            );
             const code = submitted.details.code;
             if (typeof code !== "string") throw new Error("body_program_protocol_invalid");
             span.end({ programId, submitted: code, layoutFactsAbsent: compiled.layoutFactsAbsentCount });
@@ -1192,6 +1192,28 @@ function readPlanIntent(value: unknown): string | undefined {
   return trimmed.slice(0, 80);
 }
 
+function readPlanClearPathKinds(value: unknown): string | undefined {
+  if (!isRecord(value) || value.clearPathKinds === undefined) return undefined;
+  if (typeof value.clearPathKinds !== "string" || !isValidClearPathKindsSpec(value.clearPathKinds)) {
+    throw new Error("invalid_body_program_tool_arguments:clearPathKinds");
+  }
+  return value.clearPathKinds.trim();
+}
+
+function buildPlanSubmitRequest(
+  programId: string,
+  nodes: readonly BodyProgramCandidateRequest["nodes"][number][],
+  priority: BodyProgramPriority,
+  clearPathKinds: string | undefined,
+): BodyProgramCandidateRequest {
+  return {
+    programId,
+    nodes,
+    ...(priority === "normal" ? {} : { priority }),
+    ...(clearPathKinds === undefined ? {} : { clearPathKinds }),
+  };
+}
+
 function readPlanPriority(value: unknown): BodyProgramPriority | undefined {
   if (!isRecord(value) || typeof value.priority !== "string") return undefined;
   if (value.priority === "background" || value.priority === "normal" || value.priority === "foreground") {
@@ -1738,13 +1760,248 @@ export function planRefusalAnswer(verification: unknown, submitted: string): Rea
  * value is omitted and the harness says so - which is also how she learns to stop copying it.
  * </p>
  */
-function planReadingsNote(compiled: CompiledPlan): Readonly<Record<string, unknown>> {
+type PlanReadingRecord =
+  | Readonly<{
+      type: "observation";
+      nodeId: string;
+      family: string;
+      kind: string;
+      reading: string;
+      tile: string;
+    }>
+  | Readonly<{
+      type: "bound";
+      family: string;
+      field: string;
+      reading: string;
+    }>
+  | Readonly<{
+      type: "atExecution";
+      family: string;
+      candidates: string;
+      reading: string;
+      tile: string;
+    }>;
+
+const OBSERVATION_READING_LINE =
+  /^(?<nodeId>[^:]+):resolved_from_observation=(?<reading>[^;]+);family=(?<family>[^;]+);tile=(?<tile>-?\d+,-?\d+);kind=(?<kind>[^;]+)$/u;
+const BOUND_READING_LINE = /^bound=(?<reading>[^;]+);from=snapshot\.(?<family>[^[]+)\[\]\.(?<field>[^;]+)$/u;
+const AT_EXECUTION_READING_LINE =
+  /^resolved_at_execution=(?<reading>[^;]+);family=(?<family>[^;]+);tile=(?<tile>-?\d+,-?\d+);candidates=(?<candidates>[0-9]+)$/u;
+
+function parsePlanReadingLine(line: string): PlanReadingRecord | null {
+  const observation = OBSERVATION_READING_LINE.exec(line);
+  if (observation?.groups !== undefined) {
+    const fields = observation.groups;
+    return Object.freeze({
+      type: "observation" as const,
+      nodeId: fields["nodeId"] ?? "",
+      reading: fields["reading"] ?? "",
+      family: fields["family"] ?? "",
+      tile: fields["tile"] ?? "",
+      kind: fields["kind"] ?? "",
+    });
+  }
+  const bound = BOUND_READING_LINE.exec(line);
+  if (bound?.groups !== undefined) {
+    const fields = bound.groups;
+    return Object.freeze({
+      type: "bound" as const,
+      reading: fields["reading"] ?? "",
+      family: fields["family"] ?? "",
+      field: fields["field"] ?? "",
+    });
+  }
+  const atExecution = AT_EXECUTION_READING_LINE.exec(line);
+  if (atExecution?.groups !== undefined) {
+    const fields = atExecution.groups;
+    return Object.freeze({
+      type: "atExecution" as const,
+      reading: fields["reading"] ?? "",
+      family: fields["family"] ?? "",
+      candidates: fields["candidates"] ?? "",
+      tile: fields["tile"] ?? "",
+    });
+  }
+  return null;
+}
+
+function planReadingGroupKey(record: PlanReadingRecord): string {
+  switch (record.type) {
+    case "observation":
+      return `observation|${record.family}|${record.kind}|${record.reading}`;
+    case "bound":
+      return `bound|${record.family}|${record.field}|${record.reading}`;
+    case "atExecution":
+      return `atExecution|${record.family}|${record.candidates}|${record.reading}`;
+    default:
+      return assertNever(record);
+  }
+}
+
+function compactNodeIdList(nodeIds: readonly string[]): string {
+  const runs: string[] = [];
+  let startPrefix: string | null = null;
+  let startId = "";
+  let lastName = "";
+  let lastNumber = 0;
+  const flush = (): void => {
+    if (startPrefix === null) return;
+    runs.push(startId === lastName ? startId : `${startId}-${lastName}`);
+    startPrefix = null;
+  };
+  for (const nodeId of nodeIds) {
+    const match = /^(?<prefix>\D+)(?<digits>\d+)$/u.exec(nodeId);
+    const prefix = match?.groups?.["prefix"] ?? "";
+    const digits = match?.groups?.["digits"] ?? "";
+    if (prefix === "" || digits === "") {
+      flush();
+      runs.push(nodeId);
+      continue;
+    }
+    const number = Number(digits);
+    if (startPrefix === prefix && nodeId.length === startId.length && number === lastNumber + 1) {
+      lastName = nodeId;
+      lastNumber = number;
+      continue;
+    }
+    flush();
+    startPrefix = prefix;
+    startId = nodeId;
+    lastName = nodeId;
+    lastNumber = number;
+  }
+  flush();
+  return runs.join(",");
+}
+
+type ParsedPlanReading = Readonly<{ record: PlanReadingRecord; raw: string }>;
+
+function summarizeObservationReadings(entries: readonly ParsedPlanReading[]): readonly string[] | null {
+  const first = entries[0]?.record;
+  if (first?.type !== "observation") return null;
+  const nodeTiles = new Map<string, Set<string>>();
+  for (const { record } of entries) {
+    if (record.type !== "observation") return null;
+    if (record.family !== first.family || record.kind !== first.kind || record.reading !== first.reading) return null;
+    const tiles = nodeTiles.get(record.nodeId) ?? new Set<string>();
+    tiles.add(record.tile);
+    nodeTiles.set(record.nodeId, tiles);
+  }
+  if (nodeTiles.size !== entries.length) return null;
+  const nodes = [...nodeTiles.keys()];
+  const tiles: string[] = [];
+  for (const node of nodes) {
+    const nodeTileSet = nodeTiles.get(node);
+    if (nodeTileSet === undefined || nodeTileSet.size !== 1) return null;
+    const tile = [...nodeTileSet][0];
+    if (tile === undefined) return null;
+    tiles.push(tile);
+  }
+  return Object.freeze([
+    `${compactNodeIdList(nodes)}:resolved_from_observation=${first.reading};family=${first.family};` +
+      `kind=${first.kind};tiles=${tiles.join(" ")}`,
+  ]);
+}
+
+function summarizeBoundReadings(entries: readonly ParsedPlanReading[]): readonly string[] | null {
+  const first = entries[0]?.record;
+  if (first?.type !== "bound") return null;
+  for (const { record } of entries) {
+    if (record.type !== "bound") return null;
+    if (record.family !== first.family || record.field !== first.field || record.reading !== first.reading) return null;
+  }
+  return Object.freeze([
+    `bound=${first.reading}×${String(entries.length)};from=snapshot.${first.family}[].${first.field}`,
+  ]);
+}
+
+function summarizeAtExecutionReadings(entries: readonly ParsedPlanReading[]): readonly string[] | null {
+  const first = entries[0]?.record;
+  if (first?.type !== "atExecution") return null;
+  const tiles: string[] = [];
+  for (const { record } of entries) {
+    if (record.type !== "atExecution") return null;
+    if (record.family !== first.family || record.candidates !== first.candidates || record.reading !== first.reading)
+      return null;
+    tiles.push(record.tile);
+  }
+  return Object.freeze([
+    `resolved_at_execution=${first.reading}×${String(entries.length)};family=${first.family};` +
+      `candidates=${first.candidates};tiles=${tiles.join(" ")}`,
+  ]);
+}
+
+function summarizePlanReadingGroup(entries: readonly ParsedPlanReading[]): readonly string[] | null {
+  if (entries.length <= 1) return null;
+  const firstType = entries[0]?.record.type;
+  if (firstType === undefined) return null;
+  switch (firstType) {
+    case "observation":
+      return summarizeObservationReadings(entries);
+    case "bound":
+      return summarizeBoundReadings(entries);
+    case "atExecution":
+      return summarizeAtExecutionReadings(entries);
+    default:
+      return assertNever(firstType);
+  }
+}
+
+/**
+ * Compact repeated per-node reading lines into one summary per `(field, family, kind, reading)` group.
+ *
+ * <p>
+ * MEASURED (`multiplayer-loop-main-paired-verify-01` L34): `resolvedFromObservation` carried sixteen nearly identical
+ * strings for eight nodes - two arguments per node, the same `family=weedTargets;kind=weed` and one `tile=` each - while
+ * `resolvedFromObservationCount` was `49`. A unique line is returned verbatim; repeated lines collapse to a concise
+ * summary that keeps node ids/ranges, every tile, the exact reading spelling and the original field vocabulary. Anything
+ * the parser cannot read or that does not form a safe one-tile-per-node group passes through unchanged.
+ * </p>
+ */
+export function compactPlanReadings(lines: readonly string[]): readonly string[] {
+  const parsedLines: Array<Readonly<{ key: string | null; raw: string }>> = [];
+  const groups = new Map<string, ParsedPlanReading[]>();
+  for (const raw of lines) {
+    const record = parsePlanReadingLine(raw);
+    if (record === null) {
+      parsedLines.push(Object.freeze({ key: null, raw }));
+      continue;
+    }
+    const key = planReadingGroupKey(record);
+    parsedLines.push(Object.freeze({ key, raw }));
+    const group = groups.get(key);
+    if (group === undefined) groups.set(key, [Object.freeze({ record, raw })]);
+    else group.push(Object.freeze({ record, raw }));
+  }
+  const summaries = new Map<string, readonly string[] | null>();
+  for (const [key, entries] of groups) summaries.set(key, summarizePlanReadingGroup(entries));
+  const emitted = new Set<string>();
+  const out: string[] = [];
+  for (const line of parsedLines) {
+    if (line.key === null) {
+      out.push(line.raw);
+      continue;
+    }
+    const summary = summaries.get(line.key);
+    if (summary === null || summary === undefined) {
+      out.push(line.raw);
+      continue;
+    }
+    if (emitted.has(line.key)) continue;
+    emitted.add(line.key);
+    out.push(...summary);
+  }
+  return Object.freeze(out);
+}
+
+export function planReadingsNote(compiled: CompiledPlan): Readonly<Record<string, unknown>> {
   if (compiled.status === "refused") return {};
   const bound =
     compiled.boundFromSnapshotCount === 0
       ? {}
       : {
-          boundFromSnapshot: compiled.boundFromSnapshot,
+          boundFromSnapshot: compactPlanReadings(compiled.boundFromSnapshot),
           boundFromSnapshotCount: compiled.boundFromSnapshotCount,
           boundFromSnapshotOmitted: compiled.boundFromSnapshotCount - compiled.boundFromSnapshot.length,
         };
@@ -1768,7 +2025,7 @@ function planReadingsNote(compiled: CompiledPlan): Readonly<Record<string, unkno
     compiled.resolvedFromObservationCount === 0
       ? {}
       : {
-          resolvedFromObservation: compiled.resolvedFromObservation,
+          resolvedFromObservation: compactPlanReadings(compiled.resolvedFromObservation),
           resolvedFromObservationCount: compiled.resolvedFromObservationCount,
           resolvedFromObservationOmitted:
             compiled.resolvedFromObservationCount - compiled.resolvedFromObservation.length,
@@ -1777,7 +2034,7 @@ function planReadingsNote(compiled: CompiledPlan): Readonly<Record<string, unkno
     compiled.resolvedAtExecutionCount === 0
       ? {}
       : {
-          resolvedAtExecution: compiled.resolvedAtExecution,
+          resolvedAtExecution: compactPlanReadings(compiled.resolvedAtExecution),
           resolvedAtExecutionCount: compiled.resolvedAtExecutionCount,
           resolvedAtExecutionOmitted: compiled.resolvedAtExecutionCount - compiled.resolvedAtExecution.length,
         };
@@ -2602,6 +2859,13 @@ export function planToolParameters() {
         Type.Union([Type.Literal("background"), Type.Literal("normal"), Type.Literal("foreground")], {
           description:
             "Optional scheduling priority: default 'normal' holds cleanly until short steps settle (and yields immediately if interrupted by the player); 'foreground' safely preempts lower-priority plans at the next completed node boundary (resuming them afterward) — use for urgent responses or rescues; use 'background' only when deliberately fire-and-forgetting a long chore alongside immediate dialogue.",
+        }),
+      ),
+      clearPathKinds: Type.Optional(
+        Type.String({
+          maxLength: 128,
+          description:
+            "Optional session allowlist override for obstacle auto-clearing on walks/approaches: comma-separated weed,stone,twig,grass, or none/empty to disable auto-clearing. Defaults to bounded loose debris (weed,stone,twig).",
         }),
       ),
       stopActive: Type.Optional(

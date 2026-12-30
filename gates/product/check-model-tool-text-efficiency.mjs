@@ -10,13 +10,15 @@
  *   2. `tool_json_carries_redundant_row_boilerplate` - an array element builder (`.map(...)`) repeats invocation-wide
  *      invariants (`availableNow: true`, `snapshotRevision`, `location`) on every returned item.
  *   3. `tool_description_exceeds_budget` - a mounted `defineTool` `description` exceeds `MAX_TOOL_DESCRIPTION_CHARS`.
+ *   4. `plan_readings_note_repeats_per_node` - `planReadingsNote` emits `boundFromSnapshot` / `resolvedFromObservation` /
+ *      `resolvedAtExecution` raw per-node arrays, or pipes them through a helper that does not group by `Map`.
  *
  * Population is derived via TypeScript AST from all `defineTool(...)` calls under `host/src/**\/*.ts` (excluding
  * tests). Exit 0 when compliant, 1 on findings, 2 when blocked on an empty population.
  */
 // source-invariant: TypeScript types allow unbounded arrays, repeated per-item envelope fields, and multi-kilobyte `description` strings on `defineTool`; this gate inspects `host/src` ASTs.
 // source-expiry: when `defineTool` enforces typed paginated list envelopes and static description length limits, retire this AST scan.
-// red-proof: inject  (1) a catalog tool serializing `actions` via `JSON.stringify(actions)` with no `.slice(` / `omitted` -> `tool_list_output_unbounded`; (2) `actions.map((a) => ({ actionId: a.id, availableNow: true, snapshotRevision: 1 }))` -> `tool_json_carries_redundant_row_boilerplate`; (3) a `description` over `MAX_TOOL_DESCRIPTION_CHARS` -> `tool_description_exceeds_budget` (gates/product/check-model-tool-text-efficiency.test.mjs)
+// red-proof: inject  (1) a catalog tool serializing `actions` via `JSON.stringify(actions)` with no `.slice(` / `omitted` -> `tool_list_output_unbounded`; (2) `actions.map((a) => ({ actionId: a.id, availableNow: true, snapshotRevision: 1 }))` -> `tool_json_carries_redundant_row_boilerplate`; (3) a `description` over `MAX_TOOL_DESCRIPTION_CHARS` -> `tool_description_exceeds_budget`; (4) `planReadingsNote` returning raw `compiled.resolvedFromObservation` -> `plan_readings_note_repeats_per_node` (gates/product/check-model-tool-text-efficiency.test.mjs)
 
 export const gateDeclaration = {
   id: "check-model-tool-text-efficiency",
@@ -46,6 +48,75 @@ const ts = loadHostTypeScript(REPO_ROOT);
  * envelope key list, a multi-kilobyte description).
  */
 export const MAX_TOOL_DESCRIPTION_CHARS = 2100;
+
+const PLAN_READING_FIELDS = new Set(["boundFromSnapshot", "resolvedFromObservation", "resolvedAtExecution"]);
+
+function groupingHelperNames(parsed) {
+  const names = new Set();
+  for (const { fnBodies } of parsed) {
+    for (const [name, nodes] of fnBodies) {
+      for (const fnNode of nodes) {
+        const text = fnNode.getText();
+        const groupsByKey = /\bnew Map\s*[<(]/u.test(text) && /\.set\(/u.test(text) && /\.get\(/u.test(text);
+        const reducesGroups = /\.values\(/u.test(text) || /for\s*\(\s*const\s+\[/u.test(text);
+        if (groupsByKey && reducesGroups) names.add(name);
+      }
+    }
+  }
+  return names;
+}
+
+function planReadingViolationOf(node, groupingHelpers, sourceFile) {
+  if (!ts.isPropertyAssignment(node)) return null;
+  const name = ts.isIdentifier(node.name) ? node.name.text : undefined;
+  if (!(name !== undefined && PLAN_READING_FIELDS.has(name))) return null;
+  const init = unwrapExpr(node.initializer);
+  if (!ts.isCallExpression(init)) {
+    return { line: lineNumber(sourceFile, node), detail: `field=${name}:uncompacted=true` };
+  }
+  const callee = unwrapExpr(init.expression);
+  if (ts.isIdentifier(callee) && groupingHelpers.has(callee.text)) return null;
+  return {
+    line: lineNumber(sourceFile, node),
+    detail: `field=${name}:callee=${ts.isIdentifier(callee) ? callee.text : "unknown"}`,
+  };
+}
+
+function planReadingsNoteViolations(fnNode, groupingHelpers, sourceFile) {
+  const violations = [];
+  function walk(node) {
+    const violation = planReadingViolationOf(node, groupingHelpers, sourceFile);
+    if (violation) violations.push(violation);
+    ts.forEachChild(node, walk);
+  }
+  walk(fnNode);
+  return violations;
+}
+
+function collectPlanReadingsNoteFindings(parsed, groupingHelpers, findings, seenKeys) {
+  let examined = 0;
+  for (const { filePath, sourceFile, fnBodies } of parsed) {
+    const nodes = fnBodies.get("planReadingsNote");
+    if (!nodes || nodes.length === 0) continue;
+    examined += nodes.length;
+    const relPath = filePath.replace(/\\/gu, "/").replace(/^.*\/host\/src\//u, "host/src/");
+    for (const fnNode of nodes) {
+      for (const violation of planReadingsNoteViolations(fnNode, groupingHelpers, sourceFile)) {
+        const key = `${relPath}:planReadingsNote:plan_readings_note_repeats_per_node:${violation.line}:${violation.detail}`;
+        if (seenKeys.has(key)) continue;
+        seenKeys.add(key);
+        findings.push({
+          code: "plan_readings_note_repeats_per_node",
+          tool: "planReadingsNote",
+          file: relPath,
+          line: violation.line,
+          detail: violation.detail,
+        });
+      }
+    }
+  }
+  return examined;
+}
 
 const REPEATED_ENVELOPE_ROW_KEYS = new Set(["availableNow", "snapshotRevision", "location"]);
 
@@ -433,10 +504,17 @@ export function evaluateToolTextEfficiency({ root = REPO_ROOT } = {}) {
   }
 
   checkSupersededToolMount(tools, findings);
+  const planReadingsNotesExamined = collectPlanReadingsNoteFindings(
+    parsed,
+    groupingHelperNames(parsed),
+    findings,
+    seenKeys,
+  );
 
   return {
     filesExamined: files.length,
     toolsExamined: tools.length,
+    planReadingsNotesExamined,
     tools: tools.map(({ descText: _descText, ...rest }) => rest),
     findings,
   };
@@ -449,6 +527,7 @@ runStructuredGateCli({
   isBlocked: (report) => report.filesExamined === 0 || report.toolsExamined === 0,
   blockedText: (report) => `tool_text_efficiency_blocked: files=${report.filesExamined} tools=${report.toolsExamined}`,
   summaryText: (report) =>
-    `model_tool_text_efficiency files=${report.filesExamined} tools=${report.toolsExamined} findings=${report.findings.length}`,
+    `model_tool_text_efficiency files=${report.filesExamined} tools=${report.toolsExamined} ` +
+    `plan_readings_notes=${String(report.planReadingsNotesExamined ?? 0)} findings=${report.findings.length}`,
   formatFinding: (f) => `${f.code}:${f.file}:${f.line}:${f.tool}:${f.detail}`,
 });

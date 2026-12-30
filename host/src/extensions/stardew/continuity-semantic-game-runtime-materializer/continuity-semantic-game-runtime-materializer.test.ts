@@ -39,13 +39,15 @@ import {
 import type { GameRuntimeBinding } from "../continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.js";
 import { StardewExecutionRecoverySupervisor } from "../stardew-execution-recovery-supervisor.js";
 import { StardewLogicalActionRecoveryJournal } from "../stardew-logical-action-recovery-journal.js";
-import { PLAN_SELF_WAIT_BUDGET_MS, PLAN_SELF_WAIT_HOLD_MS } from "../tools/body-program-script.js";
+import { type CompiledPlan, PLAN_SELF_WAIT_BUDGET_MS, PLAN_SELF_WAIT_HOLD_MS } from "../tools/body-program-script.js";
 import {
+  compactPlanReadings,
   createGameCompanionLoop,
   formatPlanShapeDetails,
   gameTurnWorldStateText,
   MAX_PLAN_VERIFICATION_DIAGNOSTICS,
   MAX_PLAN_VERIFICATION_TEXT_CHARS,
+  planReadingsNote,
   planRefusalAnswer,
   planSelfWaitDecision,
   toolResult,
@@ -1428,8 +1430,10 @@ test("the plan tool hands its compiled program to the one submission path a mode
     "every program-carrying answer states the walks the compiler could not write",
   );
   assert.match(source, /autoWalkRefused: compiled\.autoWalkRefused,/u);
-  assert.match(source, /boundFromSnapshot: compiled\.boundFromSnapshot,/u);
+  assert.match(source, /boundFromSnapshot: compactPlanReadings\(compiled\.boundFromSnapshot\),/u);
   assert.match(source, /boundFromSnapshotCount: compiled\.boundFromSnapshotCount,/u);
+  assert.match(source, /resolvedFromObservation: compactPlanReadings\(compiled\.resolvedFromObservation\),/u);
+  assert.match(source, /resolvedAtExecution: compactPlanReadings\(compiled\.resolvedAtExecution\),/u);
   assert.match(source, /readingsUnmeasured: compiled\.readingsUnmeasured,/u);
   // AND THE COUNT A PLAN'S OWN SIZE RESTS ON, from the same producer: `heldSeedsUnmeasured` is the compiler's answer for a
   // pack the snapshot never published - there is no count to bound a planting plan by, and the answer says so rather than
@@ -1514,6 +1518,129 @@ test("the plan tool hands its compiled program to the one submission path a mode
     source,
     /runTrace\.begin\("plan\.script", \{\s+scriptSource: compiled\.scriptSource,\s+snapshotRevision: compiled\.snapshotRevision \?\? -1,\s+producedProgram: compiled\.status === "refused" \? "" : JSON\.stringify\(compiled\.program\)/u,
   );
+});
+
+/**
+ * `multiplayer-loop-main-paired-verify-01` L34: sixteen per-node `resolved_from_observation` entries for eight nodes.
+ *
+ * <p>
+ * Each node carries two arguments (`slot`, `expectedTargetId`) on one `weedTargets` / `weed` row, and the raw array
+ * repeats the same `family=weedTargets;kind=weed` vocabulary sixteen times. The count is `49` and the array is capped at
+ * sixteen, so `*Omitted` is `33` - neither may move when the repeated entries are grouped.
+ * </p>
+ */
+const L34_RESOLVED_FROM_OBSERVATION = Object.freeze([
+  "n01:resolved_from_observation=cut_weeds.slot;family=weedTargets;tile=63,20;kind=weed",
+  "n01:resolved_from_observation=cut_weeds.expectedTargetId;family=weedTargets;tile=63,20;kind=weed",
+  "n02:resolved_from_observation=cut_weeds.slot;family=weedTargets;tile=63,24;kind=weed",
+  "n02:resolved_from_observation=cut_weeds.expectedTargetId;family=weedTargets;tile=63,24;kind=weed",
+  "n03:resolved_from_observation=cut_weeds.slot;family=weedTargets;tile=63,31;kind=weed",
+  "n03:resolved_from_observation=cut_weeds.expectedTargetId;family=weedTargets;tile=63,31;kind=weed",
+  "n04:resolved_from_observation=cut_weeds.slot;family=weedTargets;tile=65,31;kind=weed",
+  "n04:resolved_from_observation=cut_weeds.expectedTargetId;family=weedTargets;tile=65,31;kind=weed",
+  "n05:resolved_from_observation=cut_weeds.slot;family=weedTargets;tile=63,32;kind=weed",
+  "n05:resolved_from_observation=cut_weeds.expectedTargetId;family=weedTargets;tile=63,32;kind=weed",
+  "n06:resolved_from_observation=cut_weeds.slot;family=weedTargets;tile=63,34;kind=weed",
+  "n06:resolved_from_observation=cut_weeds.expectedTargetId;family=weedTargets;tile=63,34;kind=weed",
+  "n07:resolved_from_observation=cut_weeds.slot;family=weedTargets;tile=64,35;kind=weed",
+  "n07:resolved_from_observation=cut_weeds.expectedTargetId;family=weedTargets;tile=64,35;kind=weed",
+  "n08:resolved_from_observation=cut_weeds.slot;family=weedTargets;tile=64,37;kind=weed",
+  "n08:resolved_from_observation=cut_weeds.expectedTargetId;family=weedTargets;tile=64,37;kind=weed",
+]);
+
+test("planReadingsNote compacts repeated per-node observation readings while keeping exact counts, nodes and tiles", () => {
+  const beforeBytes = L34_RESOLVED_FROM_OBSERVATION.reduce((total, line) => total + line.length, 0);
+  const compacted = compactPlanReadings(L34_RESOLVED_FROM_OBSERVATION);
+  assert.equal(compacted.length, 2, `sixteen entries are two reading summaries: ${compacted.join("\n")}`);
+  for (const reading of ["cut_weeds.slot", "cut_weeds.expectedTargetId"]) {
+    const summary = compacted.find((line) => line.includes(`resolved_from_observation=${reading};`));
+    assert.ok(summary, `the compacted readings keep the ${reading} spelling: ${compacted.join("\n")}`);
+    assert.match(summary, /^n01-n08:resolved_from_observation=/u, `the node range is preserved: ${summary}`);
+    assert.ok(summary.includes("family=weedTargets"), `the family vocabulary is preserved: ${summary}`);
+    assert.ok(summary.includes("kind=weed"), `the kind vocabulary is preserved: ${summary}`);
+    assert.ok(
+      summary.includes("tiles=63,20 63,24 63,31 65,31 63,32 63,34 64,35 64,37"),
+      `every node's tile survives in node order: ${summary}`,
+    );
+  }
+  const afterBytes = compacted.reduce((total, line) => total + line.length, 0);
+  assert.ok(
+    afterBytes * 3 < beforeBytes,
+    `the compacted readings shrink at least threefold: before=${String(beforeBytes)} after=${String(afterBytes)}`,
+  );
+
+  const compiled = {
+    status: "compiled",
+    boundFromSnapshot: [],
+    boundFromSnapshotCount: 0,
+    readingsUnmeasured: [],
+    readingsUnmeasuredCount: 0,
+    resolvedAfter: [],
+    resolvedAfterCount: 0,
+    resolvedFromObservation: L34_RESOLVED_FROM_OBSERVATION,
+    resolvedFromObservationCount: 49,
+    resolvedAtExecution: [],
+    resolvedAtExecutionCount: 0,
+  } as unknown as CompiledPlan;
+  const note = planReadingsNote(compiled);
+  assert.equal(note["resolvedFromObservationCount"], 49, "the exact population count is preserved");
+  assert.equal(note["resolvedFromObservationOmitted"], 33, "the exact omitted count is preserved");
+  assert.equal((note["resolvedFromObservation"] as readonly string[]).length, 2);
+});
+
+test("planReadingsNote compacts boundFromSnapshot and resolvedAtExecution repetitions without losing anomalies", () => {
+  const boundEntries = [
+    ...Array.from({ length: 8 }, () => "bound=cut_weeds.expectedTargetId;from=snapshot.weedTargets[].targetId"),
+    "bound=pickup_item.expectedTargetId;from=snapshot.itemTargets[].targetId",
+  ];
+  const atExecutionEntries = [
+    "resolved_at_execution=pickup_item.expectedTargetId;family=itemTargets;tile=20,13;candidates=2",
+    "resolved_at_execution=pickup_item.expectedTargetId;family=itemTargets;tile=20,14;candidates=2",
+    "resolved_at_execution=pickup_item.expectedTargetId;family=itemTargets;tile=21,13;candidates=3",
+  ];
+  const compactedBound = compactPlanReadings(boundEntries);
+  assert.ok(
+    compactedBound.includes("bound=cut_weeds.expectedTargetId×8;from=snapshot.weedTargets[].targetId"),
+    `eight identical bindings become one counted summary: ${compactedBound.join("\n")}`,
+  );
+  assert.ok(
+    compactedBound.includes("bound=pickup_item.expectedTargetId;from=snapshot.itemTargets[].targetId"),
+    `the unique binding stays verbatim: ${compactedBound.join("\n")}`,
+  );
+  const compactedAtExecution = compactPlanReadings(atExecutionEntries);
+  assert.ok(
+    compactedAtExecution.includes(
+      "resolved_at_execution=pickup_item.expectedTargetId×2;family=itemTargets;candidates=2;tiles=20,13 20,14",
+    ),
+    `two same-candidate tiles become one summary: ${compactedAtExecution.join("\n")}`,
+  );
+  assert.ok(
+    compactedAtExecution.includes(
+      "resolved_at_execution=pickup_item.expectedTargetId;family=itemTargets;tile=21,13;candidates=3",
+    ),
+    `the different-candidates anomaly is not merged into the ×2 group: ${compactedAtExecution.join("\n")}`,
+  );
+
+  const compiled = {
+    status: "compiled",
+    boundFromSnapshot: boundEntries,
+    boundFromSnapshotCount: 12,
+    readingsUnmeasured: [],
+    readingsUnmeasuredCount: 0,
+    resolvedAfter: [],
+    resolvedAfterCount: 0,
+    resolvedFromObservation: [],
+    resolvedFromObservationCount: 0,
+    resolvedAtExecution: atExecutionEntries,
+    resolvedAtExecutionCount: 5,
+  } as unknown as CompiledPlan;
+  const note = planReadingsNote(compiled);
+  assert.equal(note["boundFromSnapshotCount"], 12);
+  assert.equal(note["boundFromSnapshotOmitted"], 3);
+  assert.equal((note["boundFromSnapshot"] as readonly string[]).length, 2);
+  assert.equal(note["resolvedAtExecutionCount"], 5);
+  assert.equal(note["resolvedAtExecutionOmitted"], 2);
+  assert.equal((note["resolvedAtExecution"] as readonly string[]).length, 2);
 });
 
 /**
@@ -2091,6 +2218,6 @@ test("read-only stardew observation, lookup, and shape tools advertise same-turn
   );
   const { shape: gameToolsSource } = readSourceShape(sourcePath("extensions/stardew/tools/game-tools.ts"));
   assert.match(materializerSource, /issue multiple `family` \/ sibling read calls in parallel/u);
-  assert.match(gameToolsSource, /Pass multiple boxes in one `select` array or issue independent read calls/u);
+  assert.match(gameToolsSource, /Pass multiple boxes in one `select` array or batch read calls/u);
   assert.match(gameToolsSource, /Batch multiple independent `stardew_look_up` calls in parallel in the same turn/u);
 });

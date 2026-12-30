@@ -1,4 +1,4 @@
-// red-proof: inject  unbounded catalog array `JSON.stringify(actions)`, repeated row envelope keys (`availableNow`/`snapshotRevision`/`location`), an over-budget tool description, and superseded legacy tool -> asserts `tool_list_output_unbounded`, `tool_json_carries_redundant_row_boilerplate`, `tool_description_exceeds_budget`, and `tool_superseded_by_higher_level_tool` (gates/product/check-model-tool-text-efficiency.test.mjs)
+// red-proof: inject  unbounded catalog array `JSON.stringify(actions)`, repeated row envelope keys (`availableNow`/`snapshotRevision`/`location`), an over-budget tool description, a superseded legacy tool, and raw `planReadingsNote` reading arrays -> asserts `tool_list_output_unbounded`, `tool_json_carries_redundant_row_boilerplate`, `tool_description_exceeds_budget`, `tool_superseded_by_higher_level_tool`, and `plan_readings_note_repeats_per_node` (gates/product/check-model-tool-text-efficiency.test.mjs)
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -174,6 +174,84 @@ test("catches tool whose own description declares it is superseded by another mo
       const report = evaluateToolTextEfficiency({ root });
       const codes = report.findings.map((f) => `${f.code}:${f.tool}`);
       assert.ok(codes.includes("tool_superseded_by_higher_level_tool:stardew_legacy_submit"));
+    },
+  );
+});
+
+test("catches planReadingsNote emitting raw per-node reading arrays as plan_readings_note_repeats_per_node", () => {
+  withSyntheticRoot(
+    {
+      "host/src/plan-readings.ts": `
+        export function planReadingsNote(compiled: any) {
+          return {
+            boundFromSnapshot: compiled.boundFromSnapshot,
+            resolvedFromObservation: compiled.resolvedFromObservation,
+            resolvedAtExecution: compiled.resolvedAtExecution,
+          };
+        }
+      `,
+    },
+    (root) => {
+      const report = evaluateToolTextEfficiency({ root });
+      assert.equal(report.planReadingsNotesExamined, 1);
+      const findings = report.findings.filter((finding) => finding.code === "plan_readings_note_repeats_per_node");
+      assert.equal(findings.length, 3, `every raw reading array is flagged: ${JSON.stringify(report.findings)}`);
+      assert.ok(findings.every((finding) => finding.tool === "planReadingsNote"));
+      assert.ok(findings.some((finding) => finding.detail === "field=resolvedFromObservation:uncompacted=true"));
+    },
+  );
+});
+
+test("catches planReadingsNote piping raw readings through a non-grouping helper", () => {
+  withSyntheticRoot(
+    {
+      "host/src/plan-readings.ts": `
+        function identity(lines: readonly string[]): readonly string[] { return lines; }
+        export function planReadingsNote(compiled: any) {
+          return { resolvedFromObservation: identity(compiled.resolvedFromObservation) };
+        }
+      `,
+    },
+    (root) => {
+      const report = evaluateToolTextEfficiency({ root });
+      assert.ok(
+        report.findings.some(
+          (finding) =>
+            finding.code === "plan_readings_note_repeats_per_node" &&
+            finding.detail === "field=resolvedFromObservation:callee=identity",
+        ),
+      );
+    },
+  );
+});
+
+test("allows planReadingsNote when all three reading arrays are grouped by a Map-keyed compaction helper", () => {
+  withSyntheticRoot(
+    {
+      "host/src/plan-readings.ts": `
+        function compactPlanReadings(lines: readonly string[]): readonly string[] {
+          const groups = new Map<string, string[]>();
+          for (const line of lines) {
+            const family = line.includes("family=") ? "family" : "";
+            const kind = line.includes("kind=") ? "kind" : "";
+            const key = family + kind;
+            groups.set(key, [...(groups.get(key) ?? []), line]);
+          }
+          return [...groups.values()].map((group) => group.join(" "));
+        }
+        export function planReadingsNote(compiled: any) {
+          return {
+            boundFromSnapshot: compactPlanReadings(compiled.boundFromSnapshot),
+            resolvedFromObservation: compactPlanReadings(compiled.resolvedFromObservation),
+            resolvedAtExecution: compactPlanReadings(compiled.resolvedAtExecution),
+          };
+        }
+      `,
+    },
+    (root) => {
+      const report = evaluateToolTextEfficiency({ root });
+      assert.equal(report.planReadingsNotesExamined, 1);
+      assert.deepEqual(report.findings, []);
     },
   );
 });
