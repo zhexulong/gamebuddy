@@ -37,11 +37,28 @@ internal sealed class GiftProposalAuthority
     /// <summary>The settled exchanges this companion keeps, bounded and deduplicated (see <see cref="FarmhandGiftLedger"/>).</summary>
     private readonly FarmhandGiftLedger giftLedger = new();
 
+    /// <summary>One prepared gift offer after verifying multiplayer presence, recipient location, and live pack item.</summary>
+    internal readonly record struct OfferTargetCandidate(
+        Farmer? Recipient,
+        Item? HeldItem,
+        int HeldSlot,
+        string? RefusalCode,
+        string? RefusalEvidence);
+
+    /// <summary>Finds an online teammate currently standing on <paramref name="location"/> by multiplayer id.</summary>
+    internal static Farmer? FindOtherFarmerById(GameLocation location, string expectedRecipientPlayerId)
+    {
+        if (Game1.otherFarmers is null || Game1.otherFarmers.Count == 0 || !Game1.IsMultiplayer)
+            return null;
+        Farmer? recipient = Game1.otherFarmers.Values.FirstOrDefault(
+            candidate => candidate is not null
+                && string.Equals(candidate.UniqueMultiplayerID.ToString(CultureInfo.InvariantCulture), expectedRecipientPlayerId, StringComparison.Ordinal));
+        return recipient is not null && ReferenceEquals(recipient.currentLocation, location) ? recipient : null;
+    }
+
     /// <summary>
-    /// Offers the item in <paramref name="slot"/> to the teammate the request names. Refusals, by name: <c>multiplayer_unavailable</c>
-    /// when there is no lobby, <c>recipient_not_present</c> when that id belongs to nobody here, <c>gift_item_is_tool</c> for a tool,
-    /// <c>gift_item_not_held</c> when the slot does not hold what the request names, <c>recipient_out_of_reach</c> beyond the engine's own
-    /// Chebyshev-1 reach, and <c>proposal_already_in_flight</c> while another offer is unanswered.
+    /// Offers the item in <paramref name="slot"/> to the teammate the request names, walking and re-aiming via
+    /// <see cref="ExecutionManager.RequestLocalOfferGiftToPlayer"/> when the teammate moves in the same location.
     /// </summary>
     internal LocalExecutionReceipt Offer(
         ExecutionManager manager,
@@ -49,63 +66,82 @@ internal sealed class GiftProposalAuthority
         int slot,
         string expectedRecipientPlayerId,
         string expectedQualifiedItemId,
-        long requestedDeadlineMs)
-    {
-        if (manager.AdmitLocalExecution(requestId, requestedDeadlineMs, ExecutionManager.AdmissionActionabilityProfile.General, out string executionId, out long nowMs) is { } rejection)
-            return rejection;
+        long requestedDeadlineMs) =>
+        manager.RequestLocalOfferGiftToPlayer(requestId, slot, expectedRecipientPlayerId, expectedQualifiedItemId, requestedDeadlineMs);
 
+    internal OfferTargetCandidate PrepareOffer(
+        GameLocation location,
+        int slot,
+        string expectedRecipientPlayerId,
+        string expectedQualifiedItemId,
+        ExecutionManager.LiveSlotResolution held)
+    {
         // `Game1.IsMultiplayer` is `otherFarmers.Count > 0` (Game1.cs:1799): the lobby IS the list of other players.
         if (Game1.otherFarmers is null || Game1.otherFarmers.Count == 0 || !Game1.IsMultiplayer)
-            return manager.RememberTerminal(requestId, executionId, ExecutionState.Rejected, "multiplayer_unavailable",
+            return new(null, null, -1, "multiplayer_unavailable",
                 $"other_farmers={Game1.otherFarmers?.Count ?? 0};multiplayer_mode={Game1.multiplayerMode}");
 
         Farmer? recipient = Game1.otherFarmers.Values.FirstOrDefault(
             candidate => candidate is not null
                 && string.Equals(candidate.UniqueMultiplayerID.ToString(CultureInfo.InvariantCulture), expectedRecipientPlayerId, StringComparison.Ordinal));
         if (recipient is null)
-            return manager.RememberTerminal(requestId, executionId, ExecutionState.Rejected, "recipient_not_present",
+            return new(null, null, -1, "recipient_not_present",
                 $"recipient={expectedRecipientPlayerId};present={string.Join(",", Game1.otherFarmers.Values.Select(peer => peer.UniqueMultiplayerID.ToString(CultureInfo.InvariantCulture)))}");
 
         // A TOOL IS NEVER A GIFT, and that is answerable from the named slot alone: `ResolveLiveSlot` walks the object layer's items, so the
         // refusal has to be decided before the item is resolved or a tool would read as an item she does not hold.
         Item? named = slot >= 0 && slot < Game1.player.Items.Count ? Game1.player.Items[slot] : null;
         if (named is Tool)
-            return manager.RememberTerminal(requestId, executionId, ExecutionState.Rejected, "gift_item_is_tool",
+            return new(null, null, -1, "gift_item_is_tool",
                 $"slot={slot};item={named.QualifiedItemId}");
 
-        // THE SLOT IS RE-RESOLVED ON THE GAME THREAD. The request names the item, not the slot it happened to sit in when the plan was written:
-        // the pack shifts between the request and this frame, so `slot` is only a hint and a stale index must never decide what leaves her hands.
-        ExecutionManager.LiveSlotResolution held = ExecutionManager.ResolveLiveSlot(Game1.player, expectedQualifiedItemId, _ => true);
         if (held.PresentButUnsupported)
-            return manager.RememberTerminal(requestId, executionId, ExecutionState.Rejected, "gift_rejected_not_giftable",
+            return new(null, null, -1, "gift_rejected_not_giftable",
                 $"slot={held.Slot};expected={expectedQualifiedItemId};item={held.Item?.QualifiedItemId ?? "none"};item_type={held.Item?.GetType().Name ?? "none"};named_slot={slot}");
         if (held.Missing)
-            return manager.RememberTerminal(requestId, executionId, ExecutionState.Rejected, "gift_item_not_held",
+            return new(null, null, -1, "gift_item_not_held",
                 $"slot={slot};expected={expectedQualifiedItemId};held=none");
         if (held.Item is not Item heldItem)
-            return manager.RememberTerminal(requestId, executionId, ExecutionState.Rejected, "gift_rejected_not_giftable",
+            return new(null, null, -1, "gift_rejected_not_giftable",
                 $"slot={held.Slot};expected={expectedQualifiedItemId};item=none;item_type=none;named_slot={slot}");
-
-        bool sameLocation = ReferenceEquals(recipient.currentLocation, Game1.player.currentLocation);
-        int distance = Math.Max(
-            Math.Abs((int)Game1.player.Tile.X - (int)recipient.Tile.X),
-            Math.Abs((int)Game1.player.Tile.Y - (int)recipient.Tile.Y));
-        if (!sameLocation || distance > 1)
-            return manager.RememberTerminal(requestId, executionId, ExecutionState.Rejected, "recipient_out_of_reach",
-                $"recipient={expectedRecipientPlayerId};distance={distance};same_location={sameLocation}");
 
         // THE TEAM ALREADY OWNS THE OFFER. A second `SendProposal` would overwrite the pending one - the recipient would then answer a
         // question about a gift nobody is holding.
         if (this.outgoingGift is not null || Game1.player.team.GetOutgoingProposal() is not null)
-            return manager.RememberTerminal(requestId, executionId, ExecutionState.Rejected, "proposal_already_in_flight",
+            return new(null, null, -1, "proposal_already_in_flight",
                 $"pending_proposal={this.outgoingGift?.ProposalId ?? "team:" + Game1.player.UniqueMultiplayerID.ToString(CultureInfo.InvariantCulture)}");
 
+        bool sameLocation = ReferenceEquals(recipient.currentLocation, location);
+        if (!sameLocation)
+        {
+            int distance = Math.Max(
+                Math.Abs((int)Game1.player.Tile.X - (int)recipient.Tile.X),
+                Math.Abs((int)Game1.player.Tile.Y - (int)recipient.Tile.Y));
+            return new(null, null, -1, "recipient_out_of_reach",
+                $"recipient={expectedRecipientPlayerId};distance={distance};same_location=False");
+        }
+
+        return new(recipient, heldItem, held.Slot, null, null);
+    }
+
+    internal LocalExecutionReceipt CommitOffer(
+        ExecutionManager manager,
+        string requestId,
+        string executionId,
+        Farmer recipient,
+        Item heldItem,
+        int heldSlot,
+        string expectedRecipientPlayerId,
+        string expectedQualifiedItemId,
+        long requestedDeadlineMs,
+        long nowMs)
+    {
         int previousSlot = Game1.player.CurrentToolIndex;
         try
         {
             // PendingProposalDialog settles acceptance via `Game1.player.reduceActiveItemByOne()`, which consumes `Items[CurrentToolIndex]`.
             // Selecting the offered item's live slot ensures acceptance consumes the gift itself rather than whatever tool she held before.
-            Game1.player.CurrentToolIndex = held.Slot;
+            Game1.player.CurrentToolIndex = heldSlot;
             Game1.player.team.SendProposal(recipient, ProposalType.Gift, heldItem.getOne());
         }
         catch (Exception error)
@@ -130,7 +166,7 @@ internal sealed class GiftProposalAuthority
             executionId,
             ExecutionState.Accepted,
             "gift_proposed",
-            $"proposal_id={proposalId};recipient_player_id={expectedRecipientPlayerId};recipient_name={recipient.Name};qualified_item_id={expectedQualifiedItemId};stack={heldItem.Stack.ToString(CultureInfo.InvariantCulture)};slot={held.Slot.ToString(CultureInfo.InvariantCulture)};sent_at={nowMs.ToString(CultureInfo.InvariantCulture)}");
+            $"proposal_id={proposalId};recipient_player_id={expectedRecipientPlayerId};recipient_name={recipient.Name};qualified_item_id={expectedQualifiedItemId};stack={heldItem.Stack.ToString(CultureInfo.InvariantCulture)};slot={heldSlot.ToString(CultureInfo.InvariantCulture)};sent_at={nowMs.ToString(CultureInfo.InvariantCulture)}");
     }
 
     internal bool TryHandleCancel(

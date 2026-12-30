@@ -123,23 +123,46 @@ public sealed class OfferGiftBoundaryTests
     }
 
     [Fact]
-    public void ATeammateOutOfReachIsRefusedByName()
+    public void ATeammateOutOfRangeOnTheSameMapAdmitsAnApproachInsteadOfRefusing()
     {
         using TargetFamilyWorld world = WorldWithGiftInHand();
-        world.AddOtherFarmer(Teammate, TargetX + 6, TargetY + 6);
+        world.AddOtherFarmer(Teammate, TargetX - 5, TargetY);
         ExecutionManager manager = world.NewExecutionManager("offer_gift_to_player");
 
-        LocalExecutionReceipt refused = manager.GiftProposals.Offer(
+        LocalExecutionReceipt accepted = manager.GiftProposals.Offer(
             manager,
-            "req_gift_far",
+            "req_gift_walk",
             0,
             Teammate.ToString(CultureInfo.InvariantCulture),
             "(O)200",
             Deadline());
 
-        refused.ReasonCode.Should().Be(
-            "recipient_out_of_reach",
-            "`SendProposal` is the answer to a click on an adjacent farmer, so the offer has to be reachable");
+        accepted.State.Should().Be(
+            ExecutionState.Accepted,
+            $"a teammate walking in the same location should trigger approach+reaim instead of refusing: {accepted.ReasonCode};{accepted.Evidence}");
+        accepted.ReasonCode.Should().Be("accepted");
+        accepted.Evidence.Should().Contain($"target={Teammate}");
+    }
+
+    [Fact]
+    public void ATeammateInAnotherLocationIsRefusedOutOfReach()
+    {
+        using TargetFamilyWorld world = WorldWithGiftInHand();
+        Farmer remote = world.AddOtherFarmer(Teammate, TargetX, TargetY);
+        remote.currentLocation = new StardewValley.GameLocation();
+        ExecutionManager manager = world.NewExecutionManager("offer_gift_to_player");
+
+        LocalExecutionReceipt refused = manager.GiftProposals.Offer(
+            manager,
+            "req_gift_other_map",
+            0,
+            Teammate.ToString(CultureInfo.InvariantCulture),
+            "(O)200",
+            Deadline());
+
+        refused.State.Should().Be(ExecutionState.Rejected, refused.Evidence);
+        refused.ReasonCode.Should().Be("recipient_out_of_reach");
+        refused.Evidence.Should().Contain("same_location=False");
     }
 
     [Fact]

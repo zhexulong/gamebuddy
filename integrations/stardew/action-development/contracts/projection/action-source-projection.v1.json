@@ -5742,6 +5742,9 @@
           "postcondition": {
             "name": "gift_offered"
           },
+          "approach": {
+            "relation": "self_walked"
+          },
           "targetFamily": "otherFarmers",
           "effects": {
             "declared": [],

@@ -37,6 +37,7 @@ public sealed class MovingTargetApproachTests
 {
     private const string AnimalsFile = "farmhandexecutioncontroller.machinesanimalsitemsactions.cs";
     private const string NpcFile = "farmhandexecutioncontroller.npcactions.cs";
+    private const string GiftFile = "farmhandexecutioncontroller.giftactions.cs";
 
     // ---- the refusal became a walk -------------------------------------------
 
@@ -163,6 +164,7 @@ public sealed class MovingTargetApproachTests
     [InlineData(AnimalsFile, "public LocalExecutionReceipt RequestLocalInspectNpcRelationship(", "FindVillagerByTargetId(location, expectedTargetId)")]
     [InlineData(AnimalsFile, "public LocalExecutionReceipt RequestLocalInteractNpcWithItem(", "FindVillagerByTargetId(location, expectedTargetId)")]
     [InlineData(NpcFile, "public LocalExecutionReceipt RequestLocalTalkToNpc(", "ResolveTalkNpcTarget(")]
+    [InlineData(GiftFile, "public LocalExecutionReceipt RequestLocalOfferGiftToPlayer(", "FindOtherFarmerById(location, expectedRecipientPlayerId)")]
     public void EveryMovingTargetAction_PassesALiveTargetResolver(string file, string signature, string resolver)
     {
         string body = MethodBody(Read(file), signature);

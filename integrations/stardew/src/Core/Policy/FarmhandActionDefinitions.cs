@@ -1369,7 +1369,7 @@ E("accompany_player", "expression", FarmhandActionHandlerGroup.Expression, SelfW
         // `otherFarmers[].playerId`, so the argument is spelled after the property the model copies instead of being
         // re-named into a second identity for one teammate. `targetFamily` states that row list, which is why the family's
         // description may no longer call itself a perception fact with no address.
-        E("offer_gift_to_player", "npc_social", FarmhandActionHandlerGroup.Expression, Described(new[] { new FarmhandActionArgument("slot", "integer", null, OfferedGiftSlotMeaning), new FarmhandActionArgument("expectedPlayerId", "string", null, ExpectedPlayerIdMeaning), new FarmhandActionArgument("expectedQualifiedItemId", "string") }, "gift_offered"), FarmhandActionLifecycle.LiveVerified, "otherFarmers"),
+        E("offer_gift_to_player", "npc_social", FarmhandActionHandlerGroup.Expression, SelfWalked(Described(new[] { new FarmhandActionArgument("slot", "integer", null, OfferedGiftSlotMeaning), new FarmhandActionArgument("expectedPlayerId", "string", null, ExpectedPlayerIdMeaning), new FarmhandActionArgument("expectedQualifiedItemId", "string") }, "gift_offered")), FarmhandActionLifecycle.LiveVerified, "otherFarmers"),
         // Empties a built fish pond through `FishPond.ClearPond()` (Buildings/FishPond.cs:840) -
         // public, no arguments, and reached in-game only through the pond menu's two-click
         // confirmation, which is UI-only state with no game-logic fork. The body DROPS the fish as
