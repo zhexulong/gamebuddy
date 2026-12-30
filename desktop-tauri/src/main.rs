@@ -2090,13 +2090,16 @@ mod tests {
                 unsafe { windows_sys::Win32::UI::WindowsAndMessaging::IsWindowVisible(hwnd as _) }
                     == 0;
             let alive_after_close = !exited_for_helper.load(Ordering::Acquire);
-            let handle_for_exit = handle.clone();
+            let (destroyed_tx, destroyed_rx) = mpsc::channel();
+            let handle_for_destroy = handle.clone();
             let _ = handle.run_on_main_thread(move || {
-                if let Some(window) = handle_for_exit.get_webview_window(MAIN_WINDOW_LABEL) {
+                if let Some(window) = handle_for_destroy.get_webview_window(MAIN_WINDOW_LABEL) {
                     let _ = window.destroy();
                 }
-                handle_for_exit.exit(0);
+                let _ = destroyed_tx.send(());
             });
+            let _ = destroyed_rx.recv_timeout(Duration::from_secs(5));
+            handle.exit(0);
             (
                 visible_before_handler,
                 visible_after_show,

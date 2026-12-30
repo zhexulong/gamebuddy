@@ -132,7 +132,7 @@ test.after(() => {
 // Proof 1: a constructed run directory yields the ledger with exactly the values it was built with.
 // ----------------------------------------------------------------------------------------------------------------
 
-test("a constructed run yields every row with the value its own artifact carries", () => {
+test("a constructed run yields every row with the value its own artifact carries", { timeout: 30_000 }, () => {
   const runDir = tempDir();
   mkdirSync(storeInRunLayout(runDir), { recursive: true });
   withStore(

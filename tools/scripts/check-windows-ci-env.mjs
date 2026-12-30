@@ -26,6 +26,7 @@ export const SHORT_PATH_HOST_TESTS = Object.freeze([
 
 export const REALPATH_GUARDED_FILES = Object.freeze(["host/src/path-lock.ts", "host/src/extension-loader.ts"]);
 
+// red-proof: inject  `import { realpath } from "node:fs/promises"` in a fixture `host/src/path-lock.ts` and a bare `window.destroy()` inside a `#[test]` -> `fs_promises_realpath_expands_8dot3` and `cross_thread_webview_destroy_in_test` in check-windows-ci-env.test.mjs
 // source-invariant: Windows 8.3 short-path safety in host/src/{path-lock,extension-loader}.ts and main-thread-only WebviewWindow::destroy() in desktop-tauri tests.
 // source-expiry: retire once Node's node:fs/promises realpath preserves Windows 8.3 spellings and CI runs on non-short temp paths.
 

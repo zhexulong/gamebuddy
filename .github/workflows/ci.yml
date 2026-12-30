@@ -788,7 +788,10 @@ jobs:
           cargo clippy --all-targets --target x86_64-pc-windows-msvc -- -D warnings
         working-directory: desktop-tauri
       - name: Test desktop-tauri
-        run: cargo test --target x86_64-pc-windows-msvc
+        timeout-minutes: 8
+        run: |
+          cargo test --target x86_64-pc-windows-msvc -- --skip tests::main_window_stays_hidden_until_close_handler_attaches_and_close_x_hides_to_tray
+          cargo test --target x86_64-pc-windows-msvc --bin gamebuddy-desktop -- --exact tests::main_window_stays_hidden_until_close_handler_attaches_and_close_x_hides_to_tray --test-threads=1
         working-directory: desktop-tauri
       - name: Build desktop-tauri (release)
         run: cargo build --release --target x86_64-pc-windows-msvc

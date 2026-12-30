@@ -508,69 +508,73 @@ test(
 // The population is the index (`tools/lib/indexed-sources.mjs`), so a lane's new gate file is nobody's yet: it must not
 // fail the census, and it must not disappear either - the drop is published. Staging the same file is what makes it a
 // gate, and an undeclared one then blocks exactly as it did before.
-test("the census judges the index: an untracked gate is published, and the same gate staged is unlisted", () => {
-  const root = mkdtempSync(join(tmpdir(), "harness-index-"));
-  const git = (...args) => execFileSync("git", args, { cwd: root, stdio: "ignore" });
-  const declared = [{ gate: "check-declared.mjs", reason: "its falsifier is its own test" }];
-  const read = () => {
-    const population = indexedGatePopulation({ root });
-    return {
-      census: gateFalsifierCensus({
-        population: population.gates,
-        withFalsifier: [],
-        withoutFalsifier: declared,
-        ledger: {
-          withRedProof: 0,
-          recorded: 0,
-          // The red-proof reading is not what this case is about, but the census line has to partition the population
-          // it prints: the synthetic tree holds no marker at all, so every gate in it is one nobody declared.
-          undeclared: population.gates.map((gate) => ({ gate: gate.id, detail: "no marker in the synthetic tree" })),
-          unreadable: [],
-          stale: [],
-          external: [],
-          externalWithoutRunner: [],
-          zeroPopulationPass: [],
-        },
-        untrackedNotCounted: population.untrackedNotCounted,
-      }),
-      findings: checkGateFalsifiers({
-        gateNames: harnessGateNames(root),
-        withFalsifier: [],
-        withoutFalsifier: declared,
-        root,
-      }),
+test(
+  "the census judges the index: an untracked gate is published, and the same gate staged is unlisted",
+  { timeout: 30_000 },
+  () => {
+    const root = mkdtempSync(join(tmpdir(), "harness-index-"));
+    const git = (...args) => execFileSync("git", args, { cwd: root, stdio: "ignore" });
+    const declared = [{ gate: "check-declared.mjs", reason: "its falsifier is its own test" }];
+    const read = () => {
+      const population = indexedGatePopulation({ root });
+      return {
+        census: gateFalsifierCensus({
+          population: population.gates,
+          withFalsifier: [],
+          withoutFalsifier: declared,
+          ledger: {
+            withRedProof: 0,
+            recorded: 0,
+            // The red-proof reading is not what this case is about, but the census line has to partition the population
+            // it prints: the synthetic tree holds no marker at all, so every gate in it is one nobody declared.
+            undeclared: population.gates.map((gate) => ({ gate: gate.id, detail: "no marker in the synthetic tree" })),
+            unreadable: [],
+            stale: [],
+            external: [],
+            externalWithoutRunner: [],
+            zeroPopulationPass: [],
+          },
+          untrackedNotCounted: population.untrackedNotCounted,
+        }),
+        findings: checkGateFalsifiers({
+          gateNames: harnessGateNames(root),
+          withFalsifier: [],
+          withoutFalsifier: declared,
+          root,
+        }),
+      };
     };
-  };
-  try {
-    mkdirSync(join(root, "tools"), { recursive: true });
-    writeFileSync(join(root, "package.json"), JSON.stringify({ scripts: {} }));
-    writeFileSync(join(root, "tools", "check-declared.mjs"), "// a gate its own registry names\n");
-    git("init", "-q");
-    git("add", "-A");
-    writeFileSync(join(root, "tools", "check-planted.mjs"), "// a lane's new gate, in no commit\n");
+    try {
+      mkdirSync(join(root, "tools"), { recursive: true });
+      writeFileSync(join(root, "package.json"), JSON.stringify({ scripts: {} }));
+      writeFileSync(join(root, "tools", "check-declared.mjs"), "// a gate its own registry names\n");
+      git("init", "-q");
+      git("add", "-A");
+      writeFileSync(join(root, "tools", "check-planted.mjs"), "// a lane's new gate, in no commit\n");
 
-    const untracked = read();
-    assert.deepEqual(untracked.census.untrackedNotCounted, ["tools/check-planted.mjs"]);
-    assert.deepEqual(untracked.census.unlisted, [], "an untracked gate is not declared debt");
-    assert.deepEqual(untracked.findings, [], "an untracked gate must not fail the census");
-    assert.match(
-      describeGateFalsifierCensus(untracked.census)[0],
-      / · untracked_not_counted 1: tools\/check-planted\.mjs$/u,
-    );
+      const untracked = read();
+      assert.deepEqual(untracked.census.untrackedNotCounted, ["tools/check-planted.mjs"]);
+      assert.deepEqual(untracked.census.unlisted, [], "an untracked gate is not declared debt");
+      assert.deepEqual(untracked.findings, [], "an untracked gate must not fail the census");
+      assert.match(
+        describeGateFalsifierCensus(untracked.census)[0],
+        / · untracked_not_counted 1: tools\/check-planted\.mjs$/u,
+      );
 
-    git("add", "tools/check-planted.mjs");
-    const staged = read();
-    assert.deepEqual(staged.census.untrackedNotCounted, []);
-    assert.deepEqual(staged.census.unlisted, ["tools/check-planted.mjs"]);
-    assert.deepEqual(
-      staged.findings.map((entry) => entry.code),
-      ["gate_without_falsifier"],
-    );
-    assert.match(describeGateFalsifierCensus(staged.census)[0], / · unlisted 1 \(tools\/check-planted\.mjs\)$/u);
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
-});
+      git("add", "tools/check-planted.mjs");
+      const staged = read();
+      assert.deepEqual(staged.census.untrackedNotCounted, []);
+      assert.deepEqual(staged.census.unlisted, ["tools/check-planted.mjs"]);
+      assert.deepEqual(
+        staged.findings.map((entry) => entry.code),
+        ["gate_without_falsifier"],
+      );
+      assert.match(describeGateFalsifierCensus(staged.census)[0], / · unlisted 1 \(tools\/check-planted\.mjs\)$/u);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  },
+);
 
 // The registry itself drifts: an entry exempting a gate that is not there exempts nothing, and would otherwise keep
 // claiming a reading it no longer makes.

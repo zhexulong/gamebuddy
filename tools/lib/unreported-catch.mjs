@@ -263,18 +263,31 @@ export const DECLARED = Object.freeze([
       "the notice for the read this handler already failed is what the player reads; a second sentence about the read-back would replace it",
   }),
   Object.freeze({
-    path: "dialogue-web/src/components/MessageBubble.tsx",
-    witness: "// A refused permission is not a verdict: the selection path below may still work.",
+    path: "dialogue-web/src/clipboard.ts",
+    witness: "return false;",
     sites: 1,
     reason:
-      "the clipboard write falls through to `copyThroughSelection`, and only when BOTH paths fail does the row " +
-      "say `copyNoticeFailed`",
+      "`copyThroughSelection` returns `false` on failure, and `writeTextToClipboard`'s callers report copy failure to the player",
   }),
   Object.freeze({
-    path: "dialogue-web/src/components/MessageBubble.tsx",
-    witness: "{ return false; }",
+    path: "dialogue-web/src/clipboard.ts",
+    witness: "// A detached field needs no removal.",
     sites: 1,
-    reason: "`false` is this helper's answer, and `writeToClipboard`'s caller renders `copyNoticeFailed` for it",
+    reason: "best-effort cleanup of the temporary hidden textarea after copying or failing to copy",
+  }),
+  Object.freeze({
+    path: "dialogue-web/src/clipboard.ts",
+    witness: "// A refused permission still leaves the selection fallback below.",
+    sites: 2,
+    reason:
+      "the clipboard write falls through to `copyThroughSelection`, and only when both paths fail does the caller report failure",
+  }),
+  Object.freeze({
+    path: "dialogue-web/src/clipboard.ts",
+    witness: "// A missing clipboard API leaves the selection fallback below.",
+    sites: 1,
+    reason:
+      "a missing or restricted `navigator.clipboard` falls through to `copyThroughSelection`, which reports failure if it also fails",
   }),
   Object.freeze({
     path: "dialogue-web/src/components/png-character-card.ts",
