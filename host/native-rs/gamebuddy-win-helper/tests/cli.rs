@@ -974,7 +974,8 @@ fn version_contract() {
             "reclaim-stale-lock",
             "af-unix-fixture",
             "job-runner",
-            "reparse-inspector"
+            "reparse-inspector",
+            "voice-capture"
         ]
     );
 }
@@ -2855,4 +2856,232 @@ fn reparse_inspector_rejects_invalid_protocol_inputs() {
         b"{\"schemaVersion\":2,\"operation\":123,\"path\":\"C:\\\\valid\"}",
         legacy_indeterminate,
     );
+}
+
+fn parse_trailing_json_line(text: &str) -> Json {
+    let line = text
+        .lines()
+        .rev()
+        .map(str::trim)
+        .find(|line| line.starts_with('{'))
+        .unwrap_or_else(|| panic!("missing JSON error line in: {:?}", text));
+    Parser::new(line).parse()
+}
+
+fn invoke_voice_failure(arguments: &[&str]) -> Json {
+    let output = invoke_text(&args(arguments));
+    assert_eq!(
+        output.status.code(),
+        Some(1),
+        "voice-capture failure must exit 1; stderr={:?}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let stderr = String::from_utf8(output.stderr).expect("stderr must be UTF-8");
+    let parsed = parse_trailing_json_line(&stderr);
+    assert_eq!(parsed.field("state").as_str(), "failed");
+    assert!(!parsed.field("reason").as_str().is_empty());
+    assert!(parsed.field("format").as_str() == "16000Hz_1ch_16bit");
+    parsed
+}
+
+fn unique_voice_event(tag: &str) -> String {
+    static COUNTER: AtomicU64 = AtomicU64::new(0);
+    let unique = COUNTER.fetch_add(1, Ordering::Relaxed);
+    format!(
+        "GameBuddyVoiceTest_{}_{}_{}",
+        std::process::id(),
+        tag,
+        unique
+    )
+}
+
+#[test]
+fn voice_capture_contract_and_fail_closed_arguments() {
+    let (success, json) = invoke(&args(&["version"]));
+    assert!(success);
+    let commands: Vec<&str> = json
+        .field("commands")
+        .as_array()
+        .iter()
+        .map(|value| value.as_str())
+        .collect();
+    assert_eq!(commands.len(), 15);
+    assert!(commands.contains(&"voice-capture"));
+
+    for arguments in [
+        vec!["voice-capture"],
+        vec!["voice-capture", "--mode", "bogus"],
+        vec!["voice-capture", "--mode"],
+        vec!["voice-capture", "--mode", "list", "--bogus", "x"],
+        vec!["voice-capture", "--mode", "list", "--device"],
+    ] {
+        let failure = invoke_voice_failure(&arguments);
+        assert_eq!(failure.field("reason").as_str(), "windows_capture_failed");
+    }
+
+    let missing_event = unique_voice_event("missing");
+    let failure = invoke_voice_failure(&[
+        "voice-capture",
+        "--mode",
+        "stop",
+        "--device",
+        "default",
+        "--event-name",
+        &missing_event,
+    ]);
+    assert_eq!(failure.field("reason").as_str(), "windows_capture_failed");
+
+    let failure = invoke_voice_failure(&[
+        "voice-capture",
+        "--mode",
+        "stop",
+        "--device",
+        "wasapi:bad!id",
+        "--event-name",
+        "ignored",
+    ]);
+    assert_eq!(
+        failure.field("reason").as_str(),
+        "invalid_windows_input_device"
+    );
+
+    let failure = invoke_voice_failure(&[
+        "voice-capture",
+        "--mode",
+        "capture",
+        "--device",
+        "default",
+        "--pcm-path",
+        "C:\\temp\\x.pcm",
+        "--ready-path",
+        "C:\\temp\\x.ready",
+        "--receipt-path",
+        "C:\\temp\\x.json",
+    ]);
+    assert_eq!(failure.field("reason").as_str(), "capture_event_required");
+
+    let failure = invoke_voice_failure(&[
+        "voice-capture",
+        "--mode",
+        "capture",
+        "--device",
+        "default",
+        "--event-name",
+        "evt",
+        "--pcm-path",
+        "relative.pcm",
+        "--ready-path",
+        "C:\\temp\\x.ready",
+        "--receipt-path",
+        "C:\\temp\\x.json",
+    ]);
+    assert_eq!(failure.field("reason").as_str(), "capture_path_required");
+
+    for duration in ["99", "60001", "not-a-number"] {
+        let failure = invoke_voice_failure(&[
+            "voice-capture",
+            "--mode",
+            "probe",
+            "--device",
+            "default",
+            "--max-duration-ms",
+            duration,
+        ]);
+        assert_eq!(failure.field("reason").as_str(), "invalid_capture_duration");
+    }
+
+    let output = invoke_text(&args(&[
+        "voice-capture",
+        "--mode",
+        "resident",
+        "--device",
+        "wasapi:bad!id",
+    ]));
+    assert_eq!(output.status.code(), Some(3));
+    let stdout = String::from_utf8(output.stdout).expect("resident stdout must be UTF-8");
+    let line = stdout
+        .lines()
+        .next()
+        .expect("resident startup failure line");
+    let parsed = Parser::new(line.trim()).parse();
+    assert_eq!(parsed.field("state").as_str(), "failed");
+    assert_eq!(
+        parsed.field("reason").as_str(),
+        "invalid_windows_input_device"
+    );
+    let stderr = String::from_utf8(output.stderr).expect("resident stderr must be UTF-8");
+    let parsed_stderr = parse_trailing_json_line(&stderr);
+    assert_eq!(parsed_stderr.field("state").as_str(), "failed");
+}
+
+#[test]
+fn voice_capture_list_returns_json_array() {
+    let output = invoke_text(&args(&["voice-capture", "--mode", "list"]));
+    assert_eq!(
+        output.status.code(),
+        Some(0),
+        "list must succeed; stderr={:?}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let stdout = String::from_utf8(output.stdout).expect("list stdout must be UTF-8");
+    let trimmed = stdout.trim();
+    let parsed = Parser::new(trimmed).parse();
+    let items = parsed.as_array();
+    for item in items {
+        let id = item.field("id").as_str();
+        assert!(
+            id.starts_with("wasapi:") || id.starts_with("wavein:"),
+            "unexpected list id {}",
+            id
+        );
+        let name = item.field("name").as_str();
+        assert!(!name.trim().is_empty() && name.len() <= 256);
+        assert!(matches!(item.field("isLoopback"), Json::Bool(_)));
+        assert!(matches!(item.field("endpointDataFlow"), Json::String(_)));
+        assert!(matches!(item.field("endpointFormFactor"), Json::String(_)));
+        assert!(matches!(item.field("endpointId"), Json::String(_)));
+    }
+}
+
+#[test]
+fn voice_capture_resident_lifecycle_over_stdin() {
+    let mut child = ChildLines::spawn(&["voice-capture", "--mode", "resident"]);
+    let ready = child.read_json();
+    assert_eq!(ready.field("state").as_str(), "resident_ready");
+    assert_eq!(ready.field("mode").as_str(), "resident");
+
+    child.send_line("bogus-command");
+    let unknown = child.read_json();
+    assert_eq!(unknown.field("state").as_str(), "failed");
+    assert_eq!(unknown.field("reason").as_str(), "resident_unknown_command");
+
+    child.send_line("capture|broken");
+    let invalid = child.read_json();
+    assert_eq!(invalid.field("state").as_str(), "failed");
+    assert_eq!(
+        invalid.field("reason").as_str(),
+        "resident_protocol_invalid"
+    );
+
+    child.send_line("shutdown");
+    let closed = child.read_json();
+    assert_eq!(closed.field("state").as_str(), "resident_closed");
+    assert_eq!(closed.field("mode").as_str(), "resident");
+    let status = child.wait_exit(Duration::from_secs(5));
+    assert_eq!(status.code(), Some(0));
+    child.close_stdin();
+    child.expect_no_more_output();
+}
+
+#[test]
+fn voice_capture_resident_exits_cleanly_on_eof() {
+    let mut child = ChildLines::spawn(&["voice-capture", "--mode", "resident"]);
+    let ready = child.read_json();
+    assert_eq!(ready.field("state").as_str(), "resident_ready");
+    child.close_stdin();
+    let closed = child.read_json();
+    assert_eq!(closed.field("state").as_str(), "resident_closed");
+    let status = child.wait_exit(Duration::from_secs(5));
+    assert_eq!(status.code(), Some(0));
+    child.expect_no_more_output();
 }

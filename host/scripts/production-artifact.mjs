@@ -142,10 +142,12 @@ const VOICE_GATEWAY = Object.freeze({
   entry: { destination: "voice-gateway/entry" },
   protocol: { destination: "voice-gateway/protocol" },
 });
-/** PowerShell helpers the bundled entry spawns through `-File`; they are
+/** PowerShell playback helper the bundled entry spawns through `-File`; it is
  * staged next to the entry (voice-gateway/) so the bundle's relative
- * `../windows-*.ps1` URL resolves inside the immutable generation. */
-const VOICE_GATEWAY_HELPER_SCRIPTS = Object.freeze(["windows-waveout.ps1", "windows-wavein.ps1"]);
+ * `../windows-waveout.ps1` URL resolves inside the immutable generation. The
+ * capture helper is the verified native `gamebuddy-win-helper.exe` staged
+ * under `native/windows-native-helper/win-x64/`. */
+const VOICE_GATEWAY_HELPER_SCRIPTS = Object.freeze(["windows-waveout.ps1"]);
 const exactKeys = (value, keys) => value !== null && typeof value === "object" && !Array.isArray(value)
   && Object.keys(value).length === keys.length && keys.every((key) => Object.hasOwn(value, key));
 const artifactRelativeModule = (artifactRoot, importer, specifier, artifactFileSet) => {

@@ -6,12 +6,14 @@ import test from "node:test";
 import { startVoiceGateway } from "./server.js";
 import {
   type CaptureFileSystem,
+  discoverVoiceCaptureHelperExecutable,
   isLoopbackInputDevice,
   listWindowsInputDevices,
   probeWindowsInput,
   rejectLoopbackCapture,
   type ResidentCaptureSpawn,
-  runPowerShell,
+  resolveVoiceCaptureHelperExecutable,
+  runVoiceCaptureHelper,
   WindowsCaptureCleanupError,
   WindowsPttCapture,
 } from "./windows-capture.js";
@@ -40,8 +42,8 @@ test("Windows capture lists stable endpoints and validates a real probe receipt"
     pcm16Bytes: 320,
   });
   assert.deepEqual(fake.calls, [
-    ["-Mode", "list"],
-    ["-Mode", "probe", "-Device", "default"],
+    ["voice-capture", "--mode", "list"],
+    ["voice-capture", "--mode", "probe", "--device", "default"],
   ]);
 });
 
@@ -78,9 +80,9 @@ test("capture accepts only its terminal native JSON receipt and records the reso
   const capture = new WindowsPttCapture("default", async (arguments_) => {
     invocation++;
     if (invocation === 1) {
-      const pcmPath = arguments_[arguments_.indexOf("-PcmPath") + 1]!;
-      const readyPath = arguments_[arguments_.indexOf("-ReadyPath") + 1]!;
-      const receiptPath = arguments_[arguments_.indexOf("-ReceiptPath") + 1]!;
+      const pcmPath = arguments_[arguments_.indexOf("--pcm-path") + 1]!;
+      const readyPath = arguments_[arguments_.indexOf("--ready-path") + 1]!;
+      const receiptPath = arguments_[arguments_.indexOf("--receipt-path") + 1]!;
       await fs.writeFile(readyPath, "ready");
       await fs.writeFile(pcmPath, Buffer.from([0, 0]));
       await fs.writeFile(
@@ -118,9 +120,9 @@ test("capture accepts the WAVE_MAPPER receipt id when Windows resolves the defau
   const capture = new WindowsPttCapture("default", async (arguments_) => {
     invocation++;
     if (invocation === 1) {
-      const pcmPath = arguments_[arguments_.indexOf("-PcmPath") + 1]!;
-      const readyPath = arguments_[arguments_.indexOf("-ReadyPath") + 1]!;
-      const receiptPath = arguments_[arguments_.indexOf("-ReceiptPath") + 1]!;
+      const pcmPath = arguments_[arguments_.indexOf("--pcm-path") + 1]!;
+      const readyPath = arguments_[arguments_.indexOf("--ready-path") + 1]!;
+      const receiptPath = arguments_[arguments_.indexOf("--receipt-path") + 1]!;
       await fs.writeFile(readyPath, "ready");
       await fs.writeFile(pcmPath, Buffer.from([0, 0]));
       await fs.writeFile(
@@ -180,8 +182,8 @@ test("capture cancel waits for native completion before cleanup", async () => {
   const capture = new WindowsPttCapture("default", async (arguments_) => {
     invocation++;
     if (invocation === 1) {
-      const pcmPath = arguments_[arguments_.indexOf("-PcmPath") + 1]!;
-      const readyPath = arguments_[arguments_.indexOf("-ReadyPath") + 1]!;
+      const pcmPath = arguments_[arguments_.indexOf("--pcm-path") + 1]!;
+      const readyPath = arguments_[arguments_.indexOf("--ready-path") + 1]!;
       directory = dirname(pcmPath);
       await writeFile(readyPath, "ready");
       return await completion;
@@ -335,9 +337,9 @@ async function captureLoopbackReceipt(resolvedDeviceId: string, resolvedDeviceNa
   const capture = new WindowsPttCapture("default", async (arguments_) => {
     invocation++;
     if (invocation === 1) {
-      const pcmPath = arguments_[arguments_.indexOf("-PcmPath") + 1]!;
-      const readyPath = arguments_[arguments_.indexOf("-ReadyPath") + 1]!;
-      const receiptPath = arguments_[arguments_.indexOf("-ReceiptPath") + 1]!;
+      const pcmPath = arguments_[arguments_.indexOf("--pcm-path") + 1]!;
+      const readyPath = arguments_[arguments_.indexOf("--ready-path") + 1]!;
+      const receiptPath = arguments_[arguments_.indexOf("--receipt-path") + 1]!;
       await fs.writeFile(readyPath, "ready");
       await fs.writeFile(pcmPath, Buffer.from([0x88, 0x13, 0x88, 0x13]));
       await fs.writeFile(
@@ -683,7 +685,7 @@ test("Windows capture binds stable wasapi EndpointId selections and preserves en
     resolvedDevice: { id: selection, name: "USB Mic", isLoopback: false, endpointId },
     pcm16Bytes: 320,
   });
-  assert.deepEqual(fake.calls[1], ["-Mode", "probe", "-Device", selection]);
+  assert.deepEqual(fake.calls[1], ["voice-capture", "--mode", "probe", "--device", selection]);
   assert.doesNotThrow(() => new WindowsPttCapture(selection as `wasapi:${string}`, fake.run));
 });
 
@@ -910,8 +912,8 @@ test("capture receipt failures preserve native waveIn diagnostic codes and conte
   const capture = new WindowsPttCapture("wavein:0", async (arguments_) => {
     invocation++;
     if (invocation === 1) {
-      const readyPath = arguments_[arguments_.indexOf("-ReadyPath") + 1]!;
-      const receiptPath = arguments_[arguments_.indexOf("-ReceiptPath") + 1]!;
+      const readyPath = arguments_[arguments_.indexOf("--ready-path") + 1]!;
+      const receiptPath = arguments_[arguments_.indexOf("--receipt-path") + 1]!;
       await writeFile(readyPath, "ready");
       await writeFile(
         receiptPath,
@@ -998,11 +1000,11 @@ function fakePowerShellSpawn(stderr: string, code: number | null, signal: string
   };
 }
 
-test("runPowerShell preserves native diagnostic codes, exit codes, context, and redacts stderr", async () => {
+test("runVoiceCaptureHelper preserves native diagnostic codes, exit codes, context, and redacts stderr", async () => {
   await assert.rejects(
     () =>
-      runPowerShell(
-        ["-Mode", "capture"],
+      runVoiceCaptureHelper(
+        ["voice-capture", "--mode", "capture"],
         new AbortController().signal,
         fakePowerShellSpawn("Exception calling Capture: wavein_open_4\r\n", 1) as never,
       ),
@@ -1016,8 +1018,8 @@ test("runPowerShell preserves native diagnostic codes, exit codes, context, and 
   );
   await assert.rejects(
     () =>
-      runPowerShell(
-        ["-Mode", "capture"],
+      runVoiceCaptureHelper(
+        ["voice-capture", "--mode", "capture"],
         new AbortController().signal,
         fakePowerShellSpawn(
           `${JSON.stringify({
@@ -1056,8 +1058,8 @@ test("runPowerShell preserves native diagnostic codes, exit codes, context, and 
   );
   await assert.rejects(
     () =>
-      runPowerShell(
-        ["-Mode", "capture"],
+      runVoiceCaptureHelper(
+        ["voice-capture", "--mode", "capture"],
         new AbortController().signal,
         fakePowerShellSpawn(
           `${"z".repeat(600)} C:\\Users\\secret-user\\capture.log MIMO_API_KEY=sk-supersecret1234567890\n`,
@@ -1079,8 +1081,8 @@ test("runPowerShell preserves native diagnostic codes, exit codes, context, and 
   );
   await assert.rejects(
     () =>
-      runPowerShell(
-        ["-Mode", "capture"],
+      runVoiceCaptureHelper(
+        ["voice-capture", "--mode", "capture"],
         new AbortController().signal,
         fakePowerShellSpawn("wavein_no_pcm16", 4) as never,
       ),
@@ -1100,7 +1102,7 @@ test("runPowerShell preserves native diagnostic codes, exit codes, context, and 
     return child;
   };
   await assert.rejects(
-    () => runPowerShell(["-Mode", "capture"], new AbortController().signal, spawnFailure as never),
+    () => runVoiceCaptureHelper(["voice-capture", "--mode", "capture"], new AbortController().signal, spawnFailure as never),
     (error: unknown) => {
       assert.ok(error instanceof Error);
       assert.equal(error.message, "windows_capture_spawn_failed:ENOENT");
@@ -1110,4 +1112,141 @@ test("runPowerShell preserves native diagnostic codes, exit codes, context, and 
       return true;
     },
   );
+});
+
+
+test("capture and stop invoke the Rust helper voice-capture flags", async () => {
+  const fs = await import("node:fs/promises");
+  const calls: string[][] = [];
+  let invocation = 0;
+  let releaseCompletion!: () => void;
+  const completion = new Promise<string>((resolvePromise) => {
+    releaseCompletion = () => resolvePromise("done");
+  });
+  const capture = new WindowsPttCapture("wavein:2", async (arguments_) => {
+    calls.push([...arguments_]);
+    invocation++;
+    if (invocation === 1) {
+      const readyPath = arguments_[arguments_.indexOf("--ready-path") + 1]!;
+      const pcmPath = arguments_[arguments_.indexOf("--pcm-path") + 1]!;
+      const receiptPath = arguments_[arguments_.indexOf("--receipt-path") + 1]!;
+      await fs.writeFile(readyPath, "ready");
+      await fs.writeFile(pcmPath, Buffer.from([0, 0]));
+      await fs.writeFile(
+        receiptPath,
+        '{"state":"passed","resolvedDeviceId":"wavein:2","resolvedDeviceName":"Headset"}',
+      );
+      return await completion;
+    }
+    releaseCompletion();
+    return '{"state":"stopped"}';
+  });
+  await capture.start(1200);
+  assert.deepEqual([...(await capture.stop())], [0, 0]);
+  assert.equal(calls.length, 2);
+  const captureArgs = calls[0]!;
+  assert.deepEqual(captureArgs.slice(0, 6), [
+    "voice-capture",
+    "--mode",
+    "capture",
+    "--device",
+    "wavein:2",
+    "--pcm-path",
+  ]);
+  const eventName = captureArgs[captureArgs.indexOf("--event-name") + 1]!;
+  assert.match(eventName, /^GameBuddyWaveIn_[a-f0-9]{32}$/);
+  assert.equal(captureArgs[captureArgs.indexOf("--max-duration-ms") + 1], "1200");
+  assert.deepEqual(calls[1], [
+    "voice-capture",
+    "--mode",
+    "stop",
+    "--device",
+    "wavein:2",
+    "--event-name",
+    eventName,
+  ]);
+});
+
+test("voice capture helper discovery enforces dev override and regular non-symlink files", async (t) => {
+  const fs = await import("node:fs/promises");
+  const os = await import("node:os");
+  const path = await import("node:path");
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), "voice-helper-discovery-"));
+  t.after(() => fs.rm(directory, { recursive: true, force: true }));
+  const helperPath = path.join(directory, "fake-helper.exe");
+  await fs.writeFile(helperPath, "fake");
+  assert.equal(
+    resolveVoiceCaptureHelperExecutable({ NODE_ENV: "test", GAMEBUDDY_WIN_HELPER_PATH: helperPath }),
+    helperPath,
+  );
+  assert.equal(
+    resolveVoiceCaptureHelperExecutable({
+      GAMEBUDDY_ALLOW_DEV_HELPER_OVERRIDE: "1",
+      GAMEBUDDY_WIN_HELPER_PATH: helperPath,
+    }),
+    helperPath,
+  );
+  assert.throws(
+    () =>
+      resolveVoiceCaptureHelperExecutable({
+        NODE_ENV: "test",
+        GAMEBUDDY_WIN_HELPER_PATH: "relative-helper.exe",
+      }),
+    /windows_capture_helper_path_invalid/,
+  );
+  assert.throws(
+    () => resolveVoiceCaptureHelperExecutable({ NODE_ENV: "test", GAMEBUDDY_WIN_HELPER_PATH: directory }),
+    /windows_capture_helper_path_invalid/,
+  );
+  assert.throws(
+    () =>
+      resolveVoiceCaptureHelperExecutable({
+        NODE_ENV: "test",
+        GAMEBUDDY_WIN_HELPER_PATH: path.join(directory, "missing.exe"),
+      }),
+    /windows_capture_helper_not_found/,
+  );
+  assert.notEqual(
+    discoverVoiceCaptureHelperExecutable({
+      NODE_ENV: "production",
+      GAMEBUDDY_WIN_HELPER_PATH: "relative-helper.exe",
+    }),
+    "relative-helper.exe",
+  );
+  const linkPath = path.join(directory, "linked-helper.exe");
+  let linkCreated = false;
+  try {
+    await fs.symlink(helperPath, linkPath);
+    linkCreated = true;
+  } catch (error) {
+    const code = error instanceof Error ? (error as NodeJS.ErrnoException).code : undefined;
+    if (code !== "EPERM" && code !== "EACCES" && code !== "ENOSYS") throw error;
+  }
+  if (linkCreated) {
+    assert.throws(
+      () => resolveVoiceCaptureHelperExecutable({ NODE_ENV: "test", GAMEBUDDY_WIN_HELPER_PATH: linkPath }),
+      /windows_capture_helper_path_invalid/,
+    );
+  }
+});
+
+test("runVoiceCaptureHelper spawns the resolved executable with voice-capture arguments", async () => {
+  const observed: Array<{ command: string; arguments_: readonly string[] }> = [];
+  const child = createFakePowerShellProcess();
+  const result = runVoiceCaptureHelper(
+    ["voice-capture", "--mode", "list"],
+    new AbortController().signal,
+    (command, arguments_) => {
+      observed.push({ command, arguments_ });
+      return child;
+    },
+  );
+  setImmediate(() => {
+    child.stdout.emit("data", '[{"id":"wavein:0","name":"Mic"}]\n');
+    child.emit("close", 0, null);
+  });
+  assert.equal(await result, '[{"id":"wavein:0","name":"Mic"}]');
+  assert.equal(observed.length, 1);
+  assert.match(observed[0]!.command, /gamebuddy-win-helper\.exe$/i);
+  assert.deepEqual(observed[0]!.arguments_, ["voice-capture", "--mode", "list"]);
 });

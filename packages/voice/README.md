@@ -12,7 +12,7 @@ GameBuddy 的独立语音网关：本机环回、token 认证、只拥有音频�
 | :--- | :--- |
 | [docs/architecture.md](docs/architecture.md) | 分层、进程模型、epoch 与取消、失败策略、有界性 |
 | [docs/protocol.md](docs/protocol.md) | v1 契约、v2 冻结契约、NDJSON framing、重放决议 |
-| [docs/windows-audio.md](docs/windows-audio.md) | PowerShell 解析、常驻流式渲染、PTT 采集、卡顿判据、ASR 已知问题 |
+| [docs/windows-audio.md](docs/windows-audio.md) | 子进程解析、常驻流式渲染、Rust voice-capture PTT 采集、卡顿判据、ASR 已知问题 |
 | [docs/providers.md](docs/providers.md) | MiMo TTS、Groq Whisper、SenseVoice、音色与人格、凭据与授权 |
 | [docs/gates.md](docs/gates.md) | 五级证据模型、无人测试方法、门禁脚本、未闭合项、CI |
 | [docs/integration.md](docs/integration.md) | 双重契约、环境变量、发布策略、命名 |
@@ -46,7 +46,7 @@ pnpm run build:release-artifact   # 生产 bundle（entry/protocol/ps1）
 
 联合门禁需要 GameBuddy checkout：`GAMEBUDDY_HOST_ROOT=<path> node scripts/run-host-wire-bundle-rehearsal.mjs`。
 
-项目不做原生编译：设备访问全部经 PowerShell（WinMM）子进程完成。
+播放输出经 PowerShell（WinMM）子进程完成；录音采集由已打包的 Rust `gamebuddy-win-helper.exe voice-capture` 子进程完成。
 
 ## 范围
 

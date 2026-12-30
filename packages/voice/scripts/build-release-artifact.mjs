@@ -15,11 +15,11 @@ import { build } from "esbuild";
  * (`ensureVoiceGateway`) consumes exactly these two single-file directories;
  * `voice-artifact-fixture-publisher` rejects anything else.
  *
- * The gateway reads its native audio helpers through
- * `new URL("../windows-waveout.ps1" | "../windows-wavein.ps1", import.meta.url)`
- * at runtime. Because the bundled entry lives in `entry/`, those URLs resolve
- * next to it — so this step copies both PowerShell scripts from the package
- * root into `voice-gateway/.dist/`.
+ * The gateway reads its playback helper through
+ * `new URL("../windows-waveout.ps1", import.meta.url)` at runtime. Because the
+ * bundled entry lives in `entry/`, that URL resolves next to it — so this step
+ * copies the PowerShell script from the package root into `voice-gateway/.dist/`.
+ * Microphone capture uses the packaged Rust native helper instead.
  *
  * The bundle must stay self-contained: only `node:` builtins may remain
  * external, and this step fails closed if the entry output still imports any
@@ -44,7 +44,6 @@ export const releaseArtifactOutputs = Object.freeze({
   entryPath: resolve(outputRoot, "entry", "voice-gateway-entry.mjs"),
   protocolPath: resolve(outputRoot, "protocol", "voice-protocol-index.mjs"),
   waveOutScript: resolve(outputRoot, "windows-waveout.ps1"),
-  waveInScript: resolve(outputRoot, "windows-wavein.ps1"),
 });
 
 const esbuildOptions = (entryPoints, outfile) => ({
@@ -83,13 +82,12 @@ async function assertSingleFileDirectory(directory, label) {
 }
 
 export async function buildReleaseArtifact() {
-  const [entrySource, protocolSource, waveOutSource, waveInSource] = [
+  const [entrySource, protocolSource, waveOutSource] = [
     resolve(distRoot, "main.js"),
     resolve(protocolDistRoot, "index.js"),
     resolve(voiceGatewayRoot, "windows-waveout.ps1"),
-    resolve(voiceGatewayRoot, "windows-wavein.ps1"),
   ];
-  for (const [label, path] of [["entry_source", entrySource], ["protocol_source", protocolSource], ["wave_out_source", waveOutSource], ["wave_in_source", waveInSource]]) {
+  for (const [label, path] of [["entry_source", entrySource], ["protocol_source", protocolSource], ["wave_out_source", waveOutSource]]) {
     const state = await stat(path).catch(() => undefined);
     if (!state || !state.isFile()) throw new Error(`voice_release_bundle_${label}_missing: ${relative(voiceGatewayRoot, path)}`);
   }
@@ -100,18 +98,15 @@ export async function buildReleaseArtifact() {
   await mkdir(resolve(outputRoot, "entry"), { recursive: true });
   await mkdir(resolve(outputRoot, "protocol"), { recursive: true });
 
-  const { entryPath, protocolPath, waveOutScript, waveInScript } = releaseArtifactOutputs;
+  const { entryPath, protocolPath, waveOutScript } = releaseArtifactOutputs;
   const [{ metafile: entryMetafile }, { metafile: protocolMetafile }] = await Promise.all([
     build({ ...esbuildOptions(entrySource, entryPath), metafile: true }),
     build({ ...esbuildOptions(protocolSource, protocolPath), metafile: true }),
   ]);
-  await Promise.all([
-    copyFile(waveOutSource, waveOutScript),
-    copyFile(waveInSource, waveInScript),
-  ]);
+  await copyFile(waveOutSource, waveOutScript);
 
   const bundleSource = await readFile(entryPath, "utf8");
-  for (const scriptName of ["windows-waveout.ps1", "windows-wavein.ps1"]) {
+  for (const scriptName of ["windows-waveout.ps1"]) {
     if (!bundleSource.includes(scriptName)) throw new Error(`voice_release_bundle_missing_script_reference: ${scriptName}`);
   }
   await assertNoExternalPackageImports(entryPath);
@@ -121,10 +116,8 @@ export async function buildReleaseArtifact() {
     assertSingleFileDirectory(resolve(outputRoot, "entry"), "entry"),
     assertSingleFileDirectory(resolve(outputRoot, "protocol"), "protocol"),
   ]);
-  const [waveOut, waveIn] = await Promise.all([stat(waveOutScript), stat(waveInScript)]);
-  for (const [label, state] of [["wave_out", waveOut], ["wave_in", waveIn]]) {
-    if (!state.isFile()) throw new Error(`voice_release_bundle_${label}_invalid`);
-  }
+  const waveOut = await stat(waveOutScript);
+  if (!waveOut.isFile()) throw new Error("voice_release_bundle_wave_out_invalid");
 
   const entryInputs = Object.keys(entryMetafile.inputs).sort();
   const protocolInputs = Object.keys(protocolMetafile.inputs).sort();
@@ -133,19 +126,17 @@ export async function buildReleaseArtifact() {
     entry: { path: entry.path, bytes: entry.bytes, inputs: entryInputs },
     protocol: { path: protocol.path, bytes: protocol.bytes, inputs: protocolInputs },
     waveOut: { path: waveOutScript, bytes: waveOut.size },
-    waveIn: { path: waveInScript, bytes: waveIn.size },
   });
 }
 
 if (resolve(process.argv[1] ?? "") === scriptPath) {
   buildReleaseArtifact()
     .then((report) => {
-      const { entry, protocol, waveOut, waveIn } = report;
+      const { entry, protocol, waveOut } = report;
       console.log(`esbuild ${report.esbuildVersion}`);
       console.log(`entry:    ${relative(voiceGatewayRoot, entry.path)} (${entry.bytes} bytes, ${entry.inputs.length} inputs)`);
       console.log(`protocol: ${relative(voiceGatewayRoot, protocol.path)} (${protocol.bytes} bytes, ${protocol.inputs.length} inputs)`);
       console.log(`waveout:  ${relative(voiceGatewayRoot, waveOut.path)} (${waveOut.bytes} bytes)`);
-      console.log(`wavein:   ${relative(voiceGatewayRoot, waveIn.path)} (${waveIn.bytes} bytes)`);
     })
     .catch((error) => {
       console.error(`voice_release_bundle_failed: ${error.message}`);

@@ -53,7 +53,7 @@ packages/voice/            # @gamebuddy/voice（语音运行时与 pi 扩展）
 | `.dist/entry/voice-gateway-entry.mjs` | 单文件入口 bundle（gateway + protocol 内联，仅 `node:*` 外部） |
 | `.dist/protocol/voice-protocol-index.mjs` | 协议 bundle |
 | `.dist/windows-waveout.ps1` | 播放 helper（必须与 entry 同级，`../windows-waveout.ps1` 相对解析） |
-| `.dist/windows-wavein.ps1` | 录音 helper |
+| `native/windows-native-helper/win-x64/gamebuddy-win-helper.exe` | 录音 helper（`voice-capture` 子命令，由 Host 的 `windowsNativeHelper` staging 提供，entry 相对解析） |
 
 同时生成 admission sidecar `voice-gateway-admission.json`，把上述文件绑定到 generation 的 **完整 inventory digest**（不是 voice 子集 digest——子集语义会让生产准入永远失败）。
 

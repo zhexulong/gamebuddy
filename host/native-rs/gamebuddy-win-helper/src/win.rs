@@ -72,6 +72,7 @@ pub(crate) const CREATE_UNICODE_ENVIRONMENT: u32 = 0x0000_0400;
 pub(crate) const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 pub(crate) const STARTF_USESTDHANDLES: u32 = 0x0000_0100;
 pub(crate) const HANDLE_FLAG_INHERIT: u32 = 0x0000_0001;
+pub(crate) const EVENT_MODIFY_STATE: u32 = 0x0000_0002;
 pub(crate) const STD_INPUT_HANDLE: u32 = 0u32.wrapping_sub(10);
 pub(crate) const STD_OUTPUT_HANDLE: u32 = 0u32.wrapping_sub(11);
 pub(crate) const STD_ERROR_HANDLE: u32 = 0u32.wrapping_sub(12);
@@ -455,6 +456,13 @@ unsafe extern "system" {
         event_attributes: *const c_void,
         manual_reset: Bool,
         initial_state: Bool,
+        name: *const u16,
+    ) -> Handle;
+
+    #[link_name = "OpenEventW"]
+    pub(crate) fn open_event_w(
+        desired_access: u32,
+        inherit_handle: Bool,
         name: *const u16,
     ) -> Handle;
 

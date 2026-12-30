@@ -155,6 +155,7 @@ const REQUIRED_HELPER_COMMANDS = Object.freeze([
   "af-unix-fixture",
   "job-runner",
   "reparse-inspector",
+  "voice-capture",
 ]);
 
 const INVALID_SETUP_ARGUMENT_CASES = Object.freeze([
@@ -1012,7 +1013,7 @@ function appendHelperVersionCheck(checks, helperPath) {
     checks,
     "helper.version_smoke",
     true,
-    `ok=true schema=${document.schema} version=${document.version} crtStatic=true commands=${document.commands.length} including reclaim-stale-lock, reparse-inspector, pick-folder`,
+    `ok=true schema=${document.schema} version=${document.version} crtStatic=true commands=${document.commands.length} including reclaim-stale-lock, reparse-inspector, pick-folder, voice-capture`,
   );
 }
 

@@ -1,19 +1,78 @@
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import { lstatSync } from "node:fs";
 import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { isRecord } from "./windows-audio.js";
-import { resolvePowerShellExecutable } from "./windows-powershell.js";
 
 const MAX_CAPTURE_BYTES = 960_000;
-const POWERSHELL_TIMEOUT_MS = 65_000;
+const HELPER_TIMEOUT_MS = 65_000;
 const MAX_DIAGNOSTIC_TAIL_LENGTH = 512;
 const MAX_DIAGNOSTIC_BUFFER_LENGTH = 2_048;
 const SAFE_DIAGNOSTIC_TOKEN = /^[a-z0-9_:-]{1,96}$/i;
-const SCRIPT_PATH = fileURLToPath(new URL("../windows-wavein.ps1", import.meta.url));
+const HELPER_EXECUTABLE_NAME = "gamebuddy-win-helper.exe";
+const HELPER_SUBCOMMAND = "voice-capture";
+const HELPER_OVERRIDE_ENV = "GAMEBUDDY_WIN_HELPER_PATH";
+const HELPER_CANDIDATE_URLS = Object.freeze([
+  `../../native/windows-native-helper/win-x64/${HELPER_EXECUTABLE_NAME}`,
+  `../../../host/native-rs/gamebuddy-win-helper/target/x86_64-pc-windows-msvc/release/${HELPER_EXECUTABLE_NAME}`,
+  `../../../../host/native-rs/gamebuddy-win-helper/target/x86_64-pc-windows-msvc/release/${HELPER_EXECUTABLE_NAME}`,
+  `../../../host/native-rs/gamebuddy-win-helper/.dist/win-x64/${HELPER_EXECUTABLE_NAME}`,
+  `../../../../host/native-rs/gamebuddy-win-helper/.dist/win-x64/${HELPER_EXECUTABLE_NAME}`,
+]);
+
+function devHelperOverrideAllowed(environment: NodeJS.ProcessEnv): boolean {
+  return environment.NODE_ENV === "test" || environment.GAMEBUDDY_ALLOW_DEV_HELPER_OVERRIDE === "1";
+}
+
+function helperFileState(path: string): "file" | "missing" | "invalid" {
+  let stats;
+  try {
+    stats = lstatSync(path);
+  } catch (error) {
+    return isRecord(error) && error.code === "ENOENT" ? "missing" : "invalid";
+  }
+  return !stats.isSymbolicLink() && stats.isFile() ? "file" : "invalid";
+}
+
+/** Resolves the WinMM capture helper executable without a shell; the packaged
+ * generation copies it under native/windows-native-helper/win-x64. */
+export function discoverVoiceCaptureHelperExecutable(
+  environment: NodeJS.ProcessEnv = process.env,
+  moduleUrl: string = import.meta.url,
+): string | undefined {
+  const configured = environment[HELPER_OVERRIDE_ENV];
+  if (configured !== undefined && devHelperOverrideAllowed(environment)) {
+    if (!isAbsolute(configured)) throw new Error("windows_capture_helper_path_invalid");
+    const state = helperFileState(configured);
+    if (state === "missing") throw new Error("windows_capture_helper_not_found");
+    if (state !== "file") throw new Error("windows_capture_helper_path_invalid");
+    return configured;
+  }
+  for (const candidateUrl of HELPER_CANDIDATE_URLS) {
+    const candidate = fileURLToPath(new URL(candidateUrl, moduleUrl));
+    if (helperFileState(candidate) === "file") return candidate;
+  }
+  return undefined;
+}
+
+export function resolveVoiceCaptureHelperExecutable(
+  environment: NodeJS.ProcessEnv = process.env,
+  moduleUrl: string = import.meta.url,
+): string {
+  const resolved = discoverVoiceCaptureHelperExecutable(environment, moduleUrl);
+  if (resolved === undefined) throw new Error("windows_capture_helper_not_found");
+  return resolved;
+}
+
+function helperCommandFor(spawnWorker: ResidentCaptureSpawn | undefined): string {
+  return spawnWorker === undefined
+    ? resolveVoiceCaptureHelperExecutable()
+    : (discoverVoiceCaptureHelperExecutable() ?? HELPER_EXECUTABLE_NAME);
+}
 
 export type WindowsInputDevice = Readonly<{
   id: string;
@@ -99,7 +158,7 @@ export class WindowsPttCapture {
     options: WindowsPttCaptureOptions = {},
   ) {
     validateSelection(device);
-    this.run = run ?? runPowerShell;
+    this.run = run ?? runVoiceCaptureHelper;
     this.residentOptions =
       run !== undefined || options.resident === false
         ? false
@@ -157,6 +216,7 @@ export class WindowsPttCapture {
     }
     const worker = new ResidentCaptureSession(
       this.device,
+      helperCommandFor(this.residentOptions.spawn),
       this.residentOptions.spawn ?? defaultResidentCaptureSpawn,
       this.residentOptions.readyTimeoutMs ?? 15_000,
       this.residentOptions.closeTimeoutMs ?? 2_000,
@@ -225,19 +285,20 @@ export class WindowsPttCapture {
         } else {
           nativeCompletion = this.run(
             [
-              "-Mode",
+              HELPER_SUBCOMMAND,
+              "--mode",
               "capture",
-              "-Device",
+              "--device",
               this.device,
-              "-PcmPath",
+              "--pcm-path",
               active.pcmPath,
-              "-ReadyPath",
+              "--ready-path",
               readyPath,
-              "-ReceiptPath",
+              "--receipt-path",
               active.receiptPath,
-              "-EventName",
+              "--event-name",
               active.eventName,
-              "-MaxDurationMs",
+              "--max-duration-ms",
               String(maxDurationMs),
             ],
             active.controller.signal,
@@ -281,7 +342,7 @@ export class WindowsPttCapture {
         active.resident.stop();
       } else {
         await this.run(
-          ["-Mode", "stop", "-Device", this.device, "-EventName", active.eventName],
+          [HELPER_SUBCOMMAND, "--mode", "stop", "--device", this.device, "--event-name", active.eventName],
           new AbortController().signal,
         );
       }
@@ -317,7 +378,7 @@ export class WindowsPttCapture {
     } else if (active.eventName !== undefined) {
       try {
         await this.run(
-          ["-Mode", "stop", "-Device", this.device, "-EventName", active.eventName],
+          [HELPER_SUBCOMMAND, "--mode", "stop", "--device", this.device, "--event-name", active.eventName],
           new AbortController().signal,
         );
       } catch {
@@ -399,6 +460,7 @@ class ResidentCaptureSession {
 
   public constructor(
     device: WindowsInputSelection,
+    helperPath: string,
     spawnWorker: ResidentCaptureSpawn,
     readyTimeoutMs: number,
     closeTimeoutMs: number,
@@ -406,8 +468,8 @@ class ResidentCaptureSession {
     this.#readyTimeoutMs = readyTimeoutMs;
     this.#closeTimeoutMs = closeTimeoutMs;
     this.#child = spawnWorker(
-      resolvePowerShellExecutable(),
-      ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", SCRIPT_PATH, "-Mode", "resident", "-Device", device],
+      helperPath,
+      [HELPER_SUBCOMMAND, "--mode", "resident", "--device", device],
       { windowsHide: true, stdio: ["pipe", "pipe", "pipe"] },
     );
     this.#child.stdout.setEncoding("utf8");
@@ -664,10 +726,10 @@ function defaultResidentCaptureSpawn(
 const cleanupPromises = new WeakMap<ActiveCapture, Promise<void>>();
 
 export async function listWindowsInputDevices(
-  run: CommandRunner = runPowerShell,
+  run: CommandRunner = runVoiceCaptureHelper,
 ): Promise<readonly WindowsInputDevice[]> {
   if (process.platform !== "win32") throw new Error("windows_audio_required");
-  const value: unknown = JSON.parse(await run(["-Mode", "list"], new AbortController().signal));
+  const value: unknown = JSON.parse(await run([HELPER_SUBCOMMAND, "--mode", "list"], new AbortController().signal));
   const records = Array.isArray(value) ? value : value === null ? [] : [value];
   const devices = records.map(parseDevice);
   if (devices.length === 0) throw new Error("windows_input_device_missing");
@@ -677,10 +739,10 @@ export async function listWindowsInputDevices(
 /** Opens a device and receives bounded PCM. This intentionally does not transcribe. */
 export async function probeWindowsInput(
   selection: WindowsInputSelection,
-  run: CommandRunner = runPowerShell,
+  run: CommandRunner = runVoiceCaptureHelper,
 ): Promise<WindowsInputProbe> {
   validateSelection(selection);
-  const text = await run(["-Mode", "probe", "-Device", selection], new AbortController().signal);
+  const text = await run([HELPER_SUBCOMMAND, "--mode", "probe", "--device", selection], new AbortController().signal);
   const value: unknown = JSON.parse(text);
   if (isRecord(value) && value.state === "failed") {
     const reason = safeCaptureFailureCode(value.reason) ?? "windows_input_probe_invalid";
@@ -951,7 +1013,7 @@ function isMissingPath(error: unknown): boolean {
   return isRecord(error) && error.code === "ENOENT";
 }
 
-type PowerShellChildProcess = {
+type HelperChildProcess = {
   stdout: {
     setEncoding(encoding: string): unknown;
     on(event: string, listener: (...args: any[]) => void): unknown;
@@ -963,23 +1025,30 @@ type PowerShellChildProcess = {
   once(event: string, listener: (...args: any[]) => void): unknown;
   kill(): unknown;
 };
-type PowerShellSpawn = (
+type HelperSpawn = (
   command: string,
   arguments_: readonly string[],
   options: { windowsHide: boolean; stdio: ["ignore", "pipe", "pipe"] },
-) => PowerShellChildProcess;
+) => HelperChildProcess;
 
-export function runPowerShell(
+export function runVoiceCaptureHelper(
   arguments_: readonly string[],
   signal: AbortSignal,
-  spawnProcess: PowerShellSpawn = spawn as unknown as PowerShellSpawn,
+  spawnProcess?: HelperSpawn,
 ): Promise<string> {
   return new Promise((resolvePromise, reject) => {
-    const child = spawnProcess(
-      resolvePowerShellExecutable(),
-      ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", SCRIPT_PATH, ...arguments_],
-      { windowsHide: true, stdio: ["ignore", "pipe", "pipe"] },
-    );
+    let child: HelperChildProcess;
+    try {
+      const executable =
+        spawnProcess === undefined
+          ? resolveVoiceCaptureHelperExecutable()
+          : (discoverVoiceCaptureHelperExecutable() ?? HELPER_EXECUTABLE_NAME);
+      const spawnHelper = spawnProcess ?? (spawn as unknown as HelperSpawn);
+      child = spawnHelper(executable, arguments_, { windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
+    } catch (error) {
+      reject(error);
+      return;
+    }
     let stdout = "";
     let stderr = "";
     let settled = false;
@@ -995,7 +1064,7 @@ export function runPowerShell(
       requestedFailure ??= failure;
       child.kill();
     };
-    const timer = setTimeout(() => requestTermination(new Error("windows_capture_timeout")), POWERSHELL_TIMEOUT_MS);
+    const timer = setTimeout(() => requestTermination(new Error("windows_capture_timeout")), HELPER_TIMEOUT_MS);
     const abort = () => requestTermination(new Error("windows_capture_cancelled"));
     signal.addEventListener("abort", abort, { once: true });
     child.stdout.setEncoding("utf8");
@@ -1034,7 +1103,7 @@ export function runPowerShell(
           resolvePromise(stdout.trim());
           return;
         }
-        const failure = parsePowerShellFailure(stderr);
+        const failure = parseHelperFailure(stderr);
         if (failure.reason !== undefined) {
           reject(
             new Error(failure.reason, {
@@ -1067,7 +1136,7 @@ export function runPowerShell(
     );
   });
 }
-function parsePowerShellFailure(
+function parseHelperFailure(
   stderr: string,
 ): Readonly<{ reason?: string; context?: ResidentFailureContext }> {
   const lines = stderr.split(/\r?\n/);

@@ -1,6 +1,6 @@
 # Windows 音频链路
 
-网关不做任何原生编译：全部设备访问通过 PowerShell（WinMM）子进程完成。这带来两个必须显式处理的工程约束——**子进程解析**与**设备节奏**。
+网关不做任何原生编译：播放输出通过 PowerShell（WinMM）子进程完成，录音采集通过已打包的 Rust `gamebuddy-win-helper.exe voice-capture` 子进程完成。这带来两个必须显式处理的工程约束——**子进程解析**与**设备节奏**。
 
 ## 1. PowerShell 解析（常被忽略的生产缺陷）
 
@@ -8,7 +8,7 @@
 
 原因：生产 Desktop supervisor 给子进程的是**最小环境**（只有 `SystemRoot` / `TEMP` / `TMP` / `LOCALAPPDATA` 等），没有 `PATH`。而 `powershell.exe` 位于 `System32\WindowsPowerShell\v1.0\`——不在 CreateProcess 的默认搜索目录内，裸名 spawn 必然失败，表现为「网关明明活着但永远 `voice unavailable`」。
 
-三个 spawn 点（streaming mixer / batch waveout / wavein capture）统一使用该 helper；**不**通过扩大子进程环境注入 operator `PATH` 来绕过。
+输出侧两个 spawn 点（streaming mixer / batch waveout）统一使用该 helper；**不**通过扩大子进程环境注入 operator `PATH` 来绕过。录音采集由 `WindowsPttCapture` 直接 spawn 已校验的 `gamebuddy-win-helper.exe`（发布产物位于 `native/windows-native-helper/win-x64/`，开发期回退到 workspace release 产物），不经 PowerShell 或 shell。
 
 ## 2. 输出：常驻流式渲染
 
@@ -44,16 +44,16 @@ gapsOverStepMs ≤ max(40, frames × 50%)
 
 ## 3. 输入：PTT 采集
 
-`windows-wavein.ps1` + `WindowsPttCapture`：
+`gamebuddy-win-helper.exe voice-capture` + `WindowsPttCapture`：
 
 - 设备选择仍是 `default` 或 `wavein:N`。**参考实现（pipecat 的 `input_device_index=None`、livekit 的 WebRTC 默认音源）都使用系统默认输入端点，不手工枚举微端**；本仓库遵循同一策略——枚举端点常指向虚拟设备（Stereo Mix 回环、厂商降噪端点），而不是玩家物理麦克风。
-- 采集只在显式 PTT 生命周期内发生（`capture` / `stop`，由命名事件协调）；`MaxDurationMs` 默认 30,000、允许 100–60,000。
+- 采集只在显式 PTT 生命周期内发生（`--mode capture` / `--mode stop`，由 `--event-name` 命名事件协调；常驻模式复用同一 `--mode resident` 子进程）；`--max-duration-ms` 默认 30,000、允许 100–60,000。
 - 单次采集上限 `MAX_CAPTURE_BYTES = 960_000`；PCM 必须非空、偶数长度。
 - 原始音频不持久化：临时 WAV 在成功、失败或取消后都删除。
 
 ### Core Audio / WASAPI 端点映射与回环识别
 
-WinMM `wavein:N` 的 `szPname` 只是本地化显示名，无法可靠区分物理麦克风与 Stereo Mix / 虚拟回环端点（不同驱动的本地化名、同名端点、以及把回环报告为 Microphone 或 UnknownFormFactor 的情况都会误导纯名称过滤）。因此 `windows-wavein.ps1` 在 `list` / `probe` / `capture` 中补充 Windows Core Audio 检查：
+WinMM `wavein:N` 的 `szPname` 只是本地化显示名，无法可靠区分物理麦克风与 Stereo Mix / 虚拟回环端点（不同驱动的本地化名、同名端点、以及把回环报告为 Microphone 或 UnknownFormFactor 的情况都会误导纯名称过滤）。因此 `voice-capture` helper 在 `list` / `probe` / `capture` 中提供 Windows Core Audio 检查：
 
 - 用 `IMMDeviceEnumerator` 枚举活动端点，通过 `IMMEndpoint::GetDataFlow` 读取方向（`capture` / `render`），通过 `PKEY_AudioEndpoint_FormFactor`（**不是不存在的 `PKEY_Device_FormFactor`**）读取端点 form factor，并读取 Core Audio `DeviceID` 与 `PKEY_Device_FriendlyName`。
 - `wavein:N` 与 Core Audio 端点按 `waveInGetDevCaps` 名称与 `PKEY_Device_FriendlyName` 做不区分大小写的精确/包含匹配（优先 capture 方向）；`default` 通过 `GetDefaultAudioEndpoint(eCapture, eConsole)` 解析。receipt 附带 `isLoopback` 及 `endpointDataFlow` / `endpointFormFactor` / `endpointId` 元数据，供诊断与拒收。

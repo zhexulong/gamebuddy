@@ -7,6 +7,7 @@ mod job_runner;
 mod json;
 mod reclaimer;
 mod reparse_inspector;
+mod voice_capture;
 mod win;
 
 use std::ffi::{OsStr, OsString, c_void};
@@ -31,6 +32,7 @@ const COMMANDS: &[&str] = &[
     "af-unix-fixture",
     "job-runner",
     "reparse-inspector",
+    "voice-capture",
 ];
 
 const ERROR_ACCESS_DENIED: u32 = 5;
@@ -1603,6 +1605,7 @@ fn main() {
         },
         Some("af-unix-fixture") => std::process::exit(af_unix_fixture::run(&args[1..])),
         Some("reparse-inspector") => std::process::exit(reparse_inspector::run(&args[1..])),
+        Some("voice-capture") => std::process::exit(voice_capture::run(&args[1..])),
         _ => {}
     }
     match run(&args) {

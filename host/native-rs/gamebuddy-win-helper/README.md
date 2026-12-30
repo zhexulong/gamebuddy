@@ -14,7 +14,7 @@ cargo build --release --target x86_64-pc-windows-msvc
 
 Release artifact: `target/x86_64-pc-windows-msvc/release/gamebuddy-win-helper.exe`
 
-- Exact size: **371,200 bytes** (362.5 KiB, **0.35400390625 MiB**; `< 1 MiB`).
+- Exact size: **473,088 bytes** (462.0 KiB, **0.451171875 MiB**; `< 1 MiB`).
 - License: `MIT OR Apache-2.0`.
 
 ## Dependencies
@@ -24,16 +24,17 @@ Release artifact: `target/x86_64-pc-windows-msvc/release/gamebuddy-win-helper.ex
 ```text
 Image has the following dependencies:
 
+  WINMM.dll
+  ole32.dll
   KERNEL32.dll
   ADVAPI32.dll
-  ole32.dll
   SHELL32.dll
   USER32.dll
   IPHLPAPI.DLL
   ntdll.dll
   WS2_32.dll
-  api-ms-win-core-synch-l1-2-0.dll
   bcryptprimitives.dll
+  api-ms-win-core-synch-l1-2-0.dll
 ```
 
 No external VC++ runtime DLLs (`VCRUNTIME140.dll`, `MSVCP140.dll`, or
@@ -42,8 +43,8 @@ No external VC++ runtime DLLs (`VCRUNTIME140.dll`, `MSVCP140.dll`, or
 ## CLI contract
 
 Every invocation except `run-in-job` child relay, `job-runner` protocol modes,
-and the streaming `mutex-broker` / `control-pipe` protocols writes exactly one
-JSON line to stdout.
+the streaming `mutex-broker` / `control-pipe` protocols, and `voice-capture`
+writes exactly one JSON line to stdout.
 Success exits `0`. Failure exits nonzero and prints:
 
 ```json
@@ -57,7 +58,7 @@ subcommands spawn no child process.
 ### `version`
 
 ```json
-{ "ok": true, "schema": "gamebuddy-win-helper/v1", "version": "0.4.0", "target": "x86_64-pc-windows-msvc", "crtStatic": true, "commands": ["version", "inspect-reparse", "verify-pid", "find-port-owner", "lock-probe", "ensure-owner", "run-in-job", "pick-folder", "mutex-broker", "control-pipe", "reclaim-stale-lock", "af-unix-fixture", "job-runner"] }
+{ "ok": true, "schema": "gamebuddy-win-helper/v1", "version": "0.4.0", "target": "x86_64-pc-windows-msvc", "crtStatic": true, "commands": ["version", "inspect-reparse", "verify-pid", "find-port-owner", "lock-probe", "ensure-owner", "run-in-job", "pick-folder", "mutex-broker", "control-pipe", "reclaim-stale-lock", "af-unix-fixture", "job-runner", "reparse-inspector", "voice-capture"] }
 ```
 
 ### `inspect-reparse --path <path>`
@@ -329,20 +330,42 @@ the fully qualified UTF-8 path, writes `ready\n` and flushes stdout, waits for
 stdin EOF, then closes the socket cleanly and exits `0`. Invalid arguments or a
 bind failure exit `2` with no output.
 
+### `voice-capture --mode <list|probe|capture|stop|resident> [--device <id>] [--pcm-path <path>] [--ready-path <path>] [--receipt-path <path>] [--event-name <name>] [--max-duration-ms <100..60000>]`
+
+Pure-Rust WinMM (`winmm.dll`) + Core Audio MMDevice (`ole32.dll`) microphone
+bridge replacing the PowerShell `Add-Type` path. Devices are `default`,
+`wavein:<0..9999>`, or `wasapi:<id>`; loopback/render capture endpoints are
+rejected with `input_device_loopback_rejected` using the SDK-correct
+`IMMEndpoint` IID `1BE09788-6894-4089-8586-9A2A6C265AC5`. Capture requests
+16 kHz mono PCM16 via `waveInOpen`/`waveInPrepareHeader`/`waveInAddBuffer` and
+waits on `WHDR_DONE`, a manual-reset named stop event, or the duration
+contract (250 ms for `probe`). Failed invocations write one compact JSON line
+to stderr (`{"state":"failed","reason":...,"deviceIndex":...,"endpointId":...,"format":...,"dataFlow":...,"formFactor":...}`)
+and exit `1`; `resident` startup failure exits `3`.
+
+- `list` prints a JSON array of `{id,name,isLoopback,endpointDataFlow,endpointFormFactor,endpointId}` (including `[]` when no devices).
+- `probe`/`capture` print the `passed` receipt JSON; `capture` also writes PCM to `--pcm-path` and the receipt to `--receipt-path` after the ready marker is written to `--ready-path`.
+- `stop` opens the named event with `EVENT_MODIFY_STATE`, sets it, and prints `{"state":"stopped"}`; missing events fail closed.
+- `resident --device <id>` speaks the stdin line protocol `capture|reqId|b64(pcm)|b64(ready)|b64(receipt)|maxMs`, `stop|reqId`, `cancel|reqId`, `shutdown`, and EOF, emitting NDJSON `resident_ready`, `passed`, `cancelled`, `failed`, and `resident_closed` events on stdout; clean `shutdown`/EOF exits `0`.
+
 ## Tests
 
 `cargo test --target x86_64-pc-windows-msvc` passes:
-**50 passed; 0 failed; 0 ignored** across 2 binaries.
+**105 passed; 0 failed; 0 ignored** across 2 binaries (67 unit + 38 CLI).
 
-- 19 unit tests: reparse tag classification, JSON escaping, strict flag parsing,
+- 67 unit tests: reparse tag classification, JSON escaping, strict flag parsing,
   network byte-order decoding, Windows child command-line quoting, the
   reclaim request/segment/token/owner grammar plus stale-interval/depth bounds,
   and `job-runner` launch spec validation, environment rejection, FILETIME UTC
   formatting, background child kill-on-stdin-close, stdio exit-code relay,
-  failure reporting, and version command listing.
-- 31 black-box CLI integration tests driving the compiled binary:
-  - `version` contract (schema, `0.3.0`, commands list) and invalid
-    command/argument errors.
+  failure reporting, version command listing, and `voice-capture` device
+  validation, loopback name hints, endpoint matching priority, form-factor
+  mapping, diagnostic token sanitization, buffer sizing, base64/protocol line
+  parsing, resident-safe reason handling, JSON escaping, and FFI layout asserts.
+- 38 black-box CLI integration tests driving the compiled binary:
+  - `version` contract (schema, `0.4.0`, 15-command list) and invalid
+    command/argument errors, including fail-closed `voice-capture` argument,
+    duration, stop-event, and resident startup validation.
   - `inspect-reparse` regular file, regular directory, missing path, real
     Windows directory junction created with `FSCTL_SET_REPARSE_POINT` (cleaned
     up), and a real `AF_UNIX` socket file (supported and passed on this host).
@@ -377,6 +400,8 @@ bind failure exit `2` with no output.
     rejection of traversal/non-`.lock`/reserved names/malformed frames stopping
     after `indeterminate`, raw protocol bounds/EOF completion, missing and
     non-regular leaves, and real junction ancestors failing closed.
+  - `voice-capture` `list` JSON array shape, `resident` ready/unknown-command/
+    invalid-protocol/closed lifecycle with exact exit `0`, and clean EOF exit.
 
 ## Latency benchmark
 
