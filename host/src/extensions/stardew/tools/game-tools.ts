@@ -1231,7 +1231,7 @@ export function createStardewObservationTools(
       String(OBSERVATION_SELECTION_ROWS_LIMIT_MAX) +
       ", default " +
       String(MAX_TARGET_TILES_SHOWN) +
-      ") is a sibling of `select`, never inside it, capping rows per kind (counting `omitted`). Answers distinguish `EMPTY`, `UNREADABLE`, and `NOT MEASURED`. " +
+      ") is a sibling of `select`, never inside a condition, capping rows per kind (counting `omitted`). Answers distinguish `EMPTY`, `UNREADABLE`, and `NOT MEASURED`. " +
       // THE FALSE FRIEND. `stardew_observe` takes no `subject`: a model that asks it for the inventory gets a schema refusal
       // and spends another turn guessing (`cf5a22e4` did exactly that on its fifth call). The reading lives in
       // `stardew_look_up`, and naming it here is the whole correction - no argument, no alias, no second spelling. The

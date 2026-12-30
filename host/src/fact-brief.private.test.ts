@@ -2114,13 +2114,27 @@ test("evidence_cut_keeps_the_decision_fields: the fields a reader acts on surviv
     "farm_name=Meadow;save_id=xyzzy;difficulty=normal;money=1200;total_money_earned=4000;deepest_mine_level=5;" +
     "days_played=13;friendship_best=4";
 
+  const contractsSource = hostSource("extensions/stardew/stardew-completion-contracts.ts");
+  const constantArrays = new Map<string, string>();
+  for (const match of contractsSource.matchAll(
+    /const\s+([A-Z][A-Z0-9_]*)\s*(?::[^=]+)?=\s*(?:Object\.freeze\()?\s*\[(?<body>[^\]]*)\]/gu,
+  ))
+    constantArrays.set(match[1] ?? "", match.groups?.body ?? "");
+  const evidenceFieldNamesIn = (list: string, seen: ReadonlySet<string> = new Set<string>()): readonly string[] =>
+    [...list.matchAll(/"([a-zA-Z0-9_.]+)"|\.\.\.([A-Z][A-Z0-9_]*)/gu)].flatMap((token) => {
+      const literal = token[1];
+      if (literal !== undefined) return [literal];
+      const name = token[2] ?? "";
+      if (seen.has(name)) throw new Error(`declaredCompletionEvidence spread cycle through ${name}`);
+      const body = constantArrays.get(name);
+      if (body === undefined) throw new Error(`declaredCompletionEvidence spreads unknown constant ${name}`);
+      return evidenceFieldNamesIn(body, new Set([...seen, name]));
+    });
   const declared = [
-    ...hostSource("extensions/stardew/stardew-completion-contracts.ts").matchAll(
-      /declaredCompletionEvidence\(\s*[A-Za-z_.]+,\s*\[(?<list>[^\]]*)\]/gu,
-    ),
-  ].map((match) => [...(match.groups?.list ?? "").matchAll(/"([a-zA-Z0-9_.]+)"/gu)].map((name) => name[1] ?? ""));
+    ...contractsSource.matchAll(/declaredCompletionEvidence\(\s*[A-Za-z_.]+,\s*\[(?<list>[^\]]*)\]/gu),
+  ].map((match) => evidenceFieldNamesIn(match.groups?.list ?? ""));
   assert.ok(
-    declared.length > 0,
+    declared.length > 0 && declared.every((fields) => fields.length > 0),
     "the Host's own evidence declarations are the population, or this gate examines nothing",
   );
 

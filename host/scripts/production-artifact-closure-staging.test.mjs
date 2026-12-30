@@ -85,7 +85,7 @@ async function fixture() {
   const root = await mkdtemp(join(tmpdir(), "gb-closure-cache-"));
   const repositoryRoot = join(root, "repo");
   await mkdir(join(repositoryRoot, "host"), { recursive: true });
-  await writeFile(join(repositoryRoot, "pnpm-workspace.yaml"), "packages:\n  - host\n");
+  await writeFile(join(repositoryRoot, "pnpm-workspace.yaml"), "packages:\n  - packages/*\n  - host\n");
   await writeFile(join(repositoryRoot, "pnpm-lock.yaml"), "lockfileVersion: '9.0'\n");
   await writeFile(join(repositoryRoot, "package.json"), `${JSON.stringify({ name: "fixture-root", private: true })}\n`);
   await writeFile(join(repositoryRoot, "host", "package.json"),

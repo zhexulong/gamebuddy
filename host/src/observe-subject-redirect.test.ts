@@ -19,7 +19,7 @@ test("the_observe_tool_says_where_a_subject_is_read_and_the_name_it_says_exists"
   const names = observationToolNames();
   const observe = names.get("stardew_observe");
   assert.ok(observe !== undefined, "stardew_observe is published by this factory");
-  assert.match(observe, /takes no `subject`/u, "it names the argument a model reaches for and does not have");
+  assert.match(observe, /No `subject` arg/u, "it names the argument a model reaches for and does not have");
   assert.match(observe, /`stardew_look_up`/u, "and the tool that reads it");
   // THE NAME IS NOT TRUSTED: a sentence pointing at a tool nobody publishes is a second false friend.
   assert.ok(names.has("stardew_look_up"), "the tool the sentence names is one this surface really publishes");

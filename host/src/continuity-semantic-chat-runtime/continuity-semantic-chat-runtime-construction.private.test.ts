@@ -33,7 +33,7 @@ import {
   resolveCompanionLocale,
 } from "../settings/player-preference-store.js";
 import { prepareExactChatRuntimeConstruction } from "./continuity-semantic-chat-runtime-construction.internal.js";
-import { validateWorldBook, writeWorldBook } from "../worldbook.js";
+import { isWorldBookSurfaceVisible, validateWorldBook, writeWorldBook } from "../worldbook.js";
 import { TavernArtifactStore } from "../tavern/artifact-store.js";
 import { resolveTavernPaths, tavernRevisionPath } from "../tavern/tavern-paths.js";
 import { validateTavernArtifact } from "../tavern/types.js";
@@ -724,10 +724,27 @@ test("Chat construction materializes the companion's own world book (always-on c
   assert.ok(repoRoot !== undefined, "the reviewed card must be findable from the test cwd");
   const bookPath = resolvePath(repoRoot, "assets/tavern/presets/default-companion/worldbook.json");
   const book = await readWorldBook(bookPath);
-  const constantEntry = book.entries.find((entry) => entry.constant === true);
-  const keywordEntry = book.entries.find((entry) => entry.constant !== true);
-  assert.ok(constantEntry !== undefined && keywordEntry !== undefined, "the reviewed card has both kinds of entry");
-  const value = await fixture({ ownWorldBookPath: bookPath });
+  const gameConstantEntry = book.entries.find((entry) => entry.constant === true && entry.surface === "game");
+  const keywordEntry = book.entries.find(
+    (entry) => entry.constant !== true && isWorldBookSurfaceVisible(entry.surface, "chat"),
+  );
+  assert.ok(
+    gameConstantEntry !== undefined && keywordEntry !== undefined,
+    "the reviewed card has a Game-only constant entry and a Chat-visible keyword-gated entry",
+  );
+  const constantEntry = {
+    entryId: "wb-entry-chat-probe",
+    title: "CHAT-CONSTANT: 聊天常驻条目",
+    content: "SENTINEL-CHAT-CONSTANT: 两位老朋友在农场门口并肩坐着，天色慢慢暗下来。",
+    scope: "setting" as const,
+    provenance: "authored" as const,
+    tokenBudget: "small" as const,
+    constant: true,
+  };
+  const probeRoot = await canonicalTestRoot("chat-runtime-own-book-");
+  const probeBookPath = join(probeRoot, "worldbook.json");
+  await writeWorldBook(probeBookPath, validateWorldBook({ ...book, entries: [...book.entries, constantEntry] }));
+  const value = await fixture({ ownWorldBookPath: probeBookPath });
   let prepared: Awaited<ReturnType<typeof prepareExactChatRuntimeConstruction>> | undefined;
   try {
     prepared = await value.binding.executeWithBinding((token) =>
@@ -742,6 +759,11 @@ test("Chat construction materializes the companion's own world book (always-on c
     const catalog = await prepared.materializeDesiredStableContextForPiSession("pi_session_own_book");
     const materialized = catalog.stableSources.map((source) => source.content).join("\n");
     assert.doesNotMatch(materialized, /\{\{/u, "the book's macros are rendered into the materialization");
+    assert.equal(
+      materialized.includes(gameConstantEntry.content.slice(0, 12)),
+      false,
+      "the Game-only always-on entry stays out of the Chat materialization",
+    );
     assert.equal(
       materialized.includes(
         renderWorldBookText(constantEntry.content, {
@@ -764,6 +786,7 @@ test("Chat construction materializes the companion's own world book (always-on c
   } finally {
     await value.binding.close();
     await releaseConstructionAndFixture(prepared, value);
+    await rm(probeRoot, { recursive: true, force: true });
   }
 });
 

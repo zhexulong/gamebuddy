@@ -1266,7 +1266,11 @@ test("the plan tool hands its compiled program to the one submission path a mode
     /name: "stardew_submit_action_program"/u,
     "the retired program tool is not mounted again",
   );
-  assert.match(source, /const submitted = await submitProgram\(\{\s*programId,\s*nodes,/u);
+  assert.match(
+    source,
+    /const submitted = await submitProgram\(\s*buildPlanSubmitRequest\(programId, nodes, effectivePriority, clearPathKinds\),?\s*\);/u,
+    "the plan tool submits the compiled program's own id and nodes through the one submission path",
+  );
   // The plan is compiled and submitted in the same call, inside the same frozen closure the raw program tool used to be
   // mounted in; the plan tool is now the first and only definition there.
   assert.match(
@@ -1549,10 +1553,15 @@ const L34_RESOLVED_FROM_OBSERVATION = Object.freeze([
 ]);
 
 test("planReadingsNote compacts repeated per-node observation readings while keeping exact counts, nodes and tiles", () => {
+  const expectedReadings = ["cut_weeds.slot", "cut_weeds.expectedTargetId"] as const;
   const beforeBytes = L34_RESOLVED_FROM_OBSERVATION.reduce((total, line) => total + line.length, 0);
   const compacted = compactPlanReadings(L34_RESOLVED_FROM_OBSERVATION);
-  assert.equal(compacted.length, 2, `sixteen entries are two reading summaries: ${compacted.join("\n")}`);
-  for (const reading of ["cut_weeds.slot", "cut_weeds.expectedTargetId"]) {
+  assert.equal(
+    compacted.length,
+    expectedReadings.length,
+    `sixteen entries are two reading summaries: ${compacted.join("\n")}`,
+  );
+  for (const reading of expectedReadings) {
     const summary = compacted.find((line) => line.includes(`resolved_from_observation=${reading};`));
     assert.ok(summary, `the compacted readings keep the ${reading} spelling: ${compacted.join("\n")}`);
     assert.match(summary, /^n01-n08:resolved_from_observation=/u, `the node range is preserved: ${summary}`);

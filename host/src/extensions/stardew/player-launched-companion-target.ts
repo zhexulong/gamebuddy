@@ -134,15 +134,16 @@ export function createPlayerLaunchedCompanionTarget(
     throw new Error("player_launched_operational_gate_nonce_invalid");
   const sessionRoot = resolve(options.sessionRoot);
   const active = new Map<string, ActiveRecord>();
+  const materializerOptions = {
+    ...(options.operationalGate === undefined
+      ? {}
+      : { gameOperationalGateNonceSha256: options.operationalGate.nonceSha256 }),
+    ...(options.gameSpeechSink === undefined ? {} : { gameSpeechSink: options.gameSpeechSink }),
+  };
   const materializer = createStardewOwnedFarmhandGameSessionMaterializer(
     options.manifest,
     options.game,
-    Object.freeze({
-      ...(options.operationalGate === undefined
-        ? {}
-        : { gameOperationalGateNonceSha256: options.operationalGate.nonceSha256 }),
-      ...(options.gameSpeechSink === undefined ? {} : { gameSpeechSink: options.gameSpeechSink }),
-    }),
+    Object.keys(materializerOptions).length === 0 ? undefined : Object.freeze(materializerOptions),
   );
   type OperationalWaiter = Readonly<{
     resolve(runtime: PlayerLaunchedOperationalGateRuntime): void;

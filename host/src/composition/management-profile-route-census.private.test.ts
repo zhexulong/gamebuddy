@@ -117,6 +117,7 @@ async function withProductionSurface(run: (origin: string) => Promise<void>): Pr
     // service that answers them (tavern_management_composition_unavailable). The census asks whether EVERY advertised route
     // is answered, so the fixture supplies what the composition requires - this is the option it was missing.
     presetManagementService: unusedService,
+    voiceProviderService: unusedService,
   } as unknown as ServerOptions;
   const server = await startTavernManagementDialogueWebServer(options);
   try {

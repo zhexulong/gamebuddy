@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { lstat, mkdir, open, readdir, realpath, rename, rm, writeFile } from "node:fs/promises";
+import { realpath as nodeRealpath } from "node:fs";
+import { lstat, mkdir, open, readdir, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, relative, resolve, sep } from "node:path";
 import { assertNever } from "./assert-never.js";
 
@@ -495,9 +496,22 @@ async function verifyLeaf(path: string): Promise<void> {
 async function verifyPhysicalPath(path: string): Promise<void> {
   // lstat rejects ordinary symlinks. realpath adds the Windows junction/
   // reparse-point check: a path whose directory entry resolves elsewhere is
-  // not accepted, even when Node reports it as a directory.
+  // not accepted, even when Node reports it as a directory. The callback
+  // implementation keeps the caller's spelling for ordinary components on
+  // Windows (including 8.3 short aliases such as RUNNER~1), while the
+  // fs/promises variant expands them to long names and would refuse a valid
+  // path as if it had moved.
   const physical = await realpath(path);
   if (!samePhysicalPath(path, physical)) throw new Error("unsafe_path_boundary");
+}
+
+function realpath(path: string): Promise<string> {
+  return new Promise((resolvePath, rejectPath) => {
+    nodeRealpath(path, (error, resolvedPath) => {
+      if (error !== null) rejectPath(error);
+      else resolvePath(resolvedPath);
+    });
+  });
 }
 
 function samePhysicalPath(left: string, right: string): boolean {

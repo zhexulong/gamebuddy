@@ -623,13 +623,11 @@ function takeTreeSample(rootPid) {
 
 function probeReadyUrl(url) {
   return new Promise((resolvePromise) => {
-    let parsed;
-    try {
-      parsed = new URL(url);
-    } catch {
+    if (!URL.canParse(url)) {
       resolvePromise(false);
       return;
     }
+    const parsed = new URL(url);
     const client = parsed.protocol === "https:" ? https : parsed.protocol === "http:" ? http : null;
     if (client === null) {
       resolvePromise(false);

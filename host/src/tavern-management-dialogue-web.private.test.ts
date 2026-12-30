@@ -1839,6 +1839,19 @@ test("management handler exposes the Host-owned Voice preference read and consen
     micConsent: "undecided",
     micDecidedAtMs: null,
     persona: null,
+    pttHotkey: null,
+    transcriptDeliveryMode: "auto_submit",
+    vadMode: "silero",
+    vadSensitivity: 0.5,
+    vadHangoverMs: 320,
+    bargeInEnabled: true,
+    bargeInSensitivity: 0.5,
+    asrLocale: null,
+    outputVolume: 1,
+    speechSpeed: 1,
+    speechPitch: 1,
+    stripActionBeats: true,
+    gameSurfaceTtsEnabled: true,
   });
   const missingCsrf = await run(
     request(
@@ -1878,6 +1891,19 @@ test("management handler exposes the Host-owned Voice preference read and consen
     micConsent: "undecided",
     micDecidedAtMs: null,
     persona: null,
+    pttHotkey: null,
+    transcriptDeliveryMode: "auto_submit",
+    vadMode: "silero",
+    vadSensitivity: 0.5,
+    vadHangoverMs: 320,
+    bargeInEnabled: true,
+    bargeInSensitivity: 0.5,
+    asrLocale: null,
+    outputVolume: 1,
+    speechSpeed: 1,
+    speechPitch: 1,
+    stripActionBeats: true,
+    gameSurfaceTtsEnabled: true,
   });
   await handler.close();
   assert.equal(recorder.closes, 1);

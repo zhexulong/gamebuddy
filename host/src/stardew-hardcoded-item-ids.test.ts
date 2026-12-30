@@ -344,6 +344,12 @@ const EXEMPTIONS: readonly Exemption[] = Object.freeze([
     reason: "declarative scenario fixture kit provisioning; anchored by PairedCompanionFixtureRegistrationTests",
   }),
   Object.freeze({
+    file: "integrations/stardew/RecipeContainerAccess.cs",
+    literal: "(BC)208",
+    reason:
+      'vanilla engine Workbench big-craftable identity (`Workbench(position)` calls base(position, "208") with TypeDefinitionId "(BC)"); placed-workbench fallback beside the runtime Workbench type check',
+  }),
+  Object.freeze({
     file: "integrations/stardew/farmhandexecutioncontroller.buildfarmbuildingactions.cs",
     literal: "(O)590",
     reason: "engine-special item or single Mod handler switch; anchored by its own handler tests",

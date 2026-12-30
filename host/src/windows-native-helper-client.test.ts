@@ -83,7 +83,7 @@ async function expectHelperError(operation: () => Promise<unknown>, code: string
   return caught;
 }
 
-test("version reports v1 schema, 0.4.0, static CRT and all 14 commands", async () => {
+test("version reports v1 schema, 0.4.0, static CRT and all 16 commands", async () => {
   const version = await client.version();
   assert.equal(version.ok, true);
   assert.equal(version.schema, "gamebuddy-win-helper/v1");
@@ -105,6 +105,8 @@ test("version reports v1 schema, 0.4.0, static CRT and all 14 commands", async (
     "af-unix-fixture",
     "job-runner",
     "reparse-inspector",
+    "voice-capture",
+    "voice-playback",
   ]);
 });
 
@@ -215,6 +217,17 @@ test("lockProbe acquires a free temp file", async () => {
 test("ensureOwner reports already_owned on temp dir and not_directory on file", async () => {
   const dir = makeTempDir("gb-helper-owner-");
   try {
+    // An elevated Windows token creates new directories owned by BUILTIN\\Administrators rather
+    // than by the token user, so on such hosts the temp dir is not "already_owned" until repair
+    // moves the owner to the current user. Normalize ownership first, then assert the idempotent
+    // already_owned answer on the now-owned directory.
+    const normalized = await client.ensureOwner(dir, { repair: true });
+    assert.equal(normalized.ok, true);
+    assert.equal(normalized.path, dir);
+    assert.ok(
+      normalized.status === "already_owned" || normalized.status === "repaired",
+      `expected already_owned or repaired after ownership normalization, got ${normalized.status}`,
+    );
     const owned = await client.ensureOwner(dir);
     assert.equal(owned.ok, true);
     assert.equal(owned.path, dir);

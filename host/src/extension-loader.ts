@@ -1,4 +1,5 @@
-import { lstat, readdir, realpath } from "node:fs/promises";
+import { realpath as nodeRealpath } from "node:fs";
+import { lstat, readdir } from "node:fs/promises";
 import { basename, isAbsolute, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -94,6 +95,15 @@ export type ExtensionHostRegistrationResult = Readonly<{
   loaded: readonly string[];
   rejected: readonly RejectedExtension[];
 }>;
+
+function realpath(path: string): Promise<string> {
+  return new Promise((resolvePath, rejectPath) => {
+    nodeRealpath(path, (error, resolvedPath) => {
+      if (error !== null) rejectPath(error);
+      else resolvePath(resolvedPath);
+    });
+  });
+}
 
 /**
  * Discovers, verifies, and registers optional extension host bindings from a single

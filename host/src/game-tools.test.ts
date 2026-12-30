@@ -2329,7 +2329,7 @@ test("stardew_observe answers the rectangle it was given, and stops re-appending
   const description = tools.find((tool) => tool.name === "stardew_observe")?.description ?? "";
   assert.match(
     description,
-    /no-argument call states the whole world/u,
+    /No args returns[^.]*whole `<world-state>`/u,
     `the description says which call still states the world: ${description}`,
   );
   // The rows of the world block are NOT printed beside the selection's rows: a twig outside the rectangle never appears.
@@ -3087,7 +3087,7 @@ test("stardew_observe and stardew_look_up descriptions route map-wide questions 
   const { tools } = selectionIntegration();
   const observeDescription = tools.find((tool) => tool.name === "stardew_observe")?.description ?? "";
   const lookupDescription = tools.find((tool) => tool.name === "stardew_look_up")?.description ?? "";
-  assert.match(observeDescription, /not a map-wide search/u);
+  assert.match(observeDescription, /Not (?:a )?map-wide search: use `stardew_look_up`/u);
   assert.match(observeDescription, /stardew_look_up/u);
   assert.match(lookupDescription, /`shops`/u);
   assert.match(lookupDescription, /`players`/u);

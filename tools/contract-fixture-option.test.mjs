@@ -50,7 +50,7 @@ function moveToTileContract(fixture) {
       discovery: {
         none: "the move_to_tile declaration names no targetFamily; its fixture override arms the open Farm ladder world",
       },
-      args: { x: 52, y: 16, clearPathWeeds: false, maxPathClears: 1 },
+      args: { x: 52, y: 16, clearPathWeeds: false, maxPathClears: 1, clearPathKinds: "weed,stone,twig" },
       ...(fixture === undefined ? {} : { fixture }),
     },
     { surface, protocolControls },
