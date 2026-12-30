@@ -847,6 +847,11 @@
       "area": "tools",
       "guard": "must print `examined 0` and exit 2 when the index names no file in its scope",
       "because": "tools/check-unreported-catch.test.mjs enumerates a committed source tree it scans and reports the same green over nine hundred members as over none: a filter or a root that moved is indistinguishable from a clean run. The census sees the population and the gate has no zero branch."
+    },
+    {
+      "gate": "gates/product/check-world-facts-population.mjs",
+      "class": "unmeasurable",
+      "because": "loads the compiled host/dist-test fact-brief artifact and probes synthetic receipt fixtures; a missing artifact fails existsSync/load loudly rather than passing over zero cases"
     }
   ]
 }

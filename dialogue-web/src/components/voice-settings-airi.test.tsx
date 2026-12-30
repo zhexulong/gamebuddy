@@ -19,7 +19,7 @@ import { validateProviderBaseUrl, VoiceProvidersSettingsSection } from "./VoiceP
 const en = messages("en");
 const zh = messages("zh-CN");
 
-test("hotkey validator and formatter enforce modifier/function-key rules and reject reserved combos", () => {
+void test("hotkey validator and formatter enforce modifier/function-key rules and reject reserved combos", () => {
   assert.deepEqual(validatePttHotkey("Ctrl+Shift+Space"), { ok: true, hotkey: "Ctrl+Shift+Space" });
   assert.deepEqual(validatePttHotkey("Alt+V"), { ok: true, hotkey: "Alt+V" });
   assert.deepEqual(validatePttHotkey("F9"), { ok: true, hotkey: "F9" });
@@ -41,7 +41,7 @@ test("hotkey validator and formatter enforce modifier/function-key rules and rej
   );
 });
 
-test("voice preference and provider API validators accept additive tuning fields and reject malformed payloads", () => {
+void test("voice preference and provider API validators accept additive tuning fields and reject malformed payloads", () => {
   const pref = validateVoicePreference({
     revision: 4,
     disclosureVersion: "mimo-cloud-tts-v1",
@@ -122,7 +122,7 @@ test("voice preference and provider API validators accept additive tuning fields
   });
 });
 
-test("provider URL guard requires HTTPS on public hosts and explicit opt-in on loopback HTTP", () => {
+void test("provider URL guard requires HTTPS on public hosts and explicit opt-in on loopback HTTP", () => {
   assert.equal(validateProviderBaseUrl("https://api.example.com/v1", false), null);
   assert.equal(validateProviderBaseUrl("http://api.example.com/v1", true), "https_required");
   assert.equal(validateProviderBaseUrl("http://127.0.0.1:8880/v1", false), "loopback_opt_in_required");
@@ -130,7 +130,7 @@ test("provider URL guard requires HTTPS on public hosts and explicit opt-in on l
   assert.equal(validateProviderBaseUrl("http://localhost:8000/v1", true), null);
 });
 
-test("zero cold-start getUserMedia, consent/loopback refusal, and clean teardown on stop", async () => {
+void test("zero cold-start getUserMedia, consent/loopback refusal, and clean teardown on stop", async () => {
   let getUserMediaCalls = 0;
   let trackStopped = 0;
   let contextClosed = 0;
@@ -193,7 +193,7 @@ test("zero cold-start getUserMedia, consent/loopback refusal, and clean teardown
   assert.equal(contextClosed, 1);
 });
 
-test("VoiceSettingsPanel renders all 4 AIRI groups and explicit key != consent notice without cold-start capture", () => {
+void test("VoiceSettingsPanel renders all 4 AIRI groups and explicit key != consent notice without cold-start capture", () => {
   const html = renderToStaticMarkup(
     <VoiceSettingsPanel
       voiceView={{
@@ -266,7 +266,7 @@ test("VoiceSettingsPanel renders all 4 AIRI groups and explicit key != consent n
   assert.match(zhProviders, /BYOK/);
 });
 
-test("playback volume clamping, offline test chime, and dynamic VAD option update", async () => {
+void test("playback volume clamping, offline test chime, and dynamic VAD option update", async () => {
   assert.equal(clampOutputVolume(-1), 0);
   assert.equal(clampOutputVolume(2), 1);
   assert.equal(clampOutputVolume(0.4), 0.4);

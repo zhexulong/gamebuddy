@@ -10,7 +10,13 @@ const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 const requireFromDialogueWeb = createRequire(join(REPO_ROOT, "dialogue-web", "package.json"));
 
 test("D8 real desktop Memory & SharedPremises E2E drives create, edit, lock, pause, reload, archive, and backup export against real Host", async (t) => {
-  const { chromium } = requireFromDialogueWeb("playwright");
+  let chromium;
+  try {
+    ({ chromium } = requireFromDialogueWeb("playwright"));
+  } catch {
+    t.skip("Playwright package not installed in this environment");
+    return;
+  }
   if (!existsSync(chromium.executablePath())) {
     t.skip("Playwright Chromium executable not installed in this environment");
     return;

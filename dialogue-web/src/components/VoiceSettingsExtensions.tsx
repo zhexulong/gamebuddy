@@ -35,7 +35,6 @@ export type VoiceSettingsPanelProps = Readonly<{
 export function VoiceSettingsExtendedSections({
   voiceView,
   labels,
-  onMicAction,
   openMicEnabled,
   onOpenMicToggle,
   onUpdateSettings,
