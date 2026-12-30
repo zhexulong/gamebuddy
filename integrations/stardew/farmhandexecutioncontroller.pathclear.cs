@@ -76,7 +76,8 @@ internal sealed partial class ExecutionManager
         string? CutRequestId = null,
         PathClearStep? Cut = null,
         LocalApproachSpec? Approach = null,
-        int ChargedStaminaSpent = 0);
+        int ChargedStaminaSpent = 0,
+        IReadOnlyList<(int X, int Y)>? ApproachTiles = null);
 
     private PathClearLeg? pendingPathClear;
     private PathClearanceSettings pathClearanceSettings = PathClearancePolicy.DefaultSettings;
@@ -109,7 +110,10 @@ internal sealed partial class ExecutionManager
         this.pendingPathClear = null;
     }
 
-    private StardewBodyController.PathClearance? ResolvePathClearanceFor(Vector2 target, int chargedStaminaSpent) =>
+    private StardewBodyController.PathClearance? ResolvePathClearanceFor(
+        Vector2 target,
+        int chargedStaminaSpent,
+        IReadOnlyList<(int X, int Y)>? approachTiles = null) =>
         this.controller.ResolvePathClearance(
             Game1.player,
             target,
@@ -117,7 +121,8 @@ internal sealed partial class ExecutionManager
             settings: this.pathClearanceSettings,
             chargedStaminaSpent: chargedStaminaSpent,
             actionAdvertisedFor: this.PathClearActionAdvertised,
-            toolAvailableFor: actionId => ResolveDeclaredTool(Game1.player.Items, actionId).RefusalCode is null);
+            toolAvailableFor: actionId => ResolveDeclaredTool(Game1.player.Items, actionId).RefusalCode is null,
+            approachTiles: approachTiles);
 
     /// <summary>The evidence word for a leg, so the receipt and the refusal spell it the one way.</summary>
     private static string PathClearLegWord(PathClearLegKind kind) => kind == PathClearLegKind.Approach ? "approach" : "walk";
@@ -130,17 +135,103 @@ internal sealed partial class ExecutionManager
     /// The walk itself still runs, and the refusal it eventually gives names the blocker and its price exactly as it always
     /// did.
     /// </summary>
-    private bool ArmPathClearance(LocalMoveSpec specification, PathClearLegKind kind, int budget, out string? evidence)
+    private bool ArmPathClearance(
+        LocalMoveSpec specification,
+        PathClearLegKind kind,
+        int budget,
+        out string? evidence,
+        IReadOnlyList<(int X, int Y)>? approachTiles = null)
     {
         evidence = null;
         if (budget <= 0)
             return false;
-        if (this.ResolvePathClearanceFor(specification.TargetTile, chargedStaminaSpent: 0) is not { } clearance)
+        if (this.ResolvePathClearanceFor(specification.TargetTile, chargedStaminaSpent: 0, approachTiles) is not { } clearance)
             return false;
-        this.pendingPathClear = new PathClearLeg(specification, kind, CutsSoFar: 0, Budget: budget);
+        this.pendingPathClear = new PathClearLeg(specification, kind, CutsSoFar: 0, Budget: budget, ApproachTiles: approachTiles);
         evidence = $"path_clear=body;path_clear_leg={PathClearLegWord(kind)};clear_chain_steps={clearance.Chain.Count};clear_chain_permitted={clearance.Chain.Count(step => step.Decision.Permitted)};max_path_clears={budget}"
             + (clearance.Evidence is { Length: > 0 } chain ? $";{chain}" : string.Empty);
         return true;
+    }
+
+    private bool CanStartImmediatePathClear(
+        LocalMoveSpec specification,
+        PathClearLegKind kind,
+        int remainingBudget,
+        int chargedStaminaSpent,
+        IReadOnlyList<(int X, int Y)>? approachTiles,
+        out StardewBodyController.PathClearance? clearance)
+    {
+        clearance = null;
+        if (remainingBudget <= 0)
+            return false;
+        if (this.ResolvePathClearanceFor(specification.TargetTile, chargedStaminaSpent, approachTiles) is not { } resolved)
+            return false;
+        if (resolved.FirstStep is not { Reachable: true, ApproachTile: { } approachTile })
+            return false;
+        if ((int)Game1.player.Tile.X != approachTile.X || (int)Game1.player.Tile.Y != approachTile.Y)
+            return false;
+        PathClearancePolicy.PathClearanceWalk plan = PathClearancePolicy.PlanChain(resolved.Chain, remainingBudget);
+        if (plan.Clears.Count == 0)
+            return false;
+        PathClearStep step = plan.Clears[0];
+        Vector2 protectedTarget = kind == PathClearLegKind.Approach
+            ? specification.RequestedTile ?? specification.TargetTile
+            : specification.TargetTile;
+        if (kind == PathClearLegKind.Approach
+            && step.X == (int)protectedTarget.X
+            && step.Y == (int)protectedTarget.Y)
+            return false;
+        clearance = resolved;
+        return true;
+    }
+
+    private bool TryStartImmediatePathClear(
+        LocalMoveSpec specification,
+        PathClearLegKind kind,
+        int budget,
+        out LocalExecutionReceipt? receipt)
+    {
+        receipt = null;
+        if (!this.CanStartImmediatePathClear(specification, kind, budget, chargedStaminaSpent: 0, approachTiles: null, out StardewBodyController.PathClearance? clearance))
+            return false;
+        string initialEvidence = $"route_revision={specification.RouteRevision};requested={FormatTile(specification.TargetTile)};clear_step_approach=true;already_in_reach=true;path_clear=body;path_clear_leg={PathClearLegWord(kind)};clear_chain_steps={clearance!.Chain.Count};clear_chain_permitted={clearance.Chain.Count(step => step.Decision.Permitted)};max_path_clears={budget}"
+            + (clearance.Evidence is { Length: > 0 } chain ? $";{chain}" : string.Empty);
+        this.slots.Active.Clear();
+        this.pendingPathClear = new PathClearLeg(specification, kind, CutsSoFar: 0, Budget: budget);
+        this.TryContinuePathClear(specification, ExecutionState.Failed, PathClearancePolicy.RefusalCode, initialEvidence);
+        if (!this.receiptsByRequestId.TryGetValue(specification.RequestId, out receipt))
+            receipt = this.RememberTerminal(specification.RequestId, specification.ExecutionId, ExecutionState.Accepted, "accepted", $"{initialEvidence};path_clear_immediate=true");
+        return true;
+    }
+
+    private bool TryStartImmediateToolApproach(
+        LocalMoveSpec towardsTarget,
+        IReadOnlyList<(int X, int Y)> approachTiles,
+        LocalApproachSpec approach,
+        bool reaimContinuation,
+        out LocalExecutionReceipt? receipt)
+    {
+        receipt = null;
+        if (!this.CanStartImmediatePathClear(towardsTarget, PathClearLegKind.Approach, PathClearancePolicy.MaximumClears, chargedStaminaSpent: 0, approachTiles, out StardewBodyController.PathClearance? clearance)
+            || clearance!.GoalTile is not { } clearGoal)
+            return false;
+        LocalMoveSpec clearingLeg = towardsTarget with
+        {
+            TargetTile = new Vector2(clearGoal.X, clearGoal.Y),
+            AllowAdjacentArrival = false,
+            RequestedTile = towardsTarget.TargetTile,
+        };
+        string initialEvidence = $"location={approach.Location};target={approach.ExpectedTargetId};tile={(int)towardsTarget.TargetTile.X},{(int)towardsTarget.TargetTile.Y};reach=1;approach=clear_step;clear_step_approach=true;already_in_reach=true;path_clear=body;path_clear_leg=approach;clear_chain_steps={clearance.Chain.Count};clear_chain_permitted={clearance.Chain.Count(step => step.Decision.Permitted)};max_path_clears={PathClearancePolicy.MaximumClears}"
+            + (clearance.Evidence is { Length: > 0 } chain ? $";{chain}" : string.Empty);
+        this.slots.ToolApproach.Clear();
+        this.slots.Active.Clear();
+        this.pendingPathClear = new PathClearLeg(clearingLeg, PathClearLegKind.Approach, CutsSoFar: 0, Budget: PathClearancePolicy.MaximumClears, Approach: approach, ApproachTiles: approachTiles);
+        this.TryContinuePathClear(clearingLeg, ExecutionState.Failed, PathClearancePolicy.RefusalCode, initialEvidence);
+        if (!this.receiptsByRequestId.TryGetValue(towardsTarget.RequestId, out receipt) && !reaimContinuation)
+            receipt = this.RememberTerminal(towardsTarget.RequestId, towardsTarget.ExecutionId, ExecutionState.Accepted, "accepted", $"{initialEvidence};path_clear_immediate=true");
+        if (receipt is null && this.receiptsByRequestId.TryGetValue(towardsTarget.RequestId, out LocalExecutionReceipt? existing))
+            receipt = existing;
+        return receipt is not null;
     }
 
     /// <summary>Whether this session can dispatch the clearing action a resolved step names.</summary>
@@ -212,7 +303,7 @@ internal sealed partial class ExecutionManager
             return true;
         }
 
-        if (this.ResolvePathClearanceFor(leg.Walk.TargetTile, leg.ChargedStaminaSpent) is not { } clearance)
+        if (this.ResolvePathClearanceFor(leg.Walk.TargetTile, leg.ChargedStaminaSpent, leg.ApproachTiles) is not { } clearance)
         {
             // No search at all means nothing priced this route, so the walk's own refusal is the whole answer.
             this.pendingPathClear = null;
@@ -406,12 +497,27 @@ internal sealed partial class ExecutionManager
         }
 
         if (reasonCode == StardewBodyController.NoNativePathReasonCode
-            && this.controller.TryStartClearApproach(resumed, Game1.player, this.tick, out string? clearEvidence)
+            && this.controller.TryStartClearApproach(resumed, Game1.player, this.tick, leg.ApproachTiles, out string? clearEvidence, out _)
             && clearEvidence is not null)
         {
             this.pendingPathClear = leg with { CutRequestId = null };
             this.PublishPathClearHop(leg, step, cutRequestId, $"resumed=true;clear_step_approach=true;{clearEvidence}", arrivalEvidence);
             return;
+        }
+
+        if (reasonCode == StardewBodyController.NoNativePathReasonCode
+            && this.CanStartImmediatePathClear(resumed, leg.Kind, leg.Budget - leg.CutsSoFar, leg.ChargedStaminaSpent, leg.ApproachTiles, out _))
+        {
+            this.slots.Active.Clear();
+            LocalApproachSpec? parkedApproach = leg.Approach;
+            if (leg.Kind == PathClearLegKind.Approach && this.activeToolApproach is { } waiting && waiting.ExecutionId == resumed.ExecutionId)
+            {
+                this.slots.ToolApproach.Clear();
+                parkedApproach = waiting;
+            }
+            this.pendingPathClear = leg with { Walk = resumed, CutRequestId = null, Approach = parkedApproach };
+            if (this.TryContinuePathClear(resumed, ExecutionState.Failed, PathClearancePolicy.RefusalCode, $"{(step is null ? string.Empty : $"cut={step.Describe()};")}cut_request={cutRequestId};resumed=immediate_clear"))
+                return;
         }
 
         this.AbandonPathClearLeg(leg);

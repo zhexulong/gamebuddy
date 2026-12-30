@@ -221,6 +221,14 @@ internal sealed partial class ExecutionManager
                 return this.RememberTerminal(requestId, executionId, ExecutionState.Accepted, "accepted", clearAcceptedEvidence);
             }
 
+            if (reasonCode == StardewBodyController.NoNativePathReasonCode
+                && pathClearBudget > 0
+                && this.TryStartImmediatePathClear(specification, ExecutionManager.PathClearLegKind.Walk, pathClearBudget, out LocalExecutionReceipt? immediateReceipt)
+                && immediateReceipt is not null)
+            {
+                return immediateReceipt;
+            }
+
             this.slots.Active.Clear();
             return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, reasonCode, startEvidence, hint: startHint);
         }

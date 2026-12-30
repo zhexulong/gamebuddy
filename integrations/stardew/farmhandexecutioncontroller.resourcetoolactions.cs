@@ -2074,13 +2074,17 @@ internal sealed partial class ExecutionManager
                 this.slots.ToolApproach.Assign(new LocalApproachSpec(executionId, requestId, actionId, location.NameOrUniqueName, anchor.X, anchor.Y, expectedTargetId, onArrival, this.revision, requestedDeadlineMs, resolveLiveTargetTile, reaimCount));
                 this.slots.Active.Assign(towardsTarget);
                 LocalMoveSpec clearingLeg = towardsTarget with { TargetTile = new Vector2(clearGoal.X, clearGoal.Y), AllowAdjacentArrival = false, RequestedTile = new Vector2(anchor.X, anchor.Y) };
-                string chained = this.ArmPathClearance(clearingLeg, PathClearLegKind.Approach, PathClearancePolicy.MaximumClears, out string? armed)
+                string chained = this.ArmPathClearance(clearingLeg, PathClearLegKind.Approach, PathClearancePolicy.MaximumClears, out string? armed, approachTiles)
                     ? armed!
                     : $"path_clear=unarmed;path_clear_leg={PathClearLegWord(PathClearLegKind.Approach)}";
                 if (reaimContinuation)
                     return this.receiptsByRequestId[requestId];
                 return this.RememberTerminal(requestId, executionId, ExecutionState.Accepted, "accepted", $"location={location.NameOrUniqueName};target={expectedTargetId};tile={anchor.X},{anchor.Y};reach=1;approach=clear_step;clear_step_approach=true;{clearStep};{chained}");
             }
+
+            LocalApproachSpec immediateApproach = new(executionId, requestId, actionId, location.NameOrUniqueName, anchor.X, anchor.Y, expectedTargetId, onArrival, this.revision, requestedDeadlineMs, resolveLiveTargetTile, reaimCount);
+            if (approachTiles.Count > 0 && this.TryStartImmediateToolApproach(towardsTarget, approachTiles, immediateApproach, reaimContinuation, out LocalExecutionReceipt? immediateReceipt) && immediateReceipt is not null)
+                return immediateReceipt;
 
             (string refusalCode, string refusalEvidence, string refusalHint) = DescribeNoReachableApproach(
                 anchor, actor, isStandable, footprint, noStandingTileCodePrefix, location, Game1.player, stance);

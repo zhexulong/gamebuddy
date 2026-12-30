@@ -550,6 +550,56 @@ public sealed class PathClearChainContinuationTests
     }
 
     /// <summary>
+    /// THE SPAWN-POCKET CASE (`already_in_reach`). When the actor is ALREADY standing directly beside a permitted blocker
+    /// (`ActorX == BlockerX - 1`, `clear_step_walk=none;already_in_reach=true`), `move_to_tile` must immediately mint
+    /// the clearing action and walk on once it lands — unless `clearPathKinds` excludes that occupant kind.
+    /// </summary>
+    [Fact]
+    public void TheBodyClearsAnImmediatelyAdjacentStoneWithoutTakingAZeroLengthWalk()
+    {
+        using (PathClearanceContentCorridor corridor = PathClearanceContentCorridor.Create(Row))
+        {
+            TargetFamilyWorld world = corridor.World;
+            world.PutToolInPackSlot(2, typeof(StardewValley.Tools.Pickaxe), "(T)Pickaxe", upgradeLevel: 0);
+            world.PlaceRock(FirstWeedX, Row, durability: 1);
+            world.StandAt(FirstWeedX - 1, Row);
+            ExecutionManager manager = corridor.Manager("move_to_tile", "break_rock");
+            using ToolSwingProcessScope swingScope = ToolSwingProcessScope.Create(preserveContent: true);
+
+            LocalExecutionReceipt accepted = manager.RequestLocalMove("req_imm_stone", new Vector2(TargetX, Row), Deadline());
+            accepted.State.Should().Be(ExecutionState.Accepted, accepted.Evidence);
+            Field(accepted.Evidence!, "cut").Should().Be($"stone@{FirstWeedX},{Row}");
+            Field(accepted.Evidence!, "resumed").Should().Be("true");
+            manager.TryGetReceipt("req_imm_stone~pathclear1", out LocalExecutionReceipt firstCut).Should().BeTrue(
+                $"standing directly beside stone@{FirstWeedX},{Row} must immediately dispatch break_rock: {accepted.Evidence}");
+            firstCut.State.Should().Be(ExecutionState.Succeeded, firstCut.Evidence);
+            firstCut.ReasonCode.Should().Be("rock_source_broken");
+            world.Farm.objects.ContainsKey(new Vector2(FirstWeedX, Row)).Should().BeFalse("break_rock removed the stone");
+
+            StandOn(world, TargetX, Row);
+            manager.Update();
+            LocalExecutionReceipt finalReceipt = Receipt(manager, "req_imm_stone");
+            finalReceipt.State.Should().Be(ExecutionState.Succeeded, finalReceipt.Evidence);
+            finalReceipt.ReasonCode.Should().Be("target_reached");
+        }
+
+        using (ToolApproachClearStepTests.CorridorWorld corridor = ToolApproachClearStepTests.CorridorWorld.Create())
+        {
+            TargetFamilyWorld world = corridor.World;
+            world.PutToolInPackSlot(2, typeof(StardewValley.Tools.Pickaxe), "(T)Pickaxe", upgradeLevel: 0);
+            world.PlaceRock(FirstWeedX, Row, durability: 1);
+            world.StandAt(FirstWeedX - 1, Row);
+            ExecutionManager manager = world.NewExecutionManager("move_to_tile", "break_rock");
+
+            LocalExecutionReceipt refused = manager.RequestLocalMove("req_imm_stone_vetoed", new Vector2(TargetX, Row), Deadline(), clearPathKinds: "weed");
+            refused.State.Should().Be(ExecutionState.Rejected, refused.Evidence);
+            refused.ReasonCode.Should().Be(StardewBodyController.NoNativePathReasonCode);
+            manager.TryGetReceipt("req_imm_stone_vetoed~pathclear1", out _).Should().BeFalse(
+                "excluding stone via clearPathKinds=weed must refuse instead of breaking the rock");
+        }
+    }
+
+    /// <summary>
     /// THE ENGINE'S OWN CHANGE IS THE WALK'S OWN REFUSAL. A continuation the engine refuses must be reported in the
     /// engine's words when the world moved under it, and as the walk's refusal otherwise - never as a quiet advance to
     /// the next tile of a chain whose head is no longer what the search priced.

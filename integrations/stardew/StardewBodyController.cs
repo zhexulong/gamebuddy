@@ -212,7 +212,11 @@ internal sealed partial class StardewBodyController
     /// <summary>The chain a walk authorised to clear its own route would cut, each tile with the catalogue's ruling on it.</summary>
     /// <param name="Chain">The clearing search's own tiles, in its own order, each with what stands there and the decision.</param>
     /// <param name="Evidence">The same chain as the receipt carries it (`clear_chain=kind@x,y,...`), or null when there is none.</param>
-    internal sealed record PathClearance(IReadOnlyList<PathClearStep> Chain, string? Evidence);
+    internal sealed record PathClearance(
+        IReadOnlyList<PathClearStep> Chain,
+        string? Evidence,
+        FirstClearStep? FirstStep = null,
+        (int X, int Y)? GoalTile = null);
 
     /// <summary>
     /// The clearing chain for <paramref name="target"/>, with each tile's permission decided by
@@ -237,11 +241,12 @@ internal sealed partial class StardewBodyController
         PathClearanceSettings? settings = null,
         int chargedStaminaSpent = 0,
         Func<string, bool>? actionAdvertisedFor = null,
-        Func<string, bool>? toolAvailableFor = null)
+        Func<string, bool>? toolAvailableFor = null,
+        IReadOnlyList<(int X, int Y)>? approachTiles = null)
     {
         try
         {
-            if (ResolveClearingToReach(localPlayer, target) is not { } resolution)
+            if (ResolveClearingToReach(localPlayer, target, approachTiles) is not { } resolution)
                 return null;
             ClearingPlan plan = resolution.Plan;
             if (!plan.Reachable || plan.Clear.Count == 0)
@@ -284,7 +289,7 @@ internal sealed partial class StardewBodyController
             PathClearStep? blocked = chain.FirstOrDefault(step => !step.Decision.Permitted);
             if (blocked is not null)
                 evidence = $"{evidence};{PathClearancePolicy.DescribeRefusal(blocked)}";
-            return new PathClearance(chain, evidence);
+            return new PathClearance(chain, evidence, resolution.Step, resolution.GoalTile);
         }
         catch
         {
